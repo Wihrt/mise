@@ -98,12 +98,12 @@ func monoGoService(t *testing.T) string {
 	if !found {
 		t.Fatal("mutation-go.toml has no `# --- Go ---` marker")
 	}
-	return withGo(t, "[tools]\n"+monoTypos(t)+gotestsum) + goPart + "\n" + monoCommented(t, `[tasks."test:go"]`) + "\n" + monoCommon(t)
+	return withGo(t, "[tools]\n"+monoTypos(t)+monoPrek(t)+gotestsum) + goPart + "\n" + monoCommented(t, `[tasks."test:go"]`) + "\n" + monoCommon(t)
 }
 
 func monoPyService(t *testing.T) string {
 	t.Helper()
-	return "[tools]\n" + monoTypos(t) + pyTools + "\n" +
+	return "[tools]\n" + monoTypos(t) + monoPrek(t) + pyTools + "\n" +
 		strings.ReplaceAll(monoTemplate(t, "mutation-py.toml"), "<paquet>", "src/demo") + "\n" + monoCommented(t, `[tasks."test:py"]`) + "\n" + monoCommon(t)
 }
 
@@ -124,10 +124,12 @@ func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
 	r.write("mise.toml", root)
 	r.write(".gitignore", pyIgnore)
 	r.write("services/a/mise.toml", goSvc)
+	r.write("services/a/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
 	r.write("services/a/go.mod", goMod)
 	r.write("services/a/calc.go", calcBase)
 	r.write("services/a/calc_test.go", unitBase)
 	r.write("services/b/mise.toml", pySvc)
+	r.write("services/b/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
 	r.write("services/b/pyproject.toml", pyProject)
 	r.write("services/b/src/demo/__init__.py", "")
 	r.write("services/b/src/demo/calc.py", pyBase)
