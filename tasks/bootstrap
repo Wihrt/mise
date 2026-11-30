@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Amorce fnox, git, OpenCommit, Docker et les complétions sur ce poste"
+#MISE description="Amorce fnox, git, Docker et les complétions sur ce poste"
 # Lancée par `mise bootstrap` à chaque exécution : chaque étape est idempotente.
 set -euo pipefail
 
@@ -44,7 +44,7 @@ ensure_secret() {
 }
 
 ensure_secret GITHUB_TOKEN "Token GitHub"
-ensure_secret OCO_API_KEY "Clé API Anthropic (OpenCommit)"
+ensure_secret ANTHROPIC_API_KEY "Clé API Anthropic (délégation rtk)"
 
 # Identité git : reprise du compte GitHub si elle n'est pas déjà définie.
 # Un e-mail GitHub privé est remplacé par l'adresse noreply du compte.
@@ -75,33 +75,13 @@ for host in github.com gist.github.com; do
   git config --global --add "$key" "!$shims/gh auth git-credential"
 done
 
-# Les postinstall de node et rtk ne tournent qu'à l'installation :
-# couvre les versions déjà présentes.
-if [[ ! -x "$(npm prefix --global)/bin/oco" ]]; then
-  npm install --global opencommit
-fi
+# Le postinstall de rtk ne tourne qu'à l'installation : couvre la version déjà présente.
 rtk init --global --auto-patch >/dev/null
 
 # Serveur MCP de Semble, déclaré une fois à Claude Code (portée utilisateur).
 # Sans sous-commande, `semble` est ce serveur ; Claude Code le démarre lui-même.
 if ! claude mcp get semble >/dev/null 2>&1; then
   claude mcp add semble --scope user -- "$shims/semble" >/dev/null
-fi
-
-# Hook prepare-commit-msg d'OpenCommit, copié par git dans chaque dépôt créé
-# par `git init` ou `git clone`. core.hooksPath désactiverait les hooks propres
-# à chaque dépôt (prek), d'où init.templateDir.
-# Exception aux shims : OpenCommit ne passe en mode hook que si process.argv[1]
-# est le hook lui-même, ce qu'un shim casse. node/latest suit les versions.
-template_dir="$HOME/.config/git/template"
-oco_cli="$(dirname "$(mise where node)")/latest/lib/node_modules/opencommit/out/cli.cjs"
-current_template="$(git config --global --get init.templateDir || true)"
-if [[ -z $current_template || $current_template == "$template_dir" ]]; then
-  install -d "$template_dir/hooks"
-  ln -sfn "$oco_cli" "$template_dir/hooks/prepare-commit-msg"
-  git config --global init.templateDir "$template_dir"
-else
-  echo "bootstrap: init.templateDir vaut déjà $current_template ; hook OpenCommit non installé" >&2
 fi
 
 # Binaire du harnais (hooks Claude Code), compilé depuis harness/ à chaque passage :

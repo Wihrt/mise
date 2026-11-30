@@ -7,12 +7,11 @@ extends = ["rtk:proxy", "rtk:delegate-reads"]
 [override.normalize]
 use = ["ansi", "progress", "dedup", "ccr"]
 
-# Modèle des tâches déléguées : Haiku, avec la clé API d'OpenCommit (fnox).
-# Pas ANTHROPIC_API_KEY : Claude Code basculerait sur la facturation API.
+# Modèle des tâches déléguées : Haiku, avec la clé API Anthropic (fnox).
 [upstream.haiku]
 provider    = "anthropic"
 model       = "claude-haiku-5-5"
-api_key_env = "OCO_API_KEY"
+api_key_env = "ANTHROPIC_API_KEY"
 
 [task.bulk-read]
 kind     = "summarize"
