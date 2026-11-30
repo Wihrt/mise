@@ -126,7 +126,7 @@ Python applications use a virtual environment to isolate dependencies. Copy the 
 ```dockerfile
 # syntax=docker/dockerfile:1
 
-FROM python:3.13-slim AS build
+FROM python:3.15-slim AS build
 WORKDIR /src
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
@@ -136,7 +136,7 @@ RUN --mount=type=bind,source=requirements.txt,target=requirements.txt \
     pip install --no-compile -r requirements.txt
 COPY . .
 
-FROM python:3.13-slim AS runtime
+FROM python:3.15-slim AS runtime
 WORKDIR /app
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --ingroup appgroup appuser
