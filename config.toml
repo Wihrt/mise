@@ -16,6 +16,9 @@ container-structure-test = "latest"
 dive = "latest"
 fnox = "latest"
 github-cli = "latest"
+# Serveur MCP Kubernetes de Claude Code : binaire Go de la release GitHub,
+# sans Node.js (le paquet npm n'en est qu'une enveloppe).
+"github:containers/kubernetes-mcp-server" = "latest"
 gitleaks = "latest"
 glab = "latest"
 go = "latest"
@@ -31,9 +34,6 @@ kubectx = "latest"
 kyverno = "latest"
 lazydocker = "latest"
 lazygit = "latest"
-# Chaque nouvelle version de Node.js a son propre préfixe npm global :
-# OpenCommit y est réinstallé à chaque installation de Node.
-node = { version = "latest", postinstall = "npm install --global opencommit" }
 opentofu = "latest"
 # Recherche de code par intention (CLI et serveur MCP, déclaré à Claude Code
 # par la tâche bootstrap). L'extra mcp porte le serveur.
@@ -78,8 +78,6 @@ linux-arm64 = { asset_pattern = "rtk-proxy-aarch64-unknown-linux-gnu.tar.gz" }
 macos-x64   = { asset_pattern = "rtk-proxy-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "rtk-proxy-aarch64-apple-darwin.tar.gz" }
 
-# OpenCommit lit sa configuration dans l'environnement ; la clé API
-# (OCO_API_KEY) vient de fnox, voir tasks/bootstrap.
 [env]
 # Claude Code : réduction des tokens.
 # Compaction automatique à 400K tokens plutôt qu'au bord de la fenêtre de 1M.
@@ -91,8 +89,6 @@ CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "false"
 # `tofu init` relie le provider déjà téléchargé au lieu de le reprendre.
 # tasks/bootstrap crée le dossier.
 TF_PLUGIN_CACHE_DIR = "{{env.HOME}}/.cache/opentofu/providers"
-OCO_AI_PROVIDER = "anthropic"
-OCO_MODEL = "claude-sonnet-5-5"
 # mise retient par défaut 24 h les versions tout juste publiées
 # (`minimum_release_age`). `0s` lève ce délai dans les shells où mise est activé.
 MISE_MINIMUM_RELEASE_AGE = "0s"

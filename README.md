@@ -1,8 +1,7 @@
 # Configuration mise globale
 
 Ce dépôt est la configuration mise globale d'un poste (`~/.config/mise`).
-Il installe les outils, active mise et fnox dans bash, amorce fnox et
-installe OpenCommit.
+Il installe les outils, active mise et fnox dans bash et amorce fnox.
 
 ## Déployer un poste
 
@@ -45,7 +44,7 @@ mise bootstrap --update
 | shell          | Ajoute l'activation de mise : complète dans `~/.bashrc`, par shims dans `~/.bash_profile`                                        |
 | packages       | Installe Docker (`docker.io`, Compose, Buildx) et `skopeo` avec apt (sudo)                                                                         |
 | tools          | Installe les outils de `[tools]`                                                                                                 |
-| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic, OpenCommit pour la version Node active, identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
+| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic, identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
 
 Chaque étape ne modifie que ce qui diffère de la configuration, et la tâche
 peut être relancée sans effet de bord.
@@ -60,44 +59,12 @@ autre.
 La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 `fnox activate` exporte dans chaque shell :
 
-| Secret         | Usage                                                         |
-| -------------- | ------------------------------------------------------------- |
-| `GITHUB_TOKEN` | `gh`, et mise pour éviter la limite de l'API GitHub           |
-| `OCO_API_KEY`  | Clé API Anthropic d'OpenCommit                                |
+| Secret              | Usage                                                |
+| ------------------- | ---------------------------------------------------- |
+| `GITHUB_TOKEN`      | `gh`, et mise pour éviter la limite de l'API GitHub  |
+| `ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
-
-## OpenCommit
-
-- **Installation** : le `postinstall` de `node` installe OpenCommit dans chaque
-  nouvelle version de Node.js, et `auto_update` installe ces nouvelles versions.
-- **Configuration** : `[env]` fixe `OCO_AI_PROVIDER` et `OCO_MODEL`.
-- **Clé API** : `OCO_API_KEY` est un secret fnox, demandé au premier
-  `mise bootstrap` puis injecté dans chaque shell par `fnox activate`.
-
-La clé s'appelle `OCO_API_KEY` plutôt qu'`ANTHROPIC_API_KEY` : exportée dans
-tous les shells, `ANTHROPIC_API_KEY` ferait utiliser à Claude Code la
-facturation API au lieu de l'abonnement.
-
-### Hook git
-
-La tâche `bootstrap` installe le hook `prepare-commit-msg` d'OpenCommit dans
-`~/.config/git/template/hooks` et règle `init.templateDir` : chaque dépôt créé
-par `git init` ou `git clone` le reçoit. Pour un dépôt existant, lancez
-`git init` dedans (git n'écrase aucun hook déjà présent) ou `oco hook set`.
-
-Le hook ne génère un message que pour un `git commit` sans message : `-m`, un
-merge ou un amend ne l'appellent pas. Si l'appel échoue, l'erreur apparaît en
-commentaire dans le message et le commit n'est pas bloqué.
-
-`core.hooksPath` n'est pas utilisé : il désactiverait les hooks propres à
-chaque dépôt, comme ceux de prek.
-
-Pour changer la clé :
-
-```sh
-fnox set --global OCO_API_KEY
-```
 
 ## rtk
 
