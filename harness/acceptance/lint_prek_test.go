@@ -21,6 +21,9 @@ func monoPrek(t *testing.T) string {
 	return m + "\n"
 }
 
+// oneNewline ends a file assembled from template sections with exactly one newline, like a real file.
+func oneNewline(s string) string { return strings.TrimRight(s, "\n") + "\n" }
+
 func lintRun(t *testing.T, dir string) (int, string) {
 	t.Helper()
 	c, o, e := runBoth(t, dir, nil, "mise", "run", "lint")
@@ -71,8 +74,8 @@ func TestPRK002_ServiceLintRunsOnlyServiceHooks(t *testing.T) {
 
 	r := newRepo(t)
 	r.write("mise.toml", root)
-	r.write("services/a/mise.toml", monoSection(t, "mise.toml", "[tools]")+"\n"+
-		monoSection(t, "mise.toml", "[tasks.lint]")+"\n"+monoSection(t, "mise.toml", `[tasks."lint:typos"]`))
+	r.write("services/a/mise.toml", oneNewline(monoSection(t, "mise.toml", "[tools]")+"\n"+
+		monoSection(t, "mise.toml", "[tasks.lint]")+"\n"+monoSection(t, "mise.toml", `[tasks."lint:typos"]`)))
 	r.write("services/a/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
 	r.write("services/a/notes.txt", "hello\n")
 	r.sh("git", "add", "-A")
