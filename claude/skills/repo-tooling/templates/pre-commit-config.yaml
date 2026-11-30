@@ -1,5 +1,6 @@
 # Template for .pre-commit-config.yaml: append missing hooks to an existing file,
 # keep every existing hook. Hooks run `mise run <task>`; no command logic here.
+# Every lint:* task of mise.toml has its hook here: `mise run lint` is `prek run --all-files`.
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit]
 repos:
@@ -23,6 +24,12 @@ repos:
       - id: detect-private-key
       - id: no-commit-to-branch
         args: [--branch, main, --branch, master]
+  # prek downloads Node for this hook; Renovate bumps rev (:enablePreCommit).
+  - repo: https://github.com/renovatebot/pre-commit-hooks
+    rev: 45.5.0
+    hooks:
+      - id: renovate-config-validator
+        args: [--strict]
   - repo: local
     hooks:
       - id: lint-secrets
@@ -40,12 +47,6 @@ repos:
         entry: mise run lint:editorconfig
         language: system
         pass_filenames: false
-      - id: lint-renovate
-        name: lint:renovate
-        entry: mise run lint:renovate
-        language: system
-        pass_filenames: false
-        files: ^(\.github/|\.gitlab/)?renovate\.json5?$
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg
