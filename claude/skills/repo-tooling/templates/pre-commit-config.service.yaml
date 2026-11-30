@@ -1,0 +1,31 @@
+# Template for a monorepo service's own .pre-commit-config.yaml (skill repo-tooling, section Monorepo).
+# prek stops at the first config found going up, so a service lint runs only these hooks.
+# The Renovate hook, lint:secrets, hook:commit-msg and the pre-push test stay in the root config.
+# Add one local hook per lint:* task of the service mise.toml; lint-typos is the example.
+default_stages: [pre-commit]
+repos:
+  - repo: builtin
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: fix-byte-order-marker
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-xml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-symlinks
+      - id: destroyed-symlinks
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: detect-private-key
+  - repo: local
+    hooks:
+      - id: lint-typos
+        name: lint:typos
+        entry: mise run lint:typos
+        language: system
+        pass_filenames: false

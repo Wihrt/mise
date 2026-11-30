@@ -4,12 +4,10 @@
 cocogitto = "7.0.0"
 editorconfig-checker = "4.0.2"
 gitleaks = "8.30.1"
-node = "24.22.2"  # lint:renovate runs npx; CI has no global node
 prek = "0.5.12"
 typos = "1.52.2"
 
 [env]
-RENOVATE_VERSION = "44.175.3"
 # UV_PYTHON_PREFERENCE = "only-system"  # Python application: else uv picks its own Python over the pinned one
 
 [tasks.setup]
@@ -20,9 +18,11 @@ run = "prek install"
 description = "Format the code (replace with the stack formatter)"
 run = "echo 'no formatter configured'"
 
+# lint = the pre-commit hooks: every lint:* task has its hook in .pre-commit-config.yaml.
+# no-commit-to-branch guards commits, not the tree (CI also runs on main).
 [tasks.lint]
-description = "Run every lint:* task"
-depends = ["lint:*"]
+description = "Run every prek hook on the whole tree"
+run = "prek run --all-files --skip no-commit-to-branch"
 
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
 # Each test:<ns> also writes a per-test report under .tdd/ (gitignored, see templates/gitignore):
@@ -109,7 +109,3 @@ run = "editorconfig-checker"
 description = "Check a commit message with cocogitto (commit-msg hook only)"
 usage = 'arg "<file>"'
 run = 'cog verify --file "$usage_file"'
-
-[tasks."lint:renovate"]
-description = "Validate the Renovate config"
-run = "npx --yes --package renovate@${RENOVATE_VERSION} -- renovate-config-validator --strict"
