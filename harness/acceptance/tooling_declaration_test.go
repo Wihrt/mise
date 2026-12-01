@@ -1,9 +1,6 @@
 package acceptance
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 const miseWithTest = "[tasks.\"test:go\"]\nrun = \"true\"\n[tasks.mutation]\nrun = \"true\"\n"
 
@@ -21,7 +18,6 @@ const (
 
 func TestOUT001_RepoWithoutDeclarationIsNotTooled(t *testing.T) {
 	dir := gitRepo(t, files{"README.md": "x\n"})
-	t.Log("tracked:", strings.Fields(run1(t, dir, "git", "ls-files")))
 
 	code, out := tooling(t, dir)
 	if !hasLine(out, "MISSING", "stack.toml") {

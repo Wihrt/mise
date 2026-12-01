@@ -8,10 +8,6 @@ import (
 
 func TestOUT010_MonorepoIsJudgedFolderByFolder(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing", "orders"}, map[string]string{"orders": "mutation"})
-	for _, d := range []string{dir, filepath.Join(dir, "orders")} {
-		_, out, errOut := runBoth(t, d, []string{"MISE_TRUSTED_CONFIG_PATHS=" + dir, "MISE_YES=1"}, "mise", "tasks", "ls")
-		t.Logf("mise tasks ls in %s:\n%s%s", d, out, errOut)
-	}
 
 	code, out := tooling(t, dir)
 

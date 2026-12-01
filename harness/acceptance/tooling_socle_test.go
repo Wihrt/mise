@@ -10,11 +10,6 @@ func TestOUT002_ToolledRepoPasses(t *testing.T) {
 	for _, profile := range []string{"go", "chart", "none"} {
 		t.Run(profile, func(t *testing.T) {
 			dir := tooledRepo(t, profile)
-			if profile == "go" {
-				t.Log("tracked:", strings.Fields(run1(t, dir, "git", "ls-files")))
-				_, out, errOut := runBoth(t, dir, []string{"MISE_TRUSTED_CONFIG_PATHS=" + dir, "MISE_YES=1"}, "mise", "tasks", "ls")
-				t.Log("mise tasks ls:\n" + out + errOut)
-			}
 
 			code, out := tooling(t, dir)
 			for _, l := range lines(out) {
