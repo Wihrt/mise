@@ -313,3 +313,28 @@ Décision du 2026-12-01 : une garde ne lit pas la chaîne passée à `bash -c` ;
 - **Alors** la décision est un refus, dont le texte dit de lancer la commande directement ou d'en faire une tâche mise
 - **Et** sont permis : `bash script.sh`, `bash --version`, un shell lancé par un autre programme dans un autre environnement (`docker exec x sh -c "…"`, `kubectl exec p -- sh -c "…"`, `ssh hôte "…"`), et toute commande sans shell
 - **Frontière** : `harness hook shell-guard`
+
+### OUT-014 — Un fichier d'outillage non suivi par git ne compte pas
+Décision du 2026-12-01 (revue finale) : l'audit juge ce que la branche porte, pas ce qui traîne sur le disque.
+- **Étant donné** un dépôt outillé dont `stack.toml` (ou `MISE.md`, ou `docs/README.md`) est présent sur le disque mais pas suivi par git
+- **Quand** l'audit est lancé
+- **Alors** la ligne de l'exigence correspondante est `MISSING` et la dernière ligne est `FAIL`
+- **Frontière** : `harness local tooling --repo DIR`
+
+### OUT-015 — L'audit n'accorde pas la confiance de mise à la place de l'utilisateur
+Décision du 2026-12-01 (revue finale) : lire la configuration mise d'un dépôt exécute ses gabarits et son `[env]` ; l'audit ne lève donc pas le contrôle de confiance de mise.
+- **Étant donné** un dépôt outillé que mise ne tient pas pour sûr (jamais passé par `mise trust`), dont le `mise.toml` écrirait un fichier témoin s'il était évalué
+- **Quand** l'audit, le hook `tooling-guard` ou le hook `tooling-status` est lancé, sans `MISE_TRUSTED_CONFIG_PATHS` ni `MISE_YES` dans l'environnement
+- **Alors**
+  - la sortie porte une ligne `ERROR` qui nomme le dossier et `mise trust`, et l'audit sort en 2
+  - le fichier témoin n'existe pas
+  - aucune confiance n'est enregistrée dans l'état de mise
+- **Frontière** : `harness local tooling --repo DIR`, `harness hook tooling-guard`, `harness hook tooling-status`
+
+### OUT-016 — Une tâche qui lance une commande est un fichier sous `mise-tasks/`
+Décision du propriétaire du 2026-12-01 : une tâche mise porte elle-même son script ; `mise.toml` ne garde que les outils et les tâches qui en composent d'autres (aucune chaîne de commande dans `run` : seulement des entrées `{ task = … }` / `{ tasks = [...] }`, `depends`, `depends_post`).
+- **Étant donné** un dépôt outillé dont une tâche de `mise.toml` porte une commande dans `run`
+- **Quand** l'audit est lancé
+- **Alors** une ligne `MISSING` nomme cette tâche et `mise-tasks`, et la dernière ligne est `FAIL`
+- **Et** un dépôt dont toutes les tâches à commande sont des fichiers sous `mise-tasks/`, et dont `check` est une liste de tâches dans `mise.toml`, passe
+- **Frontière** : `harness local tooling --repo DIR`
