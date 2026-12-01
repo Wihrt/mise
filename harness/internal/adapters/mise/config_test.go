@@ -219,8 +219,8 @@ run = "bash scripts/all.sh"
 		t.Fatal(err)
 	}
 
-	// An untrusted configuration must not make mise ask: the call trusts the folder itself.
-	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", "")
+	// The audit never trusts a folder for the user: this one is trusted by the environment, as the user would.
+	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", dir)
 	cfg, err := NewReader().Config(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -373,5 +373,41 @@ func TestConfigReportsAFailingInfoCall(t *testing.T) {
 	_, err := NewReader().Config(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "tasks info spec") || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestConfigNeverLiftsTheTrustCheck(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(t.TempDir(), "env")
+	script := "#!/bin/sh\n" +
+		"env | grep '^MISE_' >> \"$MISE_ENV_LOG\"\n" +
+		"echo 'mise ERROR Config files in x/mise.toml are not trusted.' >&2\n" +
+		"exit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("MISE_ENV_LOG", log)
+	t.Setenv("MISE_YES", "1")
+	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", "/users/own/choice")
+	dir := t.TempDir()
+	_, err := NewReader().Config(dir)
+	want := "mise does not trust " + dir + ": read its configuration, then run mise trust"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	data, _ := os.ReadFile(log) //nolint:gosec // G304: the test's own file
+	if strings.Contains(string(data), "MISE_YES") {
+		t.Errorf("MISE_YES reached mise:\n%s", data)
+	}
+	if !strings.Contains(string(data), "MISE_TRUSTED_CONFIG_PATHS=/users/own/choice") {
+		t.Errorf("the user's MISE_TRUSTED_CONFIG_PATHS was dropped:\n%s", data)
+	}
+}
+
+func TestWithoutYes(t *testing.T) {
+	got := withoutYes([]string{"A=1", "MISE_YES=1", "MISE_YES_NOT=2", "B=MISE_YES=3"})
+	if !reflect.DeepEqual(got, []string{"A=1", "MISE_YES_NOT=2", "B=MISE_YES=3"}) {
+		t.Errorf("withoutYes = %v", got)
 	}
 }

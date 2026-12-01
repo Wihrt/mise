@@ -31,13 +31,14 @@ func NewReader() *Reader { return &Reader{environ: os.Environ(), timeout: 2 * ti
 
 // Config is what mise resolves for dir: tools with the version asked for, tasks
 // (includes and bricks resolved), and the task documentation it generates.
-// The folder is declared trusted for these calls only, and mise is never left asking a question.
+// It never lifts mise's trust check: a configuration mise does not trust is an error that
+// tells the user to read it and run `mise trust`. mise never waits for an answer (no input).
 func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return tooling.MiseConfig{}, fmt.Errorf("mise: %w", err)
 	}
-	env := append(slices.Clone(r.environ), "MISE_TRUSTED_CONFIG_PATHS="+abs, "MISE_YES=1")
+	env := withoutYes(r.environ)
 	var cfg tooling.MiseConfig
 	toolsJSON, err := r.call(env, abs, "ls", "--current", "--json")
 	if err != nil {
@@ -111,6 +112,12 @@ func dirs(abs string) []string {
 	return dirs
 }
 
+// withoutYes is the environment without MISE_YES: with it mise would record the
+// trust it is asked for. An inherited MISE_TRUSTED_CONFIG_PATHS is the user's own choice and stays.
+func withoutYes(environ []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool { return strings.HasPrefix(kv, "MISE_YES=") })
+}
+
 // call runs `mise <args>` in dir and returns its standard output.
 func (r *Reader) call(env []string, dir string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("mise")
@@ -123,6 +130,9 @@ func (r *Reader) call(env []string, dir string, args ...string) ([]byte, error) 
 	var out, errOut bytes.Buffer
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, &out, &errOut
 	if err := cmd.Run(); err != nil {
+		if strings.Contains(errOut.String(), "not trusted") {
+			return nil, fmt.Errorf("mise does not trust %s: read its configuration, then run mise trust", dir)
+		}
 		return nil, fmt.Errorf("mise %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errOut.String()))
 	}
 	return out.Bytes(), nil
