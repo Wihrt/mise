@@ -22,6 +22,9 @@ It prints one line per folder and stack: `<folder> stack=<stack skill|none> imag
 
 The signal is production code, not a manifest: a chart or an OpenTofu repo has a `pyproject.toml` only for its pytest tests, or a `go.mod` only for Terratest, and gets `stack=none`.
 
+## Tooling
+Whether the repository is equipped is not judged here: run `~/.local/bin/harness local tooling --repo .` (exit 0 `PASS`, 1 `FAIL`, 2 `ERROR`). `MISSING stack.toml` sends to `repo-init`; any other `MISSING` line is the work of `repo-tooling` in a `chore(tooling)` merge request.
+
 ## Then
 - A stack is named: load that skill now and follow it, inside the folder of its line. Two are named for one folder (Go and Python): follow both. In a monorepo, do it for every line.
 - `stack=none`: say so in one line and impose nothing. Infrastructure-as-code repos (charts, OpenTofu, Ansible) follow their own skills.

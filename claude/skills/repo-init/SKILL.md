@@ -1,0 +1,77 @@
+---
+name: repo-init
+description: Use at the start of any work in a repository that has no stack.toml, when the repository changes nature (a new package shipped, a new exposure), or when `harness local tooling` or the tooling-guard hook says the repository is not tooled - writes stack.toml and lists what the audit still asks for.
+---
+
+A repository declares what it is in `stack.toml`; `harness local tooling` computes what it must be equipped with from that declaration and checks it. This skill explores the repository, writes the declaration, and hands the list of what is missing to `repo-tooling`. It does not lay the baseline itself. Design: `claude/docs/specs/2026-12-01-outillage-impose-design.md` (ADR 0005).
+
+## When
+- No `stack.toml` at the root of the working folder: the audit prints `MISSING stack.toml: lancer repo-init`. Run this skill before anything else.
+- The repository changed nature: a Dockerfile or a chart is now shipped, a language was added, a service now listens (API, UI) or runs a worker. Update the declaration in the same merge request.
+- The session start or a refused commit shows `tooling: FAIL` (see "What the harness does with the result").
+
+## Explore, then write `stack.toml`
+Look before writing; a wrong declaration is a false green or a false red.
+- Languages: code of the application (`go.mod` with `cmd/` or `internal/`, `pyproject.toml` with `src/`). A repository with no application code has `languages = []`.
+- Layout: `single`, or `monorepo` when the root `mise.toml` has `monorepo_root = true` and `[monorepo] config_roots`.
+- What it runs: `exposes` = `api`, `ui`, `worker` (a background process that serves nothing). Empty for a library or infrastructure.
+- What it ships: `packages` = `docker` (a Dockerfile), `helm` (a `Chart.yaml`).
+- Existing runners and their targets (`Makefile`, `Taskfile.yml`, `justfile`): they go to `[legacy] tasks` until moved into `mise.toml`.
+- Existing tests and the tool of each one: they stay (see below).
+
+```toml
+[project]
+languages = ["go"]              # go, python ; empty = no application code
+layout    = "single"            # single | monorepo
+exposes   = ["api"]             # api, ui, worker ; empty = library, infrastructure
+packages  = ["docker", "helm"]  # empty = ships nothing
+
+[legacy]
+tasks = ["Makefile: build, test, lint"]   # runners still to move into mise.toml
+
+# One table per need. `task` is the mise task that fills it; `tool` is informative only.
+[tests.unit]
+task = "test:go"
+[tests.architecture]
+task = "lint:go"
+[tests.acceptance]
+task = "test:container"
+[tests.mutation]
+task = "mutation"
+```
+
+- Closed values: `languages` go, python; `layout` single, monorepo; `exposes` api, ui, worker; `packages` docker, helm. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, and the reserved `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln`, `secrets`. An unknown value or key is an error of the audit.
+- Required needs: `languages` not empty gives `unit`, `architecture`, `acceptance`, `mutation`; no language with `helm` in `packages` gives `unit`, `mutation`. A reserved need is never required, but an entry written for it must name an existing task.
+- Name a need by its role, never by a tool. A need already served by a tool of the project keeps that tool (`tool = "gotestsum"`); the audit ignores `tool`. Any mise task can fill a need: `[tests.architecture] task = "lint:go"` is fine when lint rules hold the layers.
+- The task has to exist in the folder's resolved mise configuration (includes and bricks count), and, for a required need, `check` or a local prek hook (`mise run <task>`) has to reach it through `depends` or the task entries of `run`. A task named only inside a script (`mise run x` in a `.sh`, a string `run`) is not reached.
+- `[exceptions]` dispenses a required need, with its reason. Only the user decides one. Never write an exception on your own: list the need as missing and say what would satisfy it. An exception for a need that is not required is an error (stale).
+- Monorepo: one `stack.toml` at the root (`layout = "monorepo"`, common socle) and one per folder of `config_roots`, each folder a small repository of its own. Any other tracked folder with a `stack.toml` or a mise config is reported (`MISSING <folder>/config_roots: folder not listed in config_roots of the root mise.toml`); a bare folder is not detected, so say which folders are services.
+
+## Run the audit, hand over the list
+```bash
+~/.local/bin/harness local tooling --repo .
+```
+One line per requirement in a stable order, then `PASS` or `FAIL`. Exit 0 PASS, 1 FAIL (at least one `MISSING`), 2 error (`ERROR: <message>` then `FAIL`: unreadable `stack.toml`, unknown value or key, stale exception, mise missing, invalid monorepo).
+
+| Line | Meaning |
+|---|---|
+| `OK <requirement>` | satisfied |
+| `MISSING <requirement>: <what is missing>` | to fix |
+| `ACCEPTED <need>: <reason>` | an exception of the user |
+| `MISSING stack.toml: lancer repo-init` | no declaration (only line, exit 1) |
+| `MISSING <folder>/<requirement>` | the same, for a service of a monorepo |
+
+The requirements, in order: `stack.toml`, `declaration` (a `go.mod`, a `Dockerfile`, a `Chart.yaml` or `monorepo_root` must be declared; the reverse is not checked), then the socle: `mise.toml` (tasks `setup`, `lint`, `test`, `check`), `tools` (exact versions, no `latest`, no range), `tasks` (a description each, `MISE.md` equal to `mise generate task-docs`), `arguments` (`env="VAR"` on every `arg` and `flag` of a usage spec), `adr` (`.adr-dir` and a tracked `NNNN-*.md` in the directory it names), `docs/README.md`, `prek` (a config, prek pinned), `hooks` (every local hook `entry: mise run <task>`), `renovate` (a config and a validating hook), `legacy` (no `[legacy] tasks`, no `Makefile`, `Taskfile.yml`, `justfile` tracked); finally one line per need. A need is `MISSING` when its entry is absent or names no task, the task does not exist, or `check` and the hooks do not reach it.
+
+The audit reads tasks and tools from the configuration mise resolves, and never installs anything or runs a task. Your job ends with the list: give it to the user and to `repo-tooling`, which lays the socle (the first merge request is `chore(tooling)`). Rerun the audit after each step until `PASS`.
+
+## What the harness does with the result
+- `tooling-status` (session start): `tooling: PASS`, or `tooling: FAIL`, the `MISSING`/`ERROR` lines and one sentence saying that until the audit passes only `chore(tooling)` and `docs` commits pass.
+- `tooling-guard` (every `git commit` of a Bash call): while the audit is not `PASS`, only a message starting with `chore(tooling)` or `docs` (scope allowed, `!` allowed) passes; `documentation:`, `chore(tooling-extra):` and `chore:` do not. The message must be readable: `-m "text"`, `-mtext`, `-am "text"`, `--message=text`, or `-m "$(cat <<'EOF' ... EOF)"` (the first line of the body counts). `-F`, an editor, `git commit -C <rev>` alone and a message computed by the shell (`$VAR`, backticks, other substitutions) are refused with the request to pass plain text with `-m`.
+- The repository judged is the one of the commit: the `-C <dir>` written before `commit`, from the call's directory followed by a literal `cd <path>` earlier in the command (a `cd` to a variable is not followed). Outside a git repository the commit passes.
+- An audit error (exit 2) counts as a failing audit: `chore(tooling)` and `docs` commits pass so that the declaration can be repaired; the others are refused with the error text.
+
+## Limits
+- The audit checks presence and wiring, not that the tools work: that is `mise run check`.
+- The content of `docs/README.md` and of the decision records is a work of the agent, read by the user; the audit only checks they exist. `repo-tooling` says what to write.
+- `stack.toml` is read by the user in the tooling merge request.
