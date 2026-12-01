@@ -1,0 +1,276 @@
+# Outillage imposé : `harness.toml`, audit et garde-fou
+
+Date : 2026-12-01. Statut : proposé. ADR : `docs/adr/0005-un-depot-declare-ce-qu-il-est-et-le-harnais-verifie-son-outillage.md`.
+
+## Intention
+
+Avant de travailler dans un dépôt, il faut savoir qu'il est outillé : prek, `mise.toml` qui porte tout, tâches de lint et de test, tests d'architecture, unitaires, d'acceptation, de mutation, configuration Renovate. Aujourd'hui cette règle est une phrase de `stacked-tdd-mr` (« dépôt non conforme : la première tâche est `chore(tooling)` ») : c'est l'agent qui juge, rien ne vérifie.
+
+On veut que le harnais l'impose. Un agent envoyé sur un dépôt vide ou ancien pose d'abord le socle, et ne peut rien livrer d'autre tant qu'il n'y est pas. L'environnement d'exécution cesse d'être une condition : on part de zéro et ça marche, à l'identique en local et en CI. C'est aussi ce qui permet de laisser un agent travailler en sécurité, avec assez de contraintes pour s'en sortir.
+
+Ce document est le premier de six chantiers. Les cinq autres ajoutent des exigences à l'audit quand l'outil qui les satisfait existe :
+2. deux niveaux de vérification (feature, release) et la release par cocogitto, en tâche mise ;
+3. sécurité : SAST, code mort, DAST ;
+4. tests d'API (Bruno), d'IHM (Playwright), de charge ;
+5. `TESTS.md` en Given/When/Then ;
+6. gabarits GitLab : tâche mise seule, tâche mise avec podman, cache.
+
+## Objectifs
+
+- Un dépôt déclare ce qu'il est dans un fichier lisible, `harness.toml`, écrit par une étape d'initialisation.
+- Une commande déterministe dit, exigence par exigence, si le dépôt est outillé.
+- Tant qu'il ne l'est pas, seuls les commits d'outillage et de documentation passent.
+- Un besoin se nomme par son rôle (`load`, `sast`), jamais par un outil : le projet garde l'outil qu'il a déjà, pourvu qu'une tâche mise le lance.
+- Un dépôt est conforme ou non, d'où qu'il vienne : aucune mention de DevKit dans la déclaration.
+
+## Non-objectifs
+
+- Prouver que l'outillage marche : c'est `mise run check`. L'audit vérifie la présence et le branchement.
+- Les exigences des chantiers 2 à 6. Leurs clés sont réservées dès maintenant (voir « Besoins »), leurs règles viendront avec eux.
+- Poser le socle à la place de l'agent : c'est le rôle de `repo-tooling` et de DevKit.
+- Détecter par le code si un service expose une API ou une IHM : c'est déclaré.
+
+## Anti-objectifs
+
+- Un faux vert : un audit qui passe parce qu'une ligne a été retirée de la déclaration.
+- Un garde-fou qu'un agent contourne en changeant un mot (un type de commit, un nom de fichier).
+- Un audit qui exige ce que rien ne fournit encore : il bloquerait tout dépôt sans remède.
+
+## Contraintes
+
+- Les hooks du harnais sont des politiques sur un appel d'outil (`harness hook <nom>`, `claude/settings.json`, `PreToolUse`) : `require-worktree` refuse déjà les commits du checkout principal en lisant la commande `git commit` (`harness/internal/app/worktree.go`).
+- `harness local stack` détecte la pile par les fichiers (`go.mod` et `cmd/` ou `internal/` ; `pyproject.toml` et `src/` ; `Dockerfile`). Un monorepo est déclaré par `monorepo_root` et `config_roots` du `mise.toml` racine (ADR 0004).
+- `SessionStart` est un point d'accroche existant de `claude/settings.json`.
+- Règle des scripts : ce qui décide un résultat est en Go, avec tests ; l'exploration et le jugement sont un travail d'agent, donc un skill.
+- DevKit (`Wihrt/devkit`, fusionné le 2026-11-28) fournit déjà le socle, les tests unitaires, d'architecture, de frontière et la mutation. Il ne fournit pas encore Bruno, Playwright, test de charge, SAST, DAST, `TESTS.md`, ni la release par cocogitto.
+- Ce dépôt et DevKit sont eux-mêmes des dépôts : ils doivent passer l'audit, sinon le garde-fou y bloque tout travail.
+
+## Approches
+
+Comment le harnais impose :
+1. Une commande d'audit que les skills appellent. Écartée seule : c'est encore le skill qui décide d'obéir.
+2. **L'audit, plus un garde-fou sur les commits (retenue par l'utilisateur).** Tant que l'audit échoue, seuls `chore(tooling)` et `docs` passent. Le premier commit d'outillage d'un vieux dépôt peut être gros : accepté, il est nécessaire.
+3. L'audit injecté au début de session. Gardée en complément de la 2, pour que l'agent voie l'état sans dépendre d'un skill ; informative seulement.
+
+Où le dépôt déclare ce qu'il est :
+1. Dans les réponses Copier de DevKit. Écartée par l'utilisateur : un projet peut ne pas utiliser DevKit.
+2. **Dans `harness.toml`, écrit par une étape d'initialisation (retenue par l'utilisateur).**
+3. Par détection dans le code. Écartée : peu fiable, contraire à un audit déterministe.
+
+## Conception
+
+### Trois pièces
+
+| Pièce | Nature | Rôle |
+|---|---|---|
+| `repo-init` | skill (jugement) | explore le dépôt, écrit ou met à jour `harness.toml` |
+| `harness local tooling` | commande Go (déterministe) | lit `harness.toml`, calcule les exigences, vérifie leur présence |
+| `harness hook tooling-guard` | hook `PreToolUse` sur `Bash` | refuse les commits hors outillage tant que l'audit échoue |
+
+Plus `harness hook tooling-status`, sur `SessionStart` : il imprime le résultat de l'audit du dépôt courant dans le contexte de la session.
+
+### `harness.toml`
+
+À la racine du dépôt. Dans un monorepo, un fichier à la racine (`layout = "monorepo"`, socle commun) et un par dossier de `config_roots` (le service, traité comme un petit dépôt).
+
+```toml
+[project]
+languages = ["go"]              # go, python ; vide = pas de code d'application
+layout    = "single"            # single | monorepo
+exposes   = ["api"]             # api, ui ; vide = worker, bibliothèque, infrastructure
+packages  = ["docker", "helm"]  # ce que le projet livre ; vide = rien
+
+[legacy]
+tasks = ["Makefile: build, test, lint"]   # lanceurs à reprendre dans mise.toml
+
+# Une entrée par besoin. `task` est la tâche mise qui le remplit ; `tool` est informatif.
+[tests.unit]
+task = "test:go"
+[tests.architecture]
+task = "test:go"
+[tests.acceptance]
+task = "test:container"
+[tests.mutation]
+task = "mutation"
+[tests.load]
+tool = "k6"
+task = "test:load"
+
+[waivers]
+# architecture = "bibliothèque à paquets racine, décision du 2026-12-01"
+```
+
+- Valeurs fermées : `languages` ∈ {`go`, `python`} ; `layout` ∈ {`single`, `monorepo`} ; `exposes` ∈ {`api`, `ui`} ; `packages` ∈ {`docker`, `helm`}. Une valeur inconnue est une erreur de l'audit, pas une tolérance : une nouvelle valeur s'ajoute dans le harnais avec ses règles.
+- Clés de besoins connues : `unit`, `architecture`, `acceptance`, `mutation`, et, réservées aux chantiers suivants, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`. Une clé inconnue est une erreur.
+- `[waivers]` : un besoin exigé dont le dépôt est dispensé, avec la raison. Seul l'utilisateur en décide ; l'audit l'affiche à chaque lancement. Une dispense d'un besoin non exigé est une erreur (dispense périmée).
+
+### Besoins exigés (chantier 1)
+
+| Condition, lue dans `[project]` | Besoins exigés |
+|---|---|
+| toujours | le socle (ci-dessous) |
+| `languages` non vide | `unit`, `architecture`, `acceptance`, `mutation` |
+| `languages` vide et `packages` contient `helm` | `unit`, `mutation` |
+
+Les règles de `exposes` et des autres clés arrivent avec leurs chantiers. D'ici là, une entrée `[tests.<clé réservée>]` est acceptée et vérifiée comme les autres si elle est présente, mais jamais exigée.
+
+Pour chaque besoin exigé et non dispensé, l'audit vérifie :
+1. l'entrée `[tests.<besoin>]` existe et nomme une `task` ;
+2. cette tâche existe dans le `mise.toml` du dossier ;
+3. elle tourne vraiment : `mise run check` l'atteint par ses dépendances (résolues par mise lui-même, pas par une lecture maison du fichier), ou un hook prek du dépôt la lance (`mise run <tâche>`). Cas réel : dans ce dépôt, `lint` est `prek run --all-files` et `lint:go`, qui porte les règles de couches, n'est lancée que par son hook (`.config/mise.toml`, `.pre-commit-config.yaml`).
+
+Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = "lint:go"` est recevable quand ce sont des règles de lint qui tiennent les couches.
+
+### Le socle, exigé de tout dépôt
+
+| Exigence | Ce que l'audit regarde |
+|---|---|
+| `harness.toml` | présent, lisible, valeurs et clés connues |
+| Déclaration cohérente | à la racine du dossier jugé, comme `harness local stack` : `go.mod` ⇒ `go` dans `languages` ; `pyproject.toml` avec `src/` ⇒ `python` ; `Dockerfile` ⇒ `docker` dans `packages` ; un `Chart.yaml` suivi par git, où qu'il soit sous le dossier ⇒ `helm` ; `monorepo_root = true` ⇔ `layout = "monorepo"`. Le sens est unique : un fichier présent impose la déclaration, l'inverse non (ce dépôt déclare `go` alors que son `go.mod` est sous `harness/`) |
+| `mise.toml` | présent (`mise.toml`, `.config/mise.toml` ou `.mise.toml`) ; tâches `setup`, `lint`, `test`, `check`. Outils, tâches et descriptions sont lus dans la configuration **résolue par mise** (includes locaux et `git::` compris), pas dans le seul fichier : un projet DevKit tient ses tâches dans des briques incluses |
+| Tout est déclaré | chaque outil de `[tools]` a une version exacte (ni `latest`, ni plage) |
+| Tout est documenté | chaque tâche a une `description` |
+| prek | une configuration lisible par prek (`.pre-commit-config.yaml` ou `prek.toml`) ; prek épinglé dans `[tools]` |
+| Hooks par mise | tout hook local (`repo: local`) a une entrée qui commence par `mise run ` ; les autres viennent d'un dépôt ou des hooks intégrés |
+| Renovate | une configuration Renovate ; un hook prek qui la valide : le hook amont `renovate-config-validator` (`renovatebot/pre-commit-hooks`, la forme de `repo-tooling`), ou un hook local `mise run <tâche>` |
+| Plus de lanceur parallèle | `[legacy] tasks` vide, et aucun `Makefile`, `Taskfile.yml`, `Taskfile.yaml` ni `justfile` suivi par git à la racine du dossier |
+
+### `harness local tooling --repo DIR`
+
+- Une ligne par exigence, dans un ordre stable : `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `WAIVED <besoin>: <raison>`. Dernière ligne `PASS` ou `FAIL`.
+- Codes : 0 `PASS` ; 1 `FAIL` (au moins un `MISSING`) ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`) : `harness.toml` illisible, valeur ou clé inconnue, dispense périmée, mise introuvable.
+- Sans `harness.toml` : une seule ligne `MISSING harness.toml: lancer repo-init`, puis `FAIL`, code 1.
+- Monorepo : les lignes de la racine, puis celles de chaque dossier de `config_roots`, préfixées par le dossier. `FAIL` dès qu'un dossier échoue.
+- La commande ne modifie rien et ne lance aucune tâche du dépôt. Elle interroge mise pour la configuration résolue, en déclarant le dossier de confiance pour ce seul appel ; si mise ne peut pas la résoudre (include `git::` jamais récupéré et pas de réseau), c'est une erreur, code 2, qui dit laquelle.
+
+### `harness hook tooling-guard`
+
+Sur chaque `git commit` d'une commande `Bash` (même lecture de commande que `require-worktree`) :
+- le dépôt est celui du commit (`-C`, sinon le répertoire de l'appel) ; hors d'un dépôt git, le hook laisse passer ;
+- l'audit de ce dépôt est `PASS` : le commit passe ;
+- sinon le commit ne passe que si son message, lu dans `-m`, commence par `chore(tooling)` ou par `docs` (avec ou sans portée) ; le refus cite les trois premières lignes `MISSING` et renvoie à `harness local tooling` ;
+- message illisible par le hook (pas de `-m`, `-F`, éditeur) pendant que l'audit échoue : refus, avec la demande de passer le message par `-m` ;
+- erreur d'audit (code 2) : refus, avec le message d'erreur.
+
+Le type de commit est une déclaration de l'agent, pas une preuve : un commit `chore(tooling)` peut contenir autre chose. C'est assumé. La merge request d'outillage est relue, et l'audit reste rouge tant que le socle manque, donc rien d'autre ne peut suivre.
+
+### `harness hook tooling-status`
+
+Au début d'une session ouverte dans un dépôt git : imprime `harness local tooling` du dépôt, ou une ligne `tooling: PASS`. Hors d'un dépôt : rien. Il n'empêche rien.
+
+### Skill `repo-init`
+
+Appelé au début de tout travail dans un dépôt sans `harness.toml`, et quand le dépôt change de nature (nouveau paquet livré, nouvelle exposition).
+- Il explore : langages, disposition, ce qui écoute (API, IHM), ce qui est livré, les lanceurs existants et leurs cibles, les tests déjà là et l'outil de chacun.
+- Il écrit `harness.toml`. Un besoin déjà servi par un outil du projet garde cet outil (`tool`), la tâche mise restant à écrire.
+- Il ne pose pas le socle : il rend la liste de ce que l'audit réclame, que `repo-tooling` traite.
+- `harness.toml` est relu par l'utilisateur dans la merge request d'outillage ; une dispense ne s'écrit que sur sa décision.
+
+`stacked-tdd-mr` (Setup, étape 3) et `repo-stack` appellent `harness local tooling` au lieu de juger ; `repo-tooling` renvoie à `repo-init` pour un dépôt sans déclaration.
+
+### Ce dépôt et DevKit
+
+- `Wihrt/mise` reçoit son `harness.toml` et passe l'audit dans la même pile de merge requests, avant que le hook soit branché dans `claude/settings.json`. Ses écarts éventuels au socle sont corrigés là, ou dispensés sur décision de l'utilisateur.
+- DevKit, une merge request dans `Wihrt/devkit` après la fusion de celles du harnais :
+  - l'épingle du harnais dans son `mise.toml` passe au commit fusionné qui porte `local tooling` ;
+  - le gabarit écrit `harness.toml` à partir des réponses Copier quand il génère le squelette (`scaffold`), avec les tâches que ses briques fournissent ; sans squelette il n'en écrit pas, c'est `repo-init` qui le fait sur le projet existant ;
+  - ses tests d'acceptation exigent `PASS` sur les profils avec squelette : Go, Python, chart seul, sans pile ;
+  - DevKit reçoit son propre `harness.toml`.
+
+## Décisions à consigner (ADR 0005)
+
+- Un dépôt déclare ce qu'il est dans `harness.toml` ; le harnais en déduit les exigences et les vérifie.
+- Un besoin est nommé par son rôle ; l'outil est le choix du projet.
+- Tant que l'audit échoue, seuls les commits d'outillage et de documentation passent.
+
+## Laissé au constructeur
+
+- La forme des paquets Go (domaine des exigences, cas d'usage de l'audit, adaptateurs de lecture TOML, YAML et mise), dans le respect de `hexagonal-go`.
+- La commande mise qui donne les dépendances de `check`, et le repli si elle manque dans la version épinglée.
+- Le texte exact des lignes `MISSING`, pourvu que chacune nomme l'exigence et ce qui manque.
+- La lecture de `prek.toml`, si son format diffère de `.pre-commit-config.yaml` autrement que par la syntaxe.
+
+## Critères d'acceptation
+
+Frontière commune : la commande `harness` lancée sur un dépôt jetable construit par le test.
+
+### OUT-001 — Un dépôt sans déclaration est dit non outillé
+- **Étant donné** un dépôt git sans `harness.toml`
+- **Quand** `harness local tooling --repo .` est lancé
+- **Alors**
+  - la sortie nomme `harness.toml` comme manquant
+  - la dernière ligne est `FAIL`
+  - le code de sortie est 1
+
+### OUT-002 — Un dépôt outillé passe
+- **Étant donné** un dépôt qui porte le socle et, pour sa déclaration, chaque besoin exigé servi par une tâche atteinte par `check`
+- **Quand** l'audit est lancé
+- **Alors**
+  - aucune ligne `MISSING`
+  - la dernière ligne est `PASS`, le code de sortie 0
+- **Profils** : code Go (`languages = ["go"]`), chart seul (`languages = []`, `packages = ["helm"]`), dépôt sans code ni paquet (socle seul)
+
+### OUT-003 — Chaque exigence manquante est nommée
+- **Étant donné** un dépôt outillé auquel on retire une exigence à la fois
+- **Quand** l'audit est lancé
+- **Alors**
+  - une ligne `MISSING` nomme cette exigence
+  - la dernière ligne est `FAIL`
+- **Profils** : chaque ligne du tableau du socle ; un besoin sans entrée ; une entrée dont la tâche n'existe pas ; une tâche qui existe mais que `check` n'atteint pas
+
+### OUT-004 — Retirer un besoin de la déclaration ne fait pas passer l'audit
+- **Étant donné** un dépôt de code Go dont `harness.toml` n'a pas d'entrée `[tests.mutation]`
+- **Quand** l'audit est lancé
+- **Alors** une ligne `MISSING` nomme `mutation`, bien que la déclaration n'en parle pas
+
+### OUT-005 — Une déclaration qui contredit le dépôt est refusée
+- **Étant donné** un dépôt avec un `go.mod` et `languages = []`
+- **Quand** l'audit est lancé
+- **Alors**
+  - une ligne `MISSING` nomme l'incohérence entre `go.mod` et `languages`
+  - la dernière ligne est `FAIL`
+
+### OUT-006 — Une dispense est visible et ne vaut que pour un besoin exigé
+- **Étant donné** un dépôt de code Go sans test d'architecture, avec `architecture` dans `[waivers]` et sa raison
+- **Quand** l'audit est lancé
+- **Alors**
+  - une ligne `WAIVED` porte `architecture` et la raison
+  - la dernière ligne est `PASS`
+- **Et étant donné** la même dispense dans un dépôt sans code
+- **Alors** l'audit sort en erreur (code 2) et nomme la dispense périmée
+
+### OUT-007 — Un besoin se remplit par n'importe quel outil
+- **Étant donné** deux dépôts identiques dont `[tests.unit]` nomme, l'un `tool = "gotestsum"`, l'autre `tool = "autre-chose"`, avec la même tâche
+- **Quand** l'audit est lancé sur chacun
+- **Alors** les deux sorties sont identiques
+
+### OUT-008 — Tant que l'audit échoue, seul l'outillage se committe
+- **Étant donné** un dépôt dont l'audit est `FAIL`
+- **Quand** le hook `tooling-guard` reçoit un `git commit -m "<message>"`
+- **Alors**
+  - `feat: x` est refusé, et le refus cite une exigence manquante
+  - `chore(tooling): x` passe
+  - `docs: x` passe
+- **Et étant donné** le même dépôt devenu `PASS`
+- **Alors** `feat: x` passe
+- **Frontière** : `harness hook tooling-guard`, entrée JSON de Claude Code
+
+### OUT-009 — Un message que le hook ne lit pas ne passe pas
+- **Étant donné** un dépôt dont l'audit est `FAIL`
+- **Quand** le hook reçoit un `git commit` sans `-m`
+- **Alors** le commit est refusé, et le refus demande `-m`
+- **Frontière** : `harness hook tooling-guard`
+
+### OUT-010 — Un monorepo est jugé dossier par dossier
+- **Étant donné** un monorepo de deux services dont un seul est outillé
+- **Quand** l'audit est lancé à la racine
+- **Alors**
+  - les lignes `MISSING` portent le dossier du service non outillé
+  - aucune ligne `MISSING` ne porte le dossier de l'autre
+  - la dernière ligne est `FAIL`
+
+### OUT-011 — Le début de session montre l'état
+- **Étant donné** un dépôt dont l'audit est `FAIL`
+- **Quand** le hook `tooling-status` est lancé dans ce dépôt
+- **Alors** sa sortie porte les lignes `MISSING` de l'audit
+- **Frontière** : `harness hook tooling-status`
