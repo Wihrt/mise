@@ -94,7 +94,7 @@ func currentDir(dirs map[string]string, scope string) string {
 			return dir
 		}
 		cut := strings.LastIndex(scope, ".")
-		if cut < 0 {
+		if cut == -1 {
 			return dirs[""]
 		}
 		scope = scope[:cut]

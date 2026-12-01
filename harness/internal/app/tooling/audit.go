@@ -55,9 +55,6 @@ type Audit struct {
 	timeout      time.Duration
 }
 
-// defaultTimeout bounds the whole audit of a repository, mise calls included.
-const defaultTimeout = 20 * time.Second
-
 // Bounded is the audit with another bound on its whole run.
 func (a *Audit) Bounded(timeout time.Duration) *Audit {
 	b := *a
@@ -67,7 +64,7 @@ func (a *Audit) Bounded(timeout time.Duration) *Audit {
 
 // New builds the audit.
 func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writer) *Audit {
-	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out, timeout: defaultTimeout}
+	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out, timeout: 20 * time.Second} // the whole audit of a repository, mise calls included
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).

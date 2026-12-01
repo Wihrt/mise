@@ -423,7 +423,7 @@ func TestAnAuditThatFailsInTimeKeepsItsError(t *testing.T) {
 }
 
 func TestDefaultBound(t *testing.T) {
-	if defaultTimeout != 20*time.Second || New(nil, nil, nil, nil, nil).timeout != defaultTimeout {
+	if New(nil, nil, nil, nil, nil).timeout != 20*time.Second {
 		t.Error("the audit is bounded to 20 seconds")
 	}
 }

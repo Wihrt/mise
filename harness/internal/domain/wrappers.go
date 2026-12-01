@@ -49,10 +49,10 @@ func peel(words []string) []string {
 
 // peelMiseExec drops `mise exec ... --` and `mise x ... --`, the command that follows the `--` being the one run.
 func peelMiseExec(words []string) ([]string, bool) {
-	if filepath.Base(words[0]) != "mise" || len(words) < 2 || (words[1] != "exec" && words[1] != "x") {
+	if filepath.Base(words[0]) != "mise" || len(words) == 1 || (words[1] != "exec" && words[1] != "x") {
 		return nil, false
 	}
-	if at := slices.Index(words, "--"); at > 1 {
+	if at := slices.Index(words, "--"); at != -1 {
 		return words[at+1:], true
 	}
 	return nil, false
