@@ -22,11 +22,13 @@ type Reader struct{}
 func New() *Reader { return &Reader{} }
 
 type config struct {
-	Repos []struct {
+	DefaultStages []string `yaml:"default_stages" toml:"default_stages"`
+	Repos         []struct {
 		Repo  string `yaml:"repo" toml:"repo"`
 		Hooks []struct {
-			ID    string `yaml:"id" toml:"id"`
-			Entry string `yaml:"entry" toml:"entry"`
+			ID     string   `yaml:"id" toml:"id"`
+			Entry  string   `yaml:"entry" toml:"entry"`
+			Stages []string `yaml:"stages" toml:"stages"`
 		} `yaml:"hooks" toml:"hooks"`
 	} `yaml:"repos" toml:"repos"`
 }
@@ -66,7 +68,11 @@ func Decode(name string, data []byte) ([]tooling.Hook, error) {
 	var hooks []tooling.Hook
 	for _, r := range cfg.Repos {
 		for _, h := range r.Hooks {
-			hooks = append(hooks, tooling.Hook{Repo: r.Repo, ID: h.ID, Entry: h.Entry})
+			stages := h.Stages
+			if stages == nil {
+				stages = cfg.DefaultStages
+			}
+			hooks = append(hooks, tooling.Hook{Repo: r.Repo, ID: h.ID, Entry: h.Entry, Stages: stages})
 		}
 	}
 	return hooks, nil

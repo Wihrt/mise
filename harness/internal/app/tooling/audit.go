@@ -25,6 +25,8 @@ type Declarations interface {
 type Tree interface {
 	Tracked(repo string) ([]string, error)
 	Exists(repo, rel string) bool
+	// Escapes reports a folder that exists and resolves (symbolic links, ..) outside the repository.
+	Escapes(repo, rel string) bool
 	// MonorepoRoot is monorepo_root and config_roots of the folder's mise config.
 	MonorepoRoot(repo string) (bool, []string, error)
 	// Read is the content of a file at the root; false when it is absent.
@@ -157,7 +159,16 @@ func (a *Audit) services(repo string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return layout.Roots(root, configRoots)
+	roots, err := layout.Roots(root, configRoots)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range roots {
+		if a.tree.Escapes(repo, r) {
+			return nil, fmt.Errorf("config_roots entry %q resolves outside the repository", r)
+		}
+	}
+	return roots, nil
 }
 
 // folder judges one folder against its stack.toml: the declaration, the socle,

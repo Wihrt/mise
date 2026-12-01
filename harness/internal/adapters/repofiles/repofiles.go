@@ -45,6 +45,20 @@ func (*Files) Exists(repo, rel string) bool {
 	return err == nil
 }
 
+// Escapes reports a folder that exists and, once its symbolic links are resolved, is not under repo.
+func (*Files) Escapes(repo, rel string) bool {
+	root, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		return false
+	}
+	folder, err := filepath.EvalSymlinks(filepath.Join(repo, rel))
+	if err != nil {
+		return false // a folder that is not there is reported as a missing stack.toml
+	}
+	inside, err := filepath.Rel(root, folder)
+	return err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator))
+}
+
 // MonorepoRoot is monorepo_root and the config_roots of the first root mise config found.
 func (*Files) MonorepoRoot(repo string) (bool, []string, error) {
 	for _, name := range tooling.MiseFiles() {

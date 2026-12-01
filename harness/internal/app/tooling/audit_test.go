@@ -25,11 +25,14 @@ type fakeTree struct {
 	exists   map[string]bool
 	monorepo bool
 	roots    []string
+	escapes  map[string]bool
 	only     string // when set, only this folder is a monorepo root
 	monoErr  error
 	files    map[string]string
 	readErr  map[string]error
 }
+
+func (f fakeTree) Escapes(_, rel string) bool { return f.escapes[rel] }
 
 func (f fakeTree) Read(_, rel string) (string, bool, error) {
 	content, ok := f.files[rel]
@@ -305,6 +308,8 @@ func TestRunWalksAMonorepo(t *testing.T) {
 			"ERROR: b: layout", ""},
 		{"config_roots is not valid", folderDecls{"r": root}, func(f *fakeTree) { f.roots = []string{"../out"} }, 2,
 			"ERROR: config_roots entry", ""},
+		{"a config_roots entry resolves outside the repository", folderDecls{"r": root}, func(f *fakeTree) { f.escapes = map[string]bool{"b": true} }, 2,
+			`ERROR: config_roots entry "b" resolves outside the repository`, ""},
 		{"monorepo_root is unreadable", folderDecls{"r": root}, func(f *fakeTree) { f.monoErr = boom }, 2, "ERROR: boom", ""},
 		{"a folder with a config outside config_roots", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": goDecl(allTests)},
 			func(f *fakeTree) { f.tracked = append(f.tracked, "c/stack.toml", "a/mise.toml", "b/x/stack.toml") }, 1,

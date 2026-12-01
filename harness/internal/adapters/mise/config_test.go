@@ -48,7 +48,7 @@ func TestDecodeTasks(t *testing.T) {
 		"{\"name\": \"mine\", \"global\": true, \"source\": \"/repo/orders/mise.toml\", \"run\": []},\n" +
 		"{\"name\": \"//:root-task\", \"source\": \"/repo/mise.toml\", \"run\": []},\n" +
 		"{\"name\": \"parent-tasks-file\", \"source\": \"/repo/mise-tasks/x\", \"run\": []},\n" +
-		"{\"name\": \"parent-dot-config\", \"source\": \"/repo/.config/mise.local.toml\", \"run\": []},\n" +
+		"{\"name\": \"parent-dot-config\", \"source\": \"/repo/.config/mise.toml\", \"run\": []},\n" +
 		"{\"name\": \"shared\", \"description\": \"s\", \"source\": \"/repo/orders/../shared/t.toml\", \"run\": []},\n" +
 		"{\"name\": \"plain\", \"description\": \"d\", \"source\": \"/repo/orders/inc.toml\", \"usage\": \" \", \"run\": [\"true\"]},\n" +
 		"{\"name\": \"spec\", \"source\": \"/repo/orders/mise.toml\", \"usage\": \"arg \\\"<x>\\\"\", \"run\": []},\n" +
@@ -96,10 +96,11 @@ func TestOwnedBy(t *testing.T) {
 		"/cache/git/abcd/base.toml":            true,
 		"":                                     true,
 		"/repo/mise.toml":                      false,
+		"/repo/.config/mise/config.toml2":      true,
+		"/repo/.mise.local.toml":               false,
+		"/repo/mise/config.toml":               false,
 		"/repo/.mise.toml":                     false,
 		"/repo/mise.local.toml":                false,
-		"/repo/mise.dev.toml":                  false,
-		"/repo/config.toml":                    false,
 		"/repo/.config/mise.toml":              false,
 		"/repo/.config/mise/config.toml":       false,
 		"/repo/mise-tasks/a":                   false,
@@ -116,13 +117,10 @@ func TestOwnedBy(t *testing.T) {
 		"/repo/orders-old/mise.toml":           true,
 		"/repo-other/mise.toml":                true,
 		"/repo/orders2/mise-tasks/a":           true,
-		"/repo/mise/config.toml":               false,
-		"/repo/.mise/config.toml":              false,
 		"/repo/.mise/tasks/a":                  false,
 		"/repo/mise/tasks/a":                   false,
 		"/repo/.mise-tasks/a":                  false,
 		"/repo/mise.toml/x":                    true,
-		"/repo/mise.extra.dots.toml":           false,
 		"/repo/mise..toml":                     true,
 		"/repo/.config/mise/conf.d/extra.toml": true,
 	} {

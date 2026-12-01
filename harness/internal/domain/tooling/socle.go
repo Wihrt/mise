@@ -42,11 +42,25 @@ type MiseConfig struct {
 	Docs  string // the task documentation mise generates
 }
 
-// Hook is a prek hook: the repository it comes from ("builtin", "local" or a URL), its id and its entry.
+// Hook is a prek hook: the repository it comes from ("builtin", "local" or a URL), its id and its entry,
+// and the git stages it runs in (empty: the default ones).
 type Hook struct {
-	Repo  string
-	ID    string
-	Entry string
+	Repo   string
+	ID     string
+	Entry  string
+	Stages []string
+}
+
+// gitStages are the stages that run by themselves; `manual` and anything else only on request.
+var gitStages = []string{
+	"pre-commit", "pre-merge-commit", "pre-push", "prepare-commit-msg", "commit-msg",
+	"post-checkout", "post-commit", "post-merge", "post-rewrite", "pre-rebase", "commit", "push", "merge-commit",
+}
+
+// Runs reports a hook that git or `prek run` triggers: it has no stage, or one of the git stages.
+// A hook that is manual only (or has only unknown stages) does not reach what it runs.
+func (h Hook) Runs() bool {
+	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return slices.Contains(gitStages, st) })
 }
 
 const miseRunPrefix = "mise run "
@@ -54,6 +68,11 @@ const miseRunPrefix = "mise run "
 // The files the socle looks for at the root of a folder.
 var (
 	miseFiles    = []string{"mise.toml", ".config/mise.toml", ".mise.toml"}
+	// miseConfigPaths are all the places mise reads a configuration of a folder from, longest first.
+	miseConfigPaths = []string{
+		".config/mise/config.toml", ".config/mise.toml", ".mise.local.toml", "mise/config.toml",
+		"mise.local.toml", ".mise.toml", "mise.toml",
+	}
 	prekFiles    = []string{"prek.toml", ".pre-commit-config.yaml", ".pre-commit-config.yml"}
 	legacyFiles  = []string{"Makefile", "Taskfile.yml", "Taskfile.yaml", "justfile"}
 	renovateFile = []string{
@@ -66,6 +85,10 @@ var (
 
 // MiseFiles are the names under which a mise configuration is looked for at the root.
 func MiseFiles() []string { return slices.Clone(miseFiles) }
+
+// MiseConfigPaths are the paths, relative to a folder, at which mise reads a
+// configuration of that folder; the audit and the adapter share this list.
+func MiseConfigPaths() []string { return slices.Clone(miseConfigPaths) }
 
 // PrekFiles are the names under which a prek configuration is looked for at the root, in prek's order.
 func PrekFiles() []string { return slices.Clone(prekFiles) }
@@ -288,6 +311,9 @@ func LocalHooks(hooks []Hook) Line {
 }
 
 func validatesRenovate(h Hook) bool {
+	if !h.Runs() {
+		return false
+	}
 	if task, ok := HookTask(h); ok {
 		return strings.Contains(h.ID, "renovate") || strings.Contains(task, "renovate")
 	}
@@ -389,7 +415,7 @@ func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool 
 	reached := map[string]bool{}
 	queue := []string{entry}
 	for _, h := range hooks {
-		if task, ok := HookTask(h); ok {
+		if task, ok := HookTask(h); ok && h.Runs() {
 			queue = append(queue, task)
 		}
 	}
@@ -457,12 +483,16 @@ func UnlistedFolders(tracked, services []string) []Line {
 
 // configFolder is the folder a tracked file configures, when it is a stack.toml or a mise configuration.
 func configFolder(file string) (string, bool) {
-	dir, base := path.Dir(file), path.Base(file)
-	if base == "stack.toml" || base == ".mise.toml" || base == "mise.toml" && path.Base(dir) != ".config" {
-		return dir, true
+	if path.Base(file) == "stack.toml" {
+		return path.Dir(file), true
 	}
-	if base == "mise.toml" || base == "config.toml" && path.Base(dir) == "mise" {
-		return path.Dir(dir), true
+	for _, p := range miseConfigPaths {
+		if file == p {
+			return ".", true
+		}
+		if folder, ok := strings.CutSuffix(file, "/"+p); ok {
+			return folder, true
+		}
 	}
 	return "", false
 }

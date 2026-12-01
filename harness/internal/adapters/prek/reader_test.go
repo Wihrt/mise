@@ -156,3 +156,22 @@ func TestRead(t *testing.T) {
 		}
 	})
 }
+
+func TestDecodeStages(t *testing.T) {
+	const yamlStages = "default_stages: [pre-push]\nrepos:\n  - repo: local\n    hooks:\n" +
+		"      - id: a\n        entry: mise run a\n" +
+		"      - id: b\n        entry: mise run b\n        stages: [manual]\n" +
+		"      - id: c\n        entry: mise run c\n        stages: []\n"
+	hooks, err := Decode(".pre-commit-config.yaml", []byte(yamlStages))
+	if err != nil || len(hooks) != 3 {
+		t.Fatalf("hooks = %v, %v", hooks, err)
+	}
+	if !reflect.DeepEqual(hooks[0].Stages, []string{"pre-push"}) || !reflect.DeepEqual(hooks[1].Stages, []string{"manual"}) || len(hooks[2].Stages) != 0 {
+		t.Errorf("stages = %v %v %v", hooks[0].Stages, hooks[1].Stages, hooks[2].Stages)
+	}
+	const tomlStages = "default_stages = [\"manual\"]\n[[repos]]\nrepo = \"local\"\nhooks = [{ id = \"a\", entry = \"mise run a\" }, { id = \"b\", entry = \"mise run b\", stages = [\"pre-commit\"] }]\n"
+	hooks, err = Decode("prek.toml", []byte(tomlStages))
+	if err != nil || len(hooks) != 2 || !reflect.DeepEqual(hooks[0].Stages, []string{"manual"}) || !reflect.DeepEqual(hooks[1].Stages, []string{"pre-commit"}) {
+		t.Errorf("hooks = %v, %v", hooks, err)
+	}
+}

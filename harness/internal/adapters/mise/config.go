@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -255,13 +254,7 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 	return tasks, nil
 }
 
-// miseConfigName reads the names mise gives its configuration files.
-var miseConfigName = regexp.MustCompile(`^(\.?mise|config)(\.[A-Za-z0-9_-]+)*\.toml$`)
-
-var (
-	miseConfigDirs = []string{".", ".config", ".mise", "mise", ".config/mise"}
-	miseTaskDirs   = []string{"mise-tasks", ".mise-tasks", ".mise/tasks", "mise/tasks", ".config/mise/tasks"}
-)
+var miseTaskDirs = []string{"mise-tasks", ".mise-tasks", ".mise/tasks", "mise/tasks", ".config/mise/tasks"}
 
 // ownedBy tells whether a task defined in source belongs to the folder: it is
 // defined under it, or in a file its configuration includes (`../shared/tasks.toml`,
@@ -299,7 +292,7 @@ func configOf(dir, source string) bool {
 			return true
 		}
 	}
-	return slices.Contains(miseConfigDirs, path.Dir(rel)) && miseConfigName.MatchString(path.Base(rel))
+	return slices.Contains(tooling.MiseConfigPaths(), rel)
 }
 
 // relativeFile is the task file relative to the folder, "" when there is none or it lies outside.

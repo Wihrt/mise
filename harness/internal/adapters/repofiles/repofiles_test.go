@@ -120,3 +120,23 @@ func TestRead(t *testing.T) {
 		t.Error("a directory is not readable as a file: want an error")
 	}
 }
+
+func TestEscapes(t *testing.T) {
+	repo, outside := t.TempDir(), t.TempDir()
+	put(t, repo, "inside/x", "x")
+	put(t, outside, "y", "y")
+	if err := os.Symlink(outside, filepath.Join(repo, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(repo, "inside"), filepath.Join(repo, "fine")); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{"inside": false, "fine": false, "link": true, "..": true, "../" + filepath.Base(outside): true, "absent": false, ".": false} {
+		if got := New().Escapes(repo, rel); got != want {
+			t.Errorf("Escapes(%q) = %v, want %v", rel, got, want)
+		}
+	}
+	if New().Escapes(filepath.Join(repo, "absent"), "inside") {
+		t.Error("a repository that is not there has nothing to escape")
+	}
+}
