@@ -95,7 +95,11 @@ func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 		}
 		lines = append(lines, tooling.InFolder(service, more)...)
 	}
-	return lines, nil
+	tracked, err := a.tree.Tracked(repo)
+	if err != nil {
+		return nil, err
+	}
+	return append(lines, tooling.UnlistedFolders(tracked, services)...), nil
 }
 
 // Auditor answers the question of the tooling-guard hook: does the repository

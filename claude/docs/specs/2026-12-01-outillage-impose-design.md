@@ -161,6 +161,7 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 - Codes : 0 `PASS` ; 1 `FAIL` (au moins un `MISSING`) ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`) : `stack.toml` illisible, valeur ou clé inconnue, dispense périmée, mise introuvable.
 - Sans `stack.toml` : une seule ligne `MISSING stack.toml: lancer repo-init`, puis `FAIL`, code 1.
 - Monorepo : les lignes de la racine, puis celles de chaque dossier de `config_roots`, préfixées par le dossier. `FAIL` dès qu'un dossier échoue.
+- Monorepo, dossier hors `config_roots` : tout autre dossier que la racine, que les dossiers de `config_roots` et que ce qui est sous l'un d'eux, qui porte un `stack.toml` ou une configuration mise (`mise.toml`, `.mise.toml`, `.config/mise.toml`, `mise/config.toml`) suivi par git, donne une ligne `MISSING <dossier>/config_roots: folder not listed in config_roots of the root mise.toml`, donc `FAIL` : sans elle ce dossier ne serait jamais audité. Seuls les fichiers suivis comptent, pas ceux qu'ignore git ; un dossier sans fichier de configuration n'est pas détecté, l'audit ne devine pas ce qu'est un service.
 - La commande ne modifie rien et ne lance aucune tâche du dépôt. Elle interroge mise pour la configuration résolue, en déclarant le dossier de confiance pour ce seul appel ; si mise ne peut pas la résoudre (include `git::` jamais récupéré et pas de réseau), c'est une erreur, code 2, qui dit laquelle.
 
 ### `harness hook tooling-guard`

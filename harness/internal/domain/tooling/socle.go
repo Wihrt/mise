@@ -363,3 +363,49 @@ func globRegexp(pattern string) *regexp.Regexp {
 	quoted = strings.ReplaceAll(quoted, `\*`, "[^:]*")
 	return regexp.MustCompile("^" + quoted + "$")
 }
+
+// UnlistedFolders are the folders of a monorepo that hold a tracked stack.toml
+// or mise configuration (mise.toml, .mise.toml, .config/mise.toml,
+// mise/config.toml) without being the root or a service of config_roots, or
+// under one. Each is a MISSING line: such a folder would otherwise go unaudited.
+// A folder with no configuration file is not a service as far as the audit can tell.
+func UnlistedFolders(tracked, services []string) []Line {
+	seen := map[string]bool{}
+	for _, f := range tracked {
+		if folder, ok := configFolder(f); ok && folder != "." && !within(folder, services) {
+			seen[folder] = true
+		}
+	}
+	var lines []Line
+	for _, folder := range sortedKeys(seen) {
+		lines = append(lines, Line{Kind: Missing, Requirement: folder + "/config_roots",
+			Detail: "folder not listed in config_roots of the root mise.toml"})
+	}
+	return lines
+}
+
+// configFolder is the folder a tracked file configures, when it is a stack.toml or a mise configuration.
+func configFolder(file string) (string, bool) {
+	dir, base := path.Dir(file), path.Base(file)
+	if base == "stack.toml" || base == ".mise.toml" || base == "mise.toml" && path.Base(dir) != ".config" {
+		return dir, true
+	}
+	if base == "mise.toml" || base == "config.toml" && path.Base(dir) == "mise" {
+		return path.Dir(dir), true
+	}
+	return "", false
+}
+
+// within reports a folder that is one of the services or under one.
+func within(folder string, services []string) bool {
+	return slices.ContainsFunc(services, func(s string) bool { return folder == s || strings.HasPrefix(folder, s+"/") })
+}
+
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}

@@ -246,7 +246,12 @@ func TestRunWalksAMonorepo(t *testing.T) {
 		{"config_roots is not valid", folderDecls{"r": root}, func(f *fakeTree) { f.roots = []string{"../out"} }, 2,
 			"ERROR: config_roots entry", ""},
 		{"monorepo_root is unreadable", folderDecls{"r": root}, func(f *fakeTree) { f.monoErr = boom }, 2, "ERROR: boom", ""},
-		{"a single layout is not walked", folderDecls{"r": goDecl(allTests), "r/a": partial}, func(f *fakeTree) { f.monorepo = false }, 0,
+		{"a folder with a config outside config_roots", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": goDecl(allTests)},
+			func(f *fakeTree) { f.tracked = append(f.tracked, "c/stack.toml", "a/mise.toml", "b/x/stack.toml") }, 1,
+			"MISSING c/config_roots: folder not listed in config_roots of the root mise.toml\nFAIL\n", "MISSING a/"},
+		{"tracked files cannot be read", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": goDecl(allTests)},
+			func(f *fakeTree) { f.trackErr = boom }, 2, "ERROR: boom", ""},
+		{"a single layout is not walked", folderDecls{"r": goDecl(allTests), "r/a": partial}, func(f *fakeTree) { f.monorepo = false; f.tracked = append(f.tracked, "c/stack.toml") }, 0,
 			"OK unit\nPASS\n", "a/"},
 	}
 	for _, tt := range tests {

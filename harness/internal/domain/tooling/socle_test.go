@@ -388,3 +388,45 @@ func TestReached(t *testing.T) {
 		})
 	}
 }
+
+func TestUnlistedFolders(t *testing.T) {
+	const detail = "folder not listed in config_roots of the root mise.toml"
+	svc := []string{"orders", "billing"}
+	tests := []struct {
+		name    string
+		tracked []string
+		want    []string
+	}{
+		{"listed services only", []string{"mise.toml", "stack.toml", "orders/stack.toml", "orders/mise.toml", "billing/.mise.toml"}, nil},
+		{"unlisted with stack.toml", []string{"svc3/stack.toml"}, []string{"svc3"}},
+		{"unlisted with mise.toml only", []string{"svc3/mise.toml"}, []string{"svc3"}},
+		{"unlisted with .mise.toml", []string{"svc3/.mise.toml"}, []string{"svc3"}},
+		{"unlisted with .config/mise.toml", []string{"svc3/.config/mise.toml"}, []string{"svc3"}},
+		{"unlisted with mise/config.toml", []string{"svc3/mise/config.toml"}, []string{"svc3"}},
+		{"nested folder of a listed service", []string{"orders/tools/stack.toml", "orders/a/b/mise.toml"}, nil},
+		{"a folder that only starts like a service", []string{"orders-old/stack.toml"}, []string{"orders-old"}},
+		{"nested unlisted folder", []string{"libs/x/stack.toml"}, []string{"libs/x"}},
+		{"the root files", []string{"stack.toml", "mise.toml", ".mise.toml", ".config/mise.toml", "mise/config.toml"}, nil},
+		{"a bare folder", []string{"svc3/main.go", "svc3/README.md"}, nil},
+		{"other files of the same names", []string{"svc3/config.toml", "svc3/other/config.toml", "svc3/stack.toml.bak", "svc3/xmise.toml"}, nil},
+		{"several, once each and sorted", []string{"z/stack.toml", "z/mise.toml", "a/mise.toml", "m/.config/mise.toml"}, []string{"a", "m", "z"}},
+		{"nothing tracked", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var want []Line
+			for _, f := range tt.want {
+				want = append(want, Line{Missing, f + "/config_roots", detail})
+			}
+			if got := UnlistedFolders(tt.tracked, svc); !reflect.DeepEqual(got, want) {
+				t.Errorf("UnlistedFolders = %v, want %v", got, want)
+			}
+		})
+	}
+	if got := UnlistedFolders([]string{"svc3/stack.toml"}, nil); len(got) != 1 {
+		t.Errorf("without services every folder is unlisted: %v", got)
+	}
+	if got := UnlistedFolders([]string{"svc3/stack.toml"}, svc); got[0].String() != "MISSING svc3/config_roots: "+detail {
+		t.Errorf("line = %q", got[0])
+	}
+}
