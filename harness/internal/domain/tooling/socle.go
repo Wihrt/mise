@@ -1,0 +1,373 @@
+package tooling
+
+import (
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Param is an argument (Kind "arg") or an option (Kind "flag") of a task's usage
+// spec. Env is the variable it is bound to, empty when it is bound to none.
+type Param struct {
+	Kind string
+	Name string
+	Env  string
+}
+
+// Task is a mise task as the resolved configuration describes it.
+type Task struct {
+	Name        string
+	Description string
+	Depends     []string // raw patterns, `*` and `**` jokers included
+	DependsPost []string
+	Runs        []string // the tasks named by the entries of `run`
+	Params      []Param
+}
+
+// Tool is a tool of [tools] with the version the configuration asks for and the one it resolved to.
+type Tool struct {
+	Name      string
+	Requested string
+	Resolved  string
+	Installed bool
+}
+
+// MiseConfig is what mise resolves for a folder.
+type MiseConfig struct {
+	Tools []Tool
+	Tasks map[string]Task
+	Docs  string // the task documentation mise generates
+}
+
+// Hook is a prek hook: the repository it comes from ("builtin", "local" or a URL), its id and its entry.
+type Hook struct {
+	Repo  string
+	ID    string
+	Entry string
+}
+
+const miseRunPrefix = "mise run "
+
+// The files the socle looks for at the root of a folder.
+var (
+	miseFiles    = []string{"mise.toml", ".config/mise.toml", ".mise.toml"}
+	prekFiles    = []string{"prek.toml", ".pre-commit-config.yaml", ".pre-commit-config.yml"}
+	legacyFiles  = []string{"Makefile", "Taskfile.yml", "Taskfile.yaml", "justfile"}
+	renovateFile = []string{
+		"renovate.json", "renovate.json5", ".renovaterc", ".renovaterc.json",
+		".github/renovate.json", ".github/renovate.json5", ".gitlab/renovate.json", ".gitlab/renovate.json5",
+	}
+	requiredTasks = []string{"setup", "lint", "test", "check"}
+	adrRecord     = regexp.MustCompile(`^\d{4}-.+\.md$`)
+)
+
+// MiseFiles are the names under which a mise configuration is looked for at the root.
+func MiseFiles() []string { return slices.Clone(miseFiles) }
+
+// PrekFiles are the names under which a prek configuration is looked for at the root, in prek's order.
+func PrekFiles() []string { return slices.Clone(prekFiles) }
+
+// verdict makes the line of a requirement from what is wrong with it.
+func verdict(requirement string, problems []string) Line {
+	if len(problems) == 0 {
+		return Line{Kind: OK, Requirement: requirement}
+	}
+	return Line{Kind: Missing, Requirement: requirement, Detail: strings.Join(problems, "; ")}
+}
+
+// MiseToml: a mise configuration exists, with the tasks setup, lint, test and check.
+func MiseToml(present bool, tasks map[string]Task) Line {
+	if !present {
+		return verdict("mise.toml", []string{"none of mise.toml, .config/mise.toml, .mise.toml"})
+	}
+	var absent []string
+	for _, name := range requiredTasks {
+		if _, ok := tasks[name]; !ok {
+			absent = append(absent, name)
+		}
+	}
+	if len(absent) == 0 {
+		return verdict("mise.toml", nil)
+	}
+	return verdict("mise.toml", []string{"no task " + strings.Join(absent, ", ")})
+}
+
+// exact is a version no tool update can move: the configuration asks for what
+// it resolved to. A tool mise has not installed resolves to what is asked
+// whatever it is (`24` stays `24`), so it must at least read as major.minor.patch.
+func exact(t Tool) bool {
+	if t.Requested == "" || t.Requested != t.Resolved || t.Requested == "latest" || strings.ContainsAny(t.Requested, "^~<>=*| ") {
+		return false
+	}
+	return t.Installed || strings.Count(t.Requested, ".") >= 2
+}
+
+// Tools: every tool of [tools] has an exact version.
+func Tools(tools []Tool) Line {
+	var loose []string
+	for _, t := range tools {
+		if !exact(t) {
+			loose = append(loose, t.Name+` = "`+t.Requested+`"`)
+		}
+	}
+	slices.Sort(loose)
+	if len(loose) == 0 {
+		return verdict("tools", nil)
+	}
+	return verdict("tools", []string{"not pinned to an exact version: " + strings.Join(loose, ", ")})
+}
+
+// sortedNames are the task names in a stable order.
+func sortedNames(tasks map[string]Task) []string {
+	names := make([]string, 0, len(tasks))
+	for name := range tasks {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// TaskDocs: every task has a description, and MISE.md is what mise generates.
+func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool) Line {
+	var problems []string
+	var bare []string
+	for _, name := range sortedNames(tasks) {
+		if strings.TrimSpace(tasks[name].Description) == "" {
+			bare = append(bare, name)
+		}
+	}
+	if len(bare) > 0 {
+		problems = append(problems, "no description: "+strings.Join(bare, ", "))
+	}
+	switch {
+	case !docPresent:
+		problems = append(problems, "MISE.md is absent: mise generate task-docs")
+	case doc != generated:
+		problems = append(problems, "MISE.md is not what mise generate task-docs prints")
+	}
+	return verdict("tasks", problems)
+}
+
+// TaskArgs: every argument and option of a usage spec is bound to an environment variable.
+func TaskArgs(tasks map[string]Task) Line {
+	var problems []string
+	for _, name := range sortedNames(tasks) {
+		var unbound []string
+		for _, p := range tasks[name].Params {
+			if p.Env == "" {
+				unbound = append(unbound, p.Kind+" "+p.Name)
+			}
+		}
+		if len(unbound) > 0 {
+			problems = append(problems, "task "+name+": no env= on "+strings.Join(unbound, ", "))
+		}
+	}
+	return verdict("arguments", problems)
+}
+
+// ADR: .adr-dir names a directory that tracks at least one decision record (NNNN-*.md).
+func ADR(adrDir string, present bool, tracked []string) Line {
+	if !present {
+		return verdict("adr", []string{".adr-dir is absent"})
+	}
+	dir := path.Clean(strings.TrimSpace(adrDir))
+	if dir == "." || strings.HasPrefix(dir, "/") {
+		return verdict("adr", []string{".adr-dir does not name a directory of the repository"})
+	}
+	for _, f := range tracked {
+		rest, ok := strings.CutPrefix(f, dir+"/")
+		if ok && adrRecord.MatchString(rest) {
+			return verdict("adr", nil)
+		}
+	}
+	return verdict("adr", []string{"no decision record NNNN-*.md tracked in " + dir})
+}
+
+// DocsReadme: docs/README.md exists.
+func DocsReadme(present bool) Line {
+	if !present {
+		return verdict("docs/README.md", []string{"absent"})
+	}
+	return verdict("docs/README.md", nil)
+}
+
+// isPrek tells whether a tool name is prek, whatever its backend (prek, aqua:j178/prek, cargo:prek).
+func isPrek(name string) bool {
+	return name == "prek" || strings.HasSuffix(name, "/prek") || strings.HasSuffix(name, ":prek")
+}
+
+// Prek: a configuration prek reads, and prek pinned in [tools].
+func Prek(configured bool, tools []Tool) Line {
+	var problems []string
+	if !configured {
+		problems = append(problems, "no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml")
+	}
+	pinned, found := false, false
+	for _, t := range tools {
+		if isPrek(t.Name) {
+			found = true
+			pinned = pinned || exact(t)
+		}
+	}
+	switch {
+	case !found:
+		problems = append(problems, "prek is not in [tools]")
+	case !pinned:
+		problems = append(problems, "prek is not pinned to an exact version")
+	}
+	return verdict("prek", problems)
+}
+
+// HookTask is the task a local hook runs (`mise run <task>`).
+func HookTask(h Hook) (string, bool) {
+	if h.Repo != "local" {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(h.Entry, miseRunPrefix)
+	fields := strings.Fields(rest)
+	if !ok || len(fields) == 0 {
+		return "", false
+	}
+	return fields[0], true
+}
+
+// LocalHooks: every local hook runs a mise task.
+func LocalHooks(hooks []Hook) Line {
+	var bad []string
+	for _, h := range hooks {
+		if _, ok := HookTask(h); h.Repo == "local" && !ok {
+			bad = append(bad, h.ID)
+		}
+	}
+	if len(bad) == 0 {
+		return verdict("hooks", nil)
+	}
+	return verdict("hooks", []string{"local hooks whose entry is not `mise run <task>`: " + strings.Join(bad, ", ")})
+}
+
+func validatesRenovate(h Hook) bool {
+	if task, ok := HookTask(h); ok {
+		return strings.Contains(h.ID, "renovate") || strings.Contains(task, "renovate")
+	}
+	return h.Repo != "local" && h.ID == "renovate-config-validator"
+}
+
+// Renovate: a Renovate configuration is tracked, and a hook validates it.
+func Renovate(tracked []string, hooks []Hook) Line {
+	if !slices.ContainsFunc(tracked, func(f string) bool { return slices.Contains(renovateFile, f) }) {
+		return verdict("renovate", []string{"no Renovate configuration file (renovate.json, .github/renovate.json, ...)"})
+	}
+	if !slices.ContainsFunc(hooks, validatesRenovate) {
+		return verdict("renovate", []string{"no prek hook validates the Renovate configuration (renovate-config-validator, or a local `mise run` hook)"})
+	}
+	return verdict("renovate", nil)
+}
+
+// Legacy: no legacy task runner is declared, none is tracked at the root.
+func Legacy(d Declaration, tracked []string) Line {
+	var problems []string
+	if len(d.LegacyTasks) > 0 {
+		problems = append(problems, "[legacy] tasks to move into mise.toml: "+strings.Join(d.LegacyTasks, ", "))
+	}
+	for _, f := range tracked {
+		if slices.Contains(legacyFiles, f) {
+			problems = append(problems, f+" is tracked")
+		}
+	}
+	return verdict("legacy", problems)
+}
+
+// Socle is the lines of the socle after the declaration, in the order of the spec's table.
+func Socle(d Declaration, in SocleFacts) []Line {
+	return []Line{
+		MiseToml(in.MisePresent, in.Mise.Tasks),
+		Tools(in.Mise.Tools),
+		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent),
+		TaskArgs(in.Mise.Tasks),
+		ADR(in.ADRDir, in.ADRDirPresent, in.Tracked),
+		DocsReadme(in.DocsReadme),
+		Prek(in.PrekPresent, in.Mise.Tools),
+		LocalHooks(in.Hooks),
+		Renovate(in.Tracked, in.Hooks),
+		Legacy(d, in.Tracked),
+	}
+}
+
+// SocleFacts is everything the socle rows judge.
+type SocleFacts struct {
+	Mise            MiseConfig
+	MisePresent     bool
+	DocsFile        string // content of MISE.md
+	DocsFilePresent bool
+	ADRDir          string // content of .adr-dir
+	ADRDirPresent   bool
+	DocsReadme      bool
+	PrekPresent     bool
+	Hooks           []Hook
+	Tracked         []string
+}
+
+// Reached are the tasks that run when `entry` runs, or when a local hook runs:
+// through depends, depends_post and the task entries of run, transitively.
+// A task a script calls is not among them.
+func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool {
+	reached := map[string]bool{}
+	queue := []string{entry}
+	for _, h := range hooks {
+		if task, ok := HookTask(h); ok {
+			queue = append(queue, task)
+		}
+	}
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		task, ok := tasks[name]
+		if !ok || reached[name] {
+			continue
+		}
+		reached[name] = true
+		queue = append(queue, expand(task.Depends, tasks)...)
+		queue = append(queue, expand(task.DependsPost, tasks)...)
+		queue = append(queue, expand(task.Runs, tasks)...)
+	}
+	return reached
+}
+
+// expand turns references (a name, possibly followed by arguments, or a pattern) into task names.
+func expand(refs []string, tasks map[string]Task) []string {
+	var names []string
+	for _, ref := range refs {
+		fields := strings.Fields(ref)
+		if len(fields) == 0 {
+			continue
+		}
+		pattern := globRegexp(fields[0])
+		for _, name := range sortedNames(tasks) {
+			if pattern.MatchString(name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// globRegexp reads a task reference as mise does: `*` stands for any characters
+// within a `:`-separated segment, `**` for any characters at all.
+func globRegexp(pattern string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(pattern); i++ {
+		switch {
+		case strings.HasPrefix(pattern[i:], "**"):
+			b.WriteString(".*")
+			i++
+		case pattern[i] == '*':
+			b.WriteString("[^:]*")
+		default:
+			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
+		}
+	}
+	b.WriteString("$")
+	return regexp.MustCompile(b.String())
+}

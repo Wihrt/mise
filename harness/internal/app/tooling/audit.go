@@ -20,18 +20,32 @@ type Tree interface {
 	Tracked(repo string) ([]string, error)
 	Exists(repo, rel string) bool
 	MonorepoRoot(repo string) (bool, error)
+	// Read is the content of a file at the root; false when it is absent.
+	Read(repo, rel string) (string, bool, error)
+}
+
+// Mise resolves the mise configuration of a folder.
+type Mise interface {
+	Config(dir string) (tooling.MiseConfig, error)
+}
+
+// Prek reads the hooks of the folder's prek configuration; false when it has none.
+type Prek interface {
+	Read(repo string) ([]tooling.Hook, bool, error)
 }
 
 // Audit judges a repository.
 type Audit struct {
 	declarations Declarations
 	tree         Tree
+	mise         Mise
+	prek         Prek
 	out          io.Writer
 }
 
 // New builds the audit.
-func New(declarations Declarations, tree Tree, out io.Writer) *Audit {
-	return &Audit{declarations: declarations, tree: tree, out: out}
+func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writer) *Audit {
+	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out}
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
@@ -46,18 +60,28 @@ func (a *Audit) Run(repo string) int {
 	if err := d.Validate(); err != nil {
 		return a.fail(err)
 	}
-	coherence, err := a.coherence(repo, d)
+	tracked, err := a.tree.Tracked(repo)
+	if err != nil {
+		return a.fail(err)
+	}
+	coherence, err := a.coherence(repo, d, tracked)
+	if err != nil {
+		return a.fail(err)
+	}
+	socle, err := a.socleFacts(repo, tracked)
 	if err != nil {
 		return a.fail(err)
 	}
 	lines := []tooling.Line{{Kind: tooling.OK, Requirement: "stack.toml"}}
 	lines = append(lines, coherence...)
-	lines = append(lines, tooling.Needs(d)...)
+	lines = append(lines, tooling.Socle(d, socle)...)
+	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
+	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
 	return a.report(lines)
 }
 
-func (a *Audit) coherence(repo string, d tooling.Declaration) ([]tooling.Line, error) {
-	facts, err := a.facts(repo)
+func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
+	facts, err := a.facts(repo, tracked)
 	if err != nil {
 		return nil, err
 	}
@@ -72,11 +96,7 @@ func (a *Audit) coherence(repo string, d tooling.Declaration) ([]tooling.Line, e
 	return lines, nil
 }
 
-func (a *Audit) facts(repo string) (tooling.Facts, error) {
-	tracked, err := a.tree.Tracked(repo)
-	if err != nil {
-		return tooling.Facts{}, err
-	}
+func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
 	monorepo, err := a.tree.MonorepoRoot(repo)
 	if err != nil {
 		return tooling.Facts{}, err
@@ -91,6 +111,32 @@ func (a *Audit) facts(repo string) (tooling.Facts, error) {
 		if path.Base(f) == "Chart.yaml" {
 			facts.Chart = true
 		}
+	}
+	return facts, nil
+}
+
+// socleFacts gathers what the rows of the socle judge: files of the repository,
+// the configuration mise resolves, the hooks prek runs.
+func (a *Audit) socleFacts(repo string, tracked []string) (tooling.SocleFacts, error) {
+	facts := tooling.SocleFacts{
+		DocsReadme: a.tree.Exists(repo, "docs/README.md"),
+		Tracked:    tracked,
+	}
+	for _, name := range tooling.MiseFiles() {
+		facts.MisePresent = facts.MisePresent || a.tree.Exists(repo, name)
+	}
+	var err error
+	if facts.Mise, err = a.mise.Config(repo); err != nil {
+		return facts, err
+	}
+	if facts.DocsFile, facts.DocsFilePresent, err = a.tree.Read(repo, "MISE.md"); err != nil {
+		return facts, err
+	}
+	if facts.ADRDir, facts.ADRDirPresent, err = a.tree.Read(repo, ".adr-dir"); err != nil {
+		return facts, err
+	}
+	if facts.Hooks, facts.PrekPresent, err = a.prek.Read(repo); err != nil {
+		return facts, err
 	}
 	return facts, nil
 }

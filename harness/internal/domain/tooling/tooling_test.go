@@ -87,19 +87,54 @@ func TestRequired(t *testing.T) {
 
 func TestNeeds(t *testing.T) {
 	d := goDecl()
-	d.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "x"}, Architecture: {Tool: "only a tool"}, Mutation: {Task: " \t"}}
+	d.Tests = map[Need]Entry{
+		Unit:         {Task: "t", Tool: "x"},
+		Architecture: {Tool: "only a tool"},
+		Mutation:     {Task: " \t"},
+	}
 	d.Exceptions = map[Need]string{Acceptance: "why"}
+	tasks := map[string]Task{"t": {}}
 	want := []Line{
 		{OK, "unit", ""},
 		{Missing, "architecture", "no [tests.architecture] entry naming a task"},
 		{Accepted, "acceptance", "why"},
 		{Missing, "mutation", "no [tests.mutation] entry naming a task"},
 	}
-	if got := Needs(d); !reflect.DeepEqual(got, want) {
+	if got := Needs(d, tasks, map[string]bool{"t": true}); !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs = %v, want %v", got, want)
 	}
-	if got := Needs(Declaration{}); len(got) != 0 {
+	if got := Needs(Declaration{}, nil, nil); len(got) != 0 {
 		t.Errorf("Needs without requirement = %v", got)
+	}
+}
+
+func TestNeedsWiring(t *testing.T) {
+	d := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}}}
+	tasks := map[string]Task{"t": {}, "m": {}}
+	tests := []struct {
+		name    string
+		tasks   map[string]Task
+		reached map[string]bool
+		want    []Line
+	}{
+		{"both reached", tasks, map[string]bool{"t": true, "m": true}, []Line{{OK, "unit", ""}, {OK, "mutation", ""}}},
+		{"one does not exist", map[string]Task{"t": {}}, map[string]bool{"t": true, "m": true}, []Line{
+			{OK, "unit", ""}, {Missing, "mutation", "task m does not exist"}}},
+		{"one not reached", tasks, map[string]bool{"t": true}, []Line{
+			{OK, "unit", ""}, {Missing, "mutation", "task m is not reached by check or a hook"}}},
+		{"existence is judged before reach", map[string]Task{}, map[string]bool{"t": true}, []Line{
+			{Missing, "unit", "task t does not exist"}, {Missing, "mutation", "task m does not exist"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Needs(d, tt.tasks, tt.reached); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Needs = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	padded := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: " t "}, Mutation: {Task: "m"}}}
+	if got := Needs(padded, tasks, map[string]bool{"t": true, "m": true}); !Verdict(got) {
+		t.Errorf("a task name padded with blanks is not found: %v", got)
 	}
 }
 
@@ -107,7 +142,8 @@ func TestNeedsIgnoresTool(t *testing.T) {
 	a, b := goDecl(), goDecl()
 	a.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "a"}}
 	b.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "b"}}
-	if !reflect.DeepEqual(Needs(a), Needs(b)) {
+	tasks, reached := map[string]Task{"t": {}}, map[string]bool{"t": true}
+	if !reflect.DeepEqual(Needs(a, tasks, reached), Needs(b, tasks, reached)) {
 		t.Error("tool changed the result")
 	}
 }

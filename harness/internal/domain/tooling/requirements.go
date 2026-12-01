@@ -16,9 +16,10 @@ func Required(d Declaration) []Need {
 	return nil
 }
 
-// Needs is one line per required need: accepted by an exception, OK when its
-// entry names a task, MISSING otherwise.
-func Needs(d Declaration) []Line {
+// Needs is one line per required need: accepted by an exception; MISSING when
+// its entry names no task, a task mise does not know, or a task neither `check`
+// nor a hook reaches; OK otherwise. reached is the result of Reached.
+func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line {
 	var lines []Line
 	for _, need := range Required(d) {
 		name := string(need)
@@ -26,11 +27,18 @@ func Needs(d Declaration) []Line {
 			lines = append(lines, Line{Kind: Accepted, Requirement: name, Detail: reason})
 			continue
 		}
-		if strings.TrimSpace(d.Tests[need].Task) == "" {
+		task := strings.TrimSpace(d.Tests[need].Task)
+		_, exists := tasks[task]
+		switch {
+		case task == "":
 			lines = append(lines, Line{Kind: Missing, Requirement: name, Detail: "no [tests." + name + "] entry naming a task"})
-			continue
+		case !exists:
+			lines = append(lines, Line{Kind: Missing, Requirement: name, Detail: "task " + task + " does not exist"})
+		case !reached[task]:
+			lines = append(lines, Line{Kind: Missing, Requirement: name, Detail: "task " + task + " is not reached by check or a hook"})
+		default:
+			lines = append(lines, Line{Kind: OK, Requirement: name})
 		}
-		lines = append(lines, Line{Kind: OK, Requirement: name})
 	}
 	return lines
 }

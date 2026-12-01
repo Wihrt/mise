@@ -1,0 +1,146 @@
+package prek
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain/tooling"
+)
+
+const yamlConfig = `repos:
+  - repo: builtin
+    hooks:
+      - id: trailing-whitespace
+  - repo: https://github.com/renovatebot/pre-commit-hooks
+    rev: 45.5.0
+    hooks:
+      - id: renovate-config-validator
+  - repo: local
+    hooks:
+      - id: mise-lint
+        name: mise lint
+        entry: mise run lint
+        language: system
+      - id: second
+        entry: ./x.sh
+`
+
+const tomlConfig = `[[repos]]
+repo = "builtin"
+hooks = [{ id = "trailing-whitespace" }]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "mise-lint"
+entry = "mise run lint"
+`
+
+var (
+	yamlHooks = []tooling.Hook{
+		{Repo: "builtin", ID: "trailing-whitespace"},
+		{Repo: "https://github.com/renovatebot/pre-commit-hooks", ID: "renovate-config-validator"},
+		{Repo: "local", ID: "mise-lint", Entry: "mise run lint"},
+		{Repo: "local", ID: "second", Entry: "./x.sh"},
+	}
+	tomlHooks = []tooling.Hook{
+		{Repo: "builtin", ID: "trailing-whitespace"},
+		{Repo: "local", ID: "mise-lint", Entry: "mise run lint"},
+	}
+)
+
+func TestDecode(t *testing.T) {
+	tests := []struct {
+		name, file, data string
+		want             []tooling.Hook
+		err              bool
+	}{
+		{"yaml", ".pre-commit-config.yaml", yamlConfig, yamlHooks, false},
+		{"yml", ".pre-commit-config.yml", yamlConfig, yamlHooks, false},
+		{"toml", "prek.toml", tomlConfig, tomlHooks, false},
+		{"yaml without repos", ".pre-commit-config.yaml", "exclude: x\n", nil, false},
+		{"toml without repos", "prek.toml", "exclude = 'x'\n", nil, false},
+		{"invalid yaml", ".pre-commit-config.yaml", "repos: [\n", nil, true},
+		{"yaml of the wrong shape", ".pre-commit-config.yaml", "repos: 3\n", nil, true},
+		{"invalid toml", "prek.toml", "repos = [", nil, true},
+		{"toml is not read as yaml", "prek.toml", yamlConfig, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Decode(tt.file, []byte(tt.data))
+			if (err != nil) != tt.err {
+				t.Fatalf("err = %v, want error: %v", err, tt.err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("hooks = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func put(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRead(t *testing.T) {
+	t.Run("none", func(t *testing.T) {
+		hooks, found, err := New().Read(t.TempDir())
+		if hooks != nil || found || err != nil {
+			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		}
+	})
+	t.Run("yaml", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, ".pre-commit-config.yaml", yamlConfig)
+		hooks, found, err := New().Read(dir)
+		if !reflect.DeepEqual(hooks, yamlHooks) || !found || err != nil {
+			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		}
+	})
+	t.Run("yml", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, ".pre-commit-config.yml", yamlConfig)
+		if hooks, found, err := New().Read(dir); !reflect.DeepEqual(hooks, yamlHooks) || !found || err != nil {
+			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		}
+	})
+	t.Run("toml", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, "prek.toml", tomlConfig)
+		if hooks, found, err := New().Read(dir); !reflect.DeepEqual(hooks, tomlHooks) || !found || err != nil {
+			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		}
+	})
+	t.Run("prek.toml wins over the yaml file, as in prek", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, ".pre-commit-config.yaml", yamlConfig)
+		put(t, dir, "prek.toml", tomlConfig)
+		if hooks, _, _ := New().Read(dir); !reflect.DeepEqual(hooks, tomlHooks) {
+			t.Errorf("Read = %v", hooks)
+		}
+	})
+	t.Run("an unreadable file is an error naming it", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, ".pre-commit-config.yaml", "repos: [\n")
+		_, found, err := New().Read(dir)
+		if found || err == nil || !strings.Contains(err.Error(), ".pre-commit-config.yaml") {
+			t.Errorf("Read = %v, %v", found, err)
+		}
+	})
+	t.Run("a folder with the name of a config is an error", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "prek.toml"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := New().Read(dir); found || err == nil {
+			t.Errorf("Read = %v, %v", found, err)
+		}
+	})
+}

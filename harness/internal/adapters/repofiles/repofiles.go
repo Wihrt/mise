@@ -4,7 +4,9 @@ package repofiles
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,4 +59,16 @@ func (*Files) MonorepoRoot(repo string) (bool, error) {
 		return cfg.MonorepoRoot, nil
 	}
 	return false, nil
+}
+
+// Read is the content of the file at rel under repo, and false when there is none.
+func (*Files) Read(repo, rel string) (string, bool, error) {
+	data, err := os.ReadFile(filepath.Join(repo, rel)) //nolint:gosec // G304: the audit reads the repository it judges
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("%s: %w", rel, err)
+	}
+	return string(data), true, nil
 }

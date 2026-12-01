@@ -88,3 +88,21 @@ func TestMonorepoRoot(t *testing.T) {
 		}
 	})
 }
+
+func TestRead(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".adr-dir", "docs/adr\n")
+	put(t, dir, "empty", "")
+	if got, ok, err := New().Read(dir, ".adr-dir"); err != nil || !ok || got != "docs/adr\n" {
+		t.Errorf("Read = %q, %v, %v", got, ok, err)
+	}
+	if got, ok, err := New().Read(dir, "empty"); err != nil || !ok || got != "" {
+		t.Errorf("empty file: Read = %q, %v, %v", got, ok, err)
+	}
+	if got, ok, err := New().Read(dir, "absent"); err != nil || ok || got != "" {
+		t.Errorf("absent file: Read = %q, %v, %v", got, ok, err)
+	}
+	if _, _, err := New().Read(dir, "."); err == nil {
+		t.Error("a directory is not readable as a file: want an error")
+	}
+}
