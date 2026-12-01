@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -125,4 +126,22 @@ func TestOUT006_PASS_ExceptionOfARequiredNeedIsAcceptedWithItsReason(t *testing.
 		t.Errorf("a MISSING line is printed:\n%s", out)
 	}
 	ends(t, code, out, 0, "PASS")
+}
+
+func TestOUT014_AnUntrackedToolingFileDoesNotCount(t *testing.T) {
+	for _, name := range []string{"stack.toml", "MISE.md", "docs/README.md"} {
+		t.Run(name, func(t *testing.T) {
+			dir := tooledRepo(t, "go")
+			run1(t, dir, "git", "rm", "-q", "--cached", name)
+			if !exists(filepath.Join(dir, name)) {
+				t.Fatalf("%s must stay on disk", name)
+			}
+
+			code, out := tooling(t, dir)
+			if !hasLine(out, "MISSING", name) {
+				t.Errorf("no MISSING line names %s:\n%s", name, out)
+			}
+			ends(t, code, out, 1, "FAIL")
+		})
+	}
 }
