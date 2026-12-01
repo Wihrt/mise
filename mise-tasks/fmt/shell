@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 #MISE description="Format the mise task files, their libraries and the hook scripts with shfmt (the shfmt git hook; the style is in .editorconfig)"
 set -euo pipefail
-git ls-files -z 'mise-tasks/*' 'claude/hooks/*.sh' | xargs -0 shfmt -w "$@"
+git ls-files -z 'mise-tasks/*' 'claude/hooks/*.sh' 'claude/skills/**/mise-tasks/*' ':(exclude)*<chart>' | xargs -0 shfmt -w "$@"

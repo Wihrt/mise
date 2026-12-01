@@ -1,9 +1,10 @@
 # Fragment: merge into the mise.toml at the root of a monorepo, never replace it (skill repo-tooling, section Monorepo).
-# This fragment REPLACES the root `test` and `check` of templates/mise.toml (remove those two there).
+# This fragment REPLACES the root `test` and `check` of templates/mise.toml (remove those two there); the tasks that run commands
+# stay the files of templates/mise-tasks/.
 # Each service keeps its own mise.toml (its [tools], its tasks, a `check`); the root aggregates them.
-# The root takes the [tools] and [env] of the mutation common part (a copy of mutation-go.toml's), not the services.
+# The root takes the [tools] and [env] of the mutation common part (a copy of templates/mutation/mise.toml), not the services.
 # Each service also pins prek in its [tools] and has its own .pre-commit-config.yaml (from pre-commit-config.service.yaml).
-# Each service keeps its [tasks.mutation] (from its fragment) and the check of templates/mise.toml (lint, test, mutation).
+# Each service keeps its [tasks.mutation] (from templates/mutation/mise.toml) and the check of templates/mise.toml (lint, test, mutation).
 
 monorepo_root = true
 

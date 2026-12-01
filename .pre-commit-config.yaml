@@ -61,13 +61,13 @@ repos:
         language: system
         pass_filenames: false
         # The task files (no extension) under mise-tasks/, the global tasks and the hook scripts.
-        files: ^(mise-tasks/|tasks/|\.config/lint-harness$|claude/hooks/.*\.sh$)
+        files: ^(mise-tasks/|tasks/|\.config/lint-harness$|claude/hooks/.*\.sh$|claude/skills/.*/mise-tasks/)
       - id: fmt-shell
         name: fmt:shell
         entry: mise run fmt:shell
         language: system
         pass_filenames: false
-        files: ^(mise-tasks/|claude/hooks/.*\.sh$|\.editorconfig$)
+        files: ^(mise-tasks/|claude/hooks/.*\.sh$|claude/skills/.*/mise-tasks/|\.editorconfig$)
       - id: lint-ci
         name: lint:ci
         entry: mise run lint:ci

@@ -1,111 +1,25 @@
-# Template: merge into the repo's mise.toml, never replace it. Keep every existing
-# tool and task; pin versions exactly (check with `mise ls-remote <tool>`).
+# Template: copy it as the repo's mise.toml, or merge it into the existing one (keep every tool and task).
+# Pin versions exactly (check with `mise ls-remote <tool>`). This file keeps the tools and the tasks that
+# only compose others; every task that runs a command is a file under mise-tasks/ (ADR 0006).
 [tools]
 cocogitto = "7.0.0"
 editorconfig-checker = "4.0.2"
 gitleaks = "8.30.1"
 prek = "0.5.12"
+shellcheck = "0.11.0"
+shfmt = "3.14.1"
 typos = "1.52.2"
-
-[env]
-# UV_PYTHON_PREFERENCE = "only-system"  # Python application: else uv picks its own Python over the pinned one
-
-[tasks.setup]
-description = "Install the git hooks"
-run = "prek install"
-
-[tasks.fmt]
-description = "Format the code (replace with the stack formatter)"
-run = "echo 'no formatter configured'"
-
-# lint = the pre-commit hooks: every lint:* task has its hook in .pre-commit-config.yaml.
-# no-commit-to-branch guards commits, not the tree (CI also runs on main).
-[tasks.lint]
-description = "Run every prek hook on the whole tree"
-run = "prek run --all-files --skip no-commit-to-branch"
+# UV_PYTHON_PREFERENCE = "only-system" under [env] for a Python application: else uv picks its own Python over the pinned one.
 
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
-# Each test:<ns> also writes a per-test report under .tdd/ (gitignored, see templates/gitignore):
-# `check` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own (for example .tdd/junit-<ns>.xml, passed with `--report` to harness gate), never a file another test task also writes.
-#   go:   mkdir -p .tdd && gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...   (gotestsum in [tools])
-#   py:   uv run pytest --junitxml=.tdd/junit.xml
-#   helm: mkdir -p .tdd && helm unittest -t JUnit -o .tdd/junit.xml <chart>
-#   tofu: tofu init -backend=false && mkdir -p .tdd && tofu test -json-into=.tdd/tofu.json
+# `check` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
+# (for example .tdd/junit-<ns>.xml, passed with `--report` to harness gate), never a file another test task also writes.
 [tasks.test]
 description = "Run every test:* task"
 depends = ["test:*"]
-# Application repo with a Dockerfile (verified 2026-11-18: Go 1.26.9, Python 3.13.18, uv 0.13.9, coverage.py 7.14.0,
-# Docker 29.1.3, Compose 2.40.3, mise 2026.11.9). `test` is the task `harness gate coverage --task test` receives.
-# Its `run` executes after every test:* task finished (skipped when one fails). Uncomment the `run` of your language:
-# go:
-# run = '''
-# set -eu
-# mkdir -p .tdd/cover
-# go tool covdata textfmt -i=.tdd/cover-raw/service,.tdd/cover-raw/tool -o .tdd/cover/go.txt
-# '''
-# py:
-# run = '''
-# set -eu
-# COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage combine .tdd/cover/raw
-# COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage lcov -o .tdd/cover/py.lcov
-# '''
 
-# Unit suites (test:go, test:py) are not instrumented and do not count; each task writes its own report.
-# Boundary tests: the TEST HELPER starts and stops the product (compose-dev); this task only prepares the
-# measure directories and runs the suite. Report .tdd/container.xml, as `repo-tooling` asks for container tests.
-# go (gotestsum in [tools]; every file of the ./test package starts with //go:build container; the tests wait for the product themselves):
-# [tasks."test:go"]
-# description = "Unit tests (not instrumented, not counted, no container)"
-# run = '''
-# set -eu
-# mkdir -p .tdd
-# gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...
-# '''
-# [tasks."test:container"]
-# description = "Boundary tests; the test helper starts and stops the product"
-# run = '''
-# set -eu
-# rm -rf .tdd/cover-raw
-# mkdir -p .tdd/cover-raw/service .tdd/cover-raw/tool bin
-# chmod 0777 .tdd/cover-raw/service
-# go build -cover -coverpkg=./... -o bin/tool ./cmd/tool
-# TOOL_BIN="$PWD/bin/tool" TOOL_COVERDIR="$PWD/.tdd/cover-raw/tool" gotestsum --junitfile .tdd/container.xml -- -tags container -count=1 ./test/...
-# '''
-# py (unit tests in tests/unit, boundary tests in tests/container, no testpaths; see UV_PYTHON_PREFERENCE under [env]):
-# [tasks."test:py"]
-# description = "Unit suite, not instrumented"
-# run = "uv run pytest -q tests/unit --junitxml=.tdd/junit.xml"
-# [tasks."test:container"]
-# description = "Boundary tests: the fixture starts the instrumented product; no conversion here"
-# run = '''
-# set -eu
-# rm -rf .tdd/cover
-# mkdir -p .tdd/cover/raw
-# chmod 0777 .tdd/cover/raw
-# uv run pytest -q tests/container --junitxml=.tdd/container.xml
-# '''
-
+# Needs [tasks.mutation]: copy the mutation/ part first. A repo with no Go, Python or Helm code (OpenTofu, Ansible)
+# drops { task = "mutation" } from the list.
 [tasks.check]
 description = "lint, test and mutation (CI entrypoint)"
-# Needs [tasks.mutation] (templates/mutation-*.toml): merge a Mutation fragment first.
-# A repo with no Mutation fragment (no Go, Python or Helm code: OpenTofu, Ansible) drops "mutation" from depends.
-depends = ["lint", "test", "mutation"]
-
-[tasks."lint:secrets"]
-description = "Scan the tree for secrets"
-run = "gitleaks git --no-banner --redact"  # git history only: `dir` scans ignored .venv/, node_modules/
-
-[tasks."lint:typos"]
-description = "Spell-check the tree"
-run = "typos"
-
-[tasks."lint:editorconfig"]
-description = "Check files against .editorconfig"
-run = "editorconfig-checker"
-
-# hook:* tasks are called only by hooks, never by lint/check (they need their argument).
-# prek passes the commit message file as the first argument of the hook entry.
-[tasks."hook:commit-msg"]
-description = "Check a commit message with cocogitto (commit-msg hook only)"
-usage = 'arg "<file>"'
-run = 'cog verify --file "$usage_file"'
+run = [{ tasks = ["lint", "test"] }, { task = "mutation" }]

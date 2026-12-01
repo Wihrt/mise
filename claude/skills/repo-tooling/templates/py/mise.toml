@@ -1,0 +1,2 @@
+# Python part: pytest-gremlins is not a mise tool, it is a pytest plugin in the dev group of pyproject.toml.
+# uv and python are pinned by the repo.

@@ -1,0 +1,6 @@
+# Go part: merge into the mise.toml. gotestsum is pinned by the repo (a version of its own).
+[tools]
+gotestsum = "1.13.0"
+
+[tools."github:go-gremlins/gremlins"]
+version = "0.6.0"

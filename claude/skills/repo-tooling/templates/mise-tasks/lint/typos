@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Spell-check the tree"
+set -euo pipefail
+typos
