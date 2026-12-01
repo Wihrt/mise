@@ -1,4 +1,4 @@
-# Outillage imposé : `harness.toml`, audit et garde-fou
+# Outillage imposé : `stack.toml`, audit et garde-fou
 
 Date : 2026-12-01. Statut : proposé. ADR : `docs/adr/0005-un-depot-declare-ce-qu-il-est-et-le-harnais-verifie-son-outillage.md`.
 
@@ -12,12 +12,12 @@ Ce document est le premier de six chantiers. Les cinq autres ajoutent des exigen
 2. deux niveaux de vérification (feature, release) et la release par cocogitto, en tâche mise ;
 3. sécurité : SAST, code mort, DAST ;
 4. tests d'API (Bruno), d'IHM (Playwright), de charge ;
-5. `TESTS.md` en Given/When/Then ;
+5. `TESTS.md` en Given/When/Then : un point d'entrée à la racine qui renvoie à un fichier par type de test (unitaires, API, IHM, charge…), pour relire d'un coup ce qui est testé et décider ce qu'on livre ;
 6. gabarits GitLab : tâche mise seule, tâche mise avec podman, cache.
 
 ## Objectifs
 
-- Un dépôt déclare ce qu'il est dans un fichier lisible, `harness.toml`, écrit par une étape d'initialisation.
+- Un dépôt déclare ce qu'il est dans un fichier lisible, `stack.toml`, écrit par une étape d'initialisation.
 - Une commande déterministe dit, exigence par exigence, si le dépôt est outillé.
 - Tant qu'il ne l'est pas, seuls les commits d'outillage et de documentation passent.
 - Un besoin se nomme par son rôle (`load`, `sast`), jamais par un outil : le projet garde l'outil qu'il a déjà, pourvu qu'une tâche mise le lance.
@@ -54,7 +54,7 @@ Comment le harnais impose :
 
 Où le dépôt déclare ce qu'il est :
 1. Dans les réponses Copier de DevKit. Écartée par l'utilisateur : un projet peut ne pas utiliser DevKit.
-2. **Dans `harness.toml`, écrit par une étape d'initialisation (retenue par l'utilisateur).**
+2. **Dans `stack.toml`, écrit par une étape d'initialisation (retenue par l'utilisateur).**
 3. Par détection dans le code. Écartée : peu fiable, contraire à un audit déterministe.
 
 ## Conception
@@ -63,13 +63,13 @@ Où le dépôt déclare ce qu'il est :
 
 | Pièce | Nature | Rôle |
 |---|---|---|
-| `repo-init` | skill (jugement) | explore le dépôt, écrit ou met à jour `harness.toml` |
-| `harness local tooling` | commande Go (déterministe) | lit `harness.toml`, calcule les exigences, vérifie leur présence |
+| `repo-init` | skill (jugement) | explore le dépôt, écrit ou met à jour `stack.toml` |
+| `harness local tooling` | commande Go (déterministe) | lit `stack.toml`, calcule les exigences, vérifie leur présence |
 | `harness hook tooling-guard` | hook `PreToolUse` sur `Bash` | refuse les commits hors outillage tant que l'audit échoue |
 
 Plus `harness hook tooling-status`, sur `SessionStart` : il imprime le résultat de l'audit du dépôt courant dans le contexte de la session.
 
-### `harness.toml`
+### `stack.toml`
 
 À la racine du dépôt. Dans un monorepo, un fichier à la racine (`layout = "monorepo"`, socle commun) et un par dossier de `config_roots` (le service, traité comme un petit dépôt).
 
@@ -125,7 +125,7 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 
 | Exigence | Ce que l'audit regarde |
 |---|---|
-| `harness.toml` | présent, lisible, valeurs et clés connues |
+| `stack.toml` | présent, lisible, valeurs et clés connues |
 | Déclaration cohérente | à la racine du dossier jugé, comme `harness local stack` : `go.mod` ⇒ `go` dans `languages` ; `pyproject.toml` avec `src/` ⇒ `python` ; `Dockerfile` ⇒ `docker` dans `packages` ; un `Chart.yaml` suivi par git, où qu'il soit sous le dossier ⇒ `helm` ; `monorepo_root = true` ⇔ `layout = "monorepo"`. Le sens est unique : un fichier présent impose la déclaration, l'inverse non (ce dépôt déclare `go` alors que son `go.mod` est sous `harness/`) |
 | `mise.toml` | présent (`mise.toml`, `.config/mise.toml` ou `.mise.toml`) ; tâches `setup`, `lint`, `test`, `check`. Outils, tâches et descriptions sont lus dans la configuration **résolue par mise** (includes locaux et `git::` compris), pas dans le seul fichier : un projet DevKit tient ses tâches dans des briques incluses |
 | Tout est déclaré | chaque outil de `[tools]` a une version exacte (ni `latest`, ni plage) |
@@ -138,8 +138,8 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 ### `harness local tooling --repo DIR`
 
 - Une ligne par exigence, dans un ordre stable : `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `WAIVED <besoin>: <raison>`. Dernière ligne `PASS` ou `FAIL`.
-- Codes : 0 `PASS` ; 1 `FAIL` (au moins un `MISSING`) ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`) : `harness.toml` illisible, valeur ou clé inconnue, dispense périmée, mise introuvable.
-- Sans `harness.toml` : une seule ligne `MISSING harness.toml: lancer repo-init`, puis `FAIL`, code 1.
+- Codes : 0 `PASS` ; 1 `FAIL` (au moins un `MISSING`) ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`) : `stack.toml` illisible, valeur ou clé inconnue, dispense périmée, mise introuvable.
+- Sans `stack.toml` : une seule ligne `MISSING stack.toml: lancer repo-init`, puis `FAIL`, code 1.
 - Monorepo : les lignes de la racine, puis celles de chaque dossier de `config_roots`, préfixées par le dossier. `FAIL` dès qu'un dossier échoue.
 - La commande ne modifie rien et ne lance aucune tâche du dépôt. Elle interroge mise pour la configuration résolue, en déclarant le dossier de confiance pour ce seul appel ; si mise ne peut pas la résoudre (include `git::` jamais récupéré et pas de réseau), c'est une erreur, code 2, qui dit laquelle.
 
@@ -160,26 +160,26 @@ Au début d'une session ouverte dans un dépôt git : imprime `harness local too
 
 ### Skill `repo-init`
 
-Appelé au début de tout travail dans un dépôt sans `harness.toml`, et quand le dépôt change de nature (nouveau paquet livré, nouvelle exposition).
+Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le dépôt change de nature (nouveau paquet livré, nouvelle exposition).
 - Il explore : langages, disposition, ce qui écoute (API, IHM), ce qui est livré, les lanceurs existants et leurs cibles, les tests déjà là et l'outil de chacun.
-- Il écrit `harness.toml`. Un besoin déjà servi par un outil du projet garde cet outil (`tool`), la tâche mise restant à écrire.
+- Il écrit `stack.toml`. Un besoin déjà servi par un outil du projet garde cet outil (`tool`), la tâche mise restant à écrire.
 - Il ne pose pas le socle : il rend la liste de ce que l'audit réclame, que `repo-tooling` traite.
-- `harness.toml` est relu par l'utilisateur dans la merge request d'outillage ; une dispense ne s'écrit que sur sa décision.
+- `stack.toml` est relu par l'utilisateur dans la merge request d'outillage ; une dispense ne s'écrit que sur sa décision.
 
 `stacked-tdd-mr` (Setup, étape 3) et `repo-stack` appellent `harness local tooling` au lieu de juger ; `repo-tooling` renvoie à `repo-init` pour un dépôt sans déclaration.
 
 ### Ce dépôt et DevKit
 
-- `Wihrt/mise` reçoit son `harness.toml` et passe l'audit dans la même pile de merge requests, avant que le hook soit branché dans `claude/settings.json`. Ses écarts éventuels au socle sont corrigés là, ou dispensés sur décision de l'utilisateur.
+- `Wihrt/mise` reçoit son `stack.toml` et passe l'audit dans la même pile de merge requests, avant que le hook soit branché dans `claude/settings.json`. Ses écarts éventuels au socle sont corrigés là, ou dispensés sur décision de l'utilisateur.
 - DevKit, une merge request dans `Wihrt/devkit` après la fusion de celles du harnais :
   - l'épingle du harnais dans son `mise.toml` passe au commit fusionné qui porte `local tooling` ;
-  - le gabarit écrit `harness.toml` à partir des réponses Copier quand il génère le squelette (`scaffold`), avec les tâches que ses briques fournissent ; sans squelette il n'en écrit pas, c'est `repo-init` qui le fait sur le projet existant ;
+  - le gabarit écrit `stack.toml` à partir des réponses Copier quand il génère le squelette (`scaffold`), avec les tâches que ses briques fournissent ; sans squelette il n'en écrit pas, c'est `repo-init` qui le fait sur le projet existant ;
   - ses tests d'acceptation exigent `PASS` sur les profils avec squelette : Go, Python, chart seul, sans pile ;
-  - DevKit reçoit son propre `harness.toml`.
+  - DevKit reçoit son propre `stack.toml`.
 
 ## Décisions à consigner (ADR 0005)
 
-- Un dépôt déclare ce qu'il est dans `harness.toml` ; le harnais en déduit les exigences et les vérifie.
+- Un dépôt déclare ce qu'il est dans `stack.toml` ; le harnais en déduit les exigences et les vérifie.
 - Un besoin est nommé par son rôle ; l'outil est le choix du projet.
 - Tant que l'audit échoue, seuls les commits d'outillage et de documentation passent.
 
@@ -195,10 +195,10 @@ Appelé au début de tout travail dans un dépôt sans `harness.toml`, et quand 
 Frontière commune : la commande `harness` lancée sur un dépôt jetable construit par le test.
 
 ### OUT-001 — Un dépôt sans déclaration est dit non outillé
-- **Étant donné** un dépôt git sans `harness.toml`
+- **Étant donné** un dépôt git sans `stack.toml`
 - **Quand** `harness local tooling --repo .` est lancé
 - **Alors**
-  - la sortie nomme `harness.toml` comme manquant
+  - la sortie nomme `stack.toml` comme manquant
   - la dernière ligne est `FAIL`
   - le code de sortie est 1
 
@@ -219,7 +219,7 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Profils** : chaque ligne du tableau du socle ; un besoin sans entrée ; une entrée dont la tâche n'existe pas ; une tâche qui existe mais que `check` n'atteint pas
 
 ### OUT-004 — Retirer un besoin de la déclaration ne fait pas passer l'audit
-- **Étant donné** un dépôt de code Go dont `harness.toml` n'a pas d'entrée `[tests.mutation]`
+- **Étant donné** un dépôt de code Go dont `stack.toml` n'a pas d'entrée `[tests.mutation]`
 - **Quand** l'audit est lancé
 - **Alors** une ligne `MISSING` nomme `mutation`, bien que la déclaration n'en parle pas
 

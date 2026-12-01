@@ -24,7 +24,7 @@ Options pour l'imposer :
 
 ## Décision
 
-Nous déclarons ce qu'est un dépôt dans `harness.toml` à sa racine (langages, disposition, ce qu'il expose, ce qu'il livre), écrit par le skill `repo-init`. La commande `harness local tooling` en déduit les exigences et vérifie leur présence. Un besoin est nommé par son rôle, et rempli par une tâche mise, quel que soit l'outil. Tant que l'audit échoue, le hook `tooling-guard` ne laisse passer que les commits `chore(tooling)` et `docs`.
+Nous déclarons ce qu'est un dépôt dans `stack.toml` à sa racine (langages, disposition, ce qu'il expose, ce qu'il livre), écrit par le skill `repo-init`. La commande `harness local tooling` en déduit les exigences et vérifie leur présence. Un besoin est nommé par son rôle, et rempli par une tâche mise, quel que soit l'outil. Tant que l'audit échoue, le hook `tooling-guard` ne laisse passer que les commits `chore(tooling)` et `docs`.
 
 ## Conséquences
 
@@ -32,4 +32,4 @@ Nous déclarons ce qu'est un dépôt dans `harness.toml` à sa racine (langages,
 - Ajouter une exigence, c'est ajouter une règle au harnais ; elle ne s'active que lorsqu'un outil la satisfait.
 - Le premier commit d'outillage d'un dépôt ancien peut être gros.
 - La déclaration est le maillon faible : elle est relue dans la merge request d'outillage, et l'audit recoupe ce qu'il peut vérifier seul.
-- À revoir si des dépôts légitimes ne peuvent pas porter de `harness.toml`, ou si les dispenses se multiplient.
+- À revoir si des dépôts légitimes ne peuvent pas porter de `stack.toml`, ou si les dispenses se multiplient.
