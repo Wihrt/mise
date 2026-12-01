@@ -492,3 +492,35 @@ func TestTaskFiles(t *testing.T) {
 	lineIs(t, TaskFiles(map[string]Task{"x": {File: "mise-tasks/x"}}, nil), Missing, "task files", "mise-tasks/x is not tracked by git")
 	lineIs(t, TaskFiles(map[string]Task{"x": {Commands: true, File: "mise-tasks/x"}}, nil), Missing, "task files", "mise-tasks/x is not tracked by git")
 }
+
+func TestServiceSocle(t *testing.T) {
+	task := Task{Description: "d", File: "mise-tasks/x"}
+	facts := SocleFacts{
+		Mise:        MiseConfig{Tools: []Tool{{"jq", "1.8.2", "1.8.2", true}}, Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}, Docs: "doc"},
+		MisePresent: true, Tracked: []string{"mise-tasks/x"},
+	}
+	var names []string
+	for _, l := range ServiceSocle(facts) {
+		names = append(names, l.Requirement)
+		if l.Kind != OK {
+			t.Errorf("%v", l)
+		}
+	}
+	if want := []string{"mise.toml", "tools", "tasks", "arguments", "task files"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("rows = %v, want %v", names, want)
+	}
+	// Nothing of the root's rows is judged: no MISE.md, adr, README, prek, hooks, Renovate, legacy files.
+	facts.Tracked = append(facts.Tracked, "Makefile")
+	for _, l := range ServiceSocle(facts) {
+		if l.Kind != OK {
+			t.Errorf("a service is not judged on %v", l)
+		}
+	}
+	facts.Mise.Tasks = map[string]Task{"a": {}, "setup": task, "lint": task, "test": task, "check": task}
+	lineIs(t, ServiceSocle(facts)[2], Missing, "tasks", "no description: a")
+	if got := ServiceSocle(facts)[2].Detail; strings.Contains(got, "MISE.md") {
+		t.Errorf("a service's MISE.md is not judged: %q", got)
+	}
+	facts.MisePresent, facts.Untracked = false, []string{"mise.toml", "renovate.json"}
+	lineIs(t, ServiceSocle(facts)[0], Missing, "mise.toml", "mise.toml is not tracked by git")
+}

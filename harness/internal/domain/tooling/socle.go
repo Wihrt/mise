@@ -144,18 +144,23 @@ func sortedNames(tasks map[string]Task) []string {
 	return names
 }
 
-// TaskDocs: every task has a description, and MISE.md is what mise generates.
-func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool, untracked []string) Line {
-	var problems []string
+// undescribed is the problem of the tasks that have no description, if any.
+func undescribed(tasks map[string]Task) []string {
 	var bare []string
 	for _, name := range sortedNames(tasks) {
 		if strings.TrimSpace(tasks[name].Description) == "" {
 			bare = append(bare, name)
 		}
 	}
-	if len(bare) > 0 {
-		problems = append(problems, "no description: "+strings.Join(bare, ", "))
+	if len(bare) == 0 {
+		return nil
 	}
+	return []string{"no description: " + strings.Join(bare, ", ")}
+}
+
+// TaskDocs: every task has a description, and MISE.md is what mise generates.
+func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool, untracked []string) Line {
+	problems := undescribed(tasks)
 	if !docPresent {
 		problems = append(problems, notTracked(untracked, "MISE.md is absent: mise generate task-docs"))
 	} else if doc != generated {
@@ -329,6 +334,22 @@ func Socle(d Declaration, in SocleFacts) []Line {
 		LocalHooks(in.Hooks),
 		Renovate(in.Tracked, un(renovateFile), in.Hooks),
 		Legacy(d, in.Tracked),
+	}
+}
+
+// ServiceSocle is what a service of a monorepo is judged on besides its needs:
+// the mise configuration, the tools, the descriptions, the arguments and the task
+// files. The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
+// legacy runners) belongs to the root: Renovate reads only the root configuration and
+// `mise generate task-docs` documents the tasks of the folder it runs in.
+func ServiceSocle(in SocleFacts) []Line {
+	un := func(files []string) []string { return filterIn(in.Untracked, files) }
+	return []Line{
+		MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks),
+		Tools(in.Mise.Tools),
+		verdict("tasks", undescribed(in.Mise.Tasks)),
+		TaskArgs(in.Mise.Tasks),
+		TaskFiles(in.Mise.Tasks, in.Tracked),
 	}
 }
 

@@ -357,3 +357,28 @@ func TestTextAndAuditor(t *testing.T) {
 		t.Errorf("Text = %d, %q", code, text)
 	}
 }
+
+func TestAServiceIsNotJudgedOnTheRootsFiles(t *testing.T) {
+	root := goDecl(allTests)
+	root.Layout = "monorepo"
+	tree, mise, prek := conforming()
+	tree.monorepo, tree.roots, tree.only = true, []string{"a"}, "r"
+	tree.tracked = []string{"stack.toml", "go.mod", "mise.toml"} // no MISE.md, adr, README, prek, Renovate
+	var out strings.Builder
+	New(folderDecls{"r": root, "r/a": goDecl(allTests)}, tree, mise, prek, &out).Run("r")
+	for _, l := range strings.Split(out.String(), "\n") {
+		for _, row := range []string{"adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"} {
+			if strings.HasPrefix(l, "MISSING a/"+row) || strings.HasPrefix(l, "OK a/"+row) {
+				t.Errorf("the service is judged on %s: %q", row, l)
+			}
+		}
+	}
+	for _, row := range []string{"MISSING adr", "MISSING docs/README.md", "MISSING prek", "MISSING renovate"} {
+		if !strings.Contains(out.String(), row) {
+			t.Errorf("the root is judged on %q:\n%s", row, out.String())
+		}
+	}
+	if !strings.Contains(out.String(), "OK a/mise.toml") || !strings.Contains(out.String(), "OK a/mutation") {
+		t.Errorf("the service keeps its own rows and needs:\n%s", out.String())
+	}
+}

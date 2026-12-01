@@ -79,7 +79,7 @@ func (a *Audit) Text(repo string) (int, string) {
 // Judge is one line per requirement of the repository. A monorepo is judged
 // folder by folder: the root, then each service of config_roots.
 func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
-	lines, d, err := a.folder(repo)
+	lines, d, err := a.folder(repo, false)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 		return nil, err
 	}
 	for _, service := range services {
-		more, _, err := a.folder(path.Join(repo, service))
+		more, _, err := a.folder(path.Join(repo, service), true)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", service, err)
 		}
@@ -137,7 +137,7 @@ func (a *Audit) services(repo string) ([]string, error) {
 
 // folder judges one folder against its stack.toml: the declaration, the socle,
 // the needs. It returns the declaration, nil when the folder has none.
-func (a *Audit) folder(repo string) ([]tooling.Line, *tooling.Declaration, error) {
+func (a *Audit) folder(repo string, service bool) ([]tooling.Line, *tooling.Declaration, error) {
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
 		return nil, nil, err
@@ -169,7 +169,11 @@ func (a *Audit) folder(repo string) ([]tooling.Line, *tooling.Declaration, error
 	}
 	lines := []tooling.Line{{Kind: tooling.OK, Requirement: "stack.toml"}}
 	lines = append(lines, coherence...)
-	lines = append(lines, tooling.Socle(d, socle)...)
+	if service {
+		lines = append(lines, tooling.ServiceSocle(socle)...)
+	} else {
+		lines = append(lines, tooling.Socle(d, socle)...)
+	}
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
 	return lines, &d, nil
