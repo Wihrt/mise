@@ -62,6 +62,8 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewAgentGuard(parser, arg)
 	case "tooling-guard":
 		return app.NewToolingGuard(parser, repo, tooling.NewAuditor(newAudit(nil)))
+	case "shell-guard":
+		return app.NewShellGuard(parser)
 	case "cluster-guard":
 		return app.NewClusterGuard(parser, kubeconfig.NewFile(getenv("KUBECONFIG"), home))
 	}
