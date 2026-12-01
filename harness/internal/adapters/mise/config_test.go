@@ -190,3 +190,19 @@ func TestConfigErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestConfigAcceptsAFolderGivenThroughASymbolicLink(t *testing.T) {
+	miseOnPath(t)
+	real := t.TempDir()
+	if err := os.WriteFile(filepath.Join(real, "mise.toml"), []byte("[tools]\nfd = \"9.9.9\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := NewReader().Config(link)
+	if err != nil || len(cfg.Tools) != 1 {
+		t.Errorf("tools = %+v, %v", cfg.Tools, err)
+	}
+}

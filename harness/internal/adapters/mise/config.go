@@ -16,14 +16,15 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
-const configTimeout = 2 * time.Minute
-
 // Reader asks mise for the configuration it resolves for a folder. It only
 // uses read-only subcommands: nothing is installed, no task runs.
-type Reader struct{ environ []string }
+type Reader struct {
+	environ []string
+	timeout time.Duration
+}
 
 // NewReader builds the adapter over the process environment.
-func NewReader() *Reader { return &Reader{environ: os.Environ()} }
+func NewReader() *Reader { return &Reader{environ: os.Environ(), timeout: 2 * time.Minute} }
 
 // Config is what mise resolves for dir: tools with the version asked for, tasks
 // (includes and bricks resolved), and the task documentation it generates.
@@ -35,14 +36,14 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	}
 	env := append(slices.Clone(r.environ), "MISE_TRUSTED_CONFIG_PATHS="+abs, "MISE_YES=1")
 	var cfg tooling.MiseConfig
-	toolsJSON, err := call(env, abs, "ls", "--current", "--json")
+	toolsJSON, err := r.call(env, abs, "ls", "--current", "--json")
 	if err != nil {
 		return cfg, err
 	}
 	if cfg.Tools, err = DecodeTools(toolsJSON, dirs(abs)); err != nil {
 		return cfg, err
 	}
-	tasksJSON, err := call(env, abs, "tasks", "ls", "--json")
+	tasksJSON, err := r.call(env, abs, "tasks", "ls", "--json")
 	if err != nil {
 		return cfg, err
 	}
@@ -52,7 +53,7 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	}
 	cfg.Tasks = map[string]tooling.Task{}
 	for _, t := range listed {
-		info, err := call(env, abs, "tasks", "info", t.Name, "--json")
+		info, err := r.call(env, abs, "tasks", "info", t.Name, "--json")
 		if err != nil {
 			return cfg, err
 		}
@@ -61,7 +62,7 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 		}
 		cfg.Tasks[t.Name] = t
 	}
-	docs, err := call(env, abs, "generate", "task-docs")
+	docs, err := r.call(env, abs, "generate", "task-docs")
 	if err != nil {
 		return cfg, err
 	}
@@ -71,19 +72,20 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 
 // dirs are the spellings of a folder mise may print: as given and with symbolic links resolved.
 func dirs(abs string) []string {
-	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
-		return []string{abs, real}
+	dirs := []string{abs}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		dirs = append(dirs, real)
 	}
-	return []string{abs}
+	return dirs
 }
 
 // call runs `mise <args>` in dir and returns its standard output.
-func call(env []string, dir string, args ...string) ([]byte, error) {
+func (r *Reader) call(env []string, dir string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("mise")
 	if err != nil {
 		return nil, errors.New("mise not found in PATH")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), configTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: fixed read-only subcommands
 	var out, errOut bytes.Buffer

@@ -140,10 +140,9 @@ func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool) Lin
 	if len(bare) > 0 {
 		problems = append(problems, "no description: "+strings.Join(bare, ", "))
 	}
-	switch {
-	case !docPresent:
+	if !docPresent {
 		problems = append(problems, "MISE.md is absent: mise generate task-docs")
-	case doc != generated:
+	} else if doc != generated {
 		problems = append(problems, "MISE.md is not what mise generate task-docs prints")
 	}
 	return verdict("tasks", problems)
@@ -355,19 +354,8 @@ func expand(refs []string, tasks map[string]Task) []string {
 // globRegexp reads a task reference as mise does: `*` stands for any characters
 // within a `:`-separated segment, `**` for any characters at all.
 func globRegexp(pattern string) *regexp.Regexp {
-	var b strings.Builder
-	b.WriteString("^")
-	for i := 0; i < len(pattern); i++ {
-		switch {
-		case strings.HasPrefix(pattern[i:], "**"):
-			b.WriteString(".*")
-			i++
-		case pattern[i] == '*':
-			b.WriteString("[^:]*")
-		default:
-			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
-		}
-	}
-	b.WriteString("$")
-	return regexp.MustCompile(b.String())
+	quoted := regexp.QuoteMeta(pattern)
+	quoted = strings.ReplaceAll(quoted, `\*\*`, ".*")
+	quoted = strings.ReplaceAll(quoted, `\*`, "[^:]*")
+	return regexp.MustCompile("^" + quoted + "$")
 }
