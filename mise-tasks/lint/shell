@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Shellcheck the shell scripts"
+#MISE description="Shellcheck the mise task files, their libraries and the other shell scripts (the shellcheck git hook)"
 set -euo pipefail
-shellcheck tasks/* .config/lint-harness
+git ls-files -z 'mise-tasks/*' 'tasks/*' '.config/lint-harness' 'claude/hooks/*.sh' | xargs -0 shellcheck -x --source-path=. "$@"

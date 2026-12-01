@@ -24,6 +24,12 @@ Regenerate MISE.md, the documentation of the mise tasks
 
 Format the code (replace with the stack formatter)
 
+## `fmt:shell`
+
+- **Usage:** `fmt:shell`
+
+Format the mise task files, their libraries and the hook scripts with shfmt (the shfmt git hook; the style is in .editorconfig)
+
 ## `hook:commit-msg`
 
 Check a commit message with cocogitto (commit-msg hook only)
@@ -82,7 +88,7 @@ Scan the tree for secrets
 
 - **Usage:** `lint:shell`
 
-Shellcheck the shell scripts
+Shellcheck the mise task files, their libraries and the other shell scripts (the shellcheck git hook)
 
 ## `lint:typos`
 

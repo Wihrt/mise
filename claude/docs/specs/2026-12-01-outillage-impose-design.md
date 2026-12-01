@@ -156,6 +156,8 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 | Renovate | une configuration Renovate ; un hook prek qui la valide : le hook amont `renovate-config-validator` (`renovatebot/pre-commit-hooks`, la forme de `repo-tooling`), ou un hook local `mise run <tâche>` |
 | Plus de lanceur parallèle | `[legacy] tasks` vide, et aucun `Makefile`, `Taskfile.yml`, `Taskfile.yaml` ni `justfile` suivi par git à la racine du dossier |
 
+Les fichiers de tâche et leurs bibliothèques passent shellcheck et shfmt, par prek (`shellcheck` et `shfmt` épinglés dans `[tools]`, tâches `lint:shell` et `fmt:shell`, hooks locaux `mise run …` dont `files:` désigne `^mise-tasks/`). L'audit ne le vérifie pas encore.
+
 ### `harness local tooling --repo DIR`
 
 - Une ligne par exigence, dans un ordre stable : `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `ACCEPTED <besoin>: <raison>`. Dernière ligne `PASS` ou `FAIL`.

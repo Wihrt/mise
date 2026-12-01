@@ -2,8 +2,7 @@
 #MISE description="Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
-set -eu
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true  # paths relative to the module, as gremlins expects
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
 mkdir -p ../.tdd
 if [ "${MUTATION_FULL:-}" = 1 ]; then
   gremlins unleash -o ../.tdd/mutation-go.json
