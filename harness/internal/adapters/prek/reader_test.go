@@ -10,23 +10,22 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
-const yamlConfig = `repos:
-  - repo: builtin
-    hooks:
-      - id: trailing-whitespace
-  - repo: https://github.com/renovatebot/pre-commit-hooks
-    rev: 45.5.0
-    hooks:
-      - id: renovate-config-validator
-  - repo: local
-    hooks:
-      - id: mise-lint
-        name: mise lint
-        entry: mise run lint
-        language: system
-      - id: second
-        entry: ./x.sh
-`
+const yamlConfig = "repos:\n" +
+	"  - repo: builtin\n" +
+	"    hooks:\n" +
+	"      - id: trailing-whitespace\n" +
+	"  - repo: https://github.com/renovatebot/pre-commit-hooks\n" +
+	"    rev: 45.5.0\n" +
+	"    hooks:\n" +
+	"      - id: renovate-config-validator\n" +
+	"  - repo: local\n" +
+	"    hooks:\n" +
+	"      - id: mise-lint\n" +
+	"        name: mise lint\n" +
+	"        entry: mise run lint\n" +
+	"        language: system\n" +
+	"      - id: second\n" +
+	"        entry: ./x.sh\n"
 
 const tomlConfig = `[[repos]]
 repo = "builtin"

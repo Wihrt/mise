@@ -18,7 +18,7 @@ func TestValidate(t *testing.T) {
 		want string // substring of the error, "" for none
 	}{
 		{"valid", goDecl(), ""},
-		{"valid full", Declaration{Languages: []string{"go", "python"}, Layout: "monorepo", Exposes: []string{"api", "ui"}, Packages: []string{"docker", "helm"}}, ""},
+		{"valid full", Declaration{Languages: []string{"go", "python"}, Layout: "monorepo", Exposes: []string{"api", "ui", "worker"}, Packages: []string{"docker", "helm"}}, ""},
 		{"empty languages", Declaration{Layout: "single"}, ""},
 		{"unknown language", with(func(d *Declaration) { d.Languages = []string{"rust"} }), "languages"},
 		{"unknown language after a known one", with(func(d *Declaration) { d.Languages = []string{"go", "rust"} }), "languages"},

@@ -12,13 +12,13 @@ import (
 )
 
 func TestDecodeTools(t *testing.T) {
-	const data = `{
-	  "node": [{"version": "24.22.2", "requested_version": "24", "installed": true, "source": {"path": "/repo/mise.toml"}}],
-	  "jq":   [{"version": "1.8.2", "requested_version": "1.8.2", "installed": false, "source": {"path": "/repo/.config/mise.toml"}}],
-	  "global": [{"version": "1", "requested_version": "latest", "installed": true, "source": {"path": "/root/.config/mise/config.toml"}}],
-	  "sibling": [{"version": "1", "requested_version": "1", "installed": true, "source": {"path": "/repo-other/mise.toml"}}],
-	  "linked": [{"version": "2", "requested_version": "2", "installed": true, "source": {"path": "/real/repo/mise.toml"}}]
-	}`
+	const data = "{\n" +
+		"  \"node\": [{\"version\": \"24.22.2\", \"requested_version\": \"24\", \"installed\": true, \"source\": {\"path\": \"/repo/mise.toml\"}}],\n" +
+		"  \"jq\":   [{\"version\": \"1.8.2\", \"requested_version\": \"1.8.2\", \"installed\": false, \"source\": {\"path\": \"/repo/.config/mise.toml\"}}],\n" +
+		"  \"global\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/root/.config/mise/config.toml\"}}],\n" +
+		"  \"sibling\": [{\"version\": \"1\", \"requested_version\": \"1\", \"installed\": true, \"source\": {\"path\": \"/repo-other/mise.toml\"}}],\n" +
+		"  \"linked\": [{\"version\": \"2\", \"requested_version\": \"2\", \"installed\": true, \"source\": {\"path\": \"/real/repo/mise.toml\"}}]\n" +
+		"}"
 	got, err := DecodeTools([]byte(data), []string{"/repo", "/real/repo"})
 	if err != nil {
 		t.Fatal(err)
@@ -37,12 +37,12 @@ func TestDecodeTools(t *testing.T) {
 }
 
 func TestDecodeTasks(t *testing.T) {
-	const data = `[
-	  {"name": "check", "description": "gate", "global": false, "depends": ["lint:*"], "depends_post": ["down"],
-	   "run": [{"tasks": ["lint", "test"]}, {"task": "mutation"}, "bash scripts/all.sh", {"task": "", "tasks": null}]},
-	  {"name": "mine", "description": "", "global": true, "run": []},
-	  {"name": "plain", "description": "d", "run": ["true"]}
-	]`
+	const data = "[\n" +
+		"  {\"name\": \"check\", \"description\": \"gate\", \"global\": false, \"depends\": [\"lint:*\"], \"depends_post\": [\"down\"],\n" +
+		"   \"run\": [{\"tasks\": [\"lint\", \"test\"]}, {\"task\": \"mutation\"}, \"bash scripts/all.sh\", {\"task\": \"\", \"tasks\": null}]},\n" +
+		"  {\"name\": \"mine\", \"description\": \"\", \"global\": true, \"run\": []},\n" +
+		"  {\"name\": \"plain\", \"description\": \"d\", \"run\": [\"true\"]}\n" +
+		"]"
 	got, err := DecodeTasks([]byte(data))
 	if err != nil {
 		t.Fatal(err)
@@ -62,9 +62,9 @@ func TestDecodeTasks(t *testing.T) {
 }
 
 func TestDecodeParams(t *testing.T) {
-	const data = `{"usage_spec": {"cmd": {
-	  "args":  [{"name": "environment", "env": "TEST_ENV"}, {"name": "second"}],
-	  "flags": [{"name": "region", "env": "REGION"}, {"name": "dry"}]}}}`
+	const data = "{\"usage_spec\": {\"cmd\": {\n" +
+		"  \"args\":  [{\"name\": \"environment\", \"env\": \"TEST_ENV\"}, {\"name\": \"second\"}],\n" +
+		"  \"flags\": [{\"name\": \"region\", \"env\": \"REGION\"}, {\"name\": \"dry\"}]}}}"
 	got, err := DecodeParams([]byte(data))
 	if err != nil {
 		t.Fatal(err)

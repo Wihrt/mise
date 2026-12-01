@@ -34,7 +34,7 @@ var knownNeeds = []Need{Unit, Architecture, Acceptance, Mutation, API, UI, Load,
 var (
 	languages = []string{"go", "python"}
 	layouts   = []string{"single", "monorepo"}
-	exposes   = []string{"api", "ui"}
+	exposes   = []string{"api", "ui", "worker"}
 	packages  = []string{"docker", "helm"}
 )
 
