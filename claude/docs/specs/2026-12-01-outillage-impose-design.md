@@ -129,7 +129,10 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 | Déclaration cohérente | à la racine du dossier jugé, comme `harness local stack` : `go.mod` ⇒ `go` dans `languages` ; `pyproject.toml` avec `src/` ⇒ `python` ; `Dockerfile` ⇒ `docker` dans `packages` ; un `Chart.yaml` suivi par git, où qu'il soit sous le dossier ⇒ `helm` ; `monorepo_root = true` ⇔ `layout = "monorepo"`. Le sens est unique : un fichier présent impose la déclaration, l'inverse non (ce dépôt déclare `go` alors que son `go.mod` est sous `harness/`) |
 | `mise.toml` | présent (`mise.toml`, `.config/mise.toml` ou `.mise.toml`) ; tâches `setup`, `lint`, `test`, `check`. Outils, tâches et descriptions sont lus dans la configuration **résolue par mise** (includes locaux et `git::` compris), pas dans le seul fichier : un projet DevKit tient ses tâches dans des briques incluses |
 | Tout est déclaré | chaque outil de `[tools]` a une version exacte (ni `latest`, ni plage) |
-| Tout est documenté | chaque tâche a une `description` |
+| Tâches documentées | chaque tâche a une `description` ; `MISE.md`, à la racine, est la documentation des tâches générée par mise, et elle est à jour (l'audit la compare à ce que mise génère) |
+| Arguments des tâches | une tâche qui prend des arguments les déclare (positionnels ou options, dans sa spécification d'usage), et chacun peut aussi venir d'une variable d'environnement nommée dans cette déclaration |
+| Décisions d'architecture | `docs/adr/` existe, avec `.adr-dir` et au moins le premier enregistrement |
+| Documentation de l'application | `docs/README.md` existe : le point d'entrée de la documentation globale, qui vit sous `docs/` |
 | prek | une configuration lisible par prek (`.pre-commit-config.yaml` ou `prek.toml`) ; prek épinglé dans `[tools]` |
 | Hooks par mise | tout hook local (`repo: local`) a une entrée qui commence par `mise run ` ; les autres viennent d'un dépôt ou des hooks intégrés |
 | Renovate | une configuration Renovate ; un hook prek qui la valide : le hook amont `renovate-config-validator` (`renovatebot/pre-commit-hooks`, la forme de `repo-tooling`), ou un hook local `mise run <tâche>` |
@@ -164,6 +167,7 @@ Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le
 - Il explore : langages, disposition, ce qui écoute (API, IHM), ce qui est livré, les lanceurs existants et leurs cibles, les tests déjà là et l'outil de chacun.
 - Il écrit `stack.toml`. Un besoin déjà servi par un outil du projet garde cet outil (`tool`), la tâche mise restant à écrire.
 - Il ne pose pas le socle : il rend la liste de ce que l'audit réclame, que `repo-tooling` traite.
+- Le contenu de `docs/README.md` et des ADR reste un travail d'agent relu par l'utilisateur : l'audit ne juge que leur présence. `repo-tooling` dit quoi y mettre (ce que fait l'application, comment elle est construite, comment la lancer ; une décision d'architecture par enregistrement).
 - `stack.toml` est relu par l'utilisateur dans la merge request d'outillage ; une dispense ne s'écrit que sur sa décision.
 
 `stacked-tdd-mr` (Setup, étape 3) et `repo-stack` appellent `harness local tooling` au lieu de juger ; `repo-tooling` renvoie à `repo-init` pour un dépôt sans déclaration.
@@ -189,6 +193,7 @@ Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le
 - La commande mise qui donne les dépendances de `check`, et le repli si elle manque dans la version épinglée.
 - Le texte exact des lignes `MISSING`, pourvu que chacune nomme l'exigence et ce qui manque.
 - La lecture de `prek.toml`, si son format diffère de `.pre-commit-config.yaml` autrement que par la syntaxe.
+- La commande mise qui génère la documentation des tâches et celle qui expose la spécification d'usage d'une tâche (arguments, options, variable d'environnement de chacun), à vérifier sur la version épinglée ; si mise ne sait pas lier un argument positionnel à une variable d'environnement, l'arrêter et le dire avant d'écrire la règle.
 
 ## Critères d'acceptation
 
