@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
@@ -128,6 +129,11 @@ func (r *Reader) call(parent context.Context, env []string, dir string, args ...
 	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: fixed read-only subcommands
 	var out, errOut bytes.Buffer
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, &out, &errOut
+	// mise has children (exec() templates, git): the whole process group is killed when the bound is
+	// reached, and the pipes are not waited for beyond a short delay.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		if strings.Contains(errOut.String(), "not trusted") {
 			return nil, fmt.Errorf("mise does not trust %s: read its configuration, then run mise trust", dir)

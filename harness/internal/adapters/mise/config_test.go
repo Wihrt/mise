@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
@@ -462,5 +465,42 @@ func TestNeedsInfo(t *testing.T) {
 	}
 	if scriptPath(nil) != "" || scriptPath(&withUsage) != withUsage {
 		t.Error("scriptPath")
+	}
+}
+
+func TestTheBoundKillsMiseAndItsChildren(t *testing.T) {
+	bin, pidFile := t.TempDir(), filepath.Join(t.TempDir(), "child.pid")
+	// A mise that starts a child without exec, as a template calling exec() or git does, and waits for it.
+	script := "#!/bin/sh\nsleep 30 &\necho $! > \"$CHILD_PID\"\nwait\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CHILD_PID", pidFile)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err := NewReader().Config(ctx, t.TempDir())
+	if err == nil {
+		t.Fatal("a mise that never ends must be an error")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("Config returned after %v, the bound was 1s: the child was waited for", elapsed)
+	}
+	data, rerr := os.ReadFile(pidFile) //nolint:gosec // G304: the test's own file
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(string(data)))
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Errorf("the child %d of mise is still running: an orphan", pid)
 	}
 }
