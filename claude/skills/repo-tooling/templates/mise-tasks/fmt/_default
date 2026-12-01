@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Format the code (replace with the stack formatter)"
-set -euo pipefail
-echo 'no formatter configured'

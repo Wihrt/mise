@@ -11,6 +11,11 @@ shfmt = "3.14.1"
 typos = "1.52.2"
 # UV_PYTHON_PREFERENCE = "only-system" under [env] for a Python application: else uv picks its own Python over the pinned one.
 
+# fmt composes the formatters: add the formatter of the stack to it (a task file under mise-tasks/fmt/, then its name here).
+[tasks.fmt]
+description = "Format the code: the shell scripts, then the formatter of the stack"
+depends = ["fmt:shell"]
+
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
 # `check` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
 # (for example .tdd/junit-<ns>.xml, passed with `--report` to harness gate), never a file another test task also writes.

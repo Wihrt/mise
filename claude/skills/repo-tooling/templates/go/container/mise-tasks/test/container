@@ -3,11 +3,15 @@
 set -euo pipefail
 # Application repo with a Dockerfile: every file of the ./test package starts with //go:build container; the tests wait
 # for the product themselves (compose-dev). Put this file under mise-tasks/test/ of the repo, never into the unit tests' task.
+# Placeholders: `tool` is the name of the command-line tool of the application, the directory under ./cmd/ whose binary the
+# tests run; its environment variables TOOL_BIN and TOOL_COVERDIR are the names the test helper reads (skill stack-go-app).
+# `.tdd/cover-raw/service` receives the coverage of the product the helper starts in its container (compose-dev).
+tool="tool"
 rm -rf .tdd/cover-raw
-mkdir -p .tdd/cover-raw/service .tdd/cover-raw/tool bin
+mkdir -p .tdd/cover-raw/service ".tdd/cover-raw/tool" bin
 chmod 0777 .tdd/cover-raw/service
-go build -cover -coverpkg=./... -o bin/tool ./cmd/tool
-TOOL_BIN="$PWD/bin/tool" TOOL_COVERDIR="$PWD/.tdd/cover-raw/tool" gotestsum --junitfile .tdd/container.xml -- -tags container -count=1 ./test/...
+go build -cover -coverpkg=./... -o "bin/$tool" "./cmd/$tool"
+TOOL_BIN="$PWD/bin/$tool" TOOL_COVERDIR="$PWD/.tdd/cover-raw/tool" gotestsum --junitfile .tdd/container.xml -- -tags container -count=1 ./test/...
 # Convert the measure, after the suite: this is what `harness gate coverage --task test` reads.
 mkdir -p .tdd/cover
 go tool covdata textfmt -i=.tdd/cover-raw/service,.tdd/cover-raw/tool -o .tdd/cover/go.txt
