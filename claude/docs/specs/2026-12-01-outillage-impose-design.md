@@ -9,7 +9,7 @@ Avant de travailler dans un dépôt, il faut savoir qu'il est outillé : prek, `
 On veut que le harnais l'impose. Un agent envoyé sur un dépôt vide ou ancien pose d'abord le socle, et ne peut rien livrer d'autre tant qu'il n'y est pas. L'environnement d'exécution cesse d'être une condition : on part de zéro et ça marche, à l'identique en local et en CI. C'est aussi ce qui permet de laisser un agent travailler en sécurité, avec assez de contraintes pour s'en sortir.
 
 Ce document est le premier de six chantiers. Les cinq autres ajoutent des exigences à l'audit quand l'outil qui les satisfait existe :
-2. deux niveaux de vérification (feature, release) et la release par cocogitto, en tâche mise ;
+2. deux niveaux de vérification et la release par cocogitto, en tâche mise : `check` est la porte d'une fonctionnalité (rapide, sans appel payant, mutation sur le diff) ; une porte de release y ajoute ce qui est long ou coûteux (mutation complète, charge, DAST, appels à un service payant) ;
 3. sécurité : SAST, code mort, DAST ;
 4. tests d'API (Bruno), d'IHM (Playwright), de charge ;
 5. `TESTS.md` en Given/When/Then : un point d'entrée à la racine qui renvoie à un fichier par type de test (unitaires, API, IHM, charge…), pour relire d'un coup ce qui est testé et décider ce qu'on livre ;
@@ -101,7 +101,7 @@ task = "test:load"
 ```
 
 - Valeurs fermées : `languages` ∈ {`go`, `python`} ; `layout` ∈ {`single`, `monorepo`} ; `exposes` ∈ {`api`, `ui`} ; `packages` ∈ {`docker`, `helm`}. Une valeur inconnue est une erreur de l'audit, pas une tolérance : une nouvelle valeur s'ajoute dans le harnais avec ses règles.
-- Clés de besoins connues : `unit`, `architecture`, `acceptance`, `mutation`, et, réservées aux chantiers suivants, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`. Une clé inconnue est une erreur.
+- Clés de besoins connues : `unit`, `architecture`, `acceptance`, `mutation`, et, réservées aux chantiers suivants, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln` (vulnérabilités connues des dépendances), `secrets` (secrets committés). Une clé inconnue est une erreur. Cas réel des deux dernières : `govulncheck` et `gitleaks` dans `Wihrt/neon-drifters` (`mise.toml:73-79`).
 - `[exceptions]` : un besoin exigé dont le dépôt est dispensé, avec la raison. Seul l'utilisateur en décide ; l'audit l'affiche à chaque lancement. Une dispense d'un besoin non exigé est une erreur (dispense périmée).
 
 ### Besoins exigés (chantier 1)
@@ -117,7 +117,24 @@ Les règles de `exposes` et des autres clés arrivent avec leurs chantiers. D'ic
 Pour chaque besoin exigé et non dispensé, l'audit vérifie :
 1. l'entrée `[tests.<besoin>]` existe et nomme une `task` ;
 2. cette tâche existe dans le `mise.toml` du dossier ;
-3. elle tourne vraiment : `mise run check` l'atteint par ses dépendances (résolues par mise lui-même, pas par une lecture maison du fichier), ou un hook prek du dépôt la lance (`mise run <tâche>`). Cas réel : dans ce dépôt, `lint` est `prek run --all-files` et `lint:go`, qui porte les règles de couches, n'est lancée que par son hook (`.config/mise.toml`, `.pre-commit-config.yaml`).
+3. elle tourne vraiment : la tâche d'entrée `check` l'atteint, ou un hook prek du dépôt la lance (`mise run <tâche>`). « Atteint » se lit dans ce que mise connaît : les `depends` d'une tâche, et les entrées de tâche de son `run` (`{ task = "…" }`, `{ tasks = ["…", "…"] }`), en suivant les tâches ainsi trouvées. Cas réel : dans ce dépôt, `lint` est `prek run --all-files` et `lint:go`, qui porte les règles de couches, n'est lancée que par son hook (`.config/mise.toml`, `.pre-commit-config.yaml`).
+
+**L'enchaînement appartient à mise.** Une tâche d'entrée est une liste de tâches, pas un script qui les relance :
+
+```toml
+[tasks.check]
+description = "La porte d'une fonctionnalité"
+run = [
+  { tasks = ["lint", "vuln"] },        # en parallèle
+  { task = "test" },
+  { task = "mutation" },
+  { task = "stack:up" },
+  { tasks = ["test:api", "test:ui"] },  # en parallèle, sur la même pile
+]
+depends_post = ["stack:down"]          # lancé que la porte réussisse ou échoue
+```
+
+Une liste `run` s'exécute dans l'ordre et s'arrête à la première erreur ; mise gère le parallélisme des groupes (https://mise.jdx.dev/tasks/task-configuration.html, lue le 2026-12-01). Un script reste permis pour ce que fait une étape, pas pour enchaîner les étapes : une tâche atteinte seulement parce qu'un script appelle `mise run` ou la refait à sa façon n'est pas atteinte pour l'audit. Cas réel : `Wihrt/neon-drifters`, où `gate` lance `tests/gate/gate.sh`, qui enchaîne lint, tests, mutation, Bruno et Playwright par des fonctions bash (`mise.toml:254`, `tests/gate/gate.sh:120-147`) ; l'audit y dirait chaque besoin non atteint.
 
 Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = "lint:go"` est recevable quand ce sont des règles de lint qui tiennent les couches.
 
@@ -190,7 +207,7 @@ Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le
 ## Laissé au constructeur
 
 - La forme des paquets Go (domaine des exigences, cas d'usage de l'audit, adaptateurs de lecture TOML, YAML et mise), dans le respect de `hexagonal-go`.
-- La commande mise qui donne les dépendances de `check`, et le repli si elle manque dans la version épinglée.
+- Comment lire le graphe de `check` : `mise tasks deps` ne montre que `depends`, `depends_post` et `wait_for` ; les entrées de tâche d'un `run` se lisent dans la description des tâches que mise expose en JSON.
 - Le texte exact des lignes `MISSING`, pourvu que chacune nomme l'exigence et ce qui manque.
 - La lecture de `prek.toml`, si son format diffère de `.pre-commit-config.yaml` autrement que par la syntaxe.
 - La commande mise qui génère la documentation des tâches et celle qui expose la spécification d'usage d'une tâche (arguments, options, `env` de chacun), à vérifier sur la version épinglée.
@@ -221,7 +238,7 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Alors**
   - une ligne `MISSING` nomme cette exigence
   - la dernière ligne est `FAIL`
-- **Profils** : chaque ligne du tableau du socle ; un besoin sans entrée ; une entrée dont la tâche n'existe pas ; une tâche qui existe mais que `check` n'atteint pas
+- **Profils** : chaque ligne du tableau du socle ; un besoin sans entrée ; une entrée dont la tâche n'existe pas ; une tâche qui existe mais que `check` n'atteint pas ; une tâche que seul un script lancé par `check` appelle (`mise run <tâche>` dans le script)
 
 ### OUT-004 — Retirer un besoin de la déclaration ne fait pas passer l'audit
 - **Étant donné** un dépôt de code Go dont `stack.toml` n'a pas d'entrée `[tests.mutation]`
