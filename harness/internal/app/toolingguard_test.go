@@ -232,7 +232,9 @@ type scopedParser []domain.Invocation
 func (p scopedParser) Parse(string) []domain.Invocation { return p }
 
 func TestToolingGuardFollowsACdOnlyInItsScope(t *testing.T) {
-	inv := func(scope string, words ...string) domain.Invocation { return domain.Invocation{Words: words, Scope: scope} }
+	inv := func(scope string, words ...string) domain.Invocation {
+		return domain.Invocation{Words: words, Scope: scope}
+	}
 	feat := []string{"git", "commit", "-m", "feat: x"}
 	repos := fakeToplevel{"/failing": "/failing", "/passing": "/passing"}
 	tests := []struct {

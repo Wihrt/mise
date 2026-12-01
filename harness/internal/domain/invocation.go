@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,29 +13,26 @@ type Invocation struct {
 	// Scope names the subshell or command substitution the command runs in
 	// ("" at the top level, "1" in the first one, "1.2" in the second one nested in it).
 	Scope string
+	// Stdin is true when the command reads what a pipe, a redirection or a
+	// here-document gives it.
+	Stdin bool
 }
 
-var (
-	wrappers   = []string{"command", "env", "sudo", "exec"}
-	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-)
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-// Unwrap drops the leading wrappers (command, env, sudo, exec) and the
-// NAME=value words around them, so that the program really run comes first.
+// Unwrap drops the leading NAME=value words and wrappers (env, sudo, time,
+// nohup, timeout, rtk, mise exec --, xargs...), so that the program really run
+// comes first. Every guard reads commands through it.
 func (i Invocation) Unwrap() Invocation {
-	w := i.Words
-	for len(w) > 0 && (slices.Contains(wrappers, w[0]) || assignment.MatchString(w[0])) {
-		w = w[1:]
-	}
-	return Invocation{Words: w, Scope: i.Scope}
+	return Invocation{Words: peel(i.Words), Scope: i.Scope, Stdin: i.Stdin}
 }
 
-// Name is the program, or "" for an empty invocation.
+// Name is the base name of the program (`/usr/bin/git` is `git`), or "" for an empty invocation.
 func (i Invocation) Name() string {
 	if len(i.Words) == 0 {
 		return ""
 	}
-	return i.Words[0]
+	return filepath.Base(i.Words[0])
 }
 
 // Args are the words after the program.

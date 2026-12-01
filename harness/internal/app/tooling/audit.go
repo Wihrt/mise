@@ -5,12 +5,12 @@ package tooling
 import (
 	"context"
 	"errors"
-	"time"
 	"fmt"
 	"io"
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"

@@ -67,7 +67,7 @@ const miseRunPrefix = "mise run "
 
 // The files the socle looks for at the root of a folder.
 var (
-	miseFiles    = []string{"mise.toml", ".config/mise.toml", ".mise.toml"}
+	miseFiles = []string{"mise.toml", ".config/mise.toml", ".mise.toml"}
 	// miseConfigPaths are all the places mise reads a configuration of a folder from, longest first.
 	miseConfigPaths = []string{
 		".config/mise/config.toml", ".config/mise.toml", ".mise.local.toml", "mise/config.toml",
