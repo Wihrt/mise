@@ -49,6 +49,12 @@ repos:
         entry: mise run lint:editorconfig
         language: system
         pass_filenames: false
+      - id: lint-mise-docs
+        name: lint:mise-docs
+        entry: mise run lint:mise-docs
+        language: system
+        pass_filenames: false
+        files: ^(\.config/mise\.toml|MISE\.md)$
       - id: lint-shell
         name: lint:shell
         entry: mise run lint:shell

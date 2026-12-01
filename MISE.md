@@ -1,0 +1,139 @@
+## `build:harness`
+
+- **Usage:** `build:harness`
+
+Build the harness binary the hook tests run
+
+## `check`
+
+- Depends: lint, test, mutation
+
+- **Usage:** `check`
+
+lint, test and mutation (CI entrypoint)
+
+## `docs:mise`
+
+- **Usage:** `docs:mise`
+
+Regenerate MISE.md, the documentation of the mise tasks
+
+## `fmt`
+
+- **Usage:** `fmt`
+
+Format the code (replace with the stack formatter)
+
+## `hook:commit-msg`
+
+Check a commit message with cocogitto (commit-msg hook only)
+
+
+- **Usage:** `hook:commit-msg <file>`
+
+### Arguments
+- **`<file>`**
+
+  **Environment Variable:** `COMMIT_MSG_FILE`
+
+## `lint`
+
+- **Usage:** `lint`
+
+Run every prek hook on the whole tree
+
+## `lint:ci`
+
+- **Usage:** `lint:ci`
+
+Lint the GitHub Actions workflows
+
+## `lint:editorconfig`
+
+- **Usage:** `lint:editorconfig`
+
+Check files against .editorconfig
+
+## `lint:go`
+
+- **Usage:** `lint:go`
+
+Lint the harness (layers included) and check go.mod is tidy
+
+## `lint:harness`
+
+- **Usage:** `lint:harness`
+
+Check that every skill is deployed by [dotfiles] and every source exists
+
+## `lint:mise-docs`
+
+- **Usage:** `lint:mise-docs`
+
+Check that MISE.md is what mise generate task-docs prints
+
+## `lint:secrets`
+
+- **Usage:** `lint:secrets`
+
+Scan the tree for secrets
+
+## `lint:shell`
+
+- **Usage:** `lint:shell`
+
+Shellcheck the shell scripts
+
+## `lint:typos`
+
+- **Usage:** `lint:typos`
+
+Spell-check the tree
+
+## `mutation`
+
+- Depends: mutation:*
+
+- **Usage:** `mutation`
+
+Run every mutation:* task
+
+## `mutation:go`
+
+- **Usage:** `mutation:go`
+
+Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report
+
+## `setup`
+
+- **Usage:** `setup`
+
+Install the git hooks
+
+## `test`
+
+- Depends: test:*
+
+- **Usage:** `test`
+
+Run every test:* task
+
+## `test:dotfiles`
+
+- **Usage:** `test:dotfiles`
+
+Deploy the harness in a throwaway HOME and check the links
+
+## `test:go`
+
+- **Usage:** `test:go`
+
+Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)
+
+## `test:hooks`
+
+- Depends: build:harness
+
+- **Usage:** `test:hooks`
+
+Run the hook bats tests against the harness binary

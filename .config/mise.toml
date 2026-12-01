@@ -60,11 +60,19 @@ run = "typos"
 description = "Check files against .editorconfig"
 run = "editorconfig-checker"
 
+[tasks."docs:mise"]
+description = "Regenerate MISE.md, the documentation of the mise tasks"
+run = "mise generate task-docs > MISE.md"
+
+[tasks."lint:mise-docs"]
+description = "Check that MISE.md is what mise generate task-docs prints"
+run = "mise generate task-docs | diff -u MISE.md -"
+
 # hook:* tasks are called only by hooks, never by lint/check (they need their argument).
 # prek passes the commit message file as the first argument of the hook entry.
 [tasks."hook:commit-msg"]
 description = "Check a commit message with cocogitto (commit-msg hook only)"
-usage = 'arg "<file>"'
+usage = 'arg "<file>" env="COMMIT_MSG_FILE"'
 run = 'cog verify --file "$usage_file"'
 
 [tasks."lint:shell"]

@@ -1,0 +1,21 @@
+# Documentation de l'application
+
+Ce dépôt est la configuration mise globale d'un poste et le harnais de Claude Code qu'il déploie (`README.md` à la racine : déploiement d'un poste).
+
+## Ce que fait l'application
+
+- `config.toml` est le modèle de la configuration mise globale (`~/.config/mise`) : outils, activation de mise et fnox, `[dotfiles]` qui lie le harnais dans `~/.claude`. Ce n'est pas la configuration de ce dépôt, qui est `.config/mise.toml`.
+- `claude/` est le harnais déployé : instructions (`CLAUDE.md`), skills, agents, hooks, `settings.json`.
+- `harness/` est un module Go : la commande `harness` fait tourner les hooks de Claude Code (`harness hook <nom>`), les portes de couverture (`harness gate coverage`), les consultations de fichiers locaux (`harness local forge|stack|tooling`) et la fusion d'une pile de merge requests (`harness merge-stack`).
+- `harness local tooling --repo DIR` dit si un dépôt est outillé, d'après son `stack.toml` ; les hooks `tooling-guard` et `tooling-status` s'appuient dessus.
+
+## Comment c'est construit
+
+- Le code Go suit l'architecture hexagonale (`claude/skills/hexagonal-go`) : `internal/domain` ne connaît que la bibliothèque standard, `internal/app` porte un cas d'usage par hook ou commande, `internal/adapters` parle au monde (git, mise, prek, shell, forges) ; le câblage est dans `cmd/harness`.
+- Les décisions d'architecture sont dans `docs/adr/` (`.adr-dir` à la racine). Les spécifications et les plans sont sous `claude/docs/specs/` et `docs/superpowers/`.
+- Toutes les commandes sont des tâches mise, décrites dans `MISE.md` (généré par `mise run docs:mise`, vérifié par `lint:mise-docs`).
+
+## Comment la lancer
+
+- `mise run setup` installe les hooks git ; `mise run check` est la porte d'une fonctionnalité (lint, tests, mutation du Go changé depuis `MUTATION_BASE`).
+- `mise run build:harness` construit le binaire dans `.tdd/harness` ; `harness local tooling --repo .` audite ce dépôt.
