@@ -1,0 +1,187 @@
+package tooling
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func goDecl() Declaration {
+	return Declaration{Languages: []string{"go"}, Layout: "single"}
+}
+
+func TestValidate(t *testing.T) {
+	with := func(f func(*Declaration)) Declaration { d := goDecl(); f(&d); return d }
+	tests := []struct {
+		name string
+		d    Declaration
+		want string // substring of the error, "" for none
+	}{
+		{"valid", goDecl(), ""},
+		{"valid full", Declaration{Languages: []string{"go", "python"}, Layout: "monorepo", Exposes: []string{"api", "ui"}, Packages: []string{"docker", "helm"}}, ""},
+		{"empty languages", Declaration{Layout: "single"}, ""},
+		{"unknown language", with(func(d *Declaration) { d.Languages = []string{"rust"} }), "languages"},
+		{"unknown language after a known one", with(func(d *Declaration) { d.Languages = []string{"go", "rust"} }), "languages"},
+		{"unknown layout", with(func(d *Declaration) { d.Layout = "mono" }), "layout"},
+		{"empty layout", with(func(d *Declaration) { d.Layout = "" }), "layout"},
+		{"unknown exposes", with(func(d *Declaration) { d.Exposes = []string{"cli"} }), "exposes"},
+		{"unknown package", with(func(d *Declaration) { d.Packages = []string{"deb"} }), "packages"},
+		{"unknown need", with(func(d *Declaration) { d.Tests = map[Need]Entry{"fuzz": {Task: "x"}} }), "[tests.fuzz]"},
+		{"unknown exception key", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r"} }), "fuzz"},
+		{"stale exception", Declaration{Layout: "single", Exceptions: map[Need]string{Architecture: "r"}}, "exception périmée"},
+		{"reserved need exception is stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{Load: "r"} }), "exception périmée"},
+		{"required exception", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: "r"} }), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.d.Validate()
+			switch {
+			case tt.want == "" && err != nil:
+				t.Errorf("unexpected error %v", err)
+			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
+				t.Errorf("error %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateAcceptsEveryKnownNeedEntry(t *testing.T) {
+	for _, need := range knownNeeds {
+		t.Run(string(need), func(t *testing.T) {
+			d := goDecl()
+			d.Tests = map[Need]Entry{need: {Task: "x"}}
+			if err := d.Validate(); err != nil {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+}
+
+func TestRequired(t *testing.T) {
+	tests := []struct {
+		name string
+		d    Declaration
+		want []Need
+	}{
+		{"go", Declaration{Languages: []string{"go"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
+		{"python and helm", Declaration{Languages: []string{"python"}, Packages: []string{"helm"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
+		{"chart only", Declaration{Packages: []string{"helm"}}, []Need{Unit, Mutation}},
+		{"docker only", Declaration{Packages: []string{"docker"}}, nil},
+		{"nothing", Declaration{}, nil},
+		{"exposes alone", Declaration{Exposes: []string{"api"}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Required(tt.d); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Required = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNeeds(t *testing.T) {
+	d := goDecl()
+	d.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "x"}, Architecture: {Tool: "only a tool"}, Mutation: {Task: "m"}}
+	d.Exceptions = map[Need]string{Acceptance: "why"}
+	want := []Line{
+		{OK, "unit", ""},
+		{Missing, "architecture", "no [tests.architecture] entry naming a task"},
+		{Accepted, "acceptance", "why"},
+		{OK, "mutation", ""},
+	}
+	if got := Needs(d); !reflect.DeepEqual(got, want) {
+		t.Errorf("Needs = %v, want %v", got, want)
+	}
+	if got := Needs(Declaration{}); len(got) != 0 {
+		t.Errorf("Needs without requirement = %v", got)
+	}
+}
+
+func TestNeedsIgnoresTool(t *testing.T) {
+	a, b := goDecl(), goDecl()
+	a.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "a"}}
+	b.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "b"}}
+	if !reflect.DeepEqual(Needs(a), Needs(b)) {
+		t.Error("tool changed the result")
+	}
+}
+
+func TestCoherence(t *testing.T) {
+	tests := []struct {
+		name  string
+		d     Declaration
+		facts Facts
+		want  []string // substrings, one per finding
+	}{
+		{"nothing present", Declaration{Layout: "single"}, Facts{}, nil},
+		{"go.mod without go", Declaration{Layout: "single"}, Facts{GoMod: true}, []string{"go.mod"}},
+		{"go.mod with go", goDecl(), Facts{GoMod: true}, nil},
+		{"go declared without go.mod", goDecl(), Facts{}, nil},
+		{"pyproject with src without python", Declaration{Layout: "single"}, Facts{PyprojectWithSrc: true}, []string{"pyproject.toml"}},
+		{"pyproject with python", Declaration{Languages: []string{"python"}, Layout: "single"}, Facts{PyprojectWithSrc: true}, nil},
+		{"python declared without pyproject", Declaration{Languages: []string{"python"}, Layout: "single"}, Facts{}, nil},
+		{"Dockerfile without docker", Declaration{Layout: "single"}, Facts{Dockerfile: true}, []string{"Dockerfile"}},
+		{"Dockerfile with docker", Declaration{Layout: "single", Packages: []string{"docker"}}, Facts{Dockerfile: true}, nil},
+		{"docker declared without Dockerfile", Declaration{Layout: "single", Packages: []string{"docker"}}, Facts{}, nil},
+		{"chart without helm", Declaration{Layout: "single"}, Facts{Chart: true}, []string{"Chart.yaml"}},
+		{"chart with helm", Declaration{Layout: "single", Packages: []string{"helm"}}, Facts{Chart: true}, nil},
+		{"helm declared without chart", Declaration{Layout: "single", Packages: []string{"helm"}}, Facts{}, nil},
+		{"monorepo root with single", Declaration{Layout: "single"}, Facts{MonorepoRoot: true}, []string{"monorepo_root"}},
+		{"monorepo root with monorepo", Declaration{Layout: "monorepo"}, Facts{MonorepoRoot: true}, nil},
+		{"monorepo layout without root", Declaration{Layout: "monorepo"}, Facts{}, []string{"monorepo"}},
+		{"several", Declaration{Layout: "single"}, Facts{GoMod: true, Dockerfile: true}, []string{"go.mod", "Dockerfile"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Coherence(tt.d, tt.facts)
+			if len(got) != len(tt.want) {
+				t.Fatalf("findings = %v, want %d", got, len(tt.want))
+			}
+			for i, w := range tt.want {
+				if !strings.Contains(got[i].Detail, w) {
+					t.Errorf("finding %d = %q, want %q in it", i, got[i].Detail, w)
+				}
+			}
+		})
+	}
+}
+
+func TestLineString(t *testing.T) {
+	tests := []struct {
+		line Line
+		want string
+	}{
+		{Line{OK, "unit", ""}, "OK unit"},
+		{Line{OK, "unit", "ignored"}, "OK unit"},
+		{Line{Missing, "mutation", "no entry"}, "MISSING mutation: no entry"},
+		{Line{Missing, "stack.toml", ""}, "MISSING stack.toml"},
+		{Line{Accepted, "architecture", "why"}, "ACCEPTED architecture: why"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			if got := tt.line.String(); got != tt.want {
+				t.Errorf("String = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestVerdict(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []Line
+		want  bool
+	}{
+		{"empty", nil, true},
+		{"ok and accepted", []Line{{OK, "a", ""}, {Accepted, "b", "r"}}, true},
+		{"one missing", []Line{{OK, "a", ""}, {Missing, "b", ""}}, false},
+		{"missing first", []Line{{Missing, "b", ""}, {OK, "a", ""}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Verdict(tt.lines); got != tt.want {
+				t.Errorf("Verdict = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -10,8 +10,11 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/mise"
+	"github.com/Wihrt/mise/harness/internal/adapters/repofiles"
+	"github.com/Wihrt/mise/harness/internal/adapters/stacktoml"
 	"github.com/Wihrt/mise/harness/internal/app/gate"
 	"github.com/Wihrt/mise/harness/internal/app/local"
+	"github.com/Wihrt/mise/harness/internal/app/tooling"
 )
 
 var gateUsage = strings.Join([]string{
@@ -80,6 +83,7 @@ var localUsage = strings.Join([]string{
 	"  harness local forge --repo DIR   print the forge CLI (gh, glab) for the host of DIR's origin",
 	"  harness local cas-reels ID       print the lines of cas-reels.md that name ID",
 	"  harness local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
+	"  harness local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
 }, "\n")
 
@@ -99,6 +103,9 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 			_, _ = fmt.Fprintf(stderr, "harness local: %v\n", err)
 		}
 		return code
+	}
+	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && command == "tooling" && len(rest) <= 2 && repo != "" {
+		return tooling.New(stacktoml.New(), repofiles.New(), stdout).Run(repo)
 	}
 	if command == "cas-reels" && len(rest) == 1 {
 		return l.CasReels(rest[0])

@@ -1,0 +1,97 @@
+// Package tooling says what a repository must be equipped with, from what its
+// stack.toml declares, and how the audit reports it.
+package tooling
+
+import (
+	"fmt"
+	"slices"
+)
+
+// Need is a kind of test or check a repository can be required to have.
+type Need string
+
+// The known needs. Only the first four are ever required for now; the others are reserved.
+const (
+	Unit         Need = "unit"
+	Architecture Need = "architecture"
+	Acceptance   Need = "acceptance"
+	Mutation     Need = "mutation"
+	API          Need = "api"
+	UI           Need = "ui"
+	Load         Need = "load"
+	SAST         Need = "sast"
+	DAST         Need = "dast"
+	Deadcode     Need = "deadcode"
+	Vuln         Need = "vuln"
+	Secrets      Need = "secrets"
+)
+
+var knownNeeds = []Need{Unit, Architecture, Acceptance, Mutation, API, UI, Load, SAST, DAST, Deadcode, Vuln, Secrets}
+
+// Closed values of the [project] keys.
+var (
+	languages = []string{"go", "python"}
+	layouts   = []string{"single", "monorepo"}
+	exposes   = []string{"api", "ui"}
+	packages  = []string{"docker", "helm"}
+)
+
+// Entry is a [tests.<need>] table: the mise task that fills the need, and the
+// informative tool behind it. Tool never changes an audit result.
+type Entry struct {
+	Task string
+	Tool string
+}
+
+// Declaration is the content of a stack.toml.
+type Declaration struct {
+	Languages   []string
+	Layout      string
+	Exposes     []string
+	Packages    []string
+	LegacyTasks []string
+	Tests       map[Need]Entry
+	Exceptions  map[Need]string
+}
+
+// Validate refuses an unknown value or key, and an exception for a need that is not required.
+func (d Declaration) Validate() error {
+	if err := oneOf("languages", d.Languages, languages); err != nil {
+		return err
+	}
+	if !slices.Contains(layouts, d.Layout) {
+		return fmt.Errorf("layout %q unknown, want one of %v", d.Layout, layouts)
+	}
+	if err := oneOf("exposes", d.Exposes, exposes); err != nil {
+		return err
+	}
+	if err := oneOf("packages", d.Packages, packages); err != nil {
+		return err
+	}
+	for need := range d.Tests {
+		if !slices.Contains(knownNeeds, need) {
+			return fmt.Errorf("[tests.%s]: unknown need", need)
+		}
+	}
+	required := Required(d)
+	for _, need := range knownNeeds {
+		if _, ok := d.Exceptions[need]; ok && !slices.Contains(required, need) {
+			return fmt.Errorf("exception périmée: %s is not a required need", need)
+		}
+	}
+	for need := range d.Exceptions {
+		if !slices.Contains(knownNeeds, need) {
+			return fmt.Errorf("[exceptions]: %s: unknown need", need)
+		}
+	}
+	return nil
+}
+
+func oneOf(key string, values, closed []string) error {
+	for _, v := range values {
+		if !slices.Contains(closed, v) {
+			return fmt.Errorf("%s: %q unknown, want one of %v", key, v, closed)
+		}
+	}
+	return nil
+}
