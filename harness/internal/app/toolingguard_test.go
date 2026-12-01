@@ -87,7 +87,7 @@ func TestToolingGuard(t *testing.T) {
 		{"docs passes", "docs", "/failing", nil, domain.Allow, nil, nil},
 		{"docs with a scope passes -am", "docs-scope", "/failing", nil, domain.Allow, nil, nil},
 		{"chore(tooling-extra) is refused", "extra", "/failing", nil, domain.Deny, []string{"MISSING a"}, nil},
-		{"no message", "nomsg", "/failing", nil, domain.Deny, []string{"-m", "MISSING a"}, nil},
+		{"no message", "nomsg", "/failing", nil, domain.Deny, []string{"-m", "MISSING a", "harness local tooling --repo /failing"}, nil},
 		{"-F gives no readable message", "file", "/failing", nil, domain.Deny, []string{"-m"}, nil},
 		{"anything passes on a passing repository", "feat", "/passing", nil, domain.Allow, nil, nil},
 		{"a commit without message passes on a passing repository", "nomsg", "/passing", nil, domain.Allow, nil, nil},
@@ -223,6 +223,50 @@ func TestCite(t *testing.T) {
 	for _, tt := range tests {
 		if got := cite(tt.missing); got != tt.want {
 			t.Errorf("cite(%v) = %q, want %q", tt.missing, got, tt.want)
+		}
+	}
+}
+
+type scopedParser []domain.Invocation
+
+func (p scopedParser) Parse(string) []domain.Invocation { return p }
+
+func TestToolingGuardFollowsACdOnlyInItsScope(t *testing.T) {
+	inv := func(scope string, words ...string) domain.Invocation { return domain.Invocation{Words: words, Scope: scope} }
+	feat := []string{"git", "commit", "-m", "feat: x"}
+	repos := fakeToplevel{"/failing": "/failing", "/passing": "/passing"}
+	tests := []struct {
+		name string
+		invs scopedParser
+		cwd  string
+		want domain.Verdict
+	}{
+		{"a cd then the commit, same scope", scopedParser{inv("", "cd", "/failing"), inv("", feat...)}, "/passing", domain.Deny},
+		{"a cd in a subshell that ended", scopedParser{inv("1", "cd", "/failing"), inv("", feat...)}, "/passing", domain.Allow},
+		{"a cd in a subshell that ended, the other way", scopedParser{inv("1", "cd", "/passing"), inv("", feat...)}, "/failing", domain.Deny},
+		{"the commit in the subshell of the cd", scopedParser{inv("1", "cd", "/failing"), inv("1", feat...)}, "/passing", domain.Deny},
+		{"the commit in a subshell nested in the scope of the cd", scopedParser{inv("1", "cd", "/failing"), inv("1.2", feat...)}, "/passing", domain.Deny},
+		{"a cd of the top level reaches the subshell", scopedParser{inv("", "cd", "/failing"), inv("1", feat...)}, "/passing", domain.Deny},
+		{"a cd of a sibling subshell", scopedParser{inv("1", "cd", "/failing"), inv("2", feat...)}, "/passing", domain.Allow},
+		{"a cd of an outer subshell after the inner one", scopedParser{inv("1", "cd", "/failing"), inv("1.2", "cd", "/passing"), inv("1", feat...)}, "/passing", domain.Deny},
+		{"a scope that is a prefix of a number only", scopedParser{inv("1", "cd", "/failing"), inv("12", feat...)}, "/passing", domain.Allow},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			auditor := &fakeAuditor{pass: map[string]bool{"/passing": true}, missing: []string{"MISSING m"}}
+			got := NewToolingGuard(tt.invs, repos, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "x", Cwd: tt.cwd})
+			if got.Verdict != tt.want {
+				t.Errorf("verdict %v (%s), want %v", got.Verdict, got.Reason, tt.want)
+			}
+		})
+	}
+}
+
+func TestCurrentDir(t *testing.T) {
+	dirs := map[string]string{"": "/top", "1": "/one", "1.2": "/two"}
+	for scope, want := range map[string]string{"": "/top", "1": "/one", "1.2": "/two", "1.2.3": "/two", "1.3": "/one", "2": "/top", "2.1": "/top"} {
+		if got := currentDir(dirs, scope); got != want {
+			t.Errorf("currentDir(%q) = %q, want %q", scope, got, want)
 		}
 	}
 }

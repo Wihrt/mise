@@ -71,18 +71,34 @@ func (g *ToolingGuard) commits(req domain.Request) []commit {
 	if req.Tool != "Bash" {
 		return nil
 	}
-	dir := req.Cwd
+	dirs := map[string]string{"": req.Cwd} // the directory after the last cd of each scope
 	var found []commit
 	for _, inv := range g.parser.Parse(req.Command) {
 		inv = inv.Unwrap()
+		dir := currentDir(dirs, inv.Scope)
 		if inv.Name() == "cd" {
-			dir = cdTarget(dir, req.Cwd, inv.Operands())
+			dirs[inv.Scope] = cdTarget(dir, req.Cwd, inv.Operands())
 		}
 		if gitSub(inv, "commit") {
 			found = append(found, commit{inv: inv, dir: gitDir(inv, dir)})
 		}
 	}
 	return found
+}
+
+// currentDir is the directory of the innermost scope enclosing scope that has changed it:
+// a `cd` in a subshell is over when the subshell ends.
+func currentDir(dirs map[string]string, scope string) string {
+	for {
+		if dir, ok := dirs[scope]; ok {
+			return dir
+		}
+		cut := strings.LastIndex(scope, ".")
+		if cut < 0 {
+			return dirs[""]
+		}
+		scope = scope[:cut]
+	}
 }
 
 // cdTarget is the directory after `cd operands` from dir; a target a shell has
@@ -121,7 +137,8 @@ func judge(root string, a audit, inv domain.Invocation) domain.Decision {
 	message, ok := domain.CommitMessage(inv)
 	if !ok {
 		return domain.Denied(state + "This commit gives no message the hook can read: pass plain text with -m " +
-			"(no variable, backtick or command substitution; chore(tooling): … or docs: … while the repository is not tooled).")
+			"(no variable, backtick or command substitution; chore(tooling): … or docs: … while the repository is not tooled). " +
+			"See `harness local tooling --repo " + root + "`.")
 	}
 	if !domain.ToolingOrDocs(message) {
 		return domain.Denied(state + "Only chore(tooling) and docs commits pass until `harness local tooling --repo " +

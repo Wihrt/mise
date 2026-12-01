@@ -9,6 +9,9 @@ import (
 // Invocation is one simple command of a shell line: a program and its words.
 type Invocation struct {
 	Words []string
+	// Scope names the subshell or command substitution the command runs in
+	// ("" at the top level, "1" in the first one, "1.2" in the second one nested in it).
+	Scope string
 }
 
 var (
@@ -23,7 +26,7 @@ func (i Invocation) Unwrap() Invocation {
 	for len(w) > 0 && (slices.Contains(wrappers, w[0]) || assignment.MatchString(w[0])) {
 		w = w[1:]
 	}
-	return Invocation{Words: w}
+	return Invocation{Words: w, Scope: i.Scope}
 }
 
 // Name is the program, or "" for an empty invocation.

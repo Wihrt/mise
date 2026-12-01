@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -32,6 +33,31 @@ func TestParse(t *testing.T) {
 				if !slices.Equal(got[i].Words, tt.want[i]) {
 					t.Errorf("invocation %d = %q, want %q", i, got[i].Words, tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+func TestParseScopes(t *testing.T) {
+	tests := []struct {
+		command string
+		want    []string
+	}{
+		{"cd a; git commit", []string{"cd@", "git@"}},
+		{"(cd a); git commit", []string{"cd@1", "git@"}},
+		{"(cd a && git commit)", []string{"cd@1", "git@1"}},
+		{"echo $(cd a; ls)", []string{"echo@", "cd@1", "ls@1"}},
+		{"(cd a; (cd b)); echo $(ls); git x", []string{"cd@1", "cd@1.2", "echo@", "ls@3", "git@"}},
+		{"x <(cd a); y", []string{"x@", "cd@1", "y@"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			var got []string
+			for _, inv := range NewParser().Parse(tt.command) {
+				got = append(got, inv.Name()+"@"+inv.Scope)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("scopes = %v, want %v", got, tt.want)
 			}
 		})
 	}

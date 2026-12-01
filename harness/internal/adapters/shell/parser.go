@@ -2,6 +2,7 @@
 package shell
 
 import (
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -25,7 +26,22 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 	}
 	var invs []domain.Invocation
 	printer := syntax.NewPrinter()
+	var nodes []syntax.Node
+	var scopes []string
+	count := 0
 	syntax.Walk(file, func(node syntax.Node) bool {
+		if node == nil { // the end of the node entered last
+			if isScope(nodes[len(nodes)-1]) {
+				scopes = scopes[:len(scopes)-1]
+			}
+			nodes = nodes[:len(nodes)-1]
+			return true
+		}
+		nodes = append(nodes, node)
+		if isScope(node) {
+			count++
+			scopes = append(scopes, strconv.Itoa(count))
+		}
 		call, ok := node.(*syntax.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			return true
@@ -34,10 +50,19 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 		for _, w := range call.Args {
 			words = append(words, text(printer, w))
 		}
-		invs = append(invs, domain.Invocation{Words: words})
+		invs = append(invs, domain.Invocation{Words: words, Scope: strings.Join(scopes, ".")})
 		return true
 	})
 	return invs
+}
+
+// isScope tells the nodes that run their commands in a subshell of their own.
+func isScope(node syntax.Node) bool {
+	switch node.(type) {
+	case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
+		return true
+	}
+	return false
 }
 
 // text is a word as the program receives it when it is literal or quoted;
