@@ -9,78 +9,64 @@ import (
 var (
 	shells = []string{"bash", "sh", "zsh", "dash", "ksh", "fish"}
 
-	// shellWrappers are the programs that run the command that follows, with the
-	// options of theirs that take a value as the next word.
-	shellWrappers = map[string][]string{
-		"command": nil,
-		"exec":    nil,
-		"time":    nil,
-		"nohup":   nil,
-		"env":     {"-u", "--unset", "-C", "--chdir"},
-		"sudo":    {"-u", "-g", "-h", "-p", "-r", "-t", "-C", "-D", "-R", "-T", "-U"},
-		"nice":    {"-n"},
-	}
+	// otherEnvironment are the programs that run what follows in another environment (a
+	// container, a pod, a remote host): a shell there is not a shell of this machine.
+	otherEnvironment = []string{"docker", "podman", "nerdctl", "kubectl", "ssh"}
+
+	// onlyText are the programs that print or search the words they are given.
+	onlyText = []string{"echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "which", "whereis", "type", "man"}
 
 	// shellValueFlags are the options of a shell that take a value as the next word.
 	shellValueFlags = []string{"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
 )
 
-// RunsShellString reports an invocation that launches a shell to execute a
-// string: `eval`, or a shell with -c, alone or in a cluster of short options
-// (`bash -lc`), after the wrappers (`env`, `sudo -u x`, `time`, `command`...).
-// A shell that runs a script, asks for its version or reads no argument is not
-// one, nor is a shell that another program (`docker exec`, `ssh`, `xargs`)
-// launches: this looks at the command of the invocation only.
+// RunsShellString reports an invocation that makes a shell execute a string or a
+// script it reads on its input: `eval`, a shell with -c or -s, a shell that a
+// pipe, a redirection or a here-document feeds and that runs no script file. It
+// looks at the program of the invocation (after the wrappers) and at the shells
+// among its words (`uv run bash -c`, `find -exec sh -c`), so a shell launched by
+// a local program is found too. What runs in another environment (`docker exec`,
+// `kubectl exec`, `ssh`) and the words of a program that only prints them
+// (`echo bash -c x`) are not.
 func RunsShellString(inv Invocation) bool {
-	words := peelWrappers(inv.Words)
-	if len(words) == 0 {
-		return false
-	}
-	name := filepath.Base(words[0])
+	inv = inv.Unwrap()
+	name := inv.Name()
 	if name == "eval" {
 		return true
 	}
-	return slices.Contains(shells, name) && hasCommandString(words[1:])
-}
-
-// peelWrappers drops the leading NAME=value words and wrappers, with their options.
-func peelWrappers(words []string) []string {
-	for len(words) > 0 {
-		if assignment.MatchString(words[0]) {
-			words = words[1:]
-			continue
-		}
-		valueFlags, wrapper := shellWrappers[filepath.Base(words[0])]
-		if !wrapper {
-			return words
-		}
-		words = words[1:]
-		for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "-" {
-			skip := 1
-			if slices.Contains(valueFlags, words[0]) {
-				skip = 2
-			}
-			words = words[min(skip, len(words)):]
+	if slices.Contains(otherEnvironment, name) || slices.Contains(onlyText, name) {
+		return false
+	}
+	if slices.Contains(shells, name) && readsAString(inv.Args(), inv.Stdin) {
+		return true
+	}
+	for n := 1; n < len(inv.Words); n++ {
+		if slices.Contains(shells, filepath.Base(inv.Words[n])) && readsAString(inv.Words[n+1:], false) {
+			return true
 		}
 	}
-	return words
+	return false
 }
 
-// hasCommandString reads the options of a shell up to its script: -c alone or
-// in a cluster of short options means a string to run.
-func hasCommandString(args []string) bool {
+// readsAString reads the options of a shell up to its script: -c or -s, alone or
+// in a cluster of short options, mean a string or a script read from the input;
+// no script and an input fed by a pipe or a redirection mean the same.
+func readsAString(args []string, fed bool) bool {
 	for n := 0; n < len(args); n++ {
 		arg := args[n]
 		if arg == "--" || !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+") {
 			return false // the script, or the end of the options
 		}
+		if arg == "--version" || arg == "--help" {
+			return false // it prints and exits
+		}
 		if slices.Contains(shellValueFlags, arg) {
 			n++
 			continue
 		}
-		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.Contains(arg, "c") {
+		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.ContainsAny(arg, "cs") {
 			return true
 		}
 	}
-	return false
+	return fed
 }

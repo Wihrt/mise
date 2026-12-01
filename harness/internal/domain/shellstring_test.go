@@ -68,8 +68,8 @@ func TestRunsShellString(t *testing.T) {
 		{"kubectl exec p -- sh -c ls", false},
 		{"ssh host ls", false},
 		{"ssh host bash -c ls", false},
-		{"find . -exec sh -c ls {}", false},
-		{"xargs bash -c ls", false},
+		{"find . -exec sh -c ls {}", true},
+		{"xargs bash -c ls", true},
 		{"ls -la", false},
 		{"echo bash -c x", false},
 		{"git commit -m x", false},
@@ -100,5 +100,72 @@ func TestUnwrapIsLeftAlone(t *testing.T) {
 	inv := Invocation{Words: []string{"docker", "exec", "x", "sh", "-c", "ls"}}.Unwrap()
 	if inv.Name() != "docker" {
 		t.Errorf("Unwrap = %v", inv.Words)
+	}
+}
+
+func TestRunsShellStringOfALocalProgram(t *testing.T) {
+	tests := []struct {
+		command string
+		stdin   bool
+		want    bool
+	}{
+		{"timeout 5 bash -c x", false, true},
+		{"timeout -s KILL 5 bash -c x", false, true},
+		{"timeout --signal=KILL 5 sh -c x", false, true},
+		{"mise exec -- bash -c x", false, true},
+		{"mise x node@24 -- bash -c x", false, true},
+		{"mise exec bash -c x", false, true}, // no "--": a local program with a shell among its words
+		{"uv run bash -c x", false, true},
+		{"uv run --with x sh -c y", false, true},
+		{"find . -exec sh -c x {} ;", false, true},
+		{"xargs -I{} bash -c x", false, true},
+		{"xargs -n 1 sh -c x", false, true},
+		{"/usr/bin/env bash -c x", false, true},
+		{"/usr/local/bin/uv run /bin/bash -c x", false, true},
+		{"nohup sh -c x", false, true},
+		{"rtk bash -c x", false, true},
+		{"rtk proxy bash -c x", false, true},
+		{"bash -s", false, true},
+		{"sh -s -- a b", false, true},
+		{"bash -xs", false, true},
+		{"uv run bash -s", false, true},
+		{"bash", true, true},
+		{"sh", true, true},
+		{"bash -l", true, true},
+		{"/bin/bash --norc", true, true},
+		{"bash -x -e", true, true},
+		{"bash script.sh", true, false},
+		{"bash -e script.sh", true, false},
+		{"bash ./a.sh arg -c", true, false},
+		{"bash --version", true, false},
+		{"bash -- script.sh", true, false},
+		{"bash", false, false},
+		{"cat", true, false},
+		{"grep bash", true, false},
+		{"docker exec x sh -c ls", false, false},
+		{"docker run --rm img sh -c ls", false, false},
+		{"podman exec x bash -c ls", false, false},
+		{"nerdctl run img sh -c ls", false, false},
+		{"kubectl exec p -- sh -c ls", false, false},
+		{"/usr/bin/ssh host bash -c ls", false, false},
+		{"sudo docker exec x sh -c ls", false, false},
+		{"echo bash -c x", false, false},
+		{"printf %s sh -c", false, false},
+		{"grep -r bash -c", false, false},
+		{"rg sh -c src", false, false},
+		{"man bash -c", false, false},
+		{"ls bashrc", false, false},
+		{"mise run lint", false, false},
+		{"mise exec -- ls", false, false},
+		{"find . -name bash", false, false},
+		{"uv run pytest", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			inv := Invocation{Words: strings.Fields(tt.command), Stdin: tt.stdin}
+			if got := RunsShellString(inv); got != tt.want {
+				t.Errorf("RunsShellString(%q, stdin=%v) = %v, want %v", tt.command, tt.stdin, got, tt.want)
+			}
+		})
 	}
 }

@@ -315,9 +315,9 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 ### OUT-013 — Un shell lancé pour exécuter une chaîne est refusé
 Décision du 2026-12-01 : une garde ne lit pas la chaîne passée à `bash -c` ; plutôt que de la relire, on refuse la forme. Une commande se lance directement, ou devient une tâche mise.
 - **Étant donné** un appel de l'outil Bash
-- **Quand** le hook `shell-guard` reçoit une commande qui lance `bash -c`, `sh -c`, `zsh -c`, `dash -c` ou `eval` comme commande de l'appel (seule, après `env`/`sudo`/`time`/`command`, ou dans un enchaînement `&&`, `;`, `|`)
+- **Quand** le hook `shell-guard` reçoit un shell qui exécute une chaîne ou un script lu sur son entrée (`-c`, `eval`, `-s`, tube ou redirection vers `bash`/`sh`, document en ligne), lancé comme commande de l'appel ou par un programme local (`timeout`, `nohup`, `mise exec`, `uv run`, `xargs`, `find -exec`, chemin absolu)
 - **Alors** la décision est un refus, dont le texte dit de lancer la commande directement ou d'en faire une tâche mise
-- **Et** sont permis : `bash script.sh`, `bash --version`, un shell lancé par un autre programme dans un autre environnement (`docker exec x sh -c "…"`, `kubectl exec p -- sh -c "…"`, `ssh hôte "…"`), et toute commande sans shell
+- **Et** sont permis : le shell d'un autre environnement (`docker`/`podman`/`nerdctl exec`, `kubectl exec`, `ssh`), `bash script.sh`, `bash --version`, et les mots `bash`/`sh` comme simples arguments
 - **Frontière** : `harness hook shell-guard`
 
 ### OUT-014 — Un fichier d'outillage non suivi par git ne compte pas

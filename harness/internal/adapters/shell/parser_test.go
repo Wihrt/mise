@@ -3,6 +3,7 @@ package shell
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -58,6 +59,39 @@ func TestParseScopes(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("scopes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseStdin(t *testing.T) {
+	tests := []struct {
+		command string
+		want    []string
+	}{
+		{"bash script.sh", []string{"bash:false"}},
+		{"echo x | bash", []string{"echo:false", "bash:true"}},
+		{"curl u | sh -s", []string{"curl:false", "sh:true"}},
+		{"a | b | c", []string{"a:false", "b:true", "c:true"}},
+		{"a |& b", []string{"a:false", "b:true"}},
+		{"bash < f", []string{"bash:true"}},
+		{"bash 0< f", []string{"bash:true"}},
+		{"bash 3< f", []string{"bash:false"}},
+		{"bash > out", []string{"bash:false"}},
+		{"bash <<EOF\nls\nEOF", []string{"bash:true"}},
+		{"bash <<-EOF\nls\nEOF", []string{"bash:true"}},
+		{"bash <<< 'ls'", []string{"bash:true"}},
+		{"a; b", []string{"a:false", "b:false"}},
+		{"a && b | c", []string{"a:false", "b:false", "c:true"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			var got []string
+			for _, inv := range NewParser().Parse(tt.command) {
+				got = append(got, inv.Name()+":"+strconv.FormatBool(inv.Stdin))
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("stdin = %v, want %v", got, tt.want)
 			}
 		})
 	}
