@@ -11,9 +11,17 @@ import (
 
 // mutationFull commits base (a mise.toml and the weak code) then runs task with MUTATION_BASE set to
 // that very commit, with MUTATION_FULL=1 in the environment when full is true.
-func mutationFull(t *testing.T, base files, task string, full bool) (int, string) {
+func mutationFull(t *testing.T, lang string, base files, task string, full bool) (int, string) {
 	t.Helper()
 	r := newRepo(t)
+	switch lang {
+	case "go":
+		goMise(t, r.dir)
+	case "py":
+		pyMise(t, r.dir)
+	default:
+		helmMise(t, r.dir)
+	}
 	for name, content := range base {
 		r.write(name, content)
 	}
@@ -26,12 +34,12 @@ func mutationFull(t *testing.T, base files, task string, full bool) (int, string
 	return run(t, r.dir, env, "mise", "run", task)
 }
 
-func fullFiles(t *testing.T, lang string) (files, string) {
-	t.Helper()
+// fullFiles returns the files of the base commit (without mise.toml and the task files, which fromTemplates
+// writes into the repository) and the task to run.
+func fullFiles(lang string) (files, string) {
 	switch lang {
 	case "go":
 		return files{
-			"mise.toml":    withGo(t, mutationFragment(t)),
 			"go.mod":       goMod,
 			"calc.go":      calcDbl,
 			"calc_test.go": unitBase + "\nfunc TestDouble(t *testing.T) {\n\tDouble(2)\n}\n",
@@ -39,7 +47,6 @@ func fullFiles(t *testing.T, lang string) (files, string) {
 		}, "mutation:go"
 	case "py":
 		return files{
-			"mise.toml":               pyMise(t),
 			"pyproject.toml":          pyProject,
 			"src/demo/__init__.py":    "",
 			"src/demo/calc.py":        pyDouble,
@@ -48,7 +55,6 @@ func fullFiles(t *testing.T, lang string) (files, string) {
 		}, "mutation:py"
 	}
 	return files{
-		"mise.toml":                      helmMise(t),
 		"charts/demo/Chart.yaml":         helmChart,
 		"charts/demo/values.yaml":        helmValues,
 		"charts/demo/templates/cm.yaml":  helmCMPort,
@@ -59,14 +65,14 @@ func fullFiles(t *testing.T, lang string) (files, string) {
 
 func testMUT007(t *testing.T, lang string) {
 	t.Run("without MUTATION_FULL succeeds", func(t *testing.T) {
-		base, task := fullFiles(t, lang)
-		if code, out := mutationFull(t, base, task, false); code != 0 {
+		base, task := fullFiles(lang)
+		if code, out := mutationFull(t, lang, base, task, false); code != 0 {
 			t.Errorf("%s failed without MUTATION_FULL although nothing changed since MUTATION_BASE (exit %d):\n%s", task, code, out)
 		}
 	})
 	t.Run("with MUTATION_FULL=1 fails", func(t *testing.T) {
-		base, task := fullFiles(t, lang)
-		if code, out := mutationFull(t, base, task, true); code == 0 {
+		base, task := fullFiles(lang)
+		if code, out := mutationFull(t, lang, base, task, true); code == 0 {
 			t.Errorf("%s succeeded with MUTATION_FULL=1 although the code in MUTATION_BASE is weakly tested:\n%s", task, out)
 		}
 	})

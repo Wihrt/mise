@@ -6,23 +6,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
-// Slug lint-prek: PRK-001, PRK-002. Throwaway repositories are assembled from the files of
-// claude/skills/repo-tooling/templates only; `mise run lint` is run in them.
-
-// monoPrek is the prek pin of templates/mise.toml, which `lint` (prek run) needs.
-func monoPrek(t *testing.T) string {
-	t.Helper()
-	m := regexp.MustCompile(`(?m)^prek = "[^"]+"`).FindString(monoTemplate(t, "mise.toml"))
-	if m == "" {
-		t.Fatal("mise.toml pins no prek")
-	}
-	return m + "\n"
-}
-
-// oneNewline ends a file assembled from template sections with exactly one newline, like a real file.
-func oneNewline(s string) string { return strings.TrimRight(s, "\n") + "\n" }
+// Slug lint-prek: PRK-001, PRK-002. Throwaway repositories are assembled from the template tree of
+// claude/skills/repo-tooling/templates only (fromTemplates); `mise run lint` is run in them.
 
 func lintRun(t *testing.T, dir string) (int, string) {
 	t.Helper()
@@ -31,16 +20,17 @@ func lintRun(t *testing.T, dir string) (int, string) {
 }
 
 func TestPRK001_LintValidatesRenovateConfigWithoutPinnedNode(t *testing.T) {
-	tools := monoSection(t, "mise.toml", "[tools]")
-	if regexp.MustCompile(`(?m)^node\s*=`).MatchString(tools) {
-		t.Errorf("the [tools] of templates/mise.toml pins node:\n%s", tools)
-	}
-
 	r := newRepo(t)
-	r.write("mise.toml", tools+"\n"+monoSection(t, "mise.toml", "[tasks.lint]")+"\n"+
-		monoSection(t, "mise.toml", `[tasks."lint:secrets"]`)+"\n"+
-		monoSection(t, "mise.toml", `[tasks."lint:typos"]`)+"\n"+
-		monoSection(t, "mise.toml", `[tasks."lint:editorconfig"]`))
+	fromTemplates(t, r.dir)
+	var cfg struct {
+		Tools map[string]any `toml:"tools"`
+	}
+	if err := toml.Unmarshal([]byte(read(t, filepath.Join(r.dir, "mise.toml"))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Tools["node"]; ok {
+		t.Errorf("the template pins node: %v", cfg.Tools)
+	}
 	r.write(".pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.yaml"))
 	r.write("renovate.json", monoTemplate(t, "renovate.json"))
 	r.write(".editorconfig", monoTemplate(t, "editorconfig"))
@@ -52,12 +42,12 @@ func TestPRK001_LintValidatesRenovateConfigWithoutPinnedNode(t *testing.T) {
 		t.Fatalf("lint failed with the renovate.json of the template (exit %d):\n%s", code, out)
 	}
 
-	var cfg map[string]any
-	if err := json.Unmarshal([]byte(monoTemplate(t, "renovate.json")), &cfg); err != nil {
+	var renovate map[string]any
+	if err := json.Unmarshal([]byte(monoTemplate(t, "renovate.json")), &renovate); err != nil {
 		t.Fatal(err)
 	}
-	cfg["automerge"] = "yes" // a boolean option set to a string
-	b, err := json.MarshalIndent(cfg, "", "  ")
+	renovate["automerge"] = "yes" // a boolean option set to a string
+	b, err := json.MarshalIndent(renovate, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +64,7 @@ func TestPRK002_ServiceLintRunsOnlyServiceHooks(t *testing.T) {
 
 	r := newRepo(t)
 	r.write("mise.toml", root)
-	r.write("services/a/mise.toml", oneNewline(monoSection(t, "mise.toml", "[tools]")+"\n"+
-		monoSection(t, "mise.toml", "[tasks.lint]")+"\n"+monoSection(t, "mise.toml", `[tasks."lint:typos"]`)))
+	fromTemplates(t, filepath.Join(r.dir, "services", "a"))
 	r.write("services/a/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
 	r.write("services/a/notes.txt", "hello\n")
 	r.sh("git", "add", "-A")

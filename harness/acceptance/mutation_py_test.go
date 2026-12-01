@@ -7,9 +7,8 @@ import (
 	"testing"
 )
 
-// Slug mutation-py: MUT-003. The fragment claude/skills/repo-tooling/templates/mutation-py.toml is read
-// from the repository and merged with the common part of mutation-go.toml into the mise.toml of a
-// throwaway Python repository (package src/demo), where `mise run mutation:py` is run against MUTATION_BASE.
+// Slug mutation-py: MUT-003. A throwaway Python repository (package src/demo) is assembled from the template tree of
+// claude/skills/repo-tooling/templates (parts mutation and py), where `mise run mutation:py` is run against MUTATION_BASE.
 
 const (
 	pyProject = `[project]
@@ -39,25 +38,13 @@ paths = ["src/demo"]
 	pyDeleted = "<deleted>"
 )
 
-// pyMise merges the common part of mutation-go.toml (up to the Go section), uv and python, and the
-// mutation-py.toml fragment with `<paquet>` replaced by the package directory.
-func pyMise(t *testing.T) string {
+// pyMise makes dir a Python repository of the template tree: the common mutation part and the Python part
+// with `<paquet>` replaced by the package directory, plus uv and python.
+func pyMise(t *testing.T, dir string) {
 	t.Helper()
-	goFrag := mutationFragment(t)
-	common, _, found := strings.Cut(goFrag, "# --- Go ---")
-	if !found {
-		t.Fatal("mutation-go.toml has no `# --- Go ---` marker after the common part")
-	}
-	const endTools = "# --- end common part (tools) ---\n"
-	if !strings.Contains(common, endTools) {
-		t.Fatal("mutation-go.toml has no end-of-tools marker in the common part")
-	}
-	common = strings.Replace(common, endTools, endTools+pyTools, 1)
-	b, err := os.ReadFile(filepath.Join("..", "..", "claude", "skills", "repo-tooling", "templates", "mutation-py.toml"))
-	if err != nil {
-		t.Fatalf("fragment mutation-py.toml: %v", err)
-	}
-	return common + "\n" + strings.ReplaceAll(string(b), "<paquet>", "src/demo")
+	fromTemplates(t, dir, "mutation", "py")
+	fillPlaceholders(t, dir, "<paquet>", "src/demo")
+	mergeMise(t, dir, "[tools]\n"+pyTools)
 }
 
 // mutationPy builds a Python repository whose first commit is MUTATION_BASE, applies change in a
@@ -65,9 +52,8 @@ func pyMise(t *testing.T) string {
 // exit code and output.
 func mutationPy(t *testing.T, change files) (int, string) {
 	t.Helper()
-	mise := pyMise(t)
 	r := newRepo(t)
-	r.write("mise.toml", mise)
+	pyMise(t, r.dir)
 	r.write("pyproject.toml", pyProject)
 	r.write("src/demo/__init__.py", "")
 	r.write("src/demo/calc.py", pyBase)
