@@ -82,6 +82,12 @@ func TestCommitMessage(t *testing.T) {
 		{"-m without a value", []string{"git", "commit", "-m"}, "", false},
 		{"--message without a value", []string{"git", "commit", "--message"}, "", false},
 		{"a flag after -F is not read as the message", []string{"git", "commit", "-F", "f", "-q"}, "", false},
+		{"--fixup records fixup!", []string{"git", "commit", "--fixup", "HEAD", "-m", "docs: x"}, "", false},
+		{"--fixup=", []string{"git", "commit", "--fixup=HEAD", "-m", "docs: x"}, "", false},
+		{"--fixup=amend:", []string{"git", "commit", "--fixup=amend:HEAD"}, "", false},
+		{"--squash", []string{"git", "commit", "-m", "docs: x", "--squash", "HEAD"}, "", false},
+		{"--squash=", []string{"git", "commit", "--squash=HEAD", "-m", "docs: x"}, "", false},
+		{"a message that merely mentions --fixup", []string{"git", "commit", "-m", "docs: explain --fixup"}, "docs: explain --fixup", true},
 		{"no arguments", []string{"git"}, "", false},
 	}
 	for _, tt := range tests {
