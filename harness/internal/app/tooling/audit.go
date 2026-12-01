@@ -7,6 +7,7 @@ import (
 	"io"
 	"path"
 
+	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
@@ -19,7 +20,8 @@ type Declarations interface {
 type Tree interface {
 	Tracked(repo string) ([]string, error)
 	Exists(repo, rel string) bool
-	MonorepoRoot(repo string) (bool, error)
+	// MonorepoRoot is monorepo_root and config_roots of the folder's mise config.
+	MonorepoRoot(repo string) (bool, []string, error)
 	// Read is the content of a file at the root; false when it is absent.
 	Read(repo, rel string) (string, bool, error)
 }
@@ -49,35 +51,68 @@ func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writ
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
+// A monorepo is judged folder by folder: the root, then each service of config_roots.
 func (a *Audit) Run(repo string) int {
-	d, found, err := a.declarations.Read(repo)
+	lines, d, err := a.folder(repo)
 	if err != nil {
 		return a.fail(err)
 	}
+	if d != nil && d.Layout == "monorepo" {
+		services, err := a.services(repo)
+		if err != nil {
+			return a.fail(err)
+		}
+		for _, service := range services {
+			more, _, err := a.folder(path.Join(repo, service))
+			if err != nil {
+				return a.fail(fmt.Errorf("%s: %w", service, err))
+			}
+			lines = append(lines, tooling.InFolder(service, more)...)
+		}
+	}
+	return a.report(lines)
+}
+
+// services are the folders of config_roots when the root mise config is a monorepo root.
+func (a *Audit) services(repo string) ([]string, error) {
+	root, configRoots, err := a.tree.MonorepoRoot(repo)
+	if err != nil {
+		return nil, err
+	}
+	return layout.Roots(root, configRoots)
+}
+
+// folder judges one folder against its stack.toml: the declaration, the socle,
+// the needs. It returns the declaration, nil when the folder has none.
+func (a *Audit) folder(repo string) ([]tooling.Line, *tooling.Declaration, error) {
+	d, found, err := a.declarations.Read(repo)
+	if err != nil {
+		return nil, nil, err
+	}
 	if !found {
-		return a.report([]tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}})
+		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}, nil, nil
 	}
 	if err := d.Validate(); err != nil {
-		return a.fail(err)
+		return nil, nil, err
 	}
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
-		return a.fail(err)
+		return nil, nil, err
 	}
 	coherence, err := a.coherence(repo, d, tracked)
 	if err != nil {
-		return a.fail(err)
+		return nil, nil, err
 	}
 	socle, err := a.socleFacts(repo, tracked)
 	if err != nil {
-		return a.fail(err)
+		return nil, nil, err
 	}
 	lines := []tooling.Line{{Kind: tooling.OK, Requirement: "stack.toml"}}
 	lines = append(lines, coherence...)
 	lines = append(lines, tooling.Socle(d, socle)...)
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
-	return a.report(lines)
+	return lines, &d, nil
 }
 
 func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
@@ -97,7 +132,7 @@ func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) 
 }
 
 func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
-	monorepo, err := a.tree.MonorepoRoot(repo)
+	monorepo, _, err := a.tree.MonorepoRoot(repo)
 	if err != nil {
 		return tooling.Facts{}, err
 	}

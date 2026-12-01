@@ -34,3 +34,13 @@ func Verdict(lines []Line) bool {
 	}
 	return true
 }
+
+// InFolder prefixes the requirement of every line with the folder it was judged in.
+func InFolder(dir string, lines []Line) []Line {
+	out := make([]Line, len(lines))
+	for i, l := range lines {
+		l.Requirement = dir + "/" + l.Requirement
+		out[i] = l
+	}
+	return out
+}

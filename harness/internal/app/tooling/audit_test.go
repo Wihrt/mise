@@ -21,6 +21,8 @@ type fakeTree struct {
 	trackErr error
 	exists   map[string]bool
 	monorepo bool
+	roots    []string
+	only     string // when set, only this folder is a monorepo root
 	monoErr  error
 	files    map[string]string
 	readErr  map[string]error
@@ -75,9 +77,14 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 
 const socleOK = "OK mise.toml\nOK tools\nOK tasks\nOK arguments\nOK adr\nOK docs/README.md\nOK prek\nOK hooks\nOK renovate\nOK legacy\n"
 
-func (f fakeTree) Tracked(string) ([]string, error)  { return f.tracked, f.trackErr }
-func (f fakeTree) Exists(_, rel string) bool         { return f.exists[rel] }
-func (f fakeTree) MonorepoRoot(string) (bool, error) { return f.monorepo, f.monoErr }
+func (f fakeTree) Tracked(string) ([]string, error) { return f.tracked, f.trackErr }
+func (f fakeTree) Exists(_, rel string) bool        { return f.exists[rel] }
+func (f fakeTree) MonorepoRoot(repo string) (bool, []string, error) {
+	if f.only != "" && repo != f.only {
+		return false, nil, f.monoErr
+	}
+	return f.monorepo, f.roots, f.monoErr
+}
 
 func goDecl(tests map[tooling.Need]tooling.Entry) tooling.Declaration {
 	return tooling.Declaration{Languages: []string{"go"}, Layout: "single", Tests: tests}
@@ -203,5 +210,64 @@ func TestSocleFacts(t *testing.T) {
 	got, err := New(nil, tree, mise, prek, nil).socleFacts("r", nil)
 	if err != nil || got.MisePresent || !got.DocsReadme {
 		t.Errorf("facts = %+v, %v", got, err)
+	}
+}
+
+// folderDecls answers per folder: the declaration of a repository path, if any.
+type folderDecls map[string]tooling.Declaration
+
+func (f folderDecls) Read(repo string) (tooling.Declaration, bool, error) {
+	d, ok := f[repo]
+	return d, ok, nil
+}
+
+func TestRunWalksAMonorepo(t *testing.T) {
+	root := goDecl(allTests)
+	root.Layout = "monorepo"
+	partial := goDecl(map[tooling.Need]tooling.Entry{"unit": {Task: "t"}})
+	boom := errors.New("boom")
+	tests := []struct {
+		name  string
+		decls folderDecls
+		tree  func(*fakeTree)
+		code  int
+		want  string // lines that must appear, one per line; the folders' lines are prefixed
+		not   string // text that must not appear
+	}{
+		{"every folder tooled", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": goDecl(allTests)}, nil, 0,
+			"OK a/unit\nOK a/mutation\nOK b/unit\nOK b/mutation\nPASS\n", "MISSING"},
+		{"one folder is not", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": partial}, nil, 1,
+			"OK a/unit\nOK b/unit\nMISSING b/architecture: no [tests.architecture] entry naming a task\n", "MISSING a/"},
+		{"a folder without stack.toml", folderDecls{"r": root, "r/a": goDecl(allTests)}, nil, 1,
+			"OK a/mutation\nMISSING b/stack.toml: lancer repo-init\nFAIL\n", ""},
+		{"a folder with an invalid declaration", folderDecls{"r": root, "r/a": goDecl(allTests), "r/b": {Layout: "x"}}, nil, 2,
+			"ERROR: b: layout", ""},
+		{"config_roots is not valid", folderDecls{"r": root}, func(f *fakeTree) { f.roots = []string{"../out"} }, 2,
+			"ERROR: config_roots entry", ""},
+		{"monorepo_root is unreadable", folderDecls{"r": root}, func(f *fakeTree) { f.monoErr = boom }, 2, "ERROR: boom", ""},
+		{"a single layout is not walked", folderDecls{"r": goDecl(allTests), "r/a": partial}, func(f *fakeTree) { f.monorepo = false }, 0,
+			"OK unit\nPASS\n", "a/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tree, mise, prek := conforming()
+			tree.monorepo, tree.roots, tree.only = true, []string{"a", "b"}, "r"
+			if tt.tree != nil {
+				tt.tree(&tree)
+			}
+			var out strings.Builder
+			code := New(tt.decls, tree, mise, prek, &out).Run("r")
+			if code != tt.code {
+				t.Errorf("code = %d, want %d\n%s", code, tt.code, out.String())
+			}
+			for _, w := range strings.SplitAfter(tt.want, "\n") {
+				if !strings.Contains(out.String(), w) {
+					t.Errorf("output lacks %q:\n%s", w, out.String())
+				}
+			}
+			if tt.not != "" && strings.Contains(out.String(), tt.not) {
+				t.Errorf("output holds %q:\n%s", tt.not, out.String())
+			}
+		})
 	}
 }

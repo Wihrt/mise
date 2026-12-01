@@ -73,7 +73,7 @@ func TestMonorepoRoot(t *testing.T) {
 			if tt.file != "" {
 				put(t, dir, tt.file, tt.content)
 			}
-			got, err := New().MonorepoRoot(dir)
+			got, _, err := New().MonorepoRoot(dir)
 			if got != tt.want || (err != nil) != tt.wantErr {
 				t.Errorf("= %v, %v; want %v, err=%v", got, err, tt.want, tt.wantErr)
 			}
@@ -83,10 +83,24 @@ func TestMonorepoRoot(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, "mise.toml", "monorepo_root = false\n")
 		put(t, dir, ".mise.toml", "monorepo_root = true\n")
-		if got, _ := New().MonorepoRoot(dir); got {
+		if got, _, _ := New().MonorepoRoot(dir); got {
 			t.Error("later file read")
 		}
 	})
+}
+
+func TestMonorepoRootConfigRoots(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "mise.toml", "monorepo_root = true\n\n[monorepo]\nconfig_roots = [\"billing\", \"orders\"]\n")
+	_, roots, err := New().MonorepoRoot(dir)
+	if err != nil || !reflect.DeepEqual(roots, []string{"billing", "orders"}) {
+		t.Errorf("roots = %v, %v", roots, err)
+	}
+	none := t.TempDir()
+	put(t, none, "mise.toml", "monorepo_root = true\n")
+	if _, roots, _ := New().MonorepoRoot(none); roots != nil {
+		t.Errorf("roots = %v, want none", roots)
+	}
 }
 
 func TestRead(t *testing.T) {

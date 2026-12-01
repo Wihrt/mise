@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
 // Files answers about one repository directory.
@@ -43,22 +45,25 @@ func (*Files) Exists(repo, rel string) bool {
 	return err == nil
 }
 
-// MonorepoRoot is monorepo_root of the first root mise config found.
-func (*Files) MonorepoRoot(repo string) (bool, error) {
-	for _, name := range []string{"mise.toml", ".config/mise.toml", ".mise.toml"} {
+// MonorepoRoot is monorepo_root and the config_roots of the first root mise config found.
+func (*Files) MonorepoRoot(repo string) (bool, []string, error) {
+	for _, name := range tooling.MiseFiles() {
 		data, err := os.ReadFile(filepath.Join(repo, name)) //nolint:gosec // G304: the audit reads the repository it judges
 		if err != nil {
 			continue
 		}
 		var cfg struct {
 			MonorepoRoot bool `toml:"monorepo_root"`
+			Monorepo     struct {
+				ConfigRoots []string `toml:"config_roots"`
+			} `toml:"monorepo"`
 		}
 		if err := toml.Unmarshal(data, &cfg); err != nil {
-			return false, fmt.Errorf("%s: %w", name, err)
+			return false, nil, fmt.Errorf("%s: %w", name, err)
 		}
-		return cfg.MonorepoRoot, nil
+		return cfg.MonorepoRoot, cfg.Monorepo.ConfigRoots, nil
 	}
-	return false, nil
+	return false, nil, nil
 }
 
 // Read is the content of the file at rel under repo, and false when there is none.

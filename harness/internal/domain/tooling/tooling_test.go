@@ -256,3 +256,18 @@ func TestVerdict(t *testing.T) {
 		})
 	}
 }
+
+func TestInFolder(t *testing.T) {
+	in := []Line{{Missing, "mutation", "no entry"}, {OK, "unit", ""}}
+	got := InFolder("orders", in)
+	want := []Line{{Missing, "orders/mutation", "no entry"}, {OK, "orders/unit", ""}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("InFolder = %v, want %v", got, want)
+	}
+	if in[0].Requirement != "mutation" {
+		t.Error("the lines given are left as they are")
+	}
+	if got := InFolder("a", nil); len(got) != 0 {
+		t.Errorf("InFolder of nothing = %v", got)
+	}
+}
