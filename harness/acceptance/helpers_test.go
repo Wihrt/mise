@@ -359,6 +359,20 @@ func miseTask(name, description, body string) string {
 // It returns the repository directory.
 func tooledRepo(t *testing.T, profile string) string {
 	t.Helper()
+	f := tooledFiles(t, profile)
+	r := newRepo(t)
+	r.wiring = files{}
+	for name, content := range f {
+		r.write(name, content)
+	}
+	regenDocs(t, r.dir)
+	r.commit(files{}, "tooled "+profile)
+	return r.dir
+}
+
+// tooledFiles is the content of tooledRepo for a profile, without MISE.md (regenDocs writes it).
+func tooledFiles(t *testing.T, profile string) files {
+	t.Helper()
 	var mise, stack, hook string
 	f := files{}
 	tasks := miseTask("setup", "Install the environment", `run = "true"`) +
@@ -415,14 +429,40 @@ func tooledRepo(t *testing.T, profile string) string {
 		"docs/adr/0001-record-decisions.md": "# 1. Record architecture decisions\n",
 		"docs/README.md":                    "# The application\n",
 	})
+	return f
+}
 
+// monorepoTooled builds a throwaway git repository holding a monorepo of the services: a root of the "none"
+// profile that declares them in config_roots, and each service a tooled "go" repository of its own, in its folder.
+// A service listed in without loses the stack.toml entry of that need (for instance "mutation").
+// It returns the repository directory.
+func monorepoTooled(t *testing.T, services []string, without map[string]string) string {
+	t.Helper()
+	f := tooledFiles(t, "none")
+	roots := make([]string, len(services))
+	for i, s := range services {
+		roots[i] = strconv.Quote(s)
+	}
+	f["mise.toml"] = "monorepo_root = true\n\n[monorepo]\nconfig_roots = [" + strings.Join(roots, ", ") + "]\n\n" + f["mise.toml"]
+	f["stack.toml"] = strings.Replace(f["stack.toml"], `layout = "single"`, `layout = "monorepo"`, 1)
+	for _, s := range services {
+		for name, content := range tooledFiles(t, "go") {
+			if name == "stack.toml" && without[s] != "" {
+				content = strings.Replace(content, "[tests."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
+			}
+			f[s+"/"+name] = content
+		}
+	}
 	r := newRepo(t)
 	r.wiring = files{}
 	for name, content := range f {
 		r.write(name, content)
 	}
+	for _, s := range services {
+		regenDocs(t, filepath.Join(r.dir, s))
+	}
 	regenDocs(t, r.dir)
-	r.commit(files{}, "tooled "+profile)
+	r.commit(files{}, "tooled monorepo")
 	return r.dir
 }
 
