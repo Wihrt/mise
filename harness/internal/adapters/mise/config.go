@@ -145,13 +145,22 @@ func DecodeTools(data []byte, dirs []string) ([]tooling.Tool, error) {
 	var tools []tooling.Tool
 	for name, entries := range raw {
 		for _, e := range entries {
-			if underAny(e.Source.Path, dirs) {
+			if underAny(e.Source.Path, dirs) && !globalConfig(e.Source.Path, dirs) {
 				tools = append(tools, tooling.Tool{Name: name, Requested: e.Requested, Resolved: e.Version, Installed: e.Installed})
 			}
 		}
 	}
 	slices.SortFunc(tools, func(a, b tooling.Tool) int { return strings.Compare(a.Name, b.Name) })
 	return tools, nil
+}
+
+// globalConfig tells whether source is the config.toml at the root of the folder.
+// mise reads it only when the folder is named mise, as ~/.config/mise is: that is
+// the user's global configuration (this very repository holds its template), not
+// a configuration of the repository.
+func globalConfig(source string, dirs []string) bool {
+	source = filepath.Clean(source)
+	return slices.ContainsFunc(dirs, func(dir string) bool { return source == filepath.Join(dir, "config.toml") })
 }
 
 func underAny(file string, dirs []string) bool {
@@ -233,6 +242,9 @@ var (
 // a cached `git::` include). What a configuration of a parent folder defines does not.
 func ownedBy(source string, dirs []string) bool {
 	source = filepath.Clean(source)
+	if globalConfig(source, dirs) {
+		return false
+	}
 	if underAny(source, dirs) {
 		return true
 	}

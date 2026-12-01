@@ -17,6 +17,8 @@ func TestDecodeTools(t *testing.T) {
 		"  \"node\": [{\"version\": \"24.22.2\", \"requested_version\": \"24\", \"installed\": true, \"source\": {\"path\": \"/repo/mise.toml\"}}],\n" +
 		"  \"jq\":   [{\"version\": \"1.8.2\", \"requested_version\": \"1.8.2\", \"installed\": false, \"source\": {\"path\": \"/repo/.config/mise.toml\"}}],\n" +
 		"  \"global\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/root/.config/mise/config.toml\"}}],\n" +
+		"  \"template\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/repo/config.toml\"}}],\n" +
+		"  \"nested\": [{\"version\": \"3\", \"requested_version\": \"3\", \"installed\": true, \"source\": {\"path\": \"/repo/mise/config.toml\"}}],\n" +
 		"  \"sibling\": [{\"version\": \"1\", \"requested_version\": \"1\", \"installed\": true, \"source\": {\"path\": \"/repo-other/mise.toml\"}}],\n" +
 		"  \"linked\": [{\"version\": \"2\", \"requested_version\": \"2\", \"installed\": true, \"source\": {\"path\": \"/real/repo/mise.toml\"}}]\n" +
 		"}"
@@ -27,6 +29,7 @@ func TestDecodeTools(t *testing.T) {
 	want := []tooling.Tool{
 		{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: false},
 		{Name: "linked", Requested: "2", Resolved: "2", Installed: true},
+		{Name: "nested", Requested: "3", Resolved: "3", Installed: true},
 		{Name: "node", Requested: "24", Resolved: "24.22.2", Installed: true},
 	}
 	if !reflect.DeepEqual(got, want) {
