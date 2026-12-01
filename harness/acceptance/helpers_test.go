@@ -7,6 +7,7 @@ package acceptance
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -519,4 +520,57 @@ func missingLine(out string, words ...string) bool {
 		}
 	}
 	return false
+}
+
+// hookRun runs `harness hook <name>` in dir with the JSON on its standard input and returns the exit code,
+// the standard output and the standard error.
+func hookRun(t *testing.T, dir, name, input string) (int, string, string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), harness, "hook", name) //nolint:gosec // G204: the tests choose the command
+	var out, errOut bytes.Buffer
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(input), &out, &errOut
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return 0, out.String(), errOut.String()
+	case errors.As(err, &exit):
+		return exit.ExitCode(), out.String(), errOut.String()
+	default:
+		t.Fatalf("harness hook %s: %v", name, err)
+		return 0, "", ""
+	}
+}
+
+// bashInput is the PreToolUse JSON Claude Code sends a hook for a Bash call.
+func bashInput(t *testing.T, cwd, command string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "Bash",
+		"cwd":             cwd,
+		"tool_input":      map[string]string{"command": command},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// decision reads the answer of a PreToolUse hook as the hook tests do: "deny" when the standard output is a JSON
+// object whose hookSpecificOutput.permissionDecision is "deny", "allow" when the hook exited 0 otherwise,
+// "error" when it exited with a non-zero code.
+func decision(code int, out string) string {
+	if code != 0 {
+		return "error"
+	}
+	var res struct {
+		Output struct {
+			Decision string `json:"permissionDecision"`
+		} `json:"hookSpecificOutput"`
+	}
+	if json.Unmarshal([]byte(out), &res) == nil && res.Output.Decision == "deny" {
+		return "deny"
+	}
+	return "allow"
 }
