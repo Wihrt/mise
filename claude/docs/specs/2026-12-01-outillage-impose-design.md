@@ -96,13 +96,13 @@ task = "mutation"
 tool = "k6"
 task = "test:load"
 
-[waivers]
+[exceptions]
 # architecture = "bibliothèque à paquets racine, décision du 2026-12-01"
 ```
 
 - Valeurs fermées : `languages` ∈ {`go`, `python`} ; `layout` ∈ {`single`, `monorepo`} ; `exposes` ∈ {`api`, `ui`} ; `packages` ∈ {`docker`, `helm`}. Une valeur inconnue est une erreur de l'audit, pas une tolérance : une nouvelle valeur s'ajoute dans le harnais avec ses règles.
 - Clés de besoins connues : `unit`, `architecture`, `acceptance`, `mutation`, et, réservées aux chantiers suivants, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`. Une clé inconnue est une erreur.
-- `[waivers]` : un besoin exigé dont le dépôt est dispensé, avec la raison. Seul l'utilisateur en décide ; l'audit l'affiche à chaque lancement. Une dispense d'un besoin non exigé est une erreur (dispense périmée).
+- `[exceptions]` : un besoin exigé dont le dépôt est dispensé, avec la raison. Seul l'utilisateur en décide ; l'audit l'affiche à chaque lancement. Une dispense d'un besoin non exigé est une erreur (dispense périmée).
 
 ### Besoins exigés (chantier 1)
 
@@ -140,7 +140,7 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 
 ### `harness local tooling --repo DIR`
 
-- Une ligne par exigence, dans un ordre stable : `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `WAIVED <besoin>: <raison>`. Dernière ligne `PASS` ou `FAIL`.
+- Une ligne par exigence, dans un ordre stable : `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `ACCEPTED <besoin>: <raison>`. Dernière ligne `PASS` ou `FAIL`.
 - Codes : 0 `PASS` ; 1 `FAIL` (au moins un `MISSING`) ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`) : `stack.toml` illisible, valeur ou clé inconnue, dispense périmée, mise introuvable.
 - Sans `stack.toml` : une seule ligne `MISSING stack.toml: lancer repo-init`, puis `FAIL`, code 1.
 - Monorepo : les lignes de la racine, puis celles de chaque dossier de `config_roots`, préfixées par le dossier. `FAIL` dès qu'un dossier échoue.
@@ -236,10 +236,10 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
   - la dernière ligne est `FAIL`
 
 ### OUT-006 — Une dispense est visible et ne vaut que pour un besoin exigé
-- **Étant donné** un dépôt de code Go sans test d'architecture, avec `architecture` dans `[waivers]` et sa raison
+- **Étant donné** un dépôt de code Go sans test d'architecture, avec `architecture` dans `[exceptions]` et sa raison
 - **Quand** l'audit est lancé
 - **Alors**
-  - une ligne `WAIVED` porte `architecture` et la raison
+  - une ligne `ACCEPTED` porte `architecture` et la raison
   - la dernière ligne est `PASS`
 - **Et étant donné** la même dispense dans un dépôt sans code
 - **Alors** l'audit sort en erreur (code 2) et nomme la dispense périmée
