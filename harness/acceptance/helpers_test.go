@@ -98,7 +98,11 @@ func mkdir(t *testing.T, dir string) {
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	mkdir(t, filepath.Dir(path))
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	mode := os.FileMode(0o600)
+	if strings.Contains(path, "/mise-tasks/") {
+		mode = 0o700 // a task file must be executable
+	}
+	if err := os.WriteFile(path, []byte(content), mode); err != nil { //nolint:gosec // G306: a task file is a script
 		t.Fatal(err)
 	}
 }
@@ -357,7 +361,8 @@ func miseTask(name, description, body string) string {
 //   - "chart": languages = [], packages = ["helm"], needs unit and mutation.
 //   - "none": no code, no package, socle only.
 //
-// It returns the repository directory.
+// Every task that runs a command is an executable file under mise-tasks/; mise.toml holds
+// the tools and the tasks that compose others. It returns the repository directory.
 func tooledRepo(t *testing.T, profile string) string {
 	t.Helper()
 	f := tooledFiles(t, profile)
@@ -371,24 +376,29 @@ func tooledRepo(t *testing.T, profile string) string {
 	return r.dir
 }
 
+// fileTask is the content of a task file of mise-tasks/: a description, optional usage lines and a trivial command.
+func fileTask(description, usage string) string {
+	return "#!/usr/bin/env bash\n#MISE description=" + strconv.Quote(description) + "\n" + usage + "true\n"
+}
+
 // tooledFiles is the content of tooledRepo for a profile, without MISE.md (regenDocs writes it).
 func tooledFiles(t *testing.T, profile string) files {
 	t.Helper()
-	var mise, stack, hook string
+	var stack, hook string
 	f := files{}
-	tasks := miseTask("setup", "Install the environment", `run = "true"`) +
-		miseTask("lint", "Run the prek hooks", `run = "true"`) +
-		miseTask("test", "Run the tests", `run = "true"`)
+	var tasks string
+	setup := fileTask("Install the environment", "")
+	lint := fileTask("Run the prek hooks", "")
 	switch profile {
 	case "go":
 		f["go.mod"] = "module example.com/x\n\ngo 1.22\n"
-		tasks = miseTask("setup", "Install the environment", `run = "true"`) +
-			miseTask("lint", "Run the prek hooks", `run = "true"`) +
-			miseTask("lint:go", "Layer rules of the Go code", `run = "true"`) +
-			miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("test:unit", "Unit tests", `run = "true"`) +
-			miseTask("test:acceptance", "Acceptance tests", "usage = '''\narg \"[environment]\" env=\"TEST_ENV\"\nflag \"--region <region>\" env=\"TEST_REGION\"\n'''\nrun = \"true\"") +
-			miseTask("mutation", "Mutation tests", `run = "true"`) +
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint/_default"] = lint
+		f["mise-tasks/lint/go"] = fileTask("Layer rules of the Go code", "")
+		f["mise-tasks/test/unit"] = fileTask("Unit tests", "")
+		f["mise-tasks/test/acceptance"] = fileTask("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
+		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
 			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
 		stack = "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
@@ -396,23 +406,26 @@ func tooledFiles(t *testing.T, profile string) files {
 		hook = "lint:go"
 	case "chart":
 		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
-		tasks = miseTask("setup", "Install the environment", `run = "true"`) +
-			miseTask("lint", "Run the prek hooks", `run = "true"`) +
-			miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("test:unit", "Chart unit tests", `run = "true"`) +
-			miseTask("mutation", "Chart mutation tests", `run = "true"`) +
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint"] = lint
+		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
+		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
 			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
 		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint"
 	case "none":
-		tasks += miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint"] = lint
+		f["mise-tasks/test"] = fileTask("Run the tests", "")
+		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
 		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
 		hook = "lint"
 	default:
 		t.Fatalf("unknown profile %q", profile)
 	}
-	mise = "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n" + tasks
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
 		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
@@ -420,7 +433,7 @@ func tooledFiles(t *testing.T, profile string) files {
 		"\n        entry: mise run " + hook + "\n        language: system\n        pass_filenames: false\n"
 	// .adr-dir sits at the root, as adr-tools writes it; a copy under docs/adr
 	// answers the other reading of "docs/adr/ avec .adr-dir".
-	f = merge(f, files{
+	return merge(f, files{
 		"mise.toml":                         mise,
 		"stack.toml":                        stack,
 		".pre-commit-config.yaml":           hooks,
@@ -430,7 +443,6 @@ func tooledFiles(t *testing.T, profile string) files {
 		"docs/adr/0001-record-decisions.md": "# 1. Record architecture decisions\n",
 		"docs/README.md":                    "# The application\n",
 	})
-	return f
 }
 
 // monorepoTooled builds a throwaway git repository holding a monorepo of the services: a root of the "none"
@@ -573,4 +585,11 @@ func decision(code int, out string) string {
 		return "deny"
 	}
 	return "allow"
+}
+
+// editTask replaces the first occurrence of old by repl in a task file of mise-tasks/ and regenerates MISE.md.
+func editTask(t *testing.T, dir, task, old, repl string) {
+	t.Helper()
+	edit(t, dir, filepath.Join("mise-tasks", task), old, repl)
+	regenDocs(t, dir)
 }

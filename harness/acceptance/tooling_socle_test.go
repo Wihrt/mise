@@ -40,16 +40,16 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 			editMise(t, dir, `jq = "1.8.2"`, `jq = "latest"`)
 		}, []string{"jq"}},
 		{"a task has no description", func(t *testing.T, dir string) {
-			editMise(t, dir, "description = \"Layer rules of the Go code\"\n", "")
+			editTask(t, dir, "lint/go", "#MISE description=\"Layer rules of the Go code\"\n", "")
 		}, []string{"lint:go", "description"}},
 		{"MISE.md is absent", func(t *testing.T, dir string) {
 			run1(t, dir, "git", "rm", "-q", "MISE.md")
 		}, []string{"MISE.md"}},
 		{"MISE.md is stale", func(t *testing.T, dir string) {
-			edit(t, dir, "mise.toml", "Unit tests", "Unit tests, reworded")
+			edit(t, dir, "mise-tasks/test/unit", "Unit tests", "Unit tests, reworded")
 		}, []string{"MISE.md"}},
 		{"an argument is declared without env", func(t *testing.T, dir string) {
-			editMise(t, dir, ` env="TEST_ENV"`, "")
+			editTask(t, dir, "test/acceptance", ` env="TEST_ENV"`, "")
 		}, []string{"test:acceptance", "env"}},
 		{"the adr-dir file is absent", func(t *testing.T, dir string) {
 			run1(t, dir, "git", "rm", "-q", ".adr-dir", "docs/adr/.adr-dir")
@@ -87,11 +87,13 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 			edit(t, dir, "stack.toml", "task = \"mutation\"", "task = \"mutation:nowhere\"")
 		}, []string{"mutation"}},
 		{"a need names a task that check does not reach", func(t *testing.T, dir string) {
-			editMise(t, dir, "[tasks.check]", "[tasks.\"test:e2e\"]\ndescription = \"End to end tests\"\nrun = \"true\"\n\n[tasks.check]")
+			write(t, dir+"/mise-tasks/test/e2e", fileTask("End to end tests", ""))
+			regenDocs(t, dir)
 			edit(t, dir, "stack.toml", "task = \"test:acceptance\"", "task = \"test:e2e\"")
 		}, []string{"acceptance"}},
 		{"a task is called only by a script that check launches", func(t *testing.T, dir string) {
-			editMise(t, dir, "[tasks.check]", "[tasks.gate]\ndescription = \"Chain the steps\"\nrun = \"bash scripts/all.sh\"\n\n[tasks.check]")
+			write(t, dir+"/mise-tasks/gate", "#!/usr/bin/env bash\n#MISE description=\"Chain the steps\"\nbash scripts/all.sh\n")
+			regenDocs(t, dir)
 			editMise(t, dir, `{ tasks = ["mutation", "test:acceptance"] }`, `{ tasks = ["gate", "test:acceptance"] }`)
 			write(t, dir+"/scripts/all.sh", "#!/bin/sh\nmise run mutation\n")
 		}, []string{"mutation"}},
