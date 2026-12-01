@@ -29,6 +29,13 @@ func TestShellGuard(t *testing.T) {
 			if got.Verdict != tt.want {
 				t.Fatalf("verdict %v (%s), want %v", got.Verdict, got.Reason, tt.want)
 			}
+			if tt.want == domain.Deny && tt.name == "eval" {
+				if !strings.Contains(got.Reason, "mise activate") || !strings.Contains(got.Reason, "mise exec --") {
+					t.Errorf("the refusal of eval says what to use instead: %q", got.Reason)
+				}
+			} else if strings.Contains(got.Reason, "mise activate") {
+				t.Errorf("only eval is told about mise activate: %q", got.Reason)
+			}
 			if tt.want == domain.Deny {
 				for _, w := range []string{"directly", "mise task"} {
 					if !strings.Contains(got.Reason, w) {

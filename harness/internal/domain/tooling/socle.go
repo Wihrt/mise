@@ -371,17 +371,18 @@ func Socle(d Declaration, in SocleFacts) []Line {
 func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
 	dropped := map[string]string{}
 	counts := func(source string) bool {
-		switch {
-		case source == "":
+		if source == "" {
 			return true // outside the folder: an include, judged by mise
-		case strings.Contains(path.Base(source), ".local."):
-			dropped[source] = source + " is a local configuration: its tools and tasks do not count"
-		case !slices.Contains(tracked, source):
-			dropped[source] = source + " is not tracked by git: its tools and tasks do not count"
-		default:
-			return true
 		}
-		return false
+		if strings.Contains(path.Base(source), ".local.") {
+			dropped[source] = source + " is a local configuration: its tools and tasks do not count"
+			return false
+		}
+		if !slices.Contains(tracked, source) {
+			dropped[source] = source + " is not tracked by git: its tools and tasks do not count"
+			return false
+		}
+		return true
 	}
 	own := MiseConfig{Docs: cfg.Docs, Tasks: map[string]Task{}}
 	for _, t := range cfg.Tools {

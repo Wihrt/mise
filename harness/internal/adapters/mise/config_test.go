@@ -422,6 +422,13 @@ func TestUntrusted(t *testing.T) {
 	}
 }
 
+func TestReaderBounds(t *testing.T) {
+	r := NewReader()
+	if r.timeout != 2*time.Minute || r.waitDelay != 2*time.Second {
+		t.Errorf("timeout = %v, waitDelay = %v", r.timeout, r.waitDelay)
+	}
+}
+
 func TestWithoutYes(t *testing.T) {
 	got := withoutYes([]string{"A=1", "MISE_YES=1", "MISE_YES_NOT=2", "B=MISE_YES=3"})
 	if !reflect.DeepEqual(got, []string{"A=1", "MISE_YES_NOT=2", "B=MISE_YES=3"}) {

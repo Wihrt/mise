@@ -22,12 +22,15 @@ import (
 // Reader asks mise for the configuration it resolves for a folder. It only
 // uses read-only subcommands: nothing is installed, no task runs.
 type Reader struct {
-	environ []string
-	timeout time.Duration
+	environ   []string
+	timeout   time.Duration
+	waitDelay time.Duration // how long the pipes of a killed mise are waited for
 }
 
 // NewReader builds the adapter over the process environment.
-func NewReader() *Reader { return &Reader{environ: os.Environ(), timeout: 2 * time.Minute} }
+func NewReader() *Reader {
+	return &Reader{environ: os.Environ(), timeout: 2 * time.Minute, waitDelay: 2 * time.Second}
+}
 
 // Config is what mise resolves for dir: tools with the version asked for, tasks
 // (includes and bricks resolved), and the task documentation it generates.
@@ -175,7 +178,7 @@ func (r *Reader) call(parent context.Context, env []string, dir string, args ...
 	// reached, and the pipes are not waited for beyond a short delay.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = r.waitDelay
 	if err := cmd.Run(); err != nil {
 		if strings.Contains(errOut.String(), "not trusted") {
 			return nil, fmt.Errorf("mise does not trust %s: read its configuration, then run mise trust", untrusted(errOut.String(), dir))
