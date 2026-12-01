@@ -145,6 +145,7 @@ func TestADR(t *testing.T) {
 		{"not numbered", "docs/adr", true, []string{"docs/adr/record.md"}, "no decision record"},
 		{"short number", "docs/adr", true, []string{"docs/adr/001-x.md"}, "no decision record"},
 		{"not markdown", "docs/adr", true, []string{"docs/adr/0001-x.txt"}, "no decision record"},
+		{"slash inside the title", "docs/adr", true, []string{"docs/adr/0001-sub/x.md"}, "no decision record"},
 		{"no title", "docs/adr", true, []string{"docs/adr/0001-.md"}, "no decision record"},
 	}
 	for _, tt := range tests {
@@ -199,6 +200,9 @@ func TestHookTask(t *testing.T) {
 		{"remote hook with such an entry", Hook{"https://x/y", "x", "mise run lint"}, "", false},
 		{"builtin", Hook{"builtin", "x", "mise run lint"}, "", false},
 		{"no entry", Hook{"local", "x", ""}, "", false},
+		{"a flag before the task", Hook{"local", "x", "mise run -q lint"}, "lint", true},
+		{"flags before the task", Hook{"local", "x", "mise run -q --no-cache lint:go --fix"}, "lint:go", true},
+		{"flags only", Hook{"local", "x", "mise run -q"}, "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

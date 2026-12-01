@@ -138,6 +138,35 @@ func TestNeedsWiring(t *testing.T) {
 	}
 }
 
+func TestNeedsOptionalEntries(t *testing.T) {
+	tasks := map[string]Task{"t": {}, "m": {}}
+	d := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{
+		Unit: {Task: "t"}, Mutation: {Task: "m"},
+		Load: {Task: "m"}, Architecture: {Task: "t"}, API: {Tool: "bruno"}, SAST: {Task: "gone"}, UI: {Task: " "},
+	}}
+	reached := map[string]bool{"t": true, "m": true}
+	want := []Line{
+		{OK, "unit", ""}, {OK, "mutation", ""},
+		{OK, "architecture", ""}, {Missing, "api", "no [tests.api] entry naming a task"}, {Missing, "ui", "no [tests.ui] entry naming a task"},
+		{OK, "load", ""}, {Missing, "sast", "task gone does not exist"},
+	}
+	if got := Needs(d, tasks, reached); !reflect.DeepEqual(got, want) {
+		t.Errorf("Needs = %v\nwant %v", got, want)
+	}
+	// An optional need is not required to be reached: only required ones are.
+	if got := Needs(d, tasks, map[string]bool{"t": true, "m": true})[2]; got.Kind != OK {
+		t.Errorf("architecture = %v", got)
+	}
+	notReached := Needs(Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}},
+		tasks, map[string]bool{"t": true})
+	if notReached[1].Kind != Missing || notReached[2].Kind != OK {
+		t.Errorf("required mutation is not reached, optional load needs no reach: %v", notReached)
+	}
+	if got := Needs(Declaration{Languages: []string{"go"}}, tasks, nil); len(got) != 4 {
+		t.Errorf("a need without entry that is not required prints no line, a required one does: %v", got)
+	}
+}
+
 func TestNeedsIgnoresTool(t *testing.T) {
 	a, b := goDecl(), goDecl()
 	a.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "a"}}

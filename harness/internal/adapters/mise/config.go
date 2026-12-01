@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
@@ -43,24 +46,16 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	if cfg.Tools, err = DecodeTools(toolsJSON, dirs(abs)); err != nil {
 		return cfg, err
 	}
-	tasksJSON, err := r.call(env, abs, "tasks", "ls", "--json")
+	tasksJSON, err := r.call(env, abs, "tasks", "ls", "--json", "--hidden")
 	if err != nil {
 		return cfg, err
 	}
-	listed, err := DecodeTasks(tasksJSON)
+	listed, err := decodeTasks(tasksJSON, dirs(abs))
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Tasks = map[string]tooling.Task{}
-	for _, t := range listed {
-		info, err := r.call(env, abs, "tasks", "info", t.Name, "--json")
-		if err != nil {
-			return cfg, err
-		}
-		if t.Params, err = DecodeParams(info); err != nil {
-			return cfg, fmt.Errorf("mise tasks info %s: %w", t.Name, err)
-		}
-		cfg.Tasks[t.Name] = t
+	if cfg.Tasks, err = r.withParams(env, abs, listed); err != nil {
+		return cfg, err
 	}
 	docs, err := r.call(env, abs, "generate", "task-docs")
 	if err != nil {
@@ -68,6 +63,43 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	}
 	cfg.Docs = string(docs)
 	return cfg, nil
+}
+
+// maxInfoCalls bounds the `mise tasks info` processes running at once.
+const maxInfoCalls = 8
+
+// withParams adds the usage spec to the tasks that have one. `tasks ls` carries
+// the raw usage of a task and the path of a task file, which is where a #USAGE
+// line lives; only those tasks cost a `mise tasks info` call, run side by side.
+func (r *Reader) withParams(env []string, dir string, listed []listedTask) (map[string]tooling.Task, error) {
+	params := make([][]tooling.Param, len(listed))
+	errs := make([]error, len(listed))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, maxInfoCalls)
+	for i, l := range listed {
+		if !l.HasUsage {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			info, err := r.call(env, dir, "tasks", "info", l.Raw, "--json")
+			if err == nil {
+				params[i], err = DecodeParams(info)
+			}
+			if err != nil {
+				errs[i] = fmt.Errorf("mise tasks info %s: %w", l.Raw, err)
+			}
+		}()
+	}
+	wg.Wait()
+	tasks := make(map[string]tooling.Task, len(listed))
+	for i, l := range listed {
+		l.Task.Params = params[i]
+		tasks[l.Task.Name] = l.Task
+	}
+	return tasks, errors.Join(errs...)
 }
 
 // dirs are the spellings of a folder mise may print: as given and with symbolic links resolved.
@@ -126,13 +158,40 @@ func underAny(file string, dirs []string) bool {
 	return slices.ContainsFunc(dirs, func(dir string) bool { return strings.HasPrefix(file, dir+string(filepath.Separator)) })
 }
 
-// DecodeTasks reads `mise tasks ls --json`, without the tasks of the user's global configuration.
-// Params are left empty: they come from `mise tasks info`.
-func DecodeTasks(data []byte) ([]tooling.Task, error) {
+// listedTask is a task of `mise tasks ls`: what the audit judges, the name mise
+// knows it by, and whether its usage spec has to be asked for.
+type listedTask struct {
+	Task     tooling.Task
+	Raw      string
+	HasUsage bool
+}
+
+// monorepoPrefix is what mise puts before a task name in a monorepo: `//orders:check`, `//:check`.
+var monorepoPrefix = regexp.MustCompile(`^//[^:]*:`)
+
+// localName is a task reference as the folder's own configuration writes it.
+func localName(ref string) string { return monorepoPrefix.ReplaceAllString(ref, "") }
+
+func localNames(refs []string) []string {
+	var names []string
+	for _, ref := range refs {
+		names = append(names, localName(ref))
+	}
+	return names
+}
+
+// decodeTasks reads `mise tasks ls --json --hidden`. A task counts for the
+// folder when its own configuration defines it, or includes it: the tasks of
+// the user's global configuration and of a configuration of a parent folder
+// (a monorepo root for a service) are dropped. Names lose their monorepo prefix.
+func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 	var raw []struct {
 		Name        string            `json:"name"`
 		Description string            `json:"description"`
 		Global      bool              `json:"global"`
+		Source      string            `json:"source"`
+		File        *string           `json:"file"`
+		Usage       string            `json:"usage"`
 		Depends     []string          `json:"depends"`
 		DependsPost []string          `json:"depends_post"`
 		Run         []json.RawMessage `json:"run"`
@@ -140,20 +199,69 @@ func DecodeTasks(data []byte) ([]tooling.Task, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("mise tasks ls --json: %w", err)
 	}
-	var tasks []tooling.Task
+	var tasks []listedTask
 	for _, r := range raw {
-		if r.Global {
+		if r.Global || !ownedBy(r.Source, dirs) {
 			continue
 		}
 		runs, err := runEntries(r.Run)
 		if err != nil {
 			return nil, fmt.Errorf("mise tasks ls --json: task %s: %w", r.Name, err)
 		}
-		tasks = append(tasks, tooling.Task{
-			Name: r.Name, Description: r.Description, Depends: r.Depends, DependsPost: r.DependsPost, Runs: runs,
+		tasks = append(tasks, listedTask{
+			Task: tooling.Task{
+				Name: localName(r.Name), Description: r.Description,
+				Depends: localNames(r.Depends), DependsPost: localNames(r.DependsPost), Runs: localNames(runs),
+			},
+			Raw:      r.Name,
+			HasUsage: strings.TrimSpace(r.Usage) != "" || r.File != nil,
 		})
 	}
 	return tasks, nil
+}
+
+// miseConfigName reads the names mise gives its configuration files.
+var miseConfigName = regexp.MustCompile(`^(\.?mise|config)(\.[A-Za-z0-9_-]+)*\.toml$`)
+
+var (
+	miseConfigDirs = []string{".", ".config", ".mise", "mise", ".config/mise"}
+	miseTaskDirs   = []string{"mise-tasks", ".mise-tasks", ".mise/tasks", "mise/tasks", ".config/mise/tasks"}
+)
+
+// ownedBy tells whether a task defined in source belongs to the folder: it is
+// defined under it, or in a file its configuration includes (`../shared/tasks.toml`,
+// a cached `git::` include). What a configuration of a parent folder defines does not.
+func ownedBy(source string, dirs []string) bool {
+	source = filepath.Clean(source)
+	if underAny(source, dirs) {
+		return true
+	}
+	for _, dir := range dirs {
+		for parent := filepath.Dir(dir); ; parent = filepath.Dir(parent) {
+			if configOf(parent, source) {
+				return false
+			}
+			if parent == filepath.Dir(parent) {
+				break
+			}
+		}
+	}
+	return true
+}
+
+// configOf tells whether source is a configuration file or a task file of the folder dir.
+func configOf(dir, source string) bool {
+	rel, err := filepath.Rel(dir, source)
+	if err != nil {
+		return false
+	}
+	rel = filepath.ToSlash(rel)
+	for _, tasks := range miseTaskDirs {
+		if strings.HasPrefix(rel, tasks+"/") {
+			return true
+		}
+	}
+	return slices.Contains(miseConfigDirs, path.Dir(rel)) && miseConfigName.MatchString(path.Base(rel))
 }
 
 // runEntries are the tasks named by the items of a `run` list: strings are

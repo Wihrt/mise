@@ -38,26 +38,95 @@ func TestDecodeTools(t *testing.T) {
 
 func TestDecodeTasks(t *testing.T) {
 	const data = "[\n" +
-		"  {\"name\": \"check\", \"description\": \"gate\", \"global\": false, \"depends\": [\"lint:*\"], \"depends_post\": [\"down\"],\n" +
-		"   \"run\": [{\"tasks\": [\"lint\", \"test\"]}, {\"task\": \"mutation\"}, \"bash scripts/all.sh\", {\"task\": \"\", \"tasks\": null}]},\n" +
-		"  {\"name\": \"mine\", \"description\": \"\", \"global\": true, \"run\": []},\n" +
-		"  {\"name\": \"plain\", \"description\": \"d\", \"run\": [\"true\"]}\n" +
+		"{\"name\": \"//orders:check\", \"description\": \"gate\", \"source\": \"/repo/orders/mise.toml\", \"depends\": [\"lint:*\", \"//orders:lint\"], \"depends_post\": [\"down\"],\n" +
+		"\"run\": [{\"tasks\": [\"lint\", \"//orders:test\"]}, {\"task\": \"mutation\"}, \"bash scripts/all.sh\", {\"task\": \"\", \"tasks\": null}]},\n" +
+		"{\"name\": \"mine\", \"global\": true, \"source\": \"/repo/orders/mise.toml\", \"run\": []},\n" +
+		"{\"name\": \"//:root-task\", \"source\": \"/repo/mise.toml\", \"run\": []},\n" +
+		"{\"name\": \"parent-tasks-file\", \"source\": \"/repo/mise-tasks/x\", \"run\": []},\n" +
+		"{\"name\": \"parent-dot-config\", \"source\": \"/repo/.config/mise.local.toml\", \"run\": []},\n" +
+		"{\"name\": \"shared\", \"description\": \"s\", \"source\": \"/repo/orders/../shared/t.toml\", \"run\": []},\n" +
+		"{\"name\": \"plain\", \"description\": \"d\", \"source\": \"/repo/orders/inc.toml\", \"usage\": \" \", \"run\": [\"true\"]},\n" +
+		"{\"name\": \"spec\", \"source\": \"/repo/orders/mise.toml\", \"usage\": \"arg \\\"<x>\\\"\", \"run\": []},\n" +
+		"{\"name\": \"script\", \"source\": \"/repo/orders/mise-tasks/script\", \"file\": \"/repo/orders/mise-tasks/script\", \"run\": []}\n" +
 		"]"
-	got, err := DecodeTasks([]byte(data))
+	got, err := decodeTasks([]byte(data), []string{"/repo/orders"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []tooling.Task{
-		{Name: "check", Description: "gate", Depends: []string{"lint:*"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}},
-		{Name: "plain", Description: "d"},
+	want := []listedTask{
+		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}}, Raw: "//orders:check"},
+		{Task: tooling.Task{Name: "shared", Description: "s"}, Raw: "shared"},
+		{Task: tooling.Task{Name: "plain", Description: "d"}, Raw: "plain"},
+		{Task: tooling.Task{Name: "spec"}, Raw: "spec", HasUsage: true},
+		{Task: tooling.Task{Name: "script"}, Raw: "script", HasUsage: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tasks = %+v, want %+v", got, want)
 	}
 	for _, bad := range []string{`{`, `[{"name": "x", "run": [3]}]`} {
-		if _, err := DecodeTasks([]byte(bad)); err == nil {
+		if _, err := decodeTasks([]byte(bad), nil); err == nil {
 			t.Errorf("%s: want an error", bad)
 		}
+	}
+}
+
+func TestLocalName(t *testing.T) {
+	for in, want := range map[string]string{
+		"check": "check", "//:check": "check", "//orders:lint:go": "lint:go", "//a/b:x": "x", "x//y:z": "x//y:z",
+	} {
+		if got := localName(in); got != want {
+			t.Errorf("localName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestOwnedBy(t *testing.T) {
+	dirs := []string{"/repo/orders"}
+	for source, want := range map[string]bool{
+		"/repo/orders/mise.toml":               true,
+		"/repo/orders/.config/mise.toml":       true,
+		"/repo/orders/mise-tasks/a":            true,
+		"/repo/orders/../shared/t.toml":        true,
+		"/repo/shared/tasks.toml":              true,
+		"/cache/git/abcd/base.toml":            true,
+		"":                                     true,
+		"/repo/mise.toml":                      false,
+		"/repo/.mise.toml":                     false,
+		"/repo/mise.local.toml":                false,
+		"/repo/mise.dev.toml":                  false,
+		"/repo/config.toml":                    false,
+		"/repo/.config/mise.toml":              false,
+		"/repo/.config/mise/config.toml":       false,
+		"/repo/mise-tasks/a":                   false,
+		"/repo/.config/mise/tasks/a":           false,
+		"/mise.toml":                           false,
+		"/repo/tasks.toml":                     true,
+		"/repo/a/b/mise.toml":                  true,
+		"/repo/mise/nested/mise.toml":          true,
+		"/repo/.config/other/mise.toml":        true,
+		"/repo/mise.toml.bak":                  true,
+		"/repo/mise-tasks":                     true,
+		"/repo/notmise.toml":                   true,
+		"/home/u/.config/mise/tasks/a":         true,
+		"/repo/orders-old/mise.toml":           true,
+		"/repo-other/mise.toml":                true,
+		"/repo/orders2/mise-tasks/a":           true,
+		"/repo/mise/config.toml":               false,
+		"/repo/.mise/config.toml":              false,
+		"/repo/.mise/tasks/a":                  false,
+		"/repo/mise/tasks/a":                   false,
+		"/repo/.mise-tasks/a":                  false,
+		"/repo/mise.toml/x":                    true,
+		"/repo/mise.extra.dots.toml":           false,
+		"/repo/mise..toml":                     true,
+		"/repo/.config/mise/conf.d/extra.toml": true,
+	} {
+		if got := ownedBy(source, dirs); got != want {
+			t.Errorf("ownedBy(%q) = %v, want %v", source, got, want)
+		}
+	}
+	if ownedBy("/real/repo/mise.toml", []string{"/real/repo/orders", "/repo/orders"}) {
+		t.Error("a parent configuration is found through any spelling of the folder")
 	}
 }
 
@@ -114,7 +183,7 @@ includes = ["tasks/included.toml", "mise-tasks"]
 description = "gate"
 depends = ["lint:*"]
 depends_post = ["down"]
-run = [{ tasks = ["test", "included"] }, { task = "plain" }]
+run = [{ tasks = ["test", "included"] }, { task = "plain" }, { task = "secret" }]
 
 [tasks."lint:a"]
 description = "a"
@@ -129,6 +198,11 @@ flag "--region <region>"
 run = "true"
 
 [tasks.down]
+run = "true"
+
+[tasks.secret]
+hide = true
+description = "a hidden task"
 run = "true"
 
 [tasks.plain]
@@ -152,11 +226,14 @@ run = "bash scripts/all.sh"
 	}
 	check := cfg.Tasks["check"]
 	if !reflect.DeepEqual(check.Depends, []string{"lint:*"}) || !reflect.DeepEqual(check.DependsPost, []string{"down"}) ||
-		!reflect.DeepEqual(check.Runs, []string{"test", "included", "plain"}) {
+		!reflect.DeepEqual(check.Runs, []string{"test", "included", "plain", "secret"}) {
 		t.Errorf("check = %+v", check)
 	}
 	if got := cfg.Tasks["included"].Description; got != "from an included file" {
 		t.Errorf("a task of an included file is lost: %+v", cfg.Tasks["included"])
+	}
+	if got := cfg.Tasks["secret"]; got.Description != "a hidden task" {
+		t.Errorf("a hidden task of the chain is lost: %+v", got)
 	}
 	wantParams := []tooling.Param{{Kind: "arg", Name: "environment", Env: "TEST_ENV"}, {Kind: "flag", Name: "region"}}
 	if got := cfg.Tasks["test"].Params; !reflect.DeepEqual(got, wantParams) {
@@ -204,5 +281,28 @@ func TestConfigAcceptsAFolderGivenThroughASymbolicLink(t *testing.T) {
 	cfg, err := NewReader().Config(link)
 	if err != nil || len(cfg.Tools) != 1 {
 		t.Errorf("tools = %+v, %v", cfg.Tools, err)
+	}
+}
+
+func TestConfigLeavesTheTasksOfAParentFolderOut(t *testing.T) {
+	miseOnPath(t)
+	parent := t.TempDir()
+	child := filepath.Join(parent, "child")
+	if err := os.Mkdir(child, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for dir, task := range map[string]string{parent: "parent-task", child: "own-task"} {
+		toml := "[tasks." + task + "]\ndescription = \"d\"\nrun = \"true\"\n"
+		if err := os.WriteFile(filepath.Join(dir, "mise.toml"), []byte(toml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("MISE_CEILING_PATHS", "")
+	cfg, err := NewReader().Config(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Tasks["own-task"]; !ok || len(cfg.Tasks) != 1 {
+		t.Errorf("tasks = %+v, want only own-task", cfg.Tasks)
 	}
 }

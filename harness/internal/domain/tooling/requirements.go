@@ -16,8 +16,10 @@ func Required(d Declaration) []Need {
 	return nil
 }
 
-// needLine judges a need that no exception dispenses.
-func needLine(d Declaration, need Need, tasks map[string]Task, reached map[string]bool) Line {
+// needLine judges a need that no exception dispenses. A required need must be
+// reached by `check` or a hook; an optional one, present in the declaration, only
+// has to name an existing task.
+func needLine(d Declaration, need Need, tasks map[string]Task, reached map[string]bool, required bool) Line {
 	name := string(need)
 	task := strings.TrimSpace(d.Tests[need].Task)
 	if task == "" {
@@ -26,7 +28,7 @@ func needLine(d Declaration, need Need, tasks map[string]Task, reached map[strin
 	if _, exists := tasks[task]; !exists {
 		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " does not exist"}
 	}
-	if !reached[task] {
+	if required && !reached[task] {
 		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " is not reached by check or a hook"}
 	}
 	return Line{Kind: OK, Requirement: name}
@@ -34,16 +36,22 @@ func needLine(d Declaration, need Need, tasks map[string]Task, reached map[strin
 
 // Needs is one line per required need: accepted by an exception; MISSING when
 // its entry names no task, a task mise does not know, or a task neither `check`
-// nor a hook reaches; OK otherwise. reached is the result of Reached.
+// nor a hook reaches; OK otherwise. reached is the result of Reached. Then one
+// line per need that is not required but has an entry: it must name an existing task.
 func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line {
 	var lines []Line
-	for _, need := range Required(d) {
-		name := string(need)
+	required := Required(d)
+	for _, need := range required {
 		if reason, ok := d.Exceptions[need]; ok {
-			lines = append(lines, Line{Kind: Accepted, Requirement: name, Detail: reason})
+			lines = append(lines, Line{Kind: Accepted, Requirement: string(need), Detail: reason})
 			continue
 		}
-		lines = append(lines, needLine(d, need, tasks, reached))
+		lines = append(lines, needLine(d, need, tasks, reached, true))
+	}
+	for _, need := range knownNeeds {
+		if _, present := d.Tests[need]; present && !slices.Contains(required, need) {
+			lines = append(lines, needLine(d, need, tasks, reached, false))
+		}
 	}
 	return lines
 }

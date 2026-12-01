@@ -59,7 +59,7 @@ var (
 		".github/renovate.json", ".github/renovate.json5", ".gitlab/renovate.json", ".gitlab/renovate.json5",
 	}
 	requiredTasks = []string{"setup", "lint", "test", "check"}
-	adrRecord     = regexp.MustCompile(`^\d{4}-.+\.md$`)
+	adrRecord     = regexp.MustCompile(`^\d{4}-[^/]+\.md$`)
 )
 
 // MiseFiles are the names under which a mise configuration is looked for at the root.
@@ -224,11 +224,15 @@ func HookTask(h Hook) (string, bool) {
 		return "", false
 	}
 	rest, ok := strings.CutPrefix(h.Entry, miseRunPrefix)
-	fields := strings.Fields(rest)
-	if !ok || len(fields) == 0 {
+	if !ok {
 		return "", false
 	}
-	return fields[0], true
+	for _, field := range strings.Fields(rest) {
+		if !strings.HasPrefix(field, "-") {
+			return field, true
+		}
+	}
+	return "", false
 }
 
 // LocalHooks: every local hook runs a mise task.
