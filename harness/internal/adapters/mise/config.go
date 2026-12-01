@@ -143,6 +143,17 @@ func dirs(abs string) []string {
 	return dirs
 }
 
+var untrustedConfig = regexp.MustCompile(`Config files in (.+?) are not trusted`)
+
+// untrusted is the configuration mise says it does not trust (it may be a parent's, which
+// `mise trust` must name), the folder when mise does not say.
+func untrusted(stderr, dir string) string {
+	if m := untrustedConfig.FindStringSubmatch(stderr); m != nil {
+		return m[1]
+	}
+	return dir
+}
+
 // withoutYes is the environment without MISE_YES: with it mise would record the
 // trust it is asked for. An inherited MISE_TRUSTED_CONFIG_PATHS is the user's own choice and stays.
 func withoutYes(environ []string) []string {
@@ -167,7 +178,7 @@ func (r *Reader) call(parent context.Context, env []string, dir string, args ...
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		if strings.Contains(errOut.String(), "not trusted") {
-			return nil, fmt.Errorf("mise does not trust %s: read its configuration, then run mise trust", dir)
+			return nil, fmt.Errorf("mise does not trust %s: read its configuration, then run mise trust", untrusted(errOut.String(), dir))
 		}
 		return nil, fmt.Errorf("mise %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errOut.String()))
 	}

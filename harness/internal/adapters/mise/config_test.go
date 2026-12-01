@@ -394,7 +394,7 @@ func TestConfigNeverLiftsTheTrustCheck(t *testing.T) {
 	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", "/users/own/choice")
 	dir := t.TempDir()
 	_, err := NewReader().Config(context.Background(), dir)
-	want := "mise does not trust " + dir + ": read its configuration, then run mise trust"
+	want := "mise does not trust x/mise.toml: read its configuration, then run mise trust"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}
@@ -404,6 +404,21 @@ func TestConfigNeverLiftsTheTrustCheck(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "MISE_TRUSTED_CONFIG_PATHS=/users/own/choice") {
 		t.Errorf("the user's MISE_TRUSTED_CONFIG_PATHS was dropped:\n%s", data)
+	}
+}
+
+func TestUntrusted(t *testing.T) {
+	tests := []struct{ stderr, want string }{
+		{"mise ERROR Config files in /a/b/mise.toml are not trusted.\nTrust them", "/a/b/mise.toml"},
+		{"mise ERROR Config files in /p/mise.toml, /p/.mise.toml are not trusted.", "/p/mise.toml, /p/.mise.toml"},
+		{"x\nmise ERROR error parsing config file: /a/mise.toml\nmise ERROR Config files in /parent/mise.toml are not trusted.", "/parent/mise.toml"},
+		{"mise ERROR something is not trusted", "/folder"},
+		{"", "/folder"},
+	}
+	for _, tt := range tests {
+		if got := untrusted(tt.stderr, "/folder"); got != tt.want {
+			t.Errorf("untrusted(%q) = %q, want %q", tt.stderr, got, tt.want)
+		}
 	}
 }
 
