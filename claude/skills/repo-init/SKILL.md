@@ -12,7 +12,7 @@ A repository declares what it is in `stack.toml`; `harness local tooling` comput
 
 ## Explore, then write `stack.toml`
 Look before writing; a wrong declaration is a false green or a false red.
-- Languages: code of the application (`go.mod` with `cmd/` or `internal/`, `pyproject.toml` with `src/`). A repository with no application code has `languages = []`.
+- Languages: code of the application. The audit takes a tracked `go.mod` at the root of the folder as Go (alone: unlike `harness local stack`, which also wants `cmd/` or `internal/`) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no application code has `languages = []`.
 - Layout: `single`, or `monorepo` when the root `mise.toml` has `monorepo_root = true` and `[monorepo] config_roots`.
 - What it runs: `exposes` = `api`, `ui`, `worker` (a background process that serves nothing). Empty for a library or infrastructure.
 - What it ships: `packages` = `docker` (a Dockerfile), `helm` (a `Chart.yaml`).
