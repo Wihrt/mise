@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,7 +31,7 @@ func (i Invocation) Name() string {
 	if len(i.Words) == 0 {
 		return ""
 	}
-	return filepath.Base(i.Words[0])
+	return program(i.Words[0])
 }
 
 // Args are the words after the program.

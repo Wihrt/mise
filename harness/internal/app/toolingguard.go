@@ -76,7 +76,7 @@ func (g *ToolingGuard) commits(req domain.Request) []commit {
 	for _, inv := range g.parser.Parse(req.Command) {
 		inv = inv.Unwrap()
 		dir := currentDir(dirs, inv.Scope)
-		if inv.Name() == "cd" {
+		if inv.Name() == "cd" || inv.Name() == "pushd" {
 			dirs[inv.Scope] = cdTarget(dir, req.Cwd, inv.Operands())
 		}
 		if gitSub(inv, "commit") {

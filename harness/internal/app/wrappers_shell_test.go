@@ -11,5 +11,8 @@ func TestShellGuardSeesThroughTheWrappers(t *testing.T) {
 		check(t, NewShellGuard(fieldsParser{}), bash(c), domain.Deny)
 	}
 	check(t, NewShellGuard(fieldsParser{}), bash("/bin/bash -c ls"), domain.Deny)
+	check(t, NewShellGuard(fieldsParser{}), bash("$SHELL -c ls"), domain.Deny)
+	check(t, NewShellGuard(fieldsParser{}), bash("${SHELL} -c ls"), domain.Deny)
+	check(t, NewShellGuard(fieldsParser{}), bash("\\bash -c ls"), domain.Deny)
 	check(t, NewShellGuard(fieldsParser{}), bash("nohup bash script.sh"), domain.Allow)
 }

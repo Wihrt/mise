@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -37,15 +36,20 @@ func RunsShellString(inv Invocation) bool {
 	if slices.Contains(otherEnvironment, name) || slices.Contains(onlyText, name) {
 		return false
 	}
-	if slices.Contains(shells, name) && readsAString(inv.Args(), inv.Stdin) {
+	if isShell(name) && readsAString(inv.Args(), inv.Stdin) {
 		return true
 	}
 	for n := 1; n < len(inv.Words); n++ {
-		if slices.Contains(shells, filepath.Base(inv.Words[n])) && readsAString(inv.Words[n+1:], false) {
+		if isShell(program(inv.Words[n])) && readsAString(inv.Words[n+1:], false) {
 			return true
 		}
 	}
 	return false
+}
+
+// isShell reports a shell by its name, or the variable that holds the user's shell.
+func isShell(name string) bool {
+	return slices.Contains(shells, name) || name == "$SHELL" || name == "${SHELL}"
 }
 
 // readsAString reads the options of a shell up to its script: -c or -s, alone or
