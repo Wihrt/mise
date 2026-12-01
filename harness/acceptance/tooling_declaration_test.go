@@ -38,8 +38,8 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 	})
 
 	_, out := tooling(t, dir)
-	if !hasLine(out, "MISSING", "mutation") {
-		t.Errorf("no MISSING line names mutation:\n%s", out)
+	if !requirementLine(out, "MISSING mutation:") {
+		t.Errorf("no MISSING line is about the requirement mutation:\n%s", out)
 	}
 }
 

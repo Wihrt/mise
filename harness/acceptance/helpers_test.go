@@ -593,3 +593,20 @@ func editTask(t *testing.T, dir, task, old, repl string) {
 	edit(t, dir, filepath.Join("mise-tasks", task), old, repl)
 	regenDocs(t, dir)
 }
+
+// requirementLine reports whether a line of the output starts with prefix and contains every word, ignoring case in the words.
+func requirementLine(out, prefix string, words ...string) bool {
+	for _, l := range lines(out) {
+		if !strings.HasPrefix(l, prefix) {
+			continue
+		}
+		low, ok := strings.ToLower(l), true
+		for _, w := range words {
+			ok = ok && strings.Contains(low, strings.ToLower(w))
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
