@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -332,4 +333,150 @@ func containsAll(s string, words []string) bool {
 		}
 	}
 	return true
+}
+
+// miseTask renders a [tasks."name"] table; an empty description renders none.
+func miseTask(name, description, body string) string {
+	key := name
+	if strings.Contains(name, ":") {
+		key = strconv.Quote(name)
+	}
+	s := "[tasks." + key + "]\n"
+	if description != "" {
+		s += fmt.Sprintf("description = %q\n", description)
+	}
+	return s + body + "\n"
+}
+
+// tooledRepo builds a throwaway git repository that satisfies every row of the
+// socle table and every need its profile requires, everything committed:
+//   - "go": languages = ["go"], needs unit, architecture, acceptance, mutation.
+//     The architecture need is served by a task that only a prek local hook runs;
+//     the others are reached from `check`; one task takes an argument.
+//   - "chart": languages = [], packages = ["helm"], needs unit and mutation.
+//   - "none": no code, no package, socle only.
+//
+// It returns the repository directory.
+func tooledRepo(t *testing.T, profile string) string {
+	t.Helper()
+	var mise, stack, hook string
+	f := files{}
+	tasks := miseTask("setup", "Install the environment", `run = "true"`) +
+		miseTask("lint", "Run the prek hooks", `run = "true"`) +
+		miseTask("test", "Run the tests", `run = "true"`)
+	switch profile {
+	case "go":
+		f["go.mod"] = "module example.com/x\n\ngo 1.22\n"
+		tasks = miseTask("setup", "Install the environment", `run = "true"`) +
+			miseTask("lint", "Run the prek hooks", `run = "true"`) +
+			miseTask("lint:go", "Layer rules of the Go code", `run = "true"`) +
+			miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
+			miseTask("test:unit", "Unit tests", `run = "true"`) +
+			miseTask("test:acceptance", "Acceptance tests", "usage = '''\narg \"[environment]\" env=\"TEST_ENV\"\nflag \"--region <region>\" env=\"TEST_REGION\"\n'''\nrun = \"true\"") +
+			miseTask("mutation", "Mutation tests", `run = "true"`) +
+			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
+		stack = "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n" +
+			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
+			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+		hook = "lint:go"
+	case "chart":
+		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
+		tasks = miseTask("setup", "Install the environment", `run = "true"`) +
+			miseTask("lint", "Run the prek hooks", `run = "true"`) +
+			miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
+			miseTask("test:unit", "Chart unit tests", `run = "true"`) +
+			miseTask("mutation", "Chart mutation tests", `run = "true"`) +
+			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
+		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n\n" +
+			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+		hook = "lint"
+	case "none":
+		tasks += miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
+		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
+		hook = "lint"
+	default:
+		t.Fatalf("unknown profile %q", profile)
+	}
+	mise = "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n" + tasks
+	hooks := "repos:\n" +
+		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
+		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
+		"  - repo: local\n    hooks:\n      - id: mise-" + strings.ReplaceAll(hook, ":", "-") + "\n        name: mise " + hook +
+		"\n        entry: mise run " + hook + "\n        language: system\n        pass_filenames: false\n"
+	// .adr-dir sits at the root, as adr-tools writes it; a copy under docs/adr
+	// answers the other reading of "docs/adr/ avec .adr-dir".
+	f = merge(f, files{
+		"mise.toml":                         mise,
+		"stack.toml":                        stack,
+		".pre-commit-config.yaml":           hooks,
+		"renovate.json":                     "{\n  \"extends\": [\"config:recommended\"]\n}\n",
+		".adr-dir":                          "docs/adr\n",
+		"docs/adr/.adr-dir":                 "docs/adr\n",
+		"docs/adr/0001-record-decisions.md": "# 1. Record architecture decisions\n",
+		"docs/README.md":                    "# The application\n",
+	})
+
+	r := newRepo(t)
+	r.wiring = files{}
+	for name, content := range f {
+		r.write(name, content)
+	}
+	regenDocs(t, r.dir)
+	r.commit(files{}, "tooled "+profile)
+	return r.dir
+}
+
+// regenDocs writes MISE.md, the task documentation mise generates for the repository.
+func regenDocs(t *testing.T, dir string) {
+	t.Helper()
+	code, out, errOut := runBoth(t, dir, []string{"MISE_TRUSTED_CONFIG_PATHS=" + dir, "MISE_YES=1"}, "mise", "generate", "task-docs")
+	if code != 0 {
+		t.Fatalf("mise generate task-docs: exit %d\n%s%s", code, out, errOut)
+	}
+	write(t, filepath.Join(dir, "MISE.md"), out)
+}
+
+// mutate applies fn to the repository and commits the change, so that every file stays tracked.
+// A change that modifies nothing fails the test.
+func mutate(t *testing.T, dir string, fn func(dir string)) {
+	t.Helper()
+	fn(dir)
+	run1(t, dir, "git", "add", "-A")
+	run1(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "variant")
+}
+
+// edit replaces the first occurrence of old by repl in a file; an absent old fails the test.
+func edit(t *testing.T, dir, name, old, repl string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	s := read(t, path)
+	if !strings.Contains(s, old) {
+		t.Fatalf("%s lacks %q", name, old)
+	}
+	write(t, path, strings.Replace(s, old, repl, 1))
+}
+
+// editMise edits mise.toml and regenerates MISE.md, so that the documentation stays up to date.
+func editMise(t *testing.T, dir, old, repl string) {
+	t.Helper()
+	edit(t, dir, "mise.toml", old, repl)
+	regenDocs(t, dir)
+}
+
+// missingLine reports whether a MISSING line contains every word, ignoring case.
+func missingLine(out string, words ...string) bool {
+	for _, l := range lines(out) {
+		if !strings.HasPrefix(l, "MISSING") {
+			continue
+		}
+		low := strings.ToLower(l)
+		ok := true
+		for _, w := range words {
+			ok = ok && strings.Contains(low, strings.ToLower(w))
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
