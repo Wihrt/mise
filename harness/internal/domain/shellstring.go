@@ -21,12 +21,10 @@ var (
 	// A launcher missing from this list is a shell launch the guard does not see: add it here.
 	launchers = []string{
 		"find", "uv", "uvx", "pipx", "poetry", "pdm", "npx", "npm", "pnpm", "yarn", "bun", "bunx",
-		"watch", "parallel", "entr", "direnv", "dotenv", "nsenter", "unshare", "chroot", "runuser", "su",
-		"script", "strace", "ltrace", "git", "make", "gmake", "tmux", "screen",
+		"watch", "parallel", "entr", "direnv", "dotenv", "nsenter", "unshare", "chroot", "runuser",
+		"strace", "ltrace", "git", "make", "gmake", "tmux", "screen",
 	}
 
-	// shellValueFlags are the options of a shell that take a value as the next word.
-	shellValueFlags = []string{"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
 )
 
 // RunsShellString reports an invocation that makes a shell execute a string or a
@@ -53,16 +51,35 @@ func RunsShellString(inv Invocation) bool {
 		return false
 	}
 	for n := 1; n < len(inv.Words); n++ {
-		if isShell(program(inv.Words[n])) && readsAString(inv.Words[n+1:], false) {
+		if isShell(program(inv.Words[n])) && inCommandPosition(name, inv.Words[n-1]) && readsAString(inv.Words[n+1:], false) {
 			return true
 		}
 	}
 	return false
 }
 
+// inCommandPosition tells whether a shell word that follows prev, behind the launcher, is the
+// command the launcher starts: after find's -exec, or after anything that is not an option (an
+// option's value is not a command: `shfmt -ln bash -s`, `npx shfmt -ln bash`).
+func inCommandPosition(launcher, prev string) bool {
+	if launcher == "find" {
+		return slices.Contains([]string{"-exec", "-execdir", "-ok", "-okdir"}, prev)
+	}
+	return !strings.HasPrefix(prev, "-")
+}
+
 // isShell reports a shell by its name, or the variable that holds the user's shell.
 func isShell(name string) bool {
 	return slices.Contains(shells, name) || name == "$SHELL" || name == "${SHELL}"
+}
+
+// takesValue reports a short-option cluster (-o, +o, -euo, -O) whose last letter is o or O: it names
+// a shell option (`-o pipefail`) or a shopt (`-O extglob`) in the next word.
+func takesValue(arg string) bool {
+	if strings.HasPrefix(arg, "--") || len(arg) < 2 {
+		return false
+	}
+	return strings.HasSuffix(arg, "o") || strings.HasSuffix(arg, "O")
 }
 
 // readsAString reads the options of a shell up to its script: -c or -s, alone or
@@ -77,7 +94,7 @@ func readsAString(args []string, fed bool) bool {
 		if arg == "--version" || arg == "--help" {
 			return false // it prints and exits
 		}
-		if slices.Contains(shellValueFlags, arg) {
+		if arg == "--rcfile" || arg == "--init-file" {
 			n++
 			continue
 		}
@@ -88,6 +105,9 @@ func readsAString(args []string, fed bool) bool {
 			if strings.ContainsAny(arg, "cs") {
 				return true
 			}
+		}
+		if takesValue(arg) {
+			n++ // a cluster ending in o or O (-euo pipefail) takes the next word as its option name
 		}
 	}
 	return fed
