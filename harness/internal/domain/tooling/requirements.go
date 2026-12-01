@@ -4,10 +4,10 @@ import "slices"
 
 // Required are the needs the declaration imposes, in the fixed order of the report.
 func Required(d Declaration) []Need {
-	switch {
-	case len(d.Languages) > 0:
+	if len(d.Languages) > 0 {
 		return []Need{Unit, Architecture, Acceptance, Mutation}
-	case slices.Contains(d.Packages, "helm"):
+	}
+	if slices.Contains(d.Packages, "helm") {
 		return []Need{Unit, Mutation}
 	}
 	return nil
