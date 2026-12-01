@@ -3,6 +3,9 @@
 package tooling
 
 import (
+	"context"
+	"errors"
+	"time"
 	"fmt"
 	"io"
 	"path"
@@ -30,7 +33,8 @@ type Tree interface {
 
 // Mise resolves the mise configuration of a folder.
 type Mise interface {
-	Config(dir string) (tooling.MiseConfig, error)
+	// Config is what mise resolves for dir; it stops with ctx.
+	Config(ctx context.Context, dir string) (tooling.MiseConfig, error)
 }
 
 // Prek reads the hooks of the folder's prek configuration.
@@ -46,11 +50,22 @@ type Audit struct {
 	mise         Mise
 	prek         Prek
 	out          io.Writer
+	timeout      time.Duration
+}
+
+// defaultTimeout bounds the whole audit of a repository, mise calls included.
+const defaultTimeout = 20 * time.Second
+
+// Bounded is the audit with another bound on its whole run.
+func (a *Audit) Bounded(timeout time.Duration) *Audit {
+	b := *a
+	b.timeout = timeout
+	return &b
 }
 
 // New builds the audit.
 func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writer) *Audit {
-	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out}
+	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out, timeout: defaultTimeout}
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
@@ -79,7 +94,17 @@ func (a *Audit) Text(repo string) (int, string) {
 // Judge is one line per requirement of the repository. A monorepo is judged
 // folder by folder: the root, then each service of config_roots.
 func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
-	lines, d, err := a.folder(repo, false)
+	ctx, cancel := context.WithTimeout(context.Background(), a.timeout)
+	defer cancel()
+	lines, err := a.judge(ctx, repo)
+	if err != nil && ctx.Err() != nil {
+		return nil, errors.New("audit timed out")
+	}
+	return lines, err
+}
+
+func (a *Audit) judge(ctx context.Context, repo string) ([]tooling.Line, error) {
+	lines, d, err := a.folder(ctx, repo, false)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +116,7 @@ func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 		return nil, err
 	}
 	for _, service := range services {
-		more, _, err := a.folder(path.Join(repo, service), true)
+		more, _, err := a.folder(ctx, path.Join(repo, service), true)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", service, err)
 		}
@@ -137,7 +162,7 @@ func (a *Audit) services(repo string) ([]string, error) {
 
 // folder judges one folder against its stack.toml: the declaration, the socle,
 // the needs. It returns the declaration, nil when the folder has none.
-func (a *Audit) folder(repo string, service bool) ([]tooling.Line, *tooling.Declaration, error) {
+func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]tooling.Line, *tooling.Declaration, error) {
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
 		return nil, nil, err
@@ -163,7 +188,7 @@ func (a *Audit) folder(repo string, service bool) ([]tooling.Line, *tooling.Decl
 	if err != nil {
 		return nil, nil, err
 	}
-	socle, err := a.socleFacts(repo, tracked)
+	socle, err := a.socleFacts(ctx, repo, tracked)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -217,7 +242,7 @@ func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
 // socleFacts gathers what the rows of the socle judge: the files git tracks
 // (a file on the disk only does not count, and is named), the configuration mise
 // resolves, the hooks prek runs.
-func (a *Audit) socleFacts(repo string, tracked []string) (tooling.SocleFacts, error) {
+func (a *Audit) socleFacts(ctx context.Context, repo string, tracked []string) (tooling.SocleFacts, error) {
 	facts := tooling.SocleFacts{
 		DocsReadme:      slices.Contains(tracked, "docs/README.md"),
 		DocsFilePresent: slices.Contains(tracked, "MISE.md"),
@@ -227,7 +252,7 @@ func (a *Audit) socleFacts(repo string, tracked []string) (tooling.SocleFacts, e
 		Untracked:       a.untracked(repo, tracked),
 	}
 	var err error
-	if facts.Mise, err = a.mise.Config(repo); err != nil {
+	if facts.Mise, err = a.mise.Config(ctx, repo); err != nil {
 		return facts, err
 	}
 	if facts.DocsFilePresent {

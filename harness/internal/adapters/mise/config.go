@@ -33,21 +33,21 @@ func NewReader() *Reader { return &Reader{environ: os.Environ(), timeout: 2 * ti
 // (includes and bricks resolved), and the task documentation it generates.
 // It never lifts mise's trust check: a configuration mise does not trust is an error that
 // tells the user to read it and run `mise trust`. mise never waits for an answer (no input).
-func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
+func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return tooling.MiseConfig{}, fmt.Errorf("mise: %w", err)
 	}
 	env := withoutYes(r.environ)
 	var cfg tooling.MiseConfig
-	toolsJSON, err := r.call(env, abs, "ls", "--current", "--json")
+	toolsJSON, err := r.call(ctx, env, abs, "ls", "--current", "--json")
 	if err != nil {
 		return cfg, err
 	}
 	if cfg.Tools, err = DecodeTools(toolsJSON, dirs(abs)); err != nil {
 		return cfg, err
 	}
-	tasksJSON, err := r.call(env, abs, "tasks", "ls", "--json", "--hidden")
+	tasksJSON, err := r.call(ctx, env, abs, "tasks", "ls", "--json", "--hidden")
 	if err != nil {
 		return cfg, err
 	}
@@ -55,10 +55,10 @@ func (r *Reader) Config(dir string) (tooling.MiseConfig, error) {
 	if err != nil {
 		return cfg, err
 	}
-	if cfg.Tasks, err = r.withParams(env, abs, listed); err != nil {
+	if cfg.Tasks, err = r.withParams(ctx, env, abs, listed); err != nil {
 		return cfg, err
 	}
-	docs, err := r.call(env, abs, "generate", "task-docs")
+	docs, err := r.call(ctx, env, abs, "generate", "task-docs")
 	if err != nil {
 		return cfg, err
 	}
@@ -72,7 +72,7 @@ const maxInfoCalls = 8
 // withParams adds the usage spec to the tasks that have one. `tasks ls` carries
 // the raw usage of a task and the path of a task file, which is where a #USAGE
 // line lives; only those tasks cost a `mise tasks info` call, run side by side.
-func (r *Reader) withParams(env []string, dir string, listed []listedTask) (map[string]tooling.Task, error) {
+func (r *Reader) withParams(ctx context.Context, env []string, dir string, listed []listedTask) (map[string]tooling.Task, error) {
 	params := make([][]tooling.Param, len(listed))
 	errs := make([]error, len(listed))
 	var wg sync.WaitGroup
@@ -85,7 +85,7 @@ func (r *Reader) withParams(env []string, dir string, listed []listedTask) (map[
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			info, err := r.call(env, dir, "tasks", "info", l.Raw, "--json")
+			info, err := r.call(ctx, env, dir, "tasks", "info", l.Raw, "--json")
 			if err == nil {
 				params[i], err = DecodeParams(info)
 			}
@@ -119,12 +119,12 @@ func withoutYes(environ []string) []string {
 }
 
 // call runs `mise <args>` in dir and returns its standard output.
-func (r *Reader) call(env []string, dir string, args ...string) ([]byte, error) {
+func (r *Reader) call(parent context.Context, env []string, dir string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("mise")
 	if err != nil {
 		return nil, errors.New("mise not found in PATH")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+	ctx, cancel := context.WithTimeout(parent, r.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // G204: fixed read-only subcommands
 	var out, errOut bytes.Buffer

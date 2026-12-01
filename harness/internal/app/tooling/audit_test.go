@@ -1,10 +1,12 @@
 package tooling
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
@@ -35,11 +37,18 @@ func (f fakeTree) Read(_, rel string) (string, bool, error) {
 }
 
 type fakeMise struct {
-	cfg tooling.MiseConfig
-	err error
+	cfg  tooling.MiseConfig
+	err  error
+	slow bool // waits for the end of the audit
 }
 
-func (f fakeMise) Config(string) (tooling.MiseConfig, error) { return f.cfg, f.err }
+func (f fakeMise) Config(ctx context.Context, _ string) (tooling.MiseConfig, error) {
+	if f.slow {
+		<-ctx.Done()
+		return tooling.MiseConfig{}, ctx.Err()
+	}
+	return f.cfg, f.err
+}
 
 type fakePrek struct {
 	hooks []tooling.Hook
@@ -208,7 +217,7 @@ func TestSocleFacts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tree, mise, prek := conforming()
 			tree.tracked, tree.exists = []string{name, "MISE.md", ".adr-dir", ".pre-commit-config.yaml"}, nil
-			got, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked)
+			got, err := New(nil, tree, mise, prek, nil).socleFacts(context.Background(), "r", tree.tracked)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +231,7 @@ func TestSocleFacts(t *testing.T) {
 	t.Run("docs/README.md", func(t *testing.T) {
 		tree, mise, prek := conforming()
 		tree.tracked = []string{"docs/README.md"}
-		got, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked)
+		got, err := New(nil, tree, mise, prek, nil).socleFacts(context.Background(), "r", tree.tracked)
 		if err != nil || got.MisePresent || !got.DocsReadme || got.DocsFilePresent || got.ADRDirPresent || got.PrekPresent {
 			t.Errorf("facts = %+v, %v", got, err)
 		}
@@ -235,7 +244,7 @@ func TestSocleFacts(t *testing.T) {
 		tree.exists = map[string]bool{"mise.toml": true, "MISE.md": true, ".adr-dir": true, "docs/README.md": true, "prek.toml": true,
 			".github/renovate.json": true, "README.md": true}
 		tree.files = map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr"}
-		got, err := New(nil, tree, mise, prek, nil).socleFacts("r", nil)
+		got, err := New(nil, tree, mise, prek, nil).socleFacts(context.Background(), "r", nil)
 		want := []string{"mise.toml", "prek.toml", ".github/renovate.json", "MISE.md", ".adr-dir", "docs/README.md"}
 		if err != nil || !reflect.DeepEqual(got.Untracked, want) {
 			t.Fatalf("Untracked = %v, %v; want %v", got.Untracked, err, want)
@@ -249,7 +258,7 @@ func TestSocleFacts(t *testing.T) {
 		asked := []string{}
 		prek.asked = &asked
 		tree.tracked = []string{".pre-commit-config.yaml", "prek.toml", "other.yaml"}
-		if _, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked); err != nil {
+		if _, err := New(nil, tree, mise, prek, nil).socleFacts(context.Background(), "r", tree.tracked); err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(asked, []string{"prek.toml", ".pre-commit-config.yaml"}) {
@@ -259,7 +268,7 @@ func TestSocleFacts(t *testing.T) {
 	t.Run("a file that cannot be read is an error", func(t *testing.T) {
 		tree, mise, prek := conforming()
 		tree.readErr = map[string]error{"MISE.md": errors.New("boom")}
-		if _, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked); err == nil {
+		if _, err := New(nil, tree, mise, prek, nil).socleFacts(context.Background(), "r", tree.tracked); err == nil {
 			t.Error("want an error")
 		}
 	})
@@ -380,5 +389,36 @@ func TestAServiceIsNotJudgedOnTheRootsFiles(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "OK a/mise.toml") || !strings.Contains(out.String(), "OK a/mutation") {
 		t.Errorf("the service keeps its own rows and needs:\n%s", out.String())
+	}
+}
+
+func TestAnAuditThatTakesTooLongIsAnError(t *testing.T) {
+	tree, mise, prek := conforming()
+	mise.slow = true
+	audit := New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, nil).Bounded(20 * time.Millisecond)
+	start := time.Now()
+	code, text := audit.Text("r")
+	if code != 2 || text != "ERROR: audit timed out\nFAIL\n" {
+		t.Errorf("Text = %d, %q", code, text)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Error("the audit did not stop at its bound")
+	}
+	if _, _, err := NewAuditor(audit).Audit("r"); err == nil || err.Error() != "audit timed out" {
+		t.Errorf("the guard's audit: %v", err)
+	}
+}
+
+func TestAnAuditThatFailsInTimeKeepsItsError(t *testing.T) {
+	tree, mise, prek := conforming()
+	mise.err = errors.New("boom")
+	if code, text := New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, nil).Text("r"); code != 2 || text != "ERROR: boom\nFAIL\n" {
+		t.Errorf("Text = %d, %q", code, text)
+	}
+}
+
+func TestDefaultBound(t *testing.T) {
+	if defaultTimeout != 20*time.Second || New(nil, nil, nil, nil, nil).timeout != defaultTimeout {
+		t.Error("the audit is bounded to 20 seconds")
 	}
 }

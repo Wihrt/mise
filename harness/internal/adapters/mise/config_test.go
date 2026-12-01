@@ -1,6 +1,7 @@
 package mise
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -221,7 +222,7 @@ run = "bash scripts/all.sh"
 
 	// The audit never trusts a folder for the user: this one is trusted by the environment, as the user would.
 	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", dir)
-	cfg, err := NewReader().Config(dir)
+	cfg, err := NewReader().Config(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +255,7 @@ run = "bash scripts/all.sh"
 func TestConfigErrors(t *testing.T) {
 	t.Run("mise absent", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
-		_, err := NewReader().Config(t.TempDir())
+		_, err := NewReader().Config(context.Background(), t.TempDir())
 		if err == nil || !strings.Contains(err.Error(), "mise not found") {
 			t.Errorf("err = %v", err)
 		}
@@ -265,7 +266,7 @@ func TestConfigErrors(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "mise.toml"), []byte("[tasks.x\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err := NewReader().Config(dir)
+		_, err := NewReader().Config(context.Background(), dir)
 		if err == nil || !strings.Contains(err.Error(), "mise ") {
 			t.Errorf("err = %v", err)
 		}
@@ -282,7 +283,7 @@ func TestConfigAcceptsAFolderGivenThroughASymbolicLink(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := NewReader().Config(link)
+	cfg, err := NewReader().Config(context.Background(), link)
 	if err != nil || len(cfg.Tools) != 1 {
 		t.Errorf("tools = %+v, %v", cfg.Tools, err)
 	}
@@ -302,7 +303,7 @@ func TestConfigLeavesTheTasksOfAParentFolderOut(t *testing.T) {
 		}
 	}
 	t.Setenv("MISE_CEILING_PATHS", "")
-	cfg, err := NewReader().Config(child)
+	cfg, err := NewReader().Config(context.Background(), child)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +337,7 @@ func TestConfigAsksForTheUsageOnlyOfTheTasksThatHaveOne(t *testing.T) {
 		`{"name":"spec","source":"SRC","usage":"arg \"<x>\"","file":null,"run":[]},` +
 		`{"name":"script","source":"SRC","usage":"","file":"/x/script","run":[]}]`
 	dir, log := fakeMise(t, tasks)
-	cfg, err := NewReader().Config(dir)
+	cfg, err := NewReader().Config(context.Background(), dir)
 	if err != nil || len(cfg.Tasks) != 4 {
 		t.Fatalf("Config = %+v, %v", cfg, err)
 	}
@@ -350,7 +351,7 @@ func TestConfigAsksForTheUsageOnlyOfTheTasksThatHaveOne(t *testing.T) {
 
 func TestConfigWithoutAnyUsageMakesNoInfoCall(t *testing.T) {
 	dir, log := fakeMise(t, `[{"name":"plain","source":"SRC","usage":"","file":null,"run":[]}]`)
-	if _, err := NewReader().Config(dir); err != nil {
+	if _, err := NewReader().Config(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(log); err == nil {
@@ -370,7 +371,7 @@ func TestConfigReportsAFailingInfoCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	_, err := NewReader().Config(t.TempDir())
+	_, err := NewReader().Config(context.Background(), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "tasks info spec") || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("err = %v", err)
 	}
@@ -391,7 +392,7 @@ func TestConfigNeverLiftsTheTrustCheck(t *testing.T) {
 	t.Setenv("MISE_YES", "1")
 	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", "/users/own/choice")
 	dir := t.TempDir()
-	_, err := NewReader().Config(dir)
+	_, err := NewReader().Config(context.Background(), dir)
 	want := "mise does not trust " + dir + ": read its configuration, then run mise trust"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
