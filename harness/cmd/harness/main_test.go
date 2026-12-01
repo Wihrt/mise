@@ -34,6 +34,8 @@ func TestRun(t *testing.T) {
 		{"asked call", []string{"hook", "cluster-guard"}, `{"tool_name":"Bash","tool_input":{"command":"tofu apply"}}`, 0, `"permissionDecision":"ask"`},
 		{"hinted call decides nothing", []string{"hook", "search-hint"}, `{"tool_name":"Grep","tool_input":{"pattern":"how is auth handled"}}`, 0, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"This search reads like a question`},
 		{"exact search writes nothing", []string{"hook", "search-hint"}, `{"tool_name":"Grep","tool_input":{"pattern":"NewMergeStack"}}`, 0, ""},
+		{"tooling-status with an unreadable input says nothing and does not refuse", []string{"hook", "tooling-status"}, "not json", 0, ""},
+		{"tooling-status outside a repository says nothing", []string{"hook", "tooling-status"}, `{"hook_event_name":"SessionStart","cwd":"/nonexistent-dir-for-harness"}`, 0, ""},
 		{"tooling-guard outside a repository allows", []string{"hook", "tooling-guard"}, `{"tool_name":"Bash","cwd":"/nonexistent-dir-for-harness","tool_input":{"command":"git commit -m \"feat: x\""}}`, 0, ""},
 		{"role argument", []string{"hook", "agent-guard", "implementer"}, `{"tool_name":"Bash","tool_input":{"command":"git push"}}`, 0, "implementer must not push"},
 	}

@@ -140,6 +140,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
+	if args[1] == "tooling-status" {
+		return toolingStatus(stdin, stdout, stderr)
+	}
 	arg := ""
 	if len(args) > 2 {
 		arg = args[2]
