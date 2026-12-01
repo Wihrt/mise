@@ -155,6 +155,8 @@
 
 ### Task 8: DevKit écrit la déclaration et prouve `PASS`
 
+> **Abandonnée (2026-12-01) : DevKit mis de côté, décision du 2026-12-01.** Les gabarits de `repo-tooling` sont la source du socle ; cette tâche reste écrite pour mémoire.
+
 **Critères :** aucun nouveau ici ; dans DevKit, un critère ajouté à sa spec : « un projet généré avec squelette passe `harness local tooling` ». **Mode :** atdd, dans `Wihrt/devkit`. **Slug :** devkit-stack-toml. **Dépôt :** `Wihrt/devkit`, après la fusion des tâches 1 à 7.
 
 **Files:**

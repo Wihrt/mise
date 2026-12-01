@@ -28,7 +28,7 @@ Nous déclarons ce qu'est un dépôt dans `stack.toml` à sa racine (langages, d
 
 ## Conséquences
 
-- Un dépôt est conforme ou non quelle que soit sa provenance ; DevKit reste le moyen le plus court de le devenir.
+- Un dépôt est conforme ou non quelle que soit sa provenance ; les gabarits de `repo-tooling` sont le moyen le plus court de le devenir.
 - Ajouter une exigence, c'est ajouter une règle au harnais ; elle ne s'active que lorsqu'un outil la satisfait.
 - Le premier commit d'outillage d'un dépôt ancien peut être gros.
 - La déclaration est le maillon faible : elle est relue dans la merge request d'outillage, et l'audit recoupe ce qu'il peut vérifier seul.

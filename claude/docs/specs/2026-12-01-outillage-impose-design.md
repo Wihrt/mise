@@ -27,7 +27,7 @@ Ce document est le premier de six chantiers. Les cinq autres ajoutent des exigen
 
 - Prouver que l'outillage marche : c'est `mise run check`. L'audit vérifie la présence et le branchement.
 - Les exigences des chantiers 2 à 6. Leurs clés sont réservées dès maintenant (voir « Besoins »), leurs règles viendront avec eux.
-- Poser le socle à la place de l'agent : c'est le rôle de `repo-tooling` et de DevKit.
+- Poser le socle à la place de l'agent : c'est le rôle de `repo-tooling`.
 - Détecter par le code si un service expose une API ou une IHM : c'est déclaré.
 
 ## Anti-objectifs
@@ -42,8 +42,8 @@ Ce document est le premier de six chantiers. Les cinq autres ajoutent des exigen
 - `harness local stack` détecte la pile par les fichiers (`go.mod` et `cmd/` ou `internal/` ; `pyproject.toml` et `src/` ; `Dockerfile`). Un monorepo est déclaré par `monorepo_root` et `config_roots` du `mise.toml` racine (ADR 0004).
 - `SessionStart` est un point d'accroche existant de `claude/settings.json`.
 - Règle des scripts : ce qui décide un résultat est en Go, avec tests ; l'exploration et le jugement sont un travail d'agent, donc un skill.
-- DevKit (`Wihrt/devkit`, fusionné le 2026-11-28) fournit déjà le socle, les tests unitaires, d'architecture, de frontière et la mutation. Il ne fournit pas encore Bruno, Playwright, test de charge, SAST, DAST, `TESTS.md`, ni la release par cocogitto.
-- Ce dépôt et DevKit sont eux-mêmes des dépôts : ils doivent passer l'audit, sinon le garde-fou y bloque tout travail.
+- Les gabarits de `repo-tooling` (`claude/skills/repo-tooling/templates/`) fournissent le socle, les tests unitaires, d'architecture, de frontière et la mutation. Ils ne fournissent pas encore Bruno, Playwright, test de charge, SAST, DAST, `TESTS.md`, ni la release par cocogitto.
+- Ce dépôt est lui-même un dépôt : il doit passer l'audit, sinon le garde-fou y bloque tout travail.
 
 ## Approches
 
@@ -196,14 +196,11 @@ Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le
 
 `stacked-tdd-mr` (Setup, étape 3) et `repo-stack` appellent `harness local tooling` au lieu de juger ; `repo-tooling` renvoie à `repo-init` pour un dépôt sans déclaration.
 
-### Ce dépôt et DevKit
+### Ce dépôt
 
 - `Wihrt/mise` reçoit son `stack.toml` et passe l'audit dans la même pile de merge requests, avant que le hook soit branché dans `claude/settings.json`. Ses écarts éventuels au socle sont corrigés là, ou dispensés sur décision de l'utilisateur.
-- DevKit, une merge request dans `Wihrt/devkit` après la fusion de celles du harnais :
-  - l'épingle du harnais dans son `mise.toml` passe au commit fusionné qui porte `local tooling` ;
-  - le gabarit écrit `stack.toml` à partir des réponses Copier quand il génère le squelette (`scaffold`), avec les tâches que ses briques fournissent ; sans squelette il n'en écrit pas, c'est `repo-init` qui le fait sur le projet existant ;
-  - ses tests d'acceptation exigent `PASS` sur les profils avec squelette : Go, Python, chart seul, sans pile ;
-  - DevKit reçoit son propre `stack.toml`.
+
+DevKit (`Wihrt/devkit`) est mis de côté (décision du propriétaire du 2026-12-01) : les gabarits de `repo-tooling` sont la source du socle, sous forme d'un arbre de fichiers de tâche à copier.
 
 ## Décisions à consigner (ADR 0005)
 
