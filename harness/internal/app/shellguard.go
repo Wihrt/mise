@@ -18,6 +18,10 @@ func (g *ShellGuard) Evaluate(req domain.Request) domain.Decision {
 	}
 	for _, inv := range g.parser.Parse(req.Command) {
 		if domain.RunsShellString(inv) {
+			if inv.Unwrap().Name() == "eval" {
+				return domain.Denied("eval is refused: the guards cannot read what it runs. Run the command directly, or make it a mise task " +
+					"(a task of mise.toml) and run that. `mise activate` is not needed: use `mise exec --` or `mise run`.")
+			}
 			return domain.Denied("A shell launched to run a string (bash -c, sh -c, eval) is refused: the guards cannot read the string. " +
 				"Run the command directly, or make it a mise task (a task of mise.toml) and run that.")
 		}

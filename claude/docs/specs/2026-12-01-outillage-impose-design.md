@@ -315,7 +315,8 @@ Décision du 2026-12-01 : une garde ne lit pas la chaîne passée à `bash -c` ;
 - **Étant donné** un appel de l'outil Bash
 - **Quand** le hook `shell-guard` reçoit un shell qui exécute une chaîne ou un script lu sur son entrée (`-c`, `eval`, `-s`, tube ou redirection vers `bash`/`sh`, document en ligne), lancé comme commande de l'appel ou par un programme local (`timeout`, `nohup`, `mise exec`, `uv run`, `xargs`, `find -exec`, chemin absolu)
 - **Alors** la décision est un refus, dont le texte dit de lancer la commande directement ou d'en faire une tâche mise
-- **Et** sont permis : le shell d'un autre environnement (`docker`/`podman`/`nerdctl exec`, `kubectl exec`, `ssh`), `bash script.sh`, `bash --version`, et les mots `bash`/`sh` comme simples arguments
+- **Et** `bash -n`/`sh -n` (contrôle de syntaxe) et le mot `bash`/`sh` comme valeur d'option d'un programme qui ne lance pas de commande (`shfmt -ln bash`) sont permis : un shell n'est lancé que comme commande de l'appel ou derrière un lanceur connu (`find`, `uv`, `npx`, `watch`, `parallel`, `git`, `make`…, liste dans `domain/shellstring.go`)
+- **Et** sont permis : le shell d'un autre environnement (`docker`/`podman`/`nerdctl` et leurs `-compose`, `kubectl`/`oc exec`, `ssh`, `lxc`, `limactl`, `minikube`, `colima`, `devcontainer`), `bash script.sh`, `bash --version`, et les mots `bash`/`sh` comme simples arguments
 - **Frontière** : `harness hook shell-guard`
 
 ### OUT-014 — Un fichier d'outillage non suivi par git ne compte pas

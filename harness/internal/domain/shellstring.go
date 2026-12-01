@@ -10,10 +10,20 @@ var (
 
 	// otherEnvironment are the programs that run what follows in another environment (a
 	// container, a pod, a remote host): a shell there is not a shell of this machine.
-	otherEnvironment = []string{"docker", "podman", "nerdctl", "kubectl", "ssh"}
+	otherEnvironment = []string{
+		"docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl", "oc", "ssh",
+		"lxc", "limactl", "minikube", "colima", "devcontainer",
+	}
 
-	// onlyText are the programs that print or search the words they are given.
-	onlyText = []string{"echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "which", "whereis", "type", "man"}
+	// launchers are the programs that start the command among their words (find -exec, uv run,
+	// npx...). A shell word is a launch only in command position or behind one of these: for any
+	// other program (echo, shfmt -ln bash, grep) it is an option value or a word to print.
+	// A launcher missing from this list is a shell launch the guard does not see: add it here.
+	launchers = []string{
+		"find", "uv", "uvx", "pipx", "poetry", "pdm", "npx", "npm", "pnpm", "yarn", "bun", "bunx",
+		"watch", "parallel", "entr", "direnv", "dotenv", "nsenter", "unshare", "chroot", "runuser", "su",
+		"script", "strace", "ltrace", "git", "make", "gmake", "tmux", "screen",
+	}
 
 	// shellValueFlags are the options of a shell that take a value as the next word.
 	shellValueFlags = []string{"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
@@ -33,11 +43,14 @@ func RunsShellString(inv Invocation) bool {
 	if name == "eval" {
 		return true
 	}
-	if slices.Contains(otherEnvironment, name) || slices.Contains(onlyText, name) {
+	if slices.Contains(otherEnvironment, name) {
 		return false
 	}
-	if isShell(name) && readsAString(inv.Args(), inv.Stdin) {
-		return true
+	if isShell(name) {
+		return readsAString(inv.Args(), inv.Stdin)
+	}
+	if !slices.Contains(launchers, name) {
+		return false
 	}
 	for n := 1; n < len(inv.Words); n++ {
 		if isShell(program(inv.Words[n])) && readsAString(inv.Words[n+1:], false) {
@@ -68,8 +81,13 @@ func readsAString(args []string, fed bool) bool {
 			n++
 			continue
 		}
-		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.ContainsAny(arg, "cs") {
-			return true
+		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") {
+			if strings.Contains(arg, "n") {
+				return false // -n only checks the syntax: nothing runs
+			}
+			if strings.ContainsAny(arg, "cs") {
+				return true
+			}
 		}
 	}
 	return fed
