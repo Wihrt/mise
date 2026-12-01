@@ -39,15 +39,22 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 		return tooling.MiseConfig{}, fmt.Errorf("mise: %w", err)
 	}
 	env := withoutYes(r.environ)
+	ctx, cancel := context.WithCancel(ctx) // an error ends the calls still running
+	defer cancel()
+	// The three listings do not depend on each other: they run side by side, and the
+	// `tasks info` calls that follow `tasks ls` overlap with `generate task-docs`.
+	tools, tasks, docs := r.start(ctx, env, abs, "ls", "--current", "--json"),
+		r.start(ctx, env, abs, "tasks", "ls", "--json", "--hidden"),
+		r.start(ctx, env, abs, "generate", "task-docs")
 	var cfg tooling.MiseConfig
-	toolsJSON, err := r.call(ctx, env, abs, "ls", "--current", "--json")
+	toolsJSON, err := tools.wait()
 	if err != nil {
 		return cfg, err
 	}
 	if cfg.Tools, err = DecodeTools(toolsJSON, dirs(abs)); err != nil {
 		return cfg, err
 	}
-	tasksJSON, err := r.call(ctx, env, abs, "tasks", "ls", "--json", "--hidden")
+	tasksJSON, err := tasks.wait()
 	if err != nil {
 		return cfg, err
 	}
@@ -58,12 +65,36 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	if cfg.Tasks, err = r.withParams(ctx, env, abs, listed); err != nil {
 		return cfg, err
 	}
-	docs, err := r.call(ctx, env, abs, "generate", "task-docs")
+	docsText, err := docs.wait()
 	if err != nil {
 		return cfg, err
 	}
-	cfg.Docs = string(docs)
+	cfg.Docs = string(docsText)
 	return cfg, nil
+}
+
+// result is what a mise call gave.
+type result struct {
+	out []byte
+	err error
+}
+
+// pending is a mise call that is running.
+type pending struct{ done chan result }
+
+func (p pending) wait() ([]byte, error) {
+	res := <-p.done
+	return res.out, res.err
+}
+
+// start runs a mise call in the background.
+func (r *Reader) start(ctx context.Context, env []string, dir string, args ...string) pending {
+	p := pending{done: make(chan result, 1)}
+	go func() {
+		out, err := r.call(ctx, env, dir, args...)
+		p.done <- result{out, err}
+	}()
+	return p
 }
 
 // maxInfoCalls bounds the `mise tasks info` processes running at once.

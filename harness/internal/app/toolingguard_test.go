@@ -144,14 +144,30 @@ func TestToolingGuard(t *testing.T) {
 }
 
 func TestToolingGuardAuditsARepositoryOnce(t *testing.T) {
-	parser := wordsParser{"a": {"git", "commit", "-m", "chore(tooling): x"}, "b": {"git", "commit", "-m", "docs: y"}, "c": {"git", "-C", "/two", "commit", "-m", "docs: z"}}
-	auditor := &fakeAuditor{missing: []string{"MISSING m"}}
+	parser := wordsParser{"a": {"git", "commit", "-m", "feat: x"}, "b": {"git", "commit", "-m", "fix: y"}, "c": {"git", "-C", "/two", "commit", "-m", "feat: z"}}
+	auditor := &fakeAuditor{pass: map[string]bool{"/one": true, "/two": true}}
 	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, auditor)
 	if got := guard.Evaluate(domain.Request{Tool: "Bash", Command: "a && b && c && a", Cwd: "/one"}); got.Verdict != domain.Allow {
 		t.Fatalf("%v", got)
 	}
 	if !reflect.DeepEqual(auditor.asked, []string{"/one", "/two"}) {
 		t.Errorf("audits = %v, want one per repository", auditor.asked)
+	}
+}
+
+func TestToolingGuardDoesNotAuditForAToolingOrDocsCommit(t *testing.T) {
+	parser := wordsParser{
+		"tooling": {"git", "commit", "-m", "chore(tooling): x"},
+		"docs":    {"git", "commit", "-am", "docs(adr): x"},
+		"feat":    {"git", "commit", "-m", "feat: x"},
+		"nomsg":   {"git", "commit"},
+	}
+	for command, audited := range map[string]bool{"tooling": false, "docs": false, "tooling && docs": false, "feat": true, "nomsg": true, "tooling && feat": true} {
+		auditor := &fakeAuditor{missing: []string{"MISSING m"}, err: errors.New("boom")}
+		NewToolingGuard(parser, fakeToplevel{"/r": "/r"}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
+		if got := len(auditor.asked) > 0; got != audited {
+			t.Errorf("%s: audited = %v, want %v", command, got, audited)
+		}
 	}
 }
 

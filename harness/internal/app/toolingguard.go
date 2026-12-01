@@ -41,6 +41,10 @@ func NewToolingGuard(parser CommandParser, repos Toplevel, auditor Auditor) *Too
 func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 	audits := map[string]audit{}
 	for _, c := range g.commits(req) {
+		// A tooling or documentation commit passes whatever the audit says: do not audit for it.
+		if msg, readable := domain.CommitMessage(c.inv); readable && domain.ToolingOrDocs(msg) {
+			continue
+		}
 		root, ok := g.repos.Toplevel(c.dir)
 		if !ok {
 			continue
