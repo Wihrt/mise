@@ -28,8 +28,14 @@ func TestValidate(t *testing.T) {
 		{"unknown package", with(func(d *Declaration) { d.Packages = []string{"deb"} }), "packages"},
 		{"unknown need", with(func(d *Declaration) { d.Tests = map[Need]Entry{"fuzz": {Task: "x"}} }), "[tests.fuzz]"},
 		{"unknown exception key", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r"} }), "fuzz"},
-		{"stale exception", Declaration{Layout: "single", Exceptions: map[Need]string{Architecture: "r"}}, "exception périmée"},
-		{"reserved need exception is stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{Load: "r"} }), "exception périmée"},
+		{"stale exception", Declaration{Layout: "single", Exceptions: map[Need]string{Architecture: "r"}}, "stale exception"},
+		{"reserved need exception is stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{Load: "r"} }), "stale exception"},
+		{"empty reason", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: ""} }), "a reason is required"},
+		{"blank reason", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: " \t"} }), "a reason is required"},
+		{"several unknown tests, first by name", with(func(d *Declaration) { d.Tests = map[Need]Entry{"zzz": {}, "bbb": {}, "ccc": {}} }), "[tests.bbb]"},
+		{"several unknown exceptions, first by name", with(func(d *Declaration) { d.Exceptions = map[Need]string{"zzz": "r", "bbb": "r", "ccc": "r"} }), "bbb"},
+		{"unknown exception reported before stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r", Load: "r"} }), "fuzz"},
+		{"stale exception first by name", with(func(d *Declaration) { d.Exceptions = map[Need]string{Vuln: "r", Load: ""} }), "load"},
 		{"required exception", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: "r"} }), ""},
 	}
 	for _, tt := range tests {
@@ -81,13 +87,13 @@ func TestRequired(t *testing.T) {
 
 func TestNeeds(t *testing.T) {
 	d := goDecl()
-	d.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "x"}, Architecture: {Tool: "only a tool"}, Mutation: {Task: "m"}}
+	d.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "x"}, Architecture: {Tool: "only a tool"}, Mutation: {Task: " \t"}}
 	d.Exceptions = map[Need]string{Acceptance: "why"}
 	want := []Line{
 		{OK, "unit", ""},
 		{Missing, "architecture", "no [tests.architecture] entry naming a task"},
 		{Accepted, "acceptance", "why"},
-		{OK, "mutation", ""},
+		{Missing, "mutation", "no [tests.mutation] entry naming a task"},
 	}
 	if got := Needs(d); !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs = %v, want %v", got, want)

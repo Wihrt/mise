@@ -4,7 +4,9 @@ package tooling
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 )
 
 // Need is a kind of test or check a repository can be required to have.
@@ -68,20 +70,23 @@ func (d Declaration) Validate() error {
 	if err := oneOf("packages", d.Packages, packages); err != nil {
 		return err
 	}
-	for need := range d.Tests {
+	for _, need := range slices.Sorted(maps.Keys(d.Tests)) {
 		if !slices.Contains(knownNeeds, need) {
 			return fmt.Errorf("[tests.%s]: unknown need", need)
 		}
 	}
-	required := Required(d)
-	for _, need := range knownNeeds {
-		if _, ok := d.Exceptions[need]; ok && !slices.Contains(required, need) {
-			return fmt.Errorf("exception périmée: %s is not a required need", need)
-		}
-	}
-	for need := range d.Exceptions {
+	for _, need := range slices.Sorted(maps.Keys(d.Exceptions)) {
 		if !slices.Contains(knownNeeds, need) {
 			return fmt.Errorf("[exceptions]: %s: unknown need", need)
+		}
+	}
+	required := Required(d)
+	for _, need := range slices.Sorted(maps.Keys(d.Exceptions)) {
+		if !slices.Contains(required, need) {
+			return fmt.Errorf("stale exception: %s is not a required need", need)
+		}
+		if strings.TrimSpace(d.Exceptions[need]) == "" {
+			return fmt.Errorf("[exceptions]: %s: a reason is required", need)
 		}
 	}
 	return nil

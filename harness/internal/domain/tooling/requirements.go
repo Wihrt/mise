@@ -1,6 +1,9 @@
 package tooling
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Required are the needs the declaration imposes, in the fixed order of the report.
 func Required(d Declaration) []Need {
@@ -23,7 +26,7 @@ func Needs(d Declaration) []Line {
 			lines = append(lines, Line{Kind: Accepted, Requirement: name, Detail: reason})
 			continue
 		}
-		if d.Tests[need].Task == "" {
+		if strings.TrimSpace(d.Tests[need].Task) == "" {
 			lines = append(lines, Line{Kind: Missing, Requirement: name, Detail: "no [tests." + name + "] entry naming a task"})
 			continue
 		}
