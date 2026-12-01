@@ -21,4 +21,4 @@ Une tâche qui lance une commande est un fichier exécutable sous `mise-tasks/`,
 - Un script lu par une seule tâche est la tâche : il y est déplacé. Un script appelé aussi par autre chose qu'une tâche (un test bats, un programme) reste un fichier à part.
 - Une différence voulue avec les chaînes `run` : un fichier de tâche tourne sous `set -euo pipefail` (mise lançait la chaîne avec `errexit` seulement). Les arguments passés après `--` (`mise run test:go -- -run X`) sont transmis par `"$@"` à la commande qui les recevait, la dernière de la chaîne, sauf pour `test:hooks` et `test:dotfiles` où c'est `bats`.
 - La lecture de l'usage d'une tâche fichier coûte un appel `mise tasks info` par fichier qui porte une ligne `USAGE` ; ils sont lancés par huit.
-- Les modèles du skill `repo-tooling` qui portent des tâches en chaîne dans `mise.toml` sont à convertir en fichiers.
+- Les modèles du skill `repo-tooling` sont convertis : un arbre de fichiers de tâche (`claude/skills/repo-tooling/templates/`), fait.

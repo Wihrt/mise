@@ -36,6 +36,13 @@ Pour mettre un poste à jour après un changement du dépôt :
 mise bootstrap --update
 ```
 
+> **Attention : à lancer depuis un terminal, avant la prochaine session Claude.**
+> Après avoir tiré un changement qui ajoute un hook à `claude/settings.json`,
+> lancez `mise bootstrap --update` avant d'ouvrir Claude Code.
+> `~/.claude/settings.json` est un lien vers ce dépôt : un `harness` plus ancien
+> répond `unknown hook` avec le code 2, et le code 2 d'un hook `PreToolUse` bloque
+> tous les appels Bash, y compris la tentative de l'agent de lancer `bootstrap`.
+
 ## Ce que fait `mise bootstrap`
 
 | Étape          | Effet                                                                                                                            |
@@ -109,7 +116,17 @@ boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
-après un changement de hook, relancez `mise bootstrap --update`.
+après un changement de hook, relancez `mise bootstrap --update`
+**depuis un terminal, avant la prochaine session Claude** : un binaire plus ancien
+que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
+la tentative de l'agent de le recompiler comprise.
+
+Les gardes sur les appels Bash, un hook chacune :
+- `require-worktree` : refuse les éditions et les commits du checkout principal ;
+- `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
+- `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`) : lancer la commande directement, ou en faire une tâche mise ;
+- `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
+- `tooling-status` (début de session) : montre le résultat de l'audit d'outillage du dépôt.
 
 Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que
