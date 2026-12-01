@@ -22,6 +22,8 @@ type Task struct {
 	Depends     []string // raw patterns, `*` and `**` jokers included
 	DependsPost []string
 	Runs        []string // the tasks named by the entries of `run`
+	Commands    bool     // `run` holds a command string
+	File        string   // the task file, relative to the folder, when the task is a file under it
 	Params      []Param
 }
 
@@ -160,6 +162,23 @@ func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool, unt
 		problems = append(problems, "MISE.md is not what mise generate task-docs prints")
 	}
 	return verdict("tasks", problems)
+}
+
+// TaskFiles: a task that runs a command is a file under mise-tasks/ (mise.toml
+// keeps the tools and the tasks that compose others), and the task files of the
+// folder are tracked by git.
+func TaskFiles(tasks map[string]Task, tracked []string) Line {
+	var problems []string
+	for _, name := range sortedNames(tasks) {
+		t := tasks[name]
+		if t.Commands && t.File == "" {
+			problems = append(problems, name+": move it to mise-tasks/"+strings.ReplaceAll(name, ":", "/"))
+		}
+		if t.File != "" && !slices.Contains(tracked, t.File) {
+			problems = append(problems, t.File+" is not tracked by git")
+		}
+	}
+	return verdict("task files", problems)
 }
 
 // TaskArgs: every argument and option of a usage spec is bound to an environment variable.
@@ -303,6 +322,7 @@ func Socle(d Declaration, in SocleFacts) []Line {
 		Tools(in.Mise.Tools),
 		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent, un([]string{"MISE.md"})),
 		TaskArgs(in.Mise.Tasks),
+		TaskFiles(in.Mise.Tasks, in.Tracked),
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
 		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),

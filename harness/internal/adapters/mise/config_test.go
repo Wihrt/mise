@@ -58,11 +58,11 @@ func TestDecodeTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []listedTask{
-		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}}, Raw: "//orders:check"},
+		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}, Commands: true}, Raw: "//orders:check"},
 		{Task: tooling.Task{Name: "shared", Description: "s"}, Raw: "shared"},
-		{Task: tooling.Task{Name: "plain", Description: "d"}, Raw: "plain"},
-		{Task: tooling.Task{Name: "spec"}, Raw: "spec", HasUsage: true},
-		{Task: tooling.Task{Name: "script"}, Raw: "script", HasUsage: true},
+		{Task: tooling.Task{Name: "plain", Description: "d", Commands: true}, Raw: "plain", Usage: " "},
+		{Task: tooling.Task{Name: "spec"}, Raw: "spec", Usage: "arg \"<x>\""},
+		{Task: tooling.Task{Name: "script", File: "mise-tasks/script"}, Raw: "script", Script: "/repo/orders/mise-tasks/script"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tasks = %+v, want %+v", got, want)
@@ -409,5 +409,59 @@ func TestWithoutYes(t *testing.T) {
 	got := withoutYes([]string{"A=1", "MISE_YES=1", "MISE_YES_NOT=2", "B=MISE_YES=3"})
 	if !reflect.DeepEqual(got, []string{"A=1", "MISE_YES_NOT=2", "B=MISE_YES=3"}) {
 		t.Errorf("withoutYes = %v", got)
+	}
+}
+
+func TestRelativeFile(t *testing.T) {
+	in, out := "/repo/orders/mise-tasks/a/b", "/elsewhere/t"
+	tests := []struct {
+		name string
+		file *string
+		want string
+	}{
+		{"none", nil, ""},
+		{"under the folder", &in, "mise-tasks/a/b"},
+		{"outside", &out, ""},
+	}
+	for _, tt := range tests {
+		if got := relativeFile(tt.file, []string{"/other", "/repo/orders"}); got != tt.want {
+			t.Errorf("%s: relativeFile = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestNeedsInfo(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	withUsage := write("with", "#!/usr/bin/env bash\n#MISE description=\"d\"\n#USAGE arg \"<x>\" env=\"X\"\ntrue\n")
+	without := write("without", "#!/usr/bin/env bash\n#MISE description=\"d\"\ntrue\n")
+	tests := []struct {
+		name string
+		l    listedTask
+		want bool
+	}{
+		{"a usage of a configuration file", listedTask{Usage: "arg \"<x>\""}, true},
+		{"a blank usage", listedTask{Usage: " \n"}, false},
+		{"nothing", listedTask{}, false},
+		{"a task file with a USAGE line", listedTask{Script: withUsage}, true},
+		{"a task file without", listedTask{Script: without}, false},
+		{"a task file that cannot be read is asked about", listedTask{Script: filepath.Join(dir, "gone")}, true},
+		{"a usage and a task file without", listedTask{Usage: "flag \"--a\"", Script: without}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.l.needsInfo(); got != tt.want {
+				t.Errorf("needsInfo = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	if scriptPath(nil) != "" || scriptPath(&withUsage) != withUsage {
+		t.Error("scriptPath")
 	}
 }

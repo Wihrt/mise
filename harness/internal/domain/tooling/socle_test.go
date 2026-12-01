@@ -284,7 +284,7 @@ func TestSocleOrder(t *testing.T) {
 	for _, l := range Socle(Declaration{}, SocleFacts{}) {
 		requirements = append(requirements, l.Requirement)
 	}
-	want := []string{"mise.toml", "tools", "tasks", "arguments", "adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"}
+	want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"}
 	if !reflect.DeepEqual(requirements, want) {
 		t.Errorf("requirements = %v, want %v", requirements, want)
 	}
@@ -310,7 +310,7 @@ func TestSocleJudgesTheFacts(t *testing.T) {
 	}
 	broken := facts
 	broken.MisePresent, broken.DocsReadme = false, false
-	if got := Socle(Declaration{}, broken); got[0].Kind != Missing || got[5].Kind != Missing {
+	if got := Socle(Declaration{}, broken); got[0].Kind != Missing || got[6].Kind != Missing {
 		t.Errorf("facts are read by their own row: %v", got)
 	}
 }
@@ -459,10 +459,36 @@ func TestSocleSendsEachRowItsUntrackedFiles(t *testing.T) {
 			t.Errorf("%s names a file it does not look for: %q", l.Requirement, l.Detail)
 		}
 	}
-	if renovate := lines[8]; !strings.Contains(renovate.Detail, ".github/renovate.json5 is not tracked") {
+	if renovate := lines[9]; !strings.Contains(renovate.Detail, ".github/renovate.json5 is not tracked") {
 		t.Errorf("renovate: %q", renovate.Detail)
 	}
 	if got := RenovateFiles(); len(got) != 8 || got[0] != "renovate.json" {
 		t.Errorf("RenovateFiles = %v", got)
 	}
+}
+
+func TestTaskFiles(t *testing.T) {
+	tracked := []string{"mise-tasks/lint", "mise-tasks/test/unit"}
+	tasks := map[string]Task{
+		"check":     {Runs: []string{"lint", "test:unit"}},
+		"lint":      {File: "mise-tasks/lint", Description: "d"},
+		"test:unit": {File: "mise-tasks/test/unit"},
+		"all":       {Depends: []string{"lint"}},
+		"included":  {Commands: false},
+	}
+	lineIs(t, TaskFiles(tasks, tracked), OK, "task files")
+	lineIs(t, TaskFiles(nil, nil), OK, "task files")
+
+	tasks["mutation:go"] = Task{Commands: true}
+	tasks["build"] = Task{Commands: true}
+	got := TaskFiles(tasks, tracked)
+	lineIs(t, got, Missing, "task files", "build: move it to mise-tasks/build; mutation:go: move it to mise-tasks/mutation/go")
+
+	// A command in a task that is also a file is the file's business (mise.toml `file =`).
+	tasks = map[string]Task{"x": {Commands: true, File: "mise-tasks/x"}}
+	lineIs(t, TaskFiles(tasks, []string{"mise-tasks/x"}), OK, "task files")
+
+	// A task file on the disk only.
+	lineIs(t, TaskFiles(map[string]Task{"x": {File: "mise-tasks/x"}}, nil), Missing, "task files", "mise-tasks/x is not tracked by git")
+	lineIs(t, TaskFiles(map[string]Task{"x": {Commands: true, File: "mise-tasks/x"}}, nil), Missing, "task files", "mise-tasks/x is not tracked by git")
 }

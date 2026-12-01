@@ -82,7 +82,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 	return tree, fakeMise{cfg: cfg}, fakePrek{hooks: hooks, found: true}
 }
 
-const socleOK = "OK mise.toml\nOK tools\nOK tasks\nOK arguments\nOK adr\nOK docs/README.md\nOK prek\nOK hooks\nOK renovate\nOK legacy\n"
+const socleOK = "OK mise.toml\nOK tools\nOK tasks\nOK arguments\nOK task files\nOK adr\nOK docs/README.md\nOK prek\nOK hooks\nOK renovate\nOK legacy\n"
 
 func (f fakeTree) Tracked(string) ([]string, error) { return f.tracked, f.trackErr }
 func (f fakeTree) Exists(_, rel string) bool        { return f.exists[rel] }
@@ -148,7 +148,7 @@ func TestRun(t *testing.T) {
 			"OK stack.toml\nOK declaration\n" + socleOK + "OK unit\nACCEPTED architecture: why\nOK acceptance\nOK mutation\nPASS\n"},
 		{"bare repository", fakeDecls{found: true, d: tooling.Declaration{Layout: "single"}}, bare, 1,
 			"OK stack.toml\nOK declaration\nMISSING mise.toml: none of mise.toml, .config/mise.toml, .mise.toml\nOK tools\n" +
-				"MISSING tasks: MISE.md is absent: mise generate task-docs\nOK arguments\nMISSING adr: .adr-dir is absent\n" +
+				"MISSING tasks: MISE.md is absent: mise generate task-docs\nOK arguments\nOK task files\nMISSING adr: .adr-dir is absent\n" +
 				"MISSING docs/README.md: absent\nMISSING prek: no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml; prek is not in [tools]\n" +
 				"OK hooks\nMISSING renovate: no Renovate configuration file (renovate.json, .github/renovate.json, ...)\nOK legacy\nFAIL\n"},
 		{"a need names a task nothing reaches", fakeDecls{found: true, d: goDecl(map[tooling.Need]tooling.Entry{

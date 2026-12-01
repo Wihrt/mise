@@ -78,7 +78,7 @@ func (r *Reader) withParams(env []string, dir string, listed []listedTask) (map[
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, maxInfoCalls)
 	for i, l := range listed {
-		if !l.HasUsage {
+		if !l.needsInfo() {
 			continue
 		}
 		wg.Add(1)
@@ -180,9 +180,23 @@ func underAny(file string, dirs []string) bool {
 // listedTask is a task of `mise tasks ls`: what the audit judges, the name mise
 // knows it by, and whether its usage spec has to be asked for.
 type listedTask struct {
-	Task     tooling.Task
-	Raw      string
-	HasUsage bool
+	Task   tooling.Task
+	Raw    string
+	Usage  string // the raw usage of a task of a configuration file
+	Script string // the task file, absolute, when the task is one: its usage lives in its #USAGE lines
+}
+
+// needsInfo tells whether the usage spec of the task has to be asked for: it has
+// a usage, or a task file that declares one.
+func (l listedTask) needsInfo() bool {
+	return strings.TrimSpace(l.Usage) != "" || l.Script != "" && declaresUsage(l.Script)
+}
+
+// declaresUsage tells whether a task file holds a USAGE line; a file that cannot
+// be read is asked about anyway.
+func declaresUsage(file string) bool {
+	data, err := os.ReadFile(file) //nolint:gosec // G304: a task file of the repository the audit judges
+	return err != nil || strings.Contains(string(data), "USAGE")
 }
 
 // monorepoPrefix is what mise puts before a task name in a monorepo: `//orders:check`, `//:check`.
@@ -223,7 +237,7 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 		if r.Global || !ownedBy(r.Source, dirs) {
 			continue
 		}
-		runs, err := runEntries(r.Run)
+		runs, commands, err := runEntries(r.Run)
 		if err != nil {
 			return nil, fmt.Errorf("mise tasks ls --json: task %s: %w", r.Name, err)
 		}
@@ -231,9 +245,11 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 			Task: tooling.Task{
 				Name: localName(r.Name), Description: r.Description,
 				Depends: localNames(r.Depends), DependsPost: localNames(r.DependsPost), Runs: localNames(runs),
+				Commands: commands, File: relativeFile(r.File, dirs),
 			},
-			Raw:      r.Name,
-			HasUsage: strings.TrimSpace(r.Usage) != "" || r.File != nil,
+			Raw:    r.Name,
+			Usage:  r.Usage,
+			Script: scriptPath(r.File),
 		})
 	}
 	return tasks, nil
@@ -286,13 +302,34 @@ func configOf(dir, source string) bool {
 	return slices.Contains(miseConfigDirs, path.Dir(rel)) && miseConfigName.MatchString(path.Base(rel))
 }
 
-// runEntries are the tasks named by the items of a `run` list: strings are
-// scripts, objects carry `task` or `tasks`.
-func runEntries(items []json.RawMessage) ([]string, error) {
-	var names []string
+// relativeFile is the task file relative to the folder, "" when there is none or it lies outside.
+func relativeFile(file *string, dirs []string) string {
+	if file == nil {
+		return ""
+	}
+	clean := filepath.Clean(*file)
+	for _, dir := range dirs {
+		if rel, ok := strings.CutPrefix(clean, dir+string(filepath.Separator)); ok {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return ""
+}
+
+func scriptPath(file *string) string {
+	if file == nil {
+		return ""
+	}
+	return *file
+}
+
+// runEntries are the tasks named by the items of a `run` list, and whether one
+// item is a command: strings are commands, objects carry `task` or `tasks`.
+func runEntries(items []json.RawMessage) (names []string, commands bool, err error) {
 	for _, item := range items {
 		var script string
 		if json.Unmarshal(item, &script) == nil {
+			commands = true
 			continue
 		}
 		var entry struct {
@@ -300,14 +337,14 @@ func runEntries(items []json.RawMessage) ([]string, error) {
 			Tasks []string `json:"tasks"`
 		}
 		if err := json.Unmarshal(item, &entry); err != nil {
-			return nil, fmt.Errorf("run entry %s: %w", item, err)
+			return nil, false, fmt.Errorf("run entry %s: %w", item, err)
 		}
 		if entry.Task != "" {
 			names = append(names, entry.Task)
 		}
 		names = append(names, entry.Tasks...)
 	}
-	return names, nil
+	return names, commands, nil
 }
 
 // DecodeParams reads the arguments and options of `mise tasks info <task> --json`.
