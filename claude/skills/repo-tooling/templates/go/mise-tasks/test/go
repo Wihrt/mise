@@ -2,4 +2,4 @@
 #MISE description="Unit tests (not instrumented, not counted, no container)"
 set -euo pipefail
 mkdir -p .tdd
-gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...
+gotestsum --junitfile .tdd/junit.xml -- -count=1 ./... "$@"

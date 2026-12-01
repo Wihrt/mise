@@ -3,4 +3,4 @@
 # lint = the pre-commit hooks: every lint:* task has its hook in .pre-commit-config.yaml.
 # no-commit-to-branch guards commits, not the tree (CI also runs on main).
 set -euo pipefail
-prek run --all-files --skip no-commit-to-branch
+prek run --all-files --skip no-commit-to-branch "$@"

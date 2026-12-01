@@ -3,4 +3,4 @@
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
 golangci-lint run ./...
-go mod tidy -diff
+go mod tidy -diff "$@"

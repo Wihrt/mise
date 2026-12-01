@@ -2,4 +2,4 @@
 #MISE description="Lint the GitHub Actions workflows"
 set -euo pipefail
 actionlint
-zizmor --offline .github/workflows
+zizmor --offline .github/workflows "$@"

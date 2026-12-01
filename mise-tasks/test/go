@@ -3,4 +3,4 @@
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
 mkdir -p ../.tdd
-gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./...
+gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@"

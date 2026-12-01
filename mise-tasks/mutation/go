@@ -10,4 +10,4 @@ else
   [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
   gremlins unleash --diff "$MUTATION_BASE" -o ../.tdd/mutation-go.json
 fi
-jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' ../.tdd/mutation-go.json
+jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' ../.tdd/mutation-go.json "$@"
