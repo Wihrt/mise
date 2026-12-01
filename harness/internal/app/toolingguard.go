@@ -74,10 +74,7 @@ func (g *ToolingGuard) commit(root string, inv domain.Invocation) domain.Decisio
 
 // cite quotes the first MISSING lines.
 func cite(missing []string) string {
-	shown := missing
-	if len(shown) > citedLines {
-		shown = shown[:citedLines]
-	}
+	shown := missing[:min(len(missing), citedLines)]
 	text := strings.Join(shown, "; ")
 	if rest := len(missing) - len(shown); rest > 0 {
 		text += "; and " + strconv.Itoa(rest) + " more"

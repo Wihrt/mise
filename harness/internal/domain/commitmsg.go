@@ -27,14 +27,14 @@ const shortValueFlags = "FCcStu"
 // command gives none (-F, an editor, --amend alone): the hook cannot read it.
 func CommitMessage(inv Invocation) (string, bool) {
 	args := inv.Args()
-	for n := 0; n < len(args); n++ {
-		arg := args[n]
-		switch {
-		case arg == "--message":
+	for n, arg := range args {
+		if arg == "--message" {
 			return valueAfter(args, n)
-		case strings.HasPrefix(arg, "--message="):
-			return strings.TrimPrefix(arg, "--message="), true
-		case strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-"):
+		}
+		if msg, ok := strings.CutPrefix(arg, "--message="); ok {
+			return msg, true
+		}
+		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") {
 			continue
 		}
 		if msg, found, takesNext := shortMessage(arg[1:]); found {
