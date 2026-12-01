@@ -297,3 +297,19 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Quand** le hook `tooling-status` est lancé dans ce dépôt
 - **Alors** sa sortie porte les lignes `MISSING` de l'audit
 - **Frontière** : `harness hook tooling-status`
+
+### OUT-012 — Un dossier configuré hors de `config_roots` est signalé
+- **Étant donné** un monorepo dont tous les services listés sont outillés, et un dossier de plus qui porte un `stack.toml` suivi par git sans être listé dans `config_roots`
+- **Quand** l'audit est lancé à la racine
+- **Alors**
+  - une ligne `MISSING` porte ce dossier et `config_roots`
+  - la dernière ligne est `FAIL`
+- **Frontière** : `harness local tooling --repo DIR`
+
+### OUT-013 — Un shell lancé pour exécuter une chaîne est refusé
+Décision du 2026-12-01 : une garde ne lit pas la chaîne passée à `bash -c` ; plutôt que de la relire, on refuse la forme. Une commande se lance directement, ou devient une tâche mise.
+- **Étant donné** un appel de l'outil Bash
+- **Quand** le hook `shell-guard` reçoit une commande qui lance `bash -c`, `sh -c`, `zsh -c`, `dash -c` ou `eval` comme commande de l'appel (seule, après `env`/`sudo`/`time`/`command`, ou dans un enchaînement `&&`, `;`, `|`)
+- **Alors** la décision est un refus, dont le texte dit de lancer la commande directement ou d'en faire une tâche mise
+- **Et** sont permis : `bash script.sh`, `bash --version`, un shell lancé par un autre programme dans un autre environnement (`docker exec x sh -c "…"`, `kubectl exec p -- sh -c "…"`, `ssh hôte "…"`), et toute commande sans shell
+- **Frontière** : `harness hook shell-guard`
