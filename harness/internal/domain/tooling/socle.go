@@ -24,6 +24,7 @@ type Task struct {
 	Runs        []string // the tasks named by the entries of `run`
 	Commands    bool     // `run` holds a command string
 	File        string   // the task file, relative to the folder, when the task is a file under it
+	Source      string   // the file that defines the task, relative to the folder; "" when it lies outside
 	Params      []Param
 }
 
@@ -33,6 +34,7 @@ type Tool struct {
 	Requested string
 	Resolved  string
 	Installed bool
+	Source    string // the configuration file that asks for it, relative to the folder; "" when it lies outside
 }
 
 // MiseConfig is what mise resolves for a folder.
@@ -349,7 +351,7 @@ func Legacy(d Declaration, tracked []string) Line {
 func Socle(d Declaration, in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
 	return []Line{
-		MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks),
+		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent, un([]string{"MISE.md"})),
 		TaskArgs(in.Mise.Tasks),
@@ -363,6 +365,50 @@ func Socle(d Declaration, in SocleFacts) []Line {
 	}
 }
 
+// OwnSources keeps the tools and tasks whose configuration file git tracks: a
+// file on the disk only, or a local one (`mise.local.toml`, never committed by
+// nature), does not count. It returns the files it left out, each with why.
+func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
+	dropped := map[string]string{}
+	counts := func(source string) bool {
+		switch {
+		case source == "":
+			return true // outside the folder: an include, judged by mise
+		case strings.Contains(path.Base(source), ".local."):
+			dropped[source] = source + " is a local configuration: its tools and tasks do not count"
+		case !slices.Contains(tracked, source):
+			dropped[source] = source + " is not tracked by git: its tools and tasks do not count"
+		default:
+			return true
+		}
+		return false
+	}
+	own := MiseConfig{Docs: cfg.Docs, Tasks: map[string]Task{}}
+	for _, t := range cfg.Tools {
+		if counts(t.Source) {
+			own.Tools = append(own.Tools, t)
+		}
+	}
+	for name, t := range cfg.Tasks {
+		if counts(t.Source) {
+			own.Tasks[name] = t
+		}
+	}
+	reasons := make([]string, 0, len(dropped))
+	for _, source := range sortedKeys(setOf(dropped)) {
+		reasons = append(reasons, dropped[source])
+	}
+	return own, reasons
+}
+
+func setOf(m map[string]string) map[string]bool {
+	set := make(map[string]bool, len(m))
+	for k := range m {
+		set[k] = true
+	}
+	return set
+}
+
 // ServiceSocle is what a service of a monorepo is judged on besides its needs:
 // the mise configuration, the tools, the descriptions, the arguments and the task
 // files. The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
@@ -371,12 +417,23 @@ func Socle(d Declaration, in SocleFacts) []Line {
 func ServiceSocle(in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
 	return []Line{
-		MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks),
+		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		verdict("tasks", undescribed(in.Mise.Tasks)),
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
 	}
+}
+
+// withProblems adds problems to a line, which becomes MISSING if it was OK.
+func withProblems(l Line, problems []string) Line {
+	if len(problems) == 0 {
+		return l
+	}
+	if l.Kind == OK {
+		return verdict(l.Requirement, problems)
+	}
+	return verdict(l.Requirement, append([]string{l.Detail}, problems...))
 }
 
 // filterIn keeps the files of untracked that are among wanted.
@@ -405,6 +462,7 @@ type SocleFacts struct {
 	PrekPresent     bool
 	Hooks           []Hook
 	Tracked         []string
+	Dropped         []string // why configuration files of mise do not count (not tracked, local)
 	Untracked       []string // files the rows look for that are on the disk but not tracked by git
 }
 

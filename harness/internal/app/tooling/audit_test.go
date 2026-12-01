@@ -427,3 +427,26 @@ func TestDefaultBound(t *testing.T) {
 		t.Error("the audit is bounded to 20 seconds")
 	}
 }
+
+func TestOnlyTrackedSourcesOfMiseCount(t *testing.T) {
+	tree, mise, prek := conforming()
+	tool := tooling.Tool{Name: "prek", Requested: "0.5.10", Resolved: "0.5.10", Installed: true, Source: "mise.local.toml"}
+	mise.cfg.Tools = []tooling.Tool{tool}
+	for name, task := range mise.cfg.Tasks {
+		task.Source = "mise.toml"
+		mise.cfg.Tasks[name] = task
+	}
+	mise.cfg.Tasks["lint:go"] = tooling.Task{Name: "lint:go", Description: "d", Source: "mise-tasks/lint/go"} // untracked file
+	var out strings.Builder
+	New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, &out).Run("r")
+	got := out.String()
+	for _, w := range []string{
+		"MISSING mise.toml: mise-tasks/lint/go is not tracked by git: its tools and tasks do not count; mise.local.toml is a local configuration: its tools and tasks do not count",
+		"MISSING prek: prek is not in [tools]",
+		"MISSING architecture: task lint:go does not exist",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("output lacks %q:\n%s", w, got)
+		}
+	}
+}

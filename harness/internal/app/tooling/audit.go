@@ -259,10 +259,11 @@ func (a *Audit) socleFacts(ctx context.Context, repo string, tracked []string) (
 		Tracked:         tracked,
 		Untracked:       a.untracked(repo, tracked),
 	}
-	var err error
-	if facts.Mise, err = a.mise.Config(ctx, repo); err != nil {
+	cfg, err := a.mise.Config(ctx, repo)
+	if err != nil {
 		return facts, err
 	}
+	facts.Mise, facts.Dropped = tooling.OwnSources(cfg, tracked)
 	if facts.DocsFilePresent {
 		if facts.DocsFile, _, err = a.tree.Read(repo, "MISE.md"); err != nil {
 			return facts, err

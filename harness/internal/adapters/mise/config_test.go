@@ -31,10 +31,10 @@ func TestDecodeTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []tooling.Tool{
-		{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: false},
-		{Name: "linked", Requested: "2", Resolved: "2", Installed: true},
-		{Name: "nested", Requested: "3", Resolved: "3", Installed: true},
-		{Name: "node", Requested: "24", Resolved: "24.22.2", Installed: true},
+		{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: false, Source: ".config/mise.toml"},
+		{Name: "linked", Requested: "2", Resolved: "2", Installed: true, Source: "mise.toml"},
+		{Name: "nested", Requested: "3", Resolved: "3", Installed: true, Source: "mise/config.toml"},
+		{Name: "node", Requested: "24", Resolved: "24.22.2", Installed: true, Source: "mise.toml"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tools = %+v, want %+v", got, want)
@@ -62,11 +62,11 @@ func TestDecodeTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []listedTask{
-		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}, Commands: true}, Raw: "//orders:check"},
+		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}, Commands: true, Source: "mise.toml"}, Raw: "//orders:check"},
 		{Task: tooling.Task{Name: "shared", Description: "s"}, Raw: "shared"},
-		{Task: tooling.Task{Name: "plain", Description: "d", Commands: true}, Raw: "plain", Usage: " "},
-		{Task: tooling.Task{Name: "spec"}, Raw: "spec", Usage: "arg \"<x>\""},
-		{Task: tooling.Task{Name: "script", File: "mise-tasks/script"}, Raw: "script", Script: "/repo/orders/mise-tasks/script"},
+		{Task: tooling.Task{Name: "plain", Description: "d", Commands: true, Source: "inc.toml"}, Raw: "plain", Usage: " "},
+		{Task: tooling.Task{Name: "spec", Source: "mise.toml"}, Raw: "spec", Usage: "arg \"<x>\""},
+		{Task: tooling.Task{Name: "script", File: "mise-tasks/script", Source: "mise-tasks/script"}, Raw: "script", Script: "/repo/orders/mise-tasks/script"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("tasks = %+v, want %+v", got, want)
@@ -227,7 +227,7 @@ run = "bash scripts/all.sh"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(cfg.Tools, []tooling.Tool{{Name: "fd", Requested: "9.9.9", Resolved: "9.9.9"}}) {
+	if !reflect.DeepEqual(cfg.Tools, []tooling.Tool{{Name: "fd", Requested: "9.9.9", Resolved: "9.9.9", Source: "mise.toml"}}) {
 		t.Errorf("tools = %+v", cfg.Tools)
 	}
 	check := cfg.Tasks["check"]
@@ -502,5 +502,19 @@ func TestTheBoundKillsMiseAndItsChildren(t *testing.T) {
 	if syscall.Kill(pid, 0) == nil {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		t.Errorf("the child %d of mise is still running: an orphan", pid)
+	}
+}
+
+func TestRelativeFileOfAConfigurationFile(t *testing.T) {
+	rel, abs := "scripts/x.sh", "/repo/orders/scripts/y.sh"
+	if got := relativeFile(&rel, []string{"/repo/orders"}); got != "scripts/x.sh" {
+		t.Errorf("relative file = %q", got)
+	}
+	if got := relativeFile(&abs, []string{"/repo/orders"}); got != "scripts/y.sh" {
+		t.Errorf("absolute file = %q", got)
+	}
+	dirty := "./scripts/../x.sh"
+	if got := relativeFile(&dirty, []string{"/repo/orders"}); got != "x.sh" {
+		t.Errorf("dirty file = %q", got)
 	}
 }

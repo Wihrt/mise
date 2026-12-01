@@ -2,6 +2,7 @@ package tooling
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -50,25 +51,25 @@ func TestTools(t *testing.T) {
 		want  string // detail; "" for OK
 	}{
 		{"none", nil, ""},
-		{"exact installed", []Tool{{"jq", "1.8.2", "1.8.2", true}}, ""},
-		{"exact not installed", []Tool{{"jq", "1.8.2", "1.8.2", false}}, ""},
-		{"calver", []Tool{{"mise", "2026.11.10", "2026.11.10", false}}, ""},
-		{"installed two parts equal", []Tool{{"x", "1.8", "1.8", true}}, ""},
-		{"latest", []Tool{{"jq", "latest", "1.8.2", true}}, `jq = "latest"`},
-		{"latest equal", []Tool{{"jq", "latest", "latest", true}}, `jq = "latest"`},
-		{"prefix", []Tool{{"node", "24", "24.22.2", true}}, `node = "24"`},
-		{"prefix not installed", []Tool{{"node", "24", "24", false}}, `node = "24"`},
-		{"two parts not installed", []Tool{{"x", "1.8", "1.8", false}}, `x = "1.8"`},
-		{"empty request", []Tool{{"x", "", "", true}}, `x = ""`},
-		{"caret", []Tool{{"x", "^1.2.3", "^1.2.3", true}}, `x = "^1.2.3"`},
-		{"tilde", []Tool{{"x", "~1.2.3", "~1.2.3", true}}, "~1.2.3"},
-		{"less", []Tool{{"x", "<1.2.3", "<1.2.3", true}}, "<1.2.3"},
-		{"greater", []Tool{{"x", ">1.2.3", ">1.2.3", true}}, ">1.2.3"},
-		{"equals", []Tool{{"x", ">=1.2.3", ">=1.2.3", true}}, ">=1.2.3"},
-		{"star", []Tool{{"x", "1.*", "1.*", true}}, "1.*"},
-		{"or", []Tool{{"x", "1.2.3||2", "1.2.3||2", true}}, "1.2.3||2"},
-		{"space", []Tool{{"x", "1.2.3 2", "1.2.3 2", true}}, "1.2.3 2"},
-		{"several, sorted", []Tool{{"z", "latest", "1", true}, {"a", "1", "2", true}, {"m", "1.2.3", "1.2.3", true}},
+		{"exact installed", []Tool{{"jq", "1.8.2", "1.8.2", true, ""}}, ""},
+		{"exact not installed", []Tool{{"jq", "1.8.2", "1.8.2", false, ""}}, ""},
+		{"calver", []Tool{{"mise", "2026.11.10", "2026.11.10", false, ""}}, ""},
+		{"installed two parts equal", []Tool{{"x", "1.8", "1.8", true, ""}}, ""},
+		{"latest", []Tool{{"jq", "latest", "1.8.2", true, ""}}, `jq = "latest"`},
+		{"latest equal", []Tool{{"jq", "latest", "latest", true, ""}}, `jq = "latest"`},
+		{"prefix", []Tool{{"node", "24", "24.22.2", true, ""}}, `node = "24"`},
+		{"prefix not installed", []Tool{{"node", "24", "24", false, ""}}, `node = "24"`},
+		{"two parts not installed", []Tool{{"x", "1.8", "1.8", false, ""}}, `x = "1.8"`},
+		{"empty request", []Tool{{"x", "", "", true, ""}}, `x = ""`},
+		{"caret", []Tool{{"x", "^1.2.3", "^1.2.3", true, ""}}, `x = "^1.2.3"`},
+		{"tilde", []Tool{{"x", "~1.2.3", "~1.2.3", true, ""}}, "~1.2.3"},
+		{"less", []Tool{{"x", "<1.2.3", "<1.2.3", true, ""}}, "<1.2.3"},
+		{"greater", []Tool{{"x", ">1.2.3", ">1.2.3", true, ""}}, ">1.2.3"},
+		{"equals", []Tool{{"x", ">=1.2.3", ">=1.2.3", true, ""}}, ">=1.2.3"},
+		{"star", []Tool{{"x", "1.*", "1.*", true, ""}}, "1.*"},
+		{"or", []Tool{{"x", "1.2.3||2", "1.2.3||2", true, ""}}, "1.2.3||2"},
+		{"space", []Tool{{"x", "1.2.3 2", "1.2.3 2", true, ""}}, "1.2.3 2"},
+		{"several, sorted", []Tool{{"z", "latest", "1", true, ""}, {"a", "1", "2", true, ""}, {"m", "1.2.3", "1.2.3", true, ""}},
 			`a = "1", z = "latest"`},
 	}
 	for _, tt := range tests {
@@ -166,21 +167,21 @@ func TestDocsReadme(t *testing.T) {
 }
 
 func TestPrek(t *testing.T) {
-	pinned := []Tool{{"prek", "0.5.10", "0.5.10", true}}
+	pinned := []Tool{{"prek", "0.5.10", "0.5.10", true, ""}}
 	lineIs(t, Prek(true, nil, pinned), OK, "prek")
-	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
-	lineIs(t, Prek(true, nil, []Tool{{"cargo:prek", "0.5.10", "0.5.10", true}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true, ""}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"cargo:prek", "0.5.10", "0.5.10", true, ""}}), OK, "prek")
 	lineIs(t, Prek(false, nil, pinned), Missing, "prek", ".pre-commit-config.yaml", "prek.toml")
 	lineIs(t, Prek(true, nil, nil), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, nil, []Tool{{"prekfoo", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, nil, []Tool{{"x/notprek", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "0.5.10", true}}), Missing, "prek", "not pinned to an exact")
+	lineIs(t, Prek(true, nil, []Tool{{"prekfoo", "1.2.3", "1.2.3", true, ""}}), Missing, "prek", "not in [tools]")
+	lineIs(t, Prek(true, nil, []Tool{{"x/notprek", "1.2.3", "1.2.3", true, ""}}), Missing, "prek", "not in [tools]")
+	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "0.5.10", true, ""}}), Missing, "prek", "not pinned to an exact")
 	if got := Prek(false, nil, nil); !strings.Contains(got.Detail, "no .pre-commit") || !strings.Contains(got.Detail, "; prek is not in") {
 		t.Errorf("both problems listed: %q", got.Detail)
 	}
 	// the first of two entries for prek being loose does not hide an exact one
-	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "1", true}, {"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
-	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}, {"prek", "latest", "1", true}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "1", true, ""}, {"aqua:j178/prek", "0.5.10", "0.5.10", true, ""}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true, ""}, {"prek", "latest", "1", true, ""}}), OK, "prek")
 }
 
 func TestHookTask(t *testing.T) {
@@ -294,7 +295,7 @@ func TestSocleJudgesTheFacts(t *testing.T) {
 	task := Task{Description: "d"}
 	facts := SocleFacts{
 		Mise: MiseConfig{
-			Tools: []Tool{{"prek", "0.5.10", "0.5.10", true}},
+			Tools: []Tool{{"prek", "0.5.10", "0.5.10", true, ""}},
 			Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task},
 			Docs:  "doc",
 		},
@@ -496,7 +497,7 @@ func TestTaskFiles(t *testing.T) {
 func TestServiceSocle(t *testing.T) {
 	task := Task{Description: "d", File: "mise-tasks/x"}
 	facts := SocleFacts{
-		Mise:        MiseConfig{Tools: []Tool{{"jq", "1.8.2", "1.8.2", true}}, Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}, Docs: "doc"},
+		Mise:        MiseConfig{Tools: []Tool{{"jq", "1.8.2", "1.8.2", true, ""}}, Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}, Docs: "doc"},
 		MisePresent: true, Tracked: []string{"mise-tasks/x"},
 	}
 	var names []string
@@ -577,4 +578,66 @@ func TestUnlistedFoldersKnowsEveryMiseConfigPath(t *testing.T) {
 	if got := UnlistedFolders([]string{"a/.config/mise/config.toml", "b/mise.local.toml", "c/.mise.local.toml", "d/xmise.toml", "e/config.toml"}, nil); len(got) != 3 {
 		t.Errorf("UnlistedFolders = %v", got)
 	}
+}
+
+func TestOwnSources(t *testing.T) {
+	cfg := MiseConfig{
+		Docs: "doc",
+		Tools: []Tool{
+			{Name: "prek", Requested: "1.2.3", Resolved: "1.2.3", Installed: true, Source: "mise.local.toml"},
+			{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: true, Source: "mise.toml"},
+			{Name: "typos", Requested: "1.2.3", Resolved: "1.2.3", Installed: true, Source: "extra.toml"},
+			{Name: "included", Requested: "1.2.3", Resolved: "1.2.3", Installed: true, Source: ""},
+		},
+		Tasks: map[string]Task{
+			"a": {Source: "mise.toml"}, "b": {Source: "mise-tasks/b"}, "c": {Source: "mise-tasks/c"},
+			"d": {Source: ".mise.local.toml"}, "e": {Source: ""},
+		},
+	}
+	own, dropped := OwnSources(cfg, []string{"mise.toml", "mise-tasks/b", "mise.local.toml"})
+	var tools []string
+	for _, tl := range own.Tools {
+		tools = append(tools, tl.Name)
+	}
+	if !reflect.DeepEqual(tools, []string{"jq", "included"}) {
+		t.Errorf("tools = %v", tools)
+	}
+	var tasks []string
+	for name := range own.Tasks {
+		tasks = append(tasks, name)
+	}
+	slices.Sort(tasks)
+	if !reflect.DeepEqual(tasks, []string{"a", "b", "e"}) {
+		t.Errorf("tasks = %v", tasks)
+	}
+	want := []string{
+		".mise.local.toml is a local configuration: its tools and tasks do not count",
+		"extra.toml is not tracked by git: its tools and tasks do not count",
+		"mise-tasks/c is not tracked by git: its tools and tasks do not count",
+		"mise.local.toml is a local configuration: its tools and tasks do not count",
+	}
+	if !reflect.DeepEqual(dropped, want) {
+		t.Errorf("dropped = %v, want %v", dropped, want)
+	}
+	if own.Docs != "doc" {
+		t.Error("the generated documentation is kept")
+	}
+	if _, dropped := OwnSources(MiseConfig{}, nil); len(dropped) != 0 {
+		t.Errorf("dropped = %v", dropped)
+	}
+}
+
+func TestADroppedSourceIsReportedOnTheMiseRow(t *testing.T) {
+	task := Task{Description: "d"}
+	facts := SocleFacts{
+		Mise:        MiseConfig{Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}},
+		MisePresent: true, Dropped: []string{"mise.local.toml is a local configuration: its tools and tasks do not count"},
+	}
+	lineIs(t, Socle(Declaration{}, facts)[0], Missing, "mise.toml", "mise.local.toml is a local configuration")
+	lineIs(t, ServiceSocle(facts)[0], Missing, "mise.toml", "mise.local.toml is a local configuration")
+	facts.MisePresent = false
+	lineIs(t, Socle(Declaration{}, facts)[0], Missing, "mise.toml", "none of mise.toml", "; mise.local.toml is a local configuration")
+	facts.Dropped = nil
+	facts.MisePresent = true
+	lineIs(t, Socle(Declaration{}, facts)[0], OK, "mise.toml")
 }

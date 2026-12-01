@@ -161,7 +161,7 @@ func DecodeTools(data []byte, dirs []string) ([]tooling.Tool, error) {
 	for name, entries := range raw {
 		for _, e := range entries {
 			if underAny(e.Source.Path, dirs) && !globalConfig(e.Source.Path, dirs) {
-				tools = append(tools, tooling.Tool{Name: name, Requested: e.Requested, Resolved: e.Version, Installed: e.Installed})
+				tools = append(tools, tooling.Tool{Name: name, Requested: e.Requested, Resolved: e.Version, Installed: e.Installed, Source: relativeTo(e.Source.Path, dirs)})
 			}
 		}
 	}
@@ -250,7 +250,7 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 			Task: tooling.Task{
 				Name: localName(r.Name), Description: r.Description,
 				Depends: localNames(r.Depends), DependsPost: localNames(r.DependsPost), Runs: localNames(runs),
-				Commands: commands, File: relativeFile(r.File, dirs),
+				Commands: commands, File: relativeFile(r.File, dirs), Source: relativeTo(r.Source, dirs),
 			},
 			Raw:    r.Name,
 			Usage:  r.Usage,
@@ -306,7 +306,15 @@ func relativeFile(file *string, dirs []string) string {
 	if file == nil {
 		return ""
 	}
-	clean := filepath.Clean(*file)
+	if !filepath.IsAbs(*file) {
+		return filepath.ToSlash(filepath.Clean(*file)) // `file = "x.sh"` of a configuration file reads from the folder
+	}
+	return relativeTo(*file, dirs)
+}
+
+// relativeTo is the path of a file relative to the folder, "" when it lies outside.
+func relativeTo(file string, dirs []string) string {
+	clean := filepath.Clean(file)
 	for _, dir := range dirs {
 		if rel, ok := strings.CutPrefix(clean, dir+string(filepath.Separator)); ok {
 			return filepath.ToSlash(rel)
