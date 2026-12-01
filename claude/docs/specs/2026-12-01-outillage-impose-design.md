@@ -130,7 +130,7 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 | `mise.toml` | présent (`mise.toml`, `.config/mise.toml` ou `.mise.toml`) ; tâches `setup`, `lint`, `test`, `check`. Outils, tâches et descriptions sont lus dans la configuration **résolue par mise** (includes locaux et `git::` compris), pas dans le seul fichier : un projet DevKit tient ses tâches dans des briques incluses |
 | Tout est déclaré | chaque outil de `[tools]` a une version exacte (ni `latest`, ni plage) |
 | Tâches documentées | chaque tâche a une `description` ; `MISE.md`, à la racine, est la documentation des tâches générée par mise, et elle est à jour (l'audit la compare à ce que mise génère) |
-| Arguments des tâches | une tâche qui prend des arguments les déclare (positionnels ou options, dans sa spécification d'usage), et chacun peut aussi venir d'une variable d'environnement nommée dans cette déclaration |
+| Arguments des tâches | une tâche qui prend des arguments les déclare dans sa spécification d'usage (`usage` d'une tâche TOML, lignes `#USAGE` d'une tâche fichier) : `arg` pour un positionnel, `flag` pour une option. Chaque `arg` et chaque `flag` porte `env="<VARIABLE>"`, pour que la valeur puisse venir de l'environnement. Référence : https://mise.jdx.dev/tasks/task-arguments.html, lue le 2026-12-01 (`arg "[environment]" env="DEPLOY_ENV"`, `flag "--region <region>" env="AWS_REGION"`) |
 | Décisions d'architecture | `docs/adr/` existe, avec `.adr-dir` et au moins le premier enregistrement |
 | Documentation de l'application | `docs/README.md` existe : le point d'entrée de la documentation globale, qui vit sous `docs/` |
 | prek | une configuration lisible par prek (`.pre-commit-config.yaml` ou `prek.toml`) ; prek épinglé dans `[tools]` |
@@ -193,7 +193,7 @@ Appelé au début de tout travail dans un dépôt sans `stack.toml`, et quand le
 - La commande mise qui donne les dépendances de `check`, et le repli si elle manque dans la version épinglée.
 - Le texte exact des lignes `MISSING`, pourvu que chacune nomme l'exigence et ce qui manque.
 - La lecture de `prek.toml`, si son format diffère de `.pre-commit-config.yaml` autrement que par la syntaxe.
-- La commande mise qui génère la documentation des tâches et celle qui expose la spécification d'usage d'une tâche (arguments, options, variable d'environnement de chacun), à vérifier sur la version épinglée ; si mise ne sait pas lier un argument positionnel à une variable d'environnement, l'arrêter et le dire avant d'écrire la règle.
+- La commande mise qui génère la documentation des tâches et celle qui expose la spécification d'usage d'une tâche (arguments, options, `env` de chacun), à vérifier sur la version épinglée.
 
 ## Critères d'acceptation
 
