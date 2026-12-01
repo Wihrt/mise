@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check that MISE.md is what mise generate task-docs prints"
+set -euo pipefail
+mise generate task-docs | diff -u MISE.md -

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Shellcheck the shell scripts"
+set -euo pipefail
+shellcheck tasks/* .config/lint-harness

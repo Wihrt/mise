@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Lint the harness (layers included) and check go.mod is tidy"
+#MISE dir="{{config_root}}/harness"
+set -euo pipefail
+golangci-lint run ./...
+go mod tidy -diff

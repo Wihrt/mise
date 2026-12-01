@@ -20,26 +20,11 @@ zizmor = "1.33.1"
 MUTATION_BASE = "{{ get_env(name='MUTATION_BASE', default='origin/main') }}"
 MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"
 
-[tasks.setup]
-description = "Install the git hooks"
-run = "prek install"
-
-[tasks.fmt]
-description = "Format the code (replace with the stack formatter)"
-run = "echo 'no formatter configured'"
-
-# lint = the pre-commit hooks: every lint:* task has its hook in .pre-commit-config.yaml.
-# no-commit-to-branch guards commits, not the tree (CI also runs on main).
-[tasks.lint]
-description = "Run every prek hook on the whole tree"
-run = "prek run --all-files --skip no-commit-to-branch"
+# The tasks that run a command are files under mise-tasks/ (one file per task, its script in it);
+# this file keeps the tools and the tasks that compose others.
 
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
-# Each test:<ns> also writes a per-test report under .tdd/ (gitignored, see templates/gitignore):
-#   go:   mkdir -p .tdd && gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...   (gotestsum in [tools])
-#   py:   uv run pytest --junitxml=.tdd/junit.xml
-#   helm: mkdir -p .tdd && helm unittest -t JUnit -o .tdd/junit.xml <chart>
-#   tofu: tofu init -backend=false && mkdir -p .tdd && tofu test -json-into=.tdd/tofu.json
+# Each test:<ns> also writes a per-test report under .tdd/ (gitignored, see templates/gitignore).
 [tasks.test]
 description = "Run every test:* task"
 depends = ["test:*"]
@@ -48,106 +33,6 @@ depends = ["test:*"]
 description = "lint, test and mutation (CI entrypoint)"
 depends = ["lint", "test", "mutation"]
 
-[tasks."lint:secrets"]
-description = "Scan the tree for secrets"
-run = "gitleaks git --no-banner --redact"  # git history only: `dir` scans ignored .venv/, node_modules/
-
-[tasks."lint:typos"]
-description = "Spell-check the tree"
-run = "typos"
-
-[tasks."lint:editorconfig"]
-description = "Check files against .editorconfig"
-run = "editorconfig-checker"
-
-[tasks."docs:mise"]
-description = "Regenerate MISE.md, the documentation of the mise tasks"
-run = "mise generate task-docs > MISE.md"
-
-[tasks."lint:mise-docs"]
-description = "Check that MISE.md is what mise generate task-docs prints"
-run = "mise generate task-docs | diff -u MISE.md -"
-
-# hook:* tasks are called only by hooks, never by lint/check (they need their argument).
-# prek passes the commit message file as the first argument of the hook entry.
-[tasks."hook:commit-msg"]
-description = "Check a commit message with cocogitto (commit-msg hook only)"
-usage = 'arg "<file>" env="COMMIT_MSG_FILE"'
-run = 'cog verify --file "$usage_file"'
-
-[tasks."lint:shell"]
-description = "Shellcheck the shell scripts"
-run = "shellcheck tasks/* .config/lint-harness"
-
-[tasks."lint:harness"]
-description = "Check that every skill is deployed by [dotfiles] and every source exists"
-run = ".config/lint-harness"
-
-[tasks."test:dotfiles"]
-description = "Deploy the harness in a throwaway HOME and check the links"
-run = """
-# Its own report directory: test:hooks writes .tdd/report.xml at the same time.
-mkdir -p .tdd/dotfiles
-bats --report-formatter junit --output .tdd/dotfiles .config/tests/
-mv .tdd/dotfiles/report.xml .tdd/dotfiles.xml
-"""
-
-[tasks."lint:ci"]
-description = "Lint the GitHub Actions workflows"
-run = """
-actionlint
-zizmor --offline .github/workflows
-"""
-
-[tasks."build:harness"]
-description = "Build the harness binary the hook tests run"
-run = "go build -C harness -o ../.tdd/harness ./cmd/harness"
-
-[tasks."lint:go"]
-description = "Lint the harness (layers included) and check go.mod is tidy"
-dir = "harness"
-run = """
-golangci-lint run ./...
-go mod tidy -diff
-"""
-
 [tasks.mutation]
 description = "Run every mutation:* task"
 depends = ["mutation:*"]
-
-[tasks."mutation:go"]
-description = "Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
-dir = "harness"
-run = '''
-set -eu
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true  # paths relative to the module, as gremlins expects
-mkdir -p ../.tdd
-if [ "${MUTATION_FULL:-}" = 1 ]; then
-  gremlins unleash -o ../.tdd/mutation-go.json
-else
-  [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
-  gremlins unleash --diff "$MUTATION_BASE" -o ../.tdd/mutation-go.json
-fi
-jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' ../.tdd/mutation-go.json
-'''
-
-[tasks."test:go"]
-description = "Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)"
-dir = "harness"
-run = """
-mkdir -p ../.tdd
-gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./...
-"""
-
-[tasks."test:hooks"]
-description = "Run the hook bats tests against the harness binary"
-depends = ["build:harness"]
-run = """
-mkdir -p .tdd
-export HARNESS="$PWD/.tdd/harness"
-rm -f .tdd/junit.xml .tdd/report.xml
-status=0
-bats --report-formatter junit --output .tdd claude/hooks/tests/ || status=$?
-mv .tdd/report.xml .tdd/junit.xml
-exit "$status"
-"""

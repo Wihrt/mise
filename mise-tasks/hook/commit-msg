@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Check a commit message with cocogitto (commit-msg hook only)"
+#USAGE arg "<file>" env="COMMIT_MSG_FILE"
+# hook:* tasks are called only by hooks, never by lint/check (they need their argument).
+# prek passes the commit message file as the first argument of the hook entry.
+set -euo pipefail
+cog verify --file "$usage_file"

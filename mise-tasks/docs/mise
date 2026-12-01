@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Regenerate MISE.md, the documentation of the mise tasks"
+set -euo pipefail
+mise generate task-docs > MISE.md
