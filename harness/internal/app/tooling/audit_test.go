@@ -45,9 +45,15 @@ type fakePrek struct {
 	hooks []tooling.Hook
 	found bool
 	err   error
+	asked *[]string
 }
 
-func (f fakePrek) Read(string) ([]tooling.Hook, bool, error) { return f.hooks, f.found, f.err }
+func (f fakePrek) Read(_ string, files []string) ([]tooling.Hook, error) {
+	if f.asked != nil {
+		*f.asked = files
+	}
+	return f.hooks, f.err
+}
 
 // conforming is a Go repository that holds the whole socle and wires every need.
 func conforming() (fakeTree, fakeMise, fakePrek) {
@@ -55,8 +61,8 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 		return tooling.Task{Name: name, Description: "d", Runs: runs}
 	}
 	tree := fakeTree{
-		tracked: []string{"docs/adr/0001-x.md", "renovate.json"},
-		exists:  map[string]bool{"go.mod": true, "mise.toml": true, "docs/README.md": true},
+		tracked: []string{"stack.toml", "go.mod", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json"},
+		exists:  map[string]bool{"stack.toml": true, "go.mod": true, "mise.toml": true, "docs/README.md": true},
 		files:   map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr\n"},
 	}
 	cfg := tooling.MiseConfig{
@@ -108,7 +114,7 @@ func TestRun(t *testing.T) {
 		change(&w)
 		return w
 	}
-	bare := world{} // nothing the socle looks for
+	bare := world{tree: fakeTree{tracked: []string{"stack.toml"}}} // stack.toml and nothing else the socle looks for
 	tests := []struct {
 		name  string
 		decls fakeDecls
@@ -116,9 +122,12 @@ func TestRun(t *testing.T) {
 		code  int
 		want  string // the whole output when it ends with a newline, else a prefix
 	}{
-		{"no declaration", fakeDecls{}, bare, 1, "MISSING stack.toml: lancer repo-init\nFAIL\n"},
-		{"read error", fakeDecls{err: boom}, bare, 2, "ERROR: boom\nFAIL\n"},
-		{"invalid declaration", fakeDecls{found: true, d: tooling.Declaration{Layout: "x"}}, bare, 2, "ERROR: layout"},
+		{"stack.toml on the disk only", fakeDecls{found: true, d: goDecl(allTests)}, world{tree: fakeTree{exists: map[string]bool{"stack.toml": true}}}, 1,
+			"MISSING stack.toml: stack.toml is not tracked by git\nFAIL\n"},
+		{"stack.toml tracked but gone from the disk", fakeDecls{}, bare, 1, "MISSING stack.toml: lancer repo-init\nFAIL\n"},
+		{"no declaration", fakeDecls{}, world{}, 1, "MISSING stack.toml: lancer repo-init\nFAIL\n"},
+		{"read error", fakeDecls{err: boom}, with(func(*world) {}), 2, "ERROR: boom\nFAIL\n"},
+		{"invalid declaration", fakeDecls{found: true, d: tooling.Declaration{Layout: "x"}}, with(func(*world) {}), 2, "ERROR: layout"},
 		{"tracked error", fakeDecls{found: true, d: goDecl(allTests)}, with(func(w *world) { w.tree.trackErr = boom }), 2, "ERROR: boom\nFAIL\n"},
 		{"monorepo error", fakeDecls{found: true, d: goDecl(allTests)}, with(func(w *world) { w.tree.monoErr = boom }), 2, "ERROR: boom\nFAIL\n"},
 		{"mise error", fakeDecls{found: true, d: goDecl(allTests)}, with(func(w *world) { w.mise.err = boom }), 2, "ERROR: boom\nFAIL\n"},
@@ -172,10 +181,14 @@ func TestFacts(t *testing.T) {
 		tree fakeTree
 		want tooling.Facts
 	}{
-		{"pyproject without src", fakeTree{exists: map[string]bool{"pyproject.toml": true}}, tooling.Facts{}},
-		{"src without pyproject", fakeTree{exists: map[string]bool{"src": true}}, tooling.Facts{}},
-		{"pyproject with src", fakeTree{exists: map[string]bool{"pyproject.toml": true, "src": true}}, tooling.Facts{PyprojectWithSrc: true}},
-		{"dockerfile", fakeTree{exists: map[string]bool{"Dockerfile": true}}, tooling.Facts{Dockerfile: true}},
+		{"pyproject without src", fakeTree{tracked: []string{"pyproject.toml"}}, tooling.Facts{}},
+		{"src without pyproject", fakeTree{tracked: []string{"src/a.py"}}, tooling.Facts{}},
+		{"pyproject with src", fakeTree{tracked: []string{"pyproject.toml", "src/a/b.py"}}, tooling.Facts{PyprojectWithSrc: true}},
+		{"src is a folder", fakeTree{tracked: []string{"pyproject.toml", "srcx/a.py", "a/src/b.py"}}, tooling.Facts{}},
+		{"dockerfile", fakeTree{tracked: []string{"Dockerfile"}}, tooling.Facts{Dockerfile: true}},
+		{"dockerfile on the disk only", fakeTree{exists: map[string]bool{"Dockerfile": true, "go.mod": true}}, tooling.Facts{}},
+		{"go.mod", fakeTree{tracked: []string{"go.mod"}}, tooling.Facts{GoMod: true}},
+		{"a go.mod in a folder", fakeTree{tracked: []string{"harness/go.mod"}}, tooling.Facts{}},
 		{"nested chart", fakeTree{tracked: []string{"a/b/Chart.yaml"}}, tooling.Facts{Chart: true}},
 		{"not a chart", fakeTree{tracked: []string{"a/NotChart.yaml", "Chart.yaml.bak"}}, tooling.Facts{}},
 		{"monorepo", fakeTree{monorepo: true}, tooling.Facts{MonorepoRoot: true}},
@@ -194,24 +207,62 @@ func TestSocleFacts(t *testing.T) {
 	for _, name := range []string{"mise.toml", ".config/mise.toml", ".mise.toml"} {
 		t.Run(name, func(t *testing.T) {
 			tree, mise, prek := conforming()
-			tree.exists = map[string]bool{name: true}
-			got, err := New(nil, tree, mise, prek, nil).socleFacts("r", []string{"a"})
+			tree.tracked, tree.exists = []string{name, "MISE.md", ".adr-dir", ".pre-commit-config.yaml"}, nil
+			got, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !got.MisePresent || got.DocsReadme || got.DocsFile != "doc" || !got.DocsFilePresent ||
 				got.ADRDir != "docs/adr\n" || !got.ADRDirPresent || !got.PrekPresent || len(got.Hooks) != 3 ||
-				len(got.Tracked) != 1 || len(got.Mise.Tasks) == 0 {
+				len(got.Tracked) != 4 || len(got.Mise.Tasks) == 0 || len(got.Untracked) != 0 {
 				t.Errorf("facts = %+v", got)
 			}
 		})
 	}
-	tree, mise, prek := conforming()
-	tree.exists = map[string]bool{"README.md": true, "docs/README.md": true}
-	got, err := New(nil, tree, mise, prek, nil).socleFacts("r", nil)
-	if err != nil || got.MisePresent || !got.DocsReadme {
-		t.Errorf("facts = %+v, %v", got, err)
-	}
+	t.Run("docs/README.md", func(t *testing.T) {
+		tree, mise, prek := conforming()
+		tree.tracked = []string{"docs/README.md"}
+		got, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked)
+		if err != nil || got.MisePresent || !got.DocsReadme || got.DocsFilePresent || got.ADRDirPresent || got.PrekPresent {
+			t.Errorf("facts = %+v, %v", got, err)
+		}
+	})
+	t.Run("files on the disk only are named, not read", func(t *testing.T) {
+		tree, mise, prek := conforming()
+		asked := []string{}
+		prek.asked = &asked
+		tree.tracked = nil
+		tree.exists = map[string]bool{"mise.toml": true, "MISE.md": true, ".adr-dir": true, "docs/README.md": true, "prek.toml": true,
+			".github/renovate.json": true, "README.md": true}
+		tree.files = map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr"}
+		got, err := New(nil, tree, mise, prek, nil).socleFacts("r", nil)
+		want := []string{"mise.toml", "prek.toml", ".github/renovate.json", "MISE.md", ".adr-dir", "docs/README.md"}
+		if err != nil || !reflect.DeepEqual(got.Untracked, want) {
+			t.Fatalf("Untracked = %v, %v; want %v", got.Untracked, err, want)
+		}
+		if got.MisePresent || got.DocsFilePresent || got.DocsFile != "" || got.ADRDirPresent || got.ADRDir != "" || got.DocsReadme || got.PrekPresent || got.Hooks != nil {
+			t.Errorf("an untracked file counted: %+v", got)
+		}
+	})
+	t.Run("prek reads the tracked configuration files in prek's order", func(t *testing.T) {
+		tree, mise, prek := conforming()
+		asked := []string{}
+		prek.asked = &asked
+		tree.tracked = []string{".pre-commit-config.yaml", "prek.toml", "other.yaml"}
+		if _, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(asked, []string{"prek.toml", ".pre-commit-config.yaml"}) {
+			t.Errorf("prek was given %v", asked)
+		}
+	})
+	t.Run("a file that cannot be read is an error", func(t *testing.T) {
+		tree, mise, prek := conforming()
+		tree.readErr = map[string]error{"MISE.md": errors.New("boom")}
+		if _, err := New(nil, tree, mise, prek, nil).socleFacts("r", tree.tracked); err == nil {
+			t.Error("want an error")
+		}
+	})
 }
 
 // folderDecls answers per folder: the declaration of a repository path, if any.

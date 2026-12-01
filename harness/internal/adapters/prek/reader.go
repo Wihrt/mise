@@ -31,24 +31,24 @@ type config struct {
 	} `yaml:"repos" toml:"repos"`
 }
 
-// Read returns the hooks of the first configuration prek would pick (prek.toml,
-// .pre-commit-config.yaml, .pre-commit-config.yml), and false when there is none.
-func (*Reader) Read(repo string) ([]tooling.Hook, bool, error) {
-	for _, name := range tooling.PrekFiles() {
+// Read returns the hooks of the first of the configuration files that exists
+// (in the order given; prek picks prek.toml, then .pre-commit-config.yaml, then .yml).
+func (*Reader) Read(repo string, files []string) ([]tooling.Hook, error) {
+	for _, name := range files {
 		data, err := os.ReadFile(filepath.Join(repo, name)) //nolint:gosec // G304: the audit reads the repository it judges
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("%s: %w", name, err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		hooks, err := Decode(name, data)
 		if err != nil {
-			return nil, false, fmt.Errorf("%s: %w", name, err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		return hooks, true, nil
+		return hooks, nil
 	}
-	return nil, false, nil
+	return nil, nil
 }
 
 // Decode reads the hooks of a configuration file, TOML when the name ends in .toml, YAML otherwise.

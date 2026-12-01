@@ -32,13 +32,13 @@ func TestMiseToml(t *testing.T) {
 		}
 		return m
 	}
-	lineIs(t, MiseToml(true, full), OK, "mise.toml")
-	lineIs(t, MiseToml(false, full), Missing, "mise.toml", "mise.toml, .config/mise.toml, .mise.toml")
+	lineIs(t, MiseToml(true, nil, full), OK, "mise.toml")
+	lineIs(t, MiseToml(false, nil, full), Missing, "mise.toml", "mise.toml, .config/mise.toml, .mise.toml")
 	for _, name := range []string{"setup", "lint", "test", "check"} {
-		lineIs(t, MiseToml(true, without(name)), Missing, "mise.toml", "no task "+name)
+		lineIs(t, MiseToml(true, nil, without(name)), Missing, "mise.toml", "no task "+name)
 	}
-	lineIs(t, MiseToml(true, map[string]Task{"lint": {}, "test": {}}), Missing, "mise.toml", "no task setup, check")
-	if got := MiseToml(false, nil); strings.Contains(got.Detail, "no task") {
+	lineIs(t, MiseToml(true, nil, map[string]Task{"lint": {}, "test": {}}), Missing, "mise.toml", "no task setup, check")
+	if got := MiseToml(false, nil, nil); strings.Contains(got.Detail, "no task") {
 		t.Errorf("an absent file does not also list tasks: %v", got)
 	}
 }
@@ -88,19 +88,19 @@ func TestTools(t *testing.T) {
 
 func TestTaskDocs(t *testing.T) {
 	described := map[string]Task{"b": {Description: "b"}, "a": {Description: "a"}}
-	lineIs(t, TaskDocs(described, "doc", "doc", true), OK, "tasks")
-	lineIs(t, TaskDocs(nil, "", "", true), OK, "tasks")
-	lineIs(t, TaskDocs(described, "doc", "", false), Missing, "tasks", "MISE.md is absent")
-	lineIs(t, TaskDocs(described, "doc", "old", true), Missing, "tasks", "MISE.md is not")
+	lineIs(t, TaskDocs(described, "doc", "doc", true, nil), OK, "tasks")
+	lineIs(t, TaskDocs(nil, "", "", true, nil), OK, "tasks")
+	lineIs(t, TaskDocs(described, "doc", "", false, nil), Missing, "tasks", "MISE.md is absent")
+	lineIs(t, TaskDocs(described, "doc", "old", true, nil), Missing, "tasks", "MISE.md is not")
 	bare := map[string]Task{"z": {}, "a": {Description: " \t"}, "m": {Description: "ok"}}
-	got := TaskDocs(bare, "d", "d", true)
+	got := TaskDocs(bare, "d", "d", true, nil)
 	lineIs(t, got, Missing, "tasks", "no description: a, z")
 	if strings.Contains(got.Detail, "MISE.md") || strings.Contains(got.Detail, "m,") {
 		t.Errorf("only the bare tasks are listed, MISE.md is fine: %q", got.Detail)
 	}
-	both := TaskDocs(bare, "d", "e", true)
+	both := TaskDocs(bare, "d", "e", true, nil)
 	lineIs(t, both, Missing, "tasks", "no description: a, z; MISE.md")
-	if absent := TaskDocs(described, "", "", false); !strings.Contains(absent.Detail, "absent") || strings.Contains(absent.Detail, "not what") {
+	if absent := TaskDocs(described, "", "", false, nil); !strings.Contains(absent.Detail, "absent") || strings.Contains(absent.Detail, "not what") {
 		t.Errorf("an absent document is not also stale: %q", absent.Detail)
 	}
 }
@@ -150,7 +150,7 @@ func TestADR(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ADR(tt.dir, tt.present, tt.tracked)
+			got := ADR(tt.dir, tt.present, nil, tt.tracked)
 			if tt.want == "" {
 				lineIs(t, got, OK, "adr")
 			} else {
@@ -161,26 +161,26 @@ func TestADR(t *testing.T) {
 }
 
 func TestDocsReadme(t *testing.T) {
-	lineIs(t, DocsReadme(true), OK, "docs/README.md")
-	lineIs(t, DocsReadme(false), Missing, "docs/README.md", "absent")
+	lineIs(t, DocsReadme(true, nil), OK, "docs/README.md")
+	lineIs(t, DocsReadme(false, nil), Missing, "docs/README.md", "absent")
 }
 
 func TestPrek(t *testing.T) {
 	pinned := []Tool{{"prek", "0.5.10", "0.5.10", true}}
-	lineIs(t, Prek(true, pinned), OK, "prek")
-	lineIs(t, Prek(true, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
-	lineIs(t, Prek(true, []Tool{{"cargo:prek", "0.5.10", "0.5.10", true}}), OK, "prek")
-	lineIs(t, Prek(false, pinned), Missing, "prek", ".pre-commit-config.yaml", "prek.toml")
-	lineIs(t, Prek(true, nil), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, []Tool{{"prekfoo", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, []Tool{{"x/notprek", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
-	lineIs(t, Prek(true, []Tool{{"prek", "latest", "0.5.10", true}}), Missing, "prek", "not pinned to an exact")
-	if got := Prek(false, nil); !strings.Contains(got.Detail, "no .pre-commit") || !strings.Contains(got.Detail, "; prek is not in") {
+	lineIs(t, Prek(true, nil, pinned), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"cargo:prek", "0.5.10", "0.5.10", true}}), OK, "prek")
+	lineIs(t, Prek(false, nil, pinned), Missing, "prek", ".pre-commit-config.yaml", "prek.toml")
+	lineIs(t, Prek(true, nil, nil), Missing, "prek", "not in [tools]")
+	lineIs(t, Prek(true, nil, []Tool{{"prekfoo", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
+	lineIs(t, Prek(true, nil, []Tool{{"x/notprek", "1.2.3", "1.2.3", true}}), Missing, "prek", "not in [tools]")
+	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "0.5.10", true}}), Missing, "prek", "not pinned to an exact")
+	if got := Prek(false, nil, nil); !strings.Contains(got.Detail, "no .pre-commit") || !strings.Contains(got.Detail, "; prek is not in") {
 		t.Errorf("both problems listed: %q", got.Detail)
 	}
 	// the first of two entries for prek being loose does not hide an exact one
-	lineIs(t, Prek(true, []Tool{{"prek", "latest", "1", true}, {"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
-	lineIs(t, Prek(true, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}, {"prek", "latest", "1", true}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"prek", "latest", "1", true}, {"aqua:j178/prek", "0.5.10", "0.5.10", true}}), OK, "prek")
+	lineIs(t, Prek(true, nil, []Tool{{"aqua:j178/prek", "0.5.10", "0.5.10", true}, {"prek", "latest", "1", true}}), OK, "prek")
 }
 
 func TestHookTask(t *testing.T) {
@@ -255,7 +255,7 @@ func TestRenovate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Renovate(tt.tracked, tt.hooks)
+			got := Renovate(tt.tracked, nil, tt.hooks)
 			if tt.want == "" {
 				lineIs(t, got, OK, "renovate")
 				return
@@ -428,5 +428,41 @@ func TestUnlistedFolders(t *testing.T) {
 	}
 	if got := UnlistedFolders([]string{"svc3/stack.toml"}, svc); got[0].String() != "MISSING svc3/config_roots: "+detail {
 		t.Errorf("line = %q", got[0])
+	}
+}
+
+func TestAFileOnTheDiskOnlyIsReportedAsNotTracked(t *testing.T) {
+	const f = " is not tracked by git"
+	lineIs(t, MiseToml(false, []string{"mise.toml"}, nil), Missing, "mise.toml", "mise.toml"+f)
+	lineIs(t, TaskDocs(nil, "", "", false, []string{"MISE.md"}), Missing, "tasks", "MISE.md"+f)
+	lineIs(t, ADR("", false, []string{".adr-dir"}, nil), Missing, "adr", ".adr-dir"+f)
+	lineIs(t, DocsReadme(false, []string{"docs/README.md"}), Missing, "docs/README.md", "docs/README.md"+f)
+	lineIs(t, Prek(false, []string{"prek.toml", ".pre-commit-config.yaml"}, nil), Missing, "prek", "prek.toml"+f+"; .pre-commit-config.yaml"+f)
+	lineIs(t, Renovate(nil, []string{"renovate.json"}, nil), Missing, "renovate", "renovate.json"+f)
+	// With nothing on the disk, the row says what is missing.
+	lineIs(t, DocsReadme(false, nil), Missing, "docs/README.md", "absent")
+}
+
+func TestSocleSendsEachRowItsUntrackedFiles(t *testing.T) {
+	lines := Socle(Declaration{}, SocleFacts{Untracked: []string{
+		"mise.toml", "MISE.md", ".adr-dir", "docs/README.md", "prek.toml", "renovate.json", ".github/renovate.json5", "unrelated"}})
+	want := map[string]string{
+		"mise.toml": "mise.toml is not", "tasks": "MISE.md is not", "adr": ".adr-dir is not",
+		"docs/README.md": "docs/README.md is not", "prek": "prek.toml is not",
+		"renovate": "renovate.json is not tracked by git",
+	}
+	for _, l := range lines {
+		if w, ok := want[l.Requirement]; ok && !strings.Contains(l.Detail, w) {
+			t.Errorf("%s: %q lacks %q", l.Requirement, l.Detail, w)
+		}
+		if strings.Contains(l.Detail, "unrelated") {
+			t.Errorf("%s names a file it does not look for: %q", l.Requirement, l.Detail)
+		}
+	}
+	if renovate := lines[8]; !strings.Contains(renovate.Detail, ".github/renovate.json5 is not tracked") {
+		t.Errorf("renovate: %q", renovate.Detail)
+	}
+	if got := RenovateFiles(); len(got) != 8 || got[0] != "renovate.json" {
+		t.Errorf("RenovateFiles = %v", got)
 	}
 }

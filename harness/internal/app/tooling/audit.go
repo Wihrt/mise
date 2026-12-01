@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
@@ -32,9 +33,10 @@ type Mise interface {
 	Config(dir string) (tooling.MiseConfig, error)
 }
 
-// Prek reads the hooks of the folder's prek configuration; false when it has none.
+// Prek reads the hooks of the folder's prek configuration.
 type Prek interface {
-	Read(repo string) ([]tooling.Hook, bool, error)
+	// Read is the hooks of the first of the given configuration files (names relative to repo).
+	Read(repo string, files []string) ([]tooling.Hook, error)
 }
 
 // Audit judges a repository.
@@ -136,6 +138,17 @@ func (a *Audit) services(repo string) ([]string, error) {
 // folder judges one folder against its stack.toml: the declaration, the socle,
 // the needs. It returns the declaration, nil when the folder has none.
 func (a *Audit) folder(repo string) ([]tooling.Line, *tooling.Declaration, error) {
+	tracked, err := a.tree.Tracked(repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.Contains(tracked, "stack.toml") {
+		detail := "lancer repo-init"
+		if a.tree.Exists(repo, "stack.toml") {
+			detail = "stack.toml is not tracked by git"
+		}
+		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: detail}}, nil, nil
+	}
 	d, found, err := a.declarations.Read(repo)
 	if err != nil {
 		return nil, nil, err
@@ -144,10 +157,6 @@ func (a *Audit) folder(repo string) ([]tooling.Line, *tooling.Declaration, error
 		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}, nil, nil
 	}
 	if err := d.Validate(); err != nil {
-		return nil, nil, err
-	}
-	tracked, err := a.tree.Tracked(repo)
-	if err != nil {
 		return nil, nil, err
 	}
 	coherence, err := a.coherence(repo, d, tracked)
@@ -188,9 +197,9 @@ func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
 		return tooling.Facts{}, err
 	}
 	facts := tooling.Facts{
-		GoMod:            a.tree.Exists(repo, "go.mod"),
-		PyprojectWithSrc: a.tree.Exists(repo, "pyproject.toml") && a.tree.Exists(repo, "src"),
-		Dockerfile:       a.tree.Exists(repo, "Dockerfile"),
+		GoMod:            slices.Contains(tracked, "go.mod"),
+		PyprojectWithSrc: slices.Contains(tracked, "pyproject.toml") && slices.ContainsFunc(tracked, func(f string) bool { return strings.HasPrefix(f, "src/") }),
+		Dockerfile:       slices.Contains(tracked, "Dockerfile"),
 		MonorepoRoot:     monorepo,
 	}
 	for _, f := range tracked {
@@ -201,28 +210,56 @@ func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
 	return facts, nil
 }
 
-// socleFacts gathers what the rows of the socle judge: files of the repository,
-// the configuration mise resolves, the hooks prek runs.
+// socleFacts gathers what the rows of the socle judge: the files git tracks
+// (a file on the disk only does not count, and is named), the configuration mise
+// resolves, the hooks prek runs.
 func (a *Audit) socleFacts(repo string, tracked []string) (tooling.SocleFacts, error) {
 	facts := tooling.SocleFacts{
-		DocsReadme: a.tree.Exists(repo, "docs/README.md"),
-		Tracked:    tracked,
-	}
-	for _, name := range tooling.MiseFiles() {
-		facts.MisePresent = facts.MisePresent || a.tree.Exists(repo, name)
+		DocsReadme:      slices.Contains(tracked, "docs/README.md"),
+		DocsFilePresent: slices.Contains(tracked, "MISE.md"),
+		ADRDirPresent:   slices.Contains(tracked, ".adr-dir"),
+		MisePresent:     anyIn(tracked, tooling.MiseFiles()),
+		Tracked:         tracked,
+		Untracked:       a.untracked(repo, tracked),
 	}
 	var err error
 	if facts.Mise, err = a.mise.Config(repo); err != nil {
 		return facts, err
 	}
-	if facts.DocsFile, facts.DocsFilePresent, err = a.tree.Read(repo, "MISE.md"); err != nil {
-		return facts, err
+	if facts.DocsFilePresent {
+		if facts.DocsFile, _, err = a.tree.Read(repo, "MISE.md"); err != nil {
+			return facts, err
+		}
 	}
-	if facts.ADRDir, facts.ADRDirPresent, err = a.tree.Read(repo, ".adr-dir"); err != nil {
-		return facts, err
+	if facts.ADRDirPresent {
+		if facts.ADRDir, _, err = a.tree.Read(repo, ".adr-dir"); err != nil {
+			return facts, err
+		}
 	}
-	if facts.Hooks, facts.PrekPresent, err = a.prek.Read(repo); err != nil {
-		return facts, err
+	if configs := inTracked(tooling.PrekFiles(), tracked); len(configs) > 0 {
+		facts.PrekPresent = true
+		if facts.Hooks, err = a.prek.Read(repo, configs); err != nil {
+			return facts, err
+		}
 	}
 	return facts, nil
 }
+
+// untracked are the files the socle looks for that are on the disk and not tracked by git.
+func (a *Audit) untracked(repo string, tracked []string) []string {
+	var files []string
+	candidates := slices.Concat(tooling.MiseFiles(), tooling.PrekFiles(), tooling.RenovateFiles(), []string{"MISE.md", ".adr-dir", "docs/README.md"})
+	for _, f := range candidates {
+		if !slices.Contains(tracked, f) && a.tree.Exists(repo, f) {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// inTracked keeps the names that are tracked, in their order.
+func inTracked(names, tracked []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !slices.Contains(tracked, n) })
+}
+
+func anyIn(tracked, names []string) bool { return len(inTracked(names, tracked)) > 0 }

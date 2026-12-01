@@ -89,48 +89,61 @@ func put(t *testing.T, dir, name, content string) {
 }
 
 func TestRead(t *testing.T) {
+	all := []string{"prek.toml", ".pre-commit-config.yaml", ".pre-commit-config.yml"}
 	t.Run("none", func(t *testing.T) {
-		hooks, found, err := New().Read(t.TempDir())
-		if hooks != nil || found || err != nil {
-			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		hooks, err := New().Read(t.TempDir(), all)
+		if hooks != nil || err != nil {
+			t.Errorf("Read = %v, %v", hooks, err)
+		}
+	})
+	t.Run("no file asked for", func(t *testing.T) {
+		dir := t.TempDir()
+		put(t, dir, "prek.toml", tomlConfig)
+		if hooks, err := New().Read(dir, nil); hooks != nil || err != nil {
+			t.Errorf("Read = %v, %v", hooks, err)
 		}
 	})
 	t.Run("yaml", func(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, ".pre-commit-config.yaml", yamlConfig)
-		hooks, found, err := New().Read(dir)
-		if !reflect.DeepEqual(hooks, yamlHooks) || !found || err != nil {
-			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		if hooks, err := New().Read(dir, all); !reflect.DeepEqual(hooks, yamlHooks) || err != nil {
+			t.Errorf("Read = %v, %v", hooks, err)
 		}
 	})
 	t.Run("yml", func(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, ".pre-commit-config.yml", yamlConfig)
-		if hooks, found, err := New().Read(dir); !reflect.DeepEqual(hooks, yamlHooks) || !found || err != nil {
-			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		if hooks, err := New().Read(dir, all); !reflect.DeepEqual(hooks, yamlHooks) || err != nil {
+			t.Errorf("Read = %v, %v", hooks, err)
 		}
 	})
 	t.Run("toml", func(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, "prek.toml", tomlConfig)
-		if hooks, found, err := New().Read(dir); !reflect.DeepEqual(hooks, tomlHooks) || !found || err != nil {
-			t.Errorf("Read = %v, %v, %v", hooks, found, err)
+		if hooks, err := New().Read(dir, all); !reflect.DeepEqual(hooks, tomlHooks) || err != nil {
+			t.Errorf("Read = %v, %v", hooks, err)
 		}
 	})
-	t.Run("prek.toml wins over the yaml file, as in prek", func(t *testing.T) {
+	t.Run("the first file given that exists wins", func(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, ".pre-commit-config.yaml", yamlConfig)
 		put(t, dir, "prek.toml", tomlConfig)
-		if hooks, _, _ := New().Read(dir); !reflect.DeepEqual(hooks, tomlHooks) {
+		if hooks, _ := New().Read(dir, all); !reflect.DeepEqual(hooks, tomlHooks) {
 			t.Errorf("Read = %v", hooks)
+		}
+		if hooks, _ := New().Read(dir, []string{".pre-commit-config.yaml", "prek.toml"}); !reflect.DeepEqual(hooks, yamlHooks) {
+			t.Errorf("the order given is the order read: %v", hooks)
+		}
+		if hooks, _ := New().Read(dir, []string{"gone.toml", ".pre-commit-config.yaml"}); !reflect.DeepEqual(hooks, yamlHooks) {
+			t.Errorf("a file that is gone is skipped: %v", hooks)
 		}
 	})
 	t.Run("an unreadable file is an error naming it", func(t *testing.T) {
 		dir := t.TempDir()
 		put(t, dir, ".pre-commit-config.yaml", "repos: [\n")
-		_, found, err := New().Read(dir)
-		if found || err == nil || !strings.Contains(err.Error(), ".pre-commit-config.yaml") {
-			t.Errorf("Read = %v, %v", found, err)
+		_, err := New().Read(dir, all)
+		if err == nil || !strings.Contains(err.Error(), ".pre-commit-config.yaml") {
+			t.Errorf("Read = %v", err)
 		}
 	})
 	t.Run("a folder with the name of a config is an error", func(t *testing.T) {
@@ -138,8 +151,8 @@ func TestRead(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, "prek.toml"), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if _, found, err := New().Read(dir); found || err == nil {
-			t.Errorf("Read = %v, %v", found, err)
+		if _, err := New().Read(dir, all); err == nil {
+			t.Error("want an error")
 		}
 	})
 }

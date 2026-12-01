@@ -76,10 +76,24 @@ func verdict(requirement string, problems []string) Line {
 	return Line{Kind: Missing, Requirement: requirement, Detail: strings.Join(problems, "; ")}
 }
 
-// MiseToml: a mise configuration exists, with the tasks setup, lint, test and check.
-func MiseToml(present bool, tasks map[string]Task) Line {
+// notTracked is the detail of a row whose file is on the disk but not tracked by git,
+// or the fallback when there is no such file.
+func notTracked(untracked []string, fallback string) string {
+	if len(untracked) == 0 {
+		return fallback
+	}
+	parts := make([]string, len(untracked))
+	for i, f := range untracked {
+		parts[i] = f + " is not tracked by git"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// MiseToml: a mise configuration is tracked, with the tasks setup, lint, test and check.
+// untracked are the mise configuration files that are on the disk only.
+func MiseToml(present bool, untracked []string, tasks map[string]Task) Line {
 	if !present {
-		return verdict("mise.toml", []string{"none of mise.toml, .config/mise.toml, .mise.toml"})
+		return verdict("mise.toml", []string{notTracked(untracked, "none of mise.toml, .config/mise.toml, .mise.toml")})
 	}
 	var absent []string
 	for _, name := range requiredTasks {
@@ -129,7 +143,7 @@ func sortedNames(tasks map[string]Task) []string {
 }
 
 // TaskDocs: every task has a description, and MISE.md is what mise generates.
-func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool) Line {
+func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool, untracked []string) Line {
 	var problems []string
 	var bare []string
 	for _, name := range sortedNames(tasks) {
@@ -141,7 +155,7 @@ func TaskDocs(tasks map[string]Task, generated, doc string, docPresent bool) Lin
 		problems = append(problems, "no description: "+strings.Join(bare, ", "))
 	}
 	if !docPresent {
-		problems = append(problems, "MISE.md is absent: mise generate task-docs")
+		problems = append(problems, notTracked(untracked, "MISE.md is absent: mise generate task-docs"))
 	} else if doc != generated {
 		problems = append(problems, "MISE.md is not what mise generate task-docs prints")
 	}
@@ -166,9 +180,9 @@ func TaskArgs(tasks map[string]Task) Line {
 }
 
 // ADR: .adr-dir names a directory that tracks at least one decision record (NNNN-*.md).
-func ADR(adrDir string, present bool, tracked []string) Line {
+func ADR(adrDir string, present bool, untracked, tracked []string) Line {
 	if !present {
-		return verdict("adr", []string{".adr-dir is absent"})
+		return verdict("adr", []string{notTracked(untracked, ".adr-dir is absent")})
 	}
 	dir := path.Clean(strings.TrimSpace(adrDir))
 	if dir == "." || strings.HasPrefix(dir, "/") {
@@ -184,9 +198,9 @@ func ADR(adrDir string, present bool, tracked []string) Line {
 }
 
 // DocsReadme: docs/README.md exists.
-func DocsReadme(present bool) Line {
+func DocsReadme(present bool, untracked []string) Line {
 	if !present {
-		return verdict("docs/README.md", []string{"absent"})
+		return verdict("docs/README.md", []string{notTracked(untracked, "absent")})
 	}
 	return verdict("docs/README.md", nil)
 }
@@ -197,10 +211,10 @@ func isPrek(name string) bool {
 }
 
 // Prek: a configuration prek reads, and prek pinned in [tools].
-func Prek(configured bool, tools []Tool) Line {
+func Prek(configured bool, untracked []string, tools []Tool) Line {
 	var problems []string
 	if !configured {
-		problems = append(problems, "no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml")
+		problems = append(problems, notTracked(untracked, "no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml"))
 	}
 	pinned, found := false, false
 	for _, t := range tools {
@@ -257,9 +271,9 @@ func validatesRenovate(h Hook) bool {
 }
 
 // Renovate: a Renovate configuration is tracked, and a hook validates it.
-func Renovate(tracked []string, hooks []Hook) Line {
+func Renovate(tracked, untracked []string, hooks []Hook) Line {
 	if !slices.ContainsFunc(tracked, func(f string) bool { return slices.Contains(renovateFile, f) }) {
-		return verdict("renovate", []string{"no Renovate configuration file (renovate.json, .github/renovate.json, ...)"})
+		return verdict("renovate", []string{notTracked(untracked, "no Renovate configuration file (renovate.json, .github/renovate.json, ...)")})
 	}
 	if !slices.ContainsFunc(hooks, validatesRenovate) {
 		return verdict("renovate", []string{"no prek hook validates the Renovate configuration (renovate-config-validator, or a local `mise run` hook)"})
@@ -283,19 +297,34 @@ func Legacy(d Declaration, tracked []string) Line {
 
 // Socle is the lines of the socle after the declaration, in the order of the spec's table.
 func Socle(d Declaration, in SocleFacts) []Line {
+	un := func(files []string) []string { return filterIn(in.Untracked, files) }
 	return []Line{
-		MiseToml(in.MisePresent, in.Mise.Tasks),
+		MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks),
 		Tools(in.Mise.Tools),
-		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent),
+		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent, un([]string{"MISE.md"})),
 		TaskArgs(in.Mise.Tasks),
-		ADR(in.ADRDir, in.ADRDirPresent, in.Tracked),
-		DocsReadme(in.DocsReadme),
-		Prek(in.PrekPresent, in.Mise.Tools),
+		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
+		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
+		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),
 		LocalHooks(in.Hooks),
-		Renovate(in.Tracked, in.Hooks),
+		Renovate(in.Tracked, un(renovateFile), in.Hooks),
 		Legacy(d, in.Tracked),
 	}
 }
+
+// filterIn keeps the files of untracked that are among wanted.
+func filterIn(untracked, wanted []string) []string {
+	var kept []string
+	for _, f := range untracked {
+		if slices.Contains(wanted, f) {
+			kept = append(kept, f)
+		}
+	}
+	return kept
+}
+
+// RenovateFiles are the names under which a Renovate configuration is looked for.
+func RenovateFiles() []string { return slices.Clone(renovateFile) }
 
 // SocleFacts is everything the socle rows judge.
 type SocleFacts struct {
@@ -309,6 +338,7 @@ type SocleFacts struct {
 	PrekPresent     bool
 	Hooks           []Hook
 	Tracked         []string
+	Untracked       []string // files the rows look for that are on the disk but not tracked by git
 }
 
 // Reached are the tasks that run when `entry` runs, or when a local hook runs:
