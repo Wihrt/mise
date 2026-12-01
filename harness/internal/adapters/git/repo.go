@@ -68,3 +68,9 @@ func (r *Repo) Current(dir string) string {
 	branch, _ := run(dir, "symbolic-ref", "--short", "HEAD")
 	return branch
 }
+
+// Toplevel is the root of the work tree dir belongs to, and false outside one.
+func (r *Repo) Toplevel(dir string) (string, bool) {
+	top, ok := run(dir, "rev-parse", "--show-toplevel")
+	return top, ok && top != ""
+}

@@ -33,6 +33,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/shell"
 	"github.com/Wihrt/mise/harness/internal/app"
 	"github.com/Wihrt/mise/harness/internal/app/local"
+	"github.com/Wihrt/mise/harness/internal/app/tooling"
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
@@ -59,6 +60,8 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewSearchHint(parser)
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
+	case "tooling-guard":
+		return app.NewToolingGuard(parser, repo, tooling.NewAuditor(newAudit(nil)))
 	case "cluster-guard":
 		return app.NewClusterGuard(parser, kubeconfig.NewFile(getenv("KUBECONFIG"), home))
 	}

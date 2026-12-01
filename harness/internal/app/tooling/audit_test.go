@@ -2,6 +2,7 @@ package tooling
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -269,5 +270,34 @@ func TestRunWalksAMonorepo(t *testing.T) {
 				t.Errorf("output holds %q:\n%s", tt.not, out.String())
 			}
 		})
+	}
+}
+
+func TestTextAndAuditor(t *testing.T) {
+	tree, mise, prek := conforming()
+	pass := New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, nil)
+	if code, text := pass.Text("r"); code != 0 || !strings.HasSuffix(text, "OK mutation\nPASS\n") {
+		t.Errorf("Text = %d, %q", code, text)
+	}
+	failing := New(fakeDecls{found: true, d: goDecl(map[tooling.Need]tooling.Entry{"unit": {Task: "t"}})}, tree, mise, prek, nil)
+	ok, missing, err := NewAuditor(failing).Audit("r")
+	wantMissing := []string{
+		"MISSING architecture: no [tests.architecture] entry naming a task",
+		"MISSING acceptance: no [tests.acceptance] entry naming a task",
+		"MISSING mutation: no [tests.mutation] entry naming a task",
+	}
+	if ok || err != nil || !reflect.DeepEqual(missing, wantMissing) {
+		t.Errorf("Audit = %v, %v, %v", ok, missing, err)
+	}
+	ok, missing, err = NewAuditor(pass).Audit("r")
+	if !ok || err != nil || len(missing) != 0 {
+		t.Errorf("Audit of a tooled repo = %v, %v, %v", ok, missing, err)
+	}
+	broken := New(fakeDecls{err: errors.New("boom")}, tree, mise, prek, nil)
+	if ok, missing, err := NewAuditor(broken).Audit("r"); ok || missing != nil || err == nil || err.Error() != "boom" {
+		t.Errorf("Audit of a broken repo = %v, %v, %v", ok, missing, err)
+	}
+	if code, text := broken.Text("r"); code != 2 || text != "ERROR: boom\nFAIL\n" {
+		t.Errorf("Text = %d, %q", code, text)
 	}
 }

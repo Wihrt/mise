@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
@@ -51,26 +52,72 @@ func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writ
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
-// A monorepo is judged folder by folder: the root, then each service of config_roots.
 func (a *Audit) Run(repo string) int {
+	code, text := a.Text(repo)
+	_, _ = io.WriteString(a.out, text)
+	return code
+}
+
+// Text is the report Run prints, with its exit code.
+func (a *Audit) Text(repo string) (int, string) {
+	lines, err := a.Judge(repo)
+	if err != nil {
+		return 2, fmt.Sprintf("ERROR: %v\nFAIL\n", err)
+	}
+	var text strings.Builder
+	for _, l := range lines {
+		text.WriteString(l.String() + "\n")
+	}
+	if tooling.Verdict(lines) {
+		return 0, text.String() + "PASS\n"
+	}
+	return 1, text.String() + "FAIL\n"
+}
+
+// Judge is one line per requirement of the repository. A monorepo is judged
+// folder by folder: the root, then each service of config_roots.
+func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 	lines, d, err := a.folder(repo)
 	if err != nil {
-		return a.fail(err)
+		return nil, err
 	}
-	if d != nil && d.Layout == "monorepo" {
-		services, err := a.services(repo)
+	if d == nil || d.Layout != "monorepo" {
+		return lines, nil
+	}
+	services, err := a.services(repo)
+	if err != nil {
+		return nil, err
+	}
+	for _, service := range services {
+		more, _, err := a.folder(path.Join(repo, service))
 		if err != nil {
-			return a.fail(err)
+			return nil, fmt.Errorf("%s: %w", service, err)
 		}
-		for _, service := range services {
-			more, _, err := a.folder(path.Join(repo, service))
-			if err != nil {
-				return a.fail(fmt.Errorf("%s: %w", service, err))
-			}
-			lines = append(lines, tooling.InFolder(service, more)...)
+		lines = append(lines, tooling.InFolder(service, more)...)
+	}
+	return lines, nil
+}
+
+// Auditor answers the question of the tooling-guard hook: does the repository
+// pass, and which lines are MISSING.
+type Auditor struct{ audit *Audit }
+
+// NewAuditor builds the answer over an audit.
+func NewAuditor(a *Audit) *Auditor { return &Auditor{audit: a} }
+
+// Audit judges the repository.
+func (r *Auditor) Audit(repo string) (bool, []string, error) {
+	lines, err := r.audit.Judge(repo)
+	if err != nil {
+		return false, nil, err
+	}
+	var missing []string
+	for _, l := range lines {
+		if l.Kind == tooling.Missing {
+			missing = append(missing, l.String())
 		}
 	}
-	return a.report(lines)
+	return tooling.Verdict(lines), missing, nil
 }
 
 // services are the folders of config_roots when the root mise config is a monorepo root.
@@ -174,22 +221,4 @@ func (a *Audit) socleFacts(repo string, tracked []string) (tooling.SocleFacts, e
 		return facts, err
 	}
 	return facts, nil
-}
-
-// report prints the lines and the verdict.
-func (a *Audit) report(lines []tooling.Line) int {
-	for _, l := range lines {
-		_, _ = fmt.Fprintln(a.out, l)
-	}
-	if tooling.Verdict(lines) {
-		_, _ = fmt.Fprintln(a.out, "PASS")
-		return 0
-	}
-	_, _ = fmt.Fprintln(a.out, "FAIL")
-	return 1
-}
-
-func (a *Audit) fail(err error) int {
-	_, _ = fmt.Fprintf(a.out, "ERROR: %v\nFAIL\n", err)
-	return 2
 }

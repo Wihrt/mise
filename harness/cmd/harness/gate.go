@@ -10,12 +10,8 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/mise"
-	"github.com/Wihrt/mise/harness/internal/adapters/prek"
-	"github.com/Wihrt/mise/harness/internal/adapters/repofiles"
-	"github.com/Wihrt/mise/harness/internal/adapters/stacktoml"
 	"github.com/Wihrt/mise/harness/internal/app/gate"
 	"github.com/Wihrt/mise/harness/internal/app/local"
-	"github.com/Wihrt/mise/harness/internal/app/tooling"
 )
 
 var gateUsage = strings.Join([]string{
@@ -106,7 +102,7 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 		return code
 	}
 	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && command == "tooling" && len(rest) <= 2 && repo != "" {
-		return tooling.New(stacktoml.New(), repofiles.New(), mise.NewReader(), prek.New(), stdout).Run(repo)
+		return newAudit(stdout).Run(repo)
 	}
 	if command == "cas-reels" && len(rest) == 1 {
 		return l.CasReels(rest[0])
