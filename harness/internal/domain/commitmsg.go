@@ -29,20 +29,65 @@ func CommitMessage(inv Invocation) (string, bool) {
 	args := inv.Args()
 	for n, arg := range args {
 		if arg == "--message" {
-			return valueAfter(args, n)
+			return resolve(valueAfter(args, n))
 		}
 		if msg, ok := strings.CutPrefix(arg, "--message="); ok {
-			return msg, true
+			return resolve(msg, true)
 		}
 		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") {
 			continue
 		}
 		if msg, found, takesNext := shortMessage(arg[1:]); found {
 			if takesNext {
-				return valueAfter(args, n)
+				return resolve(valueAfter(args, n))
 			}
-			return msg, true
+			return resolve(msg, true)
 		}
+	}
+	return "", false
+}
+
+// heredocMessage is the usual way an agent passes a long message: a command
+// substitution that prints a here-document, `$(cat <<'EOF' ... EOF)`. The
+// printed shell text puts a line continuation between cat and <<.
+var heredocHead = regexp.MustCompile(`(?s)^\$\(\s*cat(?:\s|\\\n)*<<(-?)[ \t]*(["']?)([A-Za-z_][A-Za-z0-9_]*)(["']?)[ \t]*\n(.*)$`)
+
+// resolve turns the text given to -m into the message git records. Text that
+// only a shell can compute (a variable, a backtick or command substitution) is
+// unreadable, except the here-document idiom, whose body is the message.
+func resolve(msg string, ok bool) (string, bool) {
+	if !ok || !strings.HasPrefix(msg, "$") && !strings.HasPrefix(msg, "`") {
+		return msg, ok
+	}
+	return heredocBody(msg)
+}
+
+// heredocBody is the body of `$(cat <<TAG ... TAG)`, false for anything else.
+func heredocBody(msg string) (string, bool) {
+	m := heredocHead.FindStringSubmatch(msg)
+	if m == nil || m[2] != m[4] {
+		return "", false
+	}
+	dash, tag := m[1] == "-", m[3]
+	var body []string
+	lines := strings.Split(m[5], "\n")
+	for i, line := range lines {
+		closing := strings.TrimLeft(line, " \t")
+		if closing != tag && closing != tag+")" {
+			body = append(body, line)
+			continue
+		}
+		// What follows the closing tag must be the end of the substitution, nothing else.
+		tail := strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
+		closed := closing == tag+")" && tail == "" || closing == tag && tail == ")"
+		if !closed {
+			return "", false
+		}
+		text := strings.Join(body, "\n")
+		if dash {
+			text = strings.TrimLeft(text, "\t")
+		}
+		return text, true
 	}
 	return "", false
 }

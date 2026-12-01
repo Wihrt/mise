@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,5 +305,70 @@ func TestConfigLeavesTheTasksOfAParentFolderOut(t *testing.T) {
 	}
 	if _, ok := cfg.Tasks["own-task"]; !ok || len(cfg.Tasks) != 1 {
 		t.Errorf("tasks = %+v, want only own-task", cfg.Tasks)
+	}
+}
+
+// fakeMise puts a `mise` on PATH that records the `tasks info` calls it receives.
+func fakeMise(t *testing.T, tasksJSON string) (dir, log string) {
+	t.Helper()
+	bin := t.TempDir()
+	dir, log = t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\n" +
+		"case \"$1 $2\" in\n" +
+		"\"ls --current\") echo '{}' ;;\n" +
+		"\"tasks ls\") cat <<EOF\n" + strings.ReplaceAll(tasksJSON, "SRC", "$PWD/mise.toml") + "\nEOF\n;;\n" +
+		"\"tasks info\") echo \"$3\" >> \"$MISE_CALLS\"; echo '{}' ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("MISE_CALLS", log)
+	return dir, log
+}
+
+func TestConfigAsksForTheUsageOnlyOfTheTasksThatHaveOne(t *testing.T) {
+	tasks := `[{"name":"plain","source":"SRC","usage":"","file":null,"run":[]},` +
+		`{"name":"blank","source":"SRC","usage":"  ","file":null,"run":[]},` +
+		`{"name":"spec","source":"SRC","usage":"arg \"<x>\"","file":null,"run":[]},` +
+		`{"name":"script","source":"SRC","usage":"","file":"/x/script","run":[]}]`
+	dir, log := fakeMise(t, tasks)
+	cfg, err := NewReader().Config(dir)
+	if err != nil || len(cfg.Tasks) != 4 {
+		t.Fatalf("Config = %+v, %v", cfg, err)
+	}
+	data, _ := os.ReadFile(log) //nolint:gosec // G304: the test's own file
+	asked := strings.Fields(string(data))
+	slices.Sort(asked)
+	if !reflect.DeepEqual(asked, []string{"script", "spec"}) {
+		t.Errorf("tasks info was called for %v, want only spec and script", asked)
+	}
+}
+
+func TestConfigWithoutAnyUsageMakesNoInfoCall(t *testing.T) {
+	dir, log := fakeMise(t, `[{"name":"plain","source":"SRC","usage":"","file":null,"run":[]}]`)
+	if _, err := NewReader().Config(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Error("tasks info was called although no task has a usage or a file")
+	}
+}
+
+func TestConfigReportsAFailingInfoCall(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\n" +
+		"case \"$1 $2\" in\n" +
+		"\"ls --current\") echo '{}' ;;\n" +
+		"\"tasks ls\") echo \"[{\\\"name\\\":\\\"spec\\\",\\\"source\\\":\\\"$PWD/mise.toml\\\",\\\"usage\\\":\\\"arg\\\",\\\"run\\\":[]}]\" ;;\n" +
+		"\"tasks info\") echo boom >&2; exit 3 ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, err := NewReader().Config(t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "tasks info spec") || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("err = %v", err)
 	}
 }

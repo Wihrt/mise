@@ -166,17 +166,17 @@ Un besoin se remplit par n'importe quelle tâche : `[tests.architecture] task = 
 ### `harness hook tooling-guard`
 
 Sur chaque `git commit` d'une commande `Bash` (même lecture de commande que `require-worktree`) :
-- le dépôt est celui du commit (`-C`, sinon le répertoire de l'appel) ; hors d'un dépôt git, le hook laisse passer ;
+- le dépôt est celui du commit : le `-C` écrit avant `commit` (celui de `git commit -C <rev>` n'en est pas un), sinon le répertoire de l'appel, que suit un `cd <chemin>` littéral (absolu ou relatif) placé avant le commit dans la même commande ; un `cd` vers une variable ou une substitution n'est pas suivi : c'est le répertoire de l'appel qui est jugé ; hors d'un dépôt git, le hook laisse passer ; un dépôt n'est audité qu'une fois par appel ;
 - l'audit de ce dépôt est `PASS` : le commit passe ;
 - sinon le commit ne passe que si son message, lu dans `-m`, commence par `chore(tooling)` ou par `docs` (avec ou sans portée) ; le refus cite les trois premières lignes `MISSING` et renvoie à `harness local tooling` ;
-- message illisible par le hook (pas de `-m`, `-F`, éditeur) pendant que l'audit échoue : refus, avec la demande de passer le message par `-m` ;
-- erreur d'audit (code 2) : refus, avec le message d'erreur.
+- message illisible par le hook (pas de `-m`, `-F`, `-C <rev>`, éditeur, ou un `-m` que seul un shell calcule : variable, substitution, apostrophes inverses) pendant que l'audit échoue : refus, avec la demande de passer un texte simple par `-m`. Seule la forme `-m "$(cat <<'EOF' … EOF)"` est lue, sur le corps du document en ligne ;
+- erreur d'audit (code 2 : `stack.toml` illisible, mise introuvable, monorepo invalide) : traitée comme un échec de l'audit, avec la ligne `ERROR: <message>` à la place des lignes `MISSING` : les commits d'outillage et de documentation passent, sans quoi le dépôt ne pourrait plus être réparé ; les autres sont refusés avec le message d'erreur.
 
 Le type de commit est une déclaration de l'agent, pas une preuve : un commit `chore(tooling)` peut contenir autre chose. C'est assumé. La merge request d'outillage est relue, et l'audit reste rouge tant que le socle manque, donc rien d'autre ne peut suivre.
 
 ### `harness hook tooling-status`
 
-Au début d'une session ouverte dans un dépôt git : imprime `harness local tooling` du dépôt, ou une ligne `tooling: PASS`. Hors d'un dépôt : rien. Il n'empêche rien.
+Au début d'une session ouverte dans un dépôt git : imprime `tooling: PASS`, ou `tooling: FAIL` suivi des seules lignes `MISSING` (ou `ERROR`) de `harness local tooling` et d'une phrase qui dit que, tant que l'audit n'est pas `PASS`, seuls les commits `chore(tooling)` et `docs` passent, et qu'un dépôt sans `stack.toml` commence par le skill `repo-init`. Hors d'un dépôt : rien. Il n'empêche rien.
 
 ### Skill `repo-init`
 

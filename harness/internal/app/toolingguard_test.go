@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -43,16 +44,31 @@ func (f *fakeAuditor) Audit(repo string) (bool, []string, error) {
 
 func TestToolingGuard(t *testing.T) {
 	parser := wordsParser{
-		"feat":       {"git", "commit", "-m", "feat: x"},
-		"tooling":    {"git", "commit", "-m", "chore(tooling): x"},
-		"docs":       {"git", "commit", "-m", "docs: x"},
-		"docs-scope": {"git", "commit", "-am", "docs(adr): x"},
-		"extra":      {"git", "commit", "-m", "chore(tooling-extra): x"},
-		"nomsg":      {"git", "commit"},
-		"file":       {"git", "commit", "-F", "msg"},
-		"other":      {"git", "-C", "/other/sub", "commit", "-m", "feat: x"},
-		"relative":   {"git", "-C", "sub", "commit", "-m", "feat: x"},
-		"status":     {"git", "status"},
+		"feat":         {"git", "commit", "-m", "feat: x"},
+		"tooling":      {"git", "commit", "-m", "chore(tooling): x"},
+		"docs":         {"git", "commit", "-m", "docs: x"},
+		"docs-scope":   {"git", "commit", "-am", "docs(adr): x"},
+		"extra":        {"git", "commit", "-m", "chore(tooling-extra): x"},
+		"nomsg":        {"git", "commit"},
+		"file":         {"git", "commit", "-F", "msg"},
+		"other":        {"git", "-C", "/other/sub", "commit", "-m", "feat: x"},
+		"relative":     {"git", "-C", "sub", "commit", "-m", "feat: x"},
+		"status":       {"git", "status"},
+		"reuse":        {"git", "commit", "-C", "HEAD", "-m", "feat: x"},
+		"reuse-only":   {"git", "commit", "-C", "HEAD"},
+		"reuse-long":   {"git", "commit", "--reuse-message", "HEAD"},
+		"heredoc":      {"git", "commit", "-m", "$(cat <<'EOF'\nchore(tooling): x\n\nbody\nEOF\n)"},
+		"heredoc-feat": {"git", "commit", "-m", "$(cat <<'EOF'\nfeat: x\nEOF\n)"},
+		"variable":     {"git", "commit", "-m", "$MSG"},
+		"cd-failing":   {"cd", "/failing"},
+		"cd-sub":       {"cd", "sub"},
+		"cd-up":        {"cd", ".."},
+		"cd-passing":   {"cd", "/passing"},
+		"cd-var":       {"cd", "$DIR"},
+		"cd-home":      {"cd", "~"},
+		"cd-flag":      {"cd", "-P", "/failing"},
+		"cd-none":      {"cd"},
+		"gitC":         {"git", "-C", "/failing", "commit", "-m", "feat: x"},
 	}
 	repos := fakeToplevel{"/failing": "/failing", "/failing/sub": "/failing", "/passing": "/passing", "/other/sub": "/other"}
 	missing := []string{"MISSING a", "MISSING b", "MISSING c", "MISSING d", "MISSING e"}
@@ -79,8 +95,30 @@ func TestToolingGuard(t *testing.T) {
 		{"a relative -C is read from the cwd", "relative", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
 		{"outside a repository", "feat", "/nowhere", nil, domain.Allow, nil, nil},
 		{"not a commit", "status", "/failing", nil, domain.Allow, nil, nil},
-		{"an audit error refuses with its message", "tooling", "/failing", errors.New("stack.toml: bad"), domain.Deny,
-			[]string{"stack.toml: bad", "/failing", "harness local tooling --repo /failing"}, nil},
+		{"an audit error is a failing audit: tooling passes", "tooling", "/failing", errors.New("stack.toml: bad"), domain.Allow, nil, nil},
+		{"an audit error is a failing audit: docs passes", "docs", "/failing", errors.New("stack.toml: bad"), domain.Allow, nil, nil},
+		{"an audit error refuses the others with its message", "feat", "/failing", errors.New("stack.toml: bad"), domain.Deny,
+			[]string{"ERROR: stack.toml: bad", "/failing", "chore(tooling)"}, []string{"MISSING"}},
+		{"an audit error refuses a commit without message", "nomsg", "/failing", errors.New("stack.toml: bad"), domain.Deny,
+			[]string{"ERROR: stack.toml: bad", "-m"}, nil},
+		{"commit -C <rev> is not git -C <dir>", "reuse", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"commit -C <rev> without -m is unreadable", "reuse-only", "/failing", nil, domain.Deny, []string{"-m"}, []string{"Only chore"}},
+		{"commit --reuse-message without -m is unreadable", "reuse-long", "/failing", nil, domain.Deny, []string{"-m"}, []string{"Only chore"}},
+		{"a heredoc message is read", "heredoc", "/failing", nil, domain.Allow, nil, nil},
+		{"a heredoc message of another type is refused as such", "heredoc-feat", "/failing", nil, domain.Deny, []string{"Only chore(tooling)"}, nil},
+		{"a variable message is unreadable", "variable", "/failing", nil, domain.Deny, []string{"-m", "no variable"}, []string{"Only chore"}},
+		{"cd to the failing repository", "cd-failing && feat", "/passing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd to the passing repository", "cd-passing && feat", "/failing", nil, domain.Allow, nil, nil},
+		{"cd relative", "cd-sub && feat", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd .. leaves the folder", "cd-up && feat", "/failing/sub", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd after cd", "cd-passing && cd-failing && feat", "/passing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd then a git -C", "cd-passing && gitC", "/passing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd with a flag", "cd-flag && feat", "/passing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd to a variable judges the call's directory", "cd-var && feat", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd to a variable forgets the earlier cd", "cd-passing && cd-var && feat", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"cd ~ judges the call's directory", "cd-home && feat", "/passing", nil, domain.Allow, nil, nil},
+		{"cd without a target judges the call's directory", "cd-none && feat", "/failing", nil, domain.Deny, []string{"/failing"}, nil},
+		{"a cd after the commit does not matter", "feat && cd-failing", "/passing", nil, domain.Allow, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,6 +136,48 @@ func TestToolingGuard(t *testing.T) {
 				if strings.Contains(got.Reason, w) {
 					t.Errorf("reason %q holds %q", got.Reason, w)
 				}
+			}
+		})
+	}
+}
+
+func TestToolingGuardAuditsARepositoryOnce(t *testing.T) {
+	parser := wordsParser{"a": {"git", "commit", "-m", "chore(tooling): x"}, "b": {"git", "commit", "-m", "docs: y"}, "c": {"git", "-C", "/two", "commit", "-m", "docs: z"}}
+	auditor := &fakeAuditor{missing: []string{"MISSING m"}}
+	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, auditor)
+	if got := guard.Evaluate(domain.Request{Tool: "Bash", Command: "a && b && c && a", Cwd: "/one"}); got.Verdict != domain.Allow {
+		t.Fatalf("%v", got)
+	}
+	if !reflect.DeepEqual(auditor.asked, []string{"/one", "/two"}) {
+		t.Errorf("audits = %v, want one per repository", auditor.asked)
+	}
+}
+
+func TestCdTarget(t *testing.T) {
+	tests := []struct {
+		name string
+		dir  string
+		ops  []string
+		want string
+	}{
+		{"absolute", "/a", []string{"/b/c"}, "/b/c"},
+		{"absolute is cleaned", "/a", []string{"/b/../c/"}, "/c"},
+		{"relative", "/a", []string{"b"}, "/a/b"},
+		{"parent", "/a/b", []string{".."}, "/a"},
+		{"variable", "/a", []string{"$X"}, "/call"},
+		{"substitution", "/a", []string{"$(pwd)"}, "/call"},
+		{"backtick", "/a", []string{"`pwd`"}, "/call"},
+		{"home", "/a", []string{"~"}, "/call"},
+		{"home user", "/a", []string{"~/x"}, "/call"},
+		{"glob star", "/a", []string{"*"}, "/call"},
+		{"glob question", "/a", []string{"?"}, "/call"},
+		{"nothing", "/a", nil, "/call"},
+		{"two operands", "/a", []string{"b", "c"}, "/call"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cdTarget(tt.dir, "/call", tt.ops); got != tt.want {
+				t.Errorf("cdTarget = %q, want %q", got, tt.want)
 			}
 		})
 	}

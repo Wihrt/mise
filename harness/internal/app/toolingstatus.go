@@ -1,6 +1,9 @@
 package app
 
-import "io"
+import (
+	"io"
+	"strings"
+)
 
 // Reporter prints the tooling audit of a repository as the audit command does.
 type Reporter interface {
@@ -21,8 +24,12 @@ func NewToolingStatus(repos Toplevel, reporter Reporter, out io.Writer) *Tooling
 	return &ToolingStatus{repos: repos, reporter: reporter, out: out}
 }
 
-// Run prints the audit of the repository of cwd, one line `tooling: PASS` when
-// it passes, nothing outside a git repository.
+// notToolled closes the report of a repository that fails its audit.
+const notToolled = "Until the audit passes, only chore(tooling) and docs commits pass; a repository without stack.toml starts with the repo-init skill."
+
+// Run prints the state of the repository of cwd: `tooling: PASS`, or `tooling: FAIL`
+// with the MISSING and ERROR lines of the audit and what it means for commits.
+// Outside a git repository it prints nothing.
 func (s *ToolingStatus) Run(cwd string) {
 	root, ok := s.repos.Toplevel(cwd)
 	if !ok {
@@ -30,7 +37,16 @@ func (s *ToolingStatus) Run(cwd string) {
 	}
 	code, text := s.reporter.Text(root)
 	if code == 0 {
-		text = "tooling: PASS\n"
+		_, _ = io.WriteString(s.out, "tooling: PASS\n")
+		return
 	}
-	_, _ = io.WriteString(s.out, text)
+	var report strings.Builder
+	report.WriteString("tooling: FAIL\n")
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "MISSING ") || strings.HasPrefix(line, "ERROR:") {
+			report.WriteString(line + "\n")
+		}
+	}
+	report.WriteString(notToolled + "\n")
+	_, _ = io.WriteString(s.out, report.String())
 }

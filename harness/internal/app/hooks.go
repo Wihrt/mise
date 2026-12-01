@@ -1,7 +1,12 @@
 // Package app holds the hook policies: one use case per hook.
 package app
 
-import "github.com/Wihrt/mise/harness/internal/domain"
+import (
+	"slices"
+	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain"
+)
 
 // Policy decides on one tool call.
 type Policy interface {
@@ -16,6 +21,15 @@ type CommandParser interface {
 // gitFlags are the git options that take the next word as their value.
 var gitFlags = []string{"-c", "-C"}
 
+// gitSub reports whether an unwrapped invocation is git running one of subs.
+func gitSub(inv domain.Invocation, subs ...string) bool {
+	if inv.Name() != "git" {
+		return false
+	}
+	ops := inv.Operands(gitFlags...)
+	return len(ops) > 0 && slices.Contains(subs, ops[0])
+}
+
 // gitCalls returns, unwrapped, the git invocations of a Bash request whose
 // subcommand is one of subs.
 func gitCalls(parser CommandParser, req domain.Request, subs ...string) []domain.Invocation {
@@ -24,32 +38,32 @@ func gitCalls(parser CommandParser, req domain.Request, subs ...string) []domain
 	}
 	var calls []domain.Invocation
 	for _, inv := range parser.Parse(req.Command) {
-		inv = inv.Unwrap()
-		if inv.Name() != "git" {
-			continue
-		}
-		ops := inv.Operands(gitFlags...)
-		if len(ops) == 0 {
-			continue
-		}
-		for _, sub := range subs {
-			if ops[0] == sub {
-				calls = append(calls, inv)
-			}
+		if inv = inv.Unwrap(); gitSub(inv, subs...) {
+			calls = append(calls, inv)
 		}
 	}
 	return calls
 }
 
-// gitDir is the directory a git invocation works in: its -C, else the call's cwd.
+// gitDir is the directory a git invocation works in: the -C options written
+// before its subcommand (each relative to the previous), else the call's cwd.
+// A -C after the subcommand belongs to the subcommand (`git commit -C HEAD`).
 func gitDir(inv domain.Invocation, cwd string) string {
-	c := inv.FlagValue("-C")
-	switch {
-	case c == "":
-		return cwd
-	case len(c) > 0 && c[0] == '/':
-		return c
-	default:
-		return cwd + "/" + c
+	dir := cwd
+	args := inv.Args()
+	for n := 0; n < len(args) && strings.HasPrefix(args[n], "-"); n++ {
+		if !slices.Contains(gitFlags, args[n]) || n+1 == len(args) {
+			continue
+		}
+		n++
+		if args[n-1] != "-C" {
+			continue
+		}
+		if strings.HasPrefix(args[n], "/") {
+			dir = args[n]
+		} else {
+			dir += "/" + args[n]
+		}
 	}
+	return dir
 }

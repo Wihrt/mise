@@ -93,3 +93,56 @@ func TestCommitMessage(t *testing.T) {
 		})
 	}
 }
+
+func TestCommitMessageHeredocAndShellText(t *testing.T) {
+	heredoc := func(open, body, close string) string {
+		return "$(cat \\\n\t<<" + open + "\n" + body + "\n" + close + "\n)"
+	}
+	tests := []struct {
+		name  string
+		msg   string
+		want  string
+		found bool
+	}{
+		{"quoted tag", heredoc("'EOF'", "chore(tooling): x\n\nbody", "EOF"), "chore(tooling): x\n\nbody", true},
+		{"double quoted tag", heredoc(`"EOF"`, "docs: x", "EOF"), "docs: x", true},
+		{"bare tag", heredoc("EOF", "docs: x", "EOF"), "docs: x", true},
+		{"dash strips the leading tabs of the first line", heredoc("-EOF", "\t\tchore(tooling): x\n\tbody", "\tEOF"), "chore(tooling): x\n\tbody", true},
+		{"dash with a quoted tag", heredoc("-'MSG'", "\tdocs: x", "\tMSG"), "docs: x", true},
+		{"another tag name", heredoc("'COMMIT_MSG'", "docs: x", "COMMIT_MSG"), "docs: x", true},
+		{"cat on one line", "$(cat <<'EOF'\ndocs: x\nEOF\n)", "docs: x", true},
+		{"no newline before the parenthesis", "$(cat <<'EOF'\ndocs: x\nEOF)", "docs: x", true},
+		{"a body that is only the header", heredoc("EOF", "feat: x", "EOF"), "feat: x", true},
+		{"the tag must close", "$(cat <<'EOF'\ndocs: x\nOTHER\n)", "", false},
+		{"another command in the substitution", "$(cat <<'EOF'\ndocs: x\nEOF\n; rm -rf x)", "", false},
+		{"other program than cat", "$(printf <<'EOF'\ndocs: x\nEOF\n)", "", false},
+		{"cat of a file", "$(cat msg.txt)", "", false},
+		{"cat prefix of another program", "$(catx <<'EOF'\ndocs: x\nEOF\n)", "", false},
+		{"backticks", "`cat msg.txt`", "", false},
+		{"a variable", "$MSG", "", false},
+		{"a braced variable", "${MSG}", "", false},
+		{"text after the substitution", "$(cat <<'EOF'\ndocs: x\nEOF\n) and more", "", false},
+		{"plain text with a dollar later", "docs: costs $5", "docs: costs $5", true},
+		{"plain text", "feat: x", "feat: x", true},
+		{"mismatched quotes in the tag", "$(cat <<'EOF\"\ndocs: x\nEOF\n)", "", false},
+	}
+	for _, tt := range tests {
+		for _, form := range []string{"-m", "--message", "--message=", "-am", "-mglued"} {
+			t.Run(tt.name+" "+form, func(t *testing.T) {
+				var words []string
+				switch form {
+				case "--message=":
+					words = []string{"git", "commit", "--message=" + tt.msg}
+				case "-mglued":
+					words = []string{"git", "commit", "-m" + tt.msg}
+				default:
+					words = []string{"git", "commit", form, tt.msg}
+				}
+				got, found := CommitMessage(Invocation{Words: words})
+				if got != tt.want || found != tt.found {
+					t.Errorf("CommitMessage = %q, %v; want %q, %v", got, found, tt.want, tt.found)
+				}
+			})
+		}
+	}
+}
