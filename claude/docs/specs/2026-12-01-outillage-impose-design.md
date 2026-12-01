@@ -77,7 +77,7 @@ Plus `harness hook tooling-status`, sur `SessionStart` : il imprime le résultat
 [project]
 languages = ["go"]              # go, python ; vide = pas de code d'application
 layout    = "single"            # single | monorepo
-exposes   = ["api"]             # api, ui ; vide = worker, bibliothèque, infrastructure
+exposes   = ["api", "worker"]   # api, ui, worker ; vide = bibliothèque, infrastructure
 packages  = ["docker", "helm"]  # ce que le projet livre ; vide = rien
 
 [legacy]
@@ -100,7 +100,7 @@ task = "test:load"
 # architecture = "bibliothèque à paquets racine, décision du 2026-12-01"
 ```
 
-- Valeurs fermées : `languages` ∈ {`go`, `python`} ; `layout` ∈ {`single`, `monorepo`} ; `exposes` ∈ {`api`, `ui`} ; `packages` ∈ {`docker`, `helm`}. Une valeur inconnue est une erreur de l'audit, pas une tolérance : une nouvelle valeur s'ajoute dans le harnais avec ses règles.
+- Valeurs fermées : `languages` ∈ {`go`, `python`} ; `layout` ∈ {`single`, `monorepo`} ; `exposes` ∈ {`api`, `ui`, `worker`} ; `packages` ∈ {`docker`, `helm`}. Une valeur inconnue est une erreur de l'audit, pas une tolérance : une nouvelle valeur s'ajoute dans le harnais avec ses règles.
 - Clés de besoins connues : `unit`, `architecture`, `acceptance`, `mutation`, et, réservées aux chantiers suivants, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln` (vulnérabilités connues des dépendances), `secrets` (secrets committés). Une clé inconnue est une erreur. Cas réel des deux dernières : `govulncheck` et `gitleaks` dans `Wihrt/neon-drifters` (`mise.toml:73-79`).
 - `[exceptions]` : un besoin exigé dont le dépôt est dispensé, avec la raison. Seul l'utilisateur en décide ; l'audit l'affiche à chaque lancement. Une dispense d'un besoin non exigé est une erreur (dispense périmée).
 
@@ -112,7 +112,7 @@ task = "test:load"
 | `languages` non vide | `unit`, `architecture`, `acceptance`, `mutation` |
 | `languages` vide et `packages` contient `helm` | `unit`, `mutation` |
 
-Les règles de `exposes` et des autres clés arrivent avec leurs chantiers. D'ici là, une entrée `[tests.<clé réservée>]` est acceptée et vérifiée comme les autres si elle est présente, mais jamais exigée.
+`exposes` dit ce que le projet fait tourner : une API, une IHM, un worker (un processus qui traite des tâches en arrière-plan, sans rien servir). Un même dépôt peut en avoir plusieurs. Cas réel : `Wihrt/neon-drifters` a `cmd/api`, `cmd/web` et `cmd/worker`, ce dernier prenant les appels IA lents dans une file PostgreSQL. Les règles de `exposes` et des autres clés arrivent avec leurs chantiers : `worker` n'exige rien dans celui-ci, il est déclaré pour que les chantiers suivants sachent qu'il y a des traitements à tester hors requête. D'ici là, une entrée `[tests.<clé réservée>]` est acceptée et vérifiée comme les autres si elle est présente, mais jamais exigée.
 
 Pour chaque besoin exigé et non dispensé, l'audit vérifie :
 1. l'entrée `[tests.<besoin>]` existe et nomme une `task` ;

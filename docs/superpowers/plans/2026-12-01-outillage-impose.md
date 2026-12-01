@@ -14,7 +14,7 @@
 
 - Sortie de l'audit : une ligne par exigence, ordre stable, `OK <exigence>`, `MISSING <exigence>: <ce qui manque>`, `ACCEPTED <besoin>: <raison>` ; dernière ligne `PASS` ou `FAIL`.
 - Codes : 0 `PASS` ; 1 `FAIL` ; 2 erreur d'usage ou de lecture (`ERROR: <message>` puis `FAIL`).
-- Valeurs fermées de `[project]` : `languages` ∈ {`go`, `python`}, `layout` ∈ {`single`, `monorepo`}, `exposes` ∈ {`api`, `ui`}, `packages` ∈ {`docker`, `helm`}. Clés de besoins : `unit`, `architecture`, `acceptance`, `mutation`, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln`, `secrets`. Valeur ou clé inconnue : erreur, code 2.
+- Valeurs fermées de `[project]` : `languages` ∈ {`go`, `python`}, `layout` ∈ {`single`, `monorepo`}, `exposes` ∈ {`api`, `ui`, `worker`}, `packages` ∈ {`docker`, `helm`}. Clés de besoins : `unit`, `architecture`, `acceptance`, `mutation`, `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln`, `secrets`. Valeur ou clé inconnue : erreur, code 2.
 - Besoins exigés : `languages` non vide → `unit`, `architecture`, `acceptance`, `mutation` ; `languages` vide et `helm` dans `packages` → `unit`, `mutation`. Les autres clés ne sont jamais exigées dans ce chantier.
 - « Atteint » : par les `depends` et par les entrées de tâche d'un `run` (`{ task }`, `{ tasks }`), suivis depuis `check` ; ou par un hook prek local `mise run <tâche>`. Jamais par un `mise run` écrit dans un script.
 - L'audit ne modifie rien et ne lance aucune tâche du dépôt.
