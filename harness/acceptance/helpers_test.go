@@ -297,3 +297,39 @@ func (r *repo) coverage(extra ...string) (int, string) {
 	}
 	return r.gate(append(args, extra...)...)
 }
+
+// gitRepo creates a throwaway git repository holding f, all committed, and returns its directory.
+func gitRepo(t *testing.T, f files) string {
+	t.Helper()
+	r := newRepo(t)
+	r.wiring = files{}
+	r.commit(f, "fixture")
+	return r.dir
+}
+
+// tooling runs `harness local tooling --repo <dir>` and returns the exit code and the
+// standard output followed by the standard error.
+func tooling(t *testing.T, dir string) (int, string) {
+	t.Helper()
+	code, out, errOut := runBoth(t, dir, nil, harness, "local", "tooling", "--repo", dir)
+	return code, out + errOut
+}
+
+// hasLine reports whether a line of the output starts with prefix and contains every word.
+func hasLine(out, prefix string, words ...string) bool {
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, prefix) && containsAll(l, words) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAll(s string, words []string) bool {
+	for _, w := range words {
+		if !strings.Contains(s, w) {
+			return false
+		}
+	}
+	return true
+}
