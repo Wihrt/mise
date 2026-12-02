@@ -27,6 +27,8 @@ func wrapped(command string) []string {
 		"timeout 60 " + command,
 		"nice -n 5 " + command,
 		"sudo -u x " + command,
+		"sudo -Hu x " + command,
+		"sudo -nu x " + command,
 		"env -i A=b " + command,
 		"xargs " + command,
 		"time -p " + command,

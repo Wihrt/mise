@@ -12,6 +12,10 @@ type wrapper struct {
 	operands   int      // words that precede the command (timeout's duration)
 	unless     []string // options after which operands is zero (taskset -c list)
 	passes     []string // subcommands that pass the rest through (rtk bypass, rtk proxy)
+	// A cluster of short options (`sudo -Hu postgres`) whose letters are all boolean but the last, which
+	// takes a value, consumes the next word.
+	boolLetters  string
+	valueLetters string
 }
 
 // wrappers is the one table of the programs every guard sees through, by base name.
@@ -30,7 +34,10 @@ var wrappers = map[string]wrapper{
 	"chrt":    {operands: 1},
 	"flock":   {valueFlags: []string{"-w", "--timeout", "-E", "--conflict-exit-code"}, operands: 1},
 	"env":     {valueFlags: []string{"-u", "--unset", "-C", "--chdir"}},
-	"sudo":    {valueFlags: []string{"-u", "-g", "-h", "-p", "-r", "-t", "-C", "-D", "-R", "-T", "-U"}},
+	"sudo": {
+		valueFlags:  []string{"-u", "-g", "-h", "-p", "-r", "-t", "-C", "-D", "-R", "-T", "-U"},
+		boolLetters: "AbEHnPSsiIkKvVBl", valueLetters: "ughprtCDRTU",
+	},
 	"doas":    {valueFlags: []string{"-u", "-C"}},
 	"timeout": {valueFlags: []string{"-s", "--signal", "-k", "--kill-after"}, operands: 1},
 	"xargs":   {valueFlags: []string{"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "-J", "-S", "-R", "--max-args", "--max-procs", "--delimiter"}},
@@ -129,17 +136,38 @@ func sudoShell(words []string) ([]string, bool) {
 		if !strings.HasPrefix(w, "-") || w == "--" {
 			return nil, false
 		}
-		if w == "-s" || w == "--shell" || w == "-i" || w == "--login" {
-			if rest := words[i+1:]; len(rest) > 0 {
+		sudo := wrappers["sudo"]
+		takes := slices.Contains(sudo.valueFlags, w) || sudo.clusterTakesValue(w)
+		if w == "--shell" || w == "--login" || sudoShellCluster(w) {
+			rest := words[min(i+1+boolToInt(takes), len(words)):]
+			if len(rest) > 0 {
 				return []string{"sh", "-c", strings.Join(rest, " ")}, true
 			}
 			return []string{"sh", "-s"}, true
 		}
-		if slices.Contains(wrappers["sudo"].valueFlags, w) {
+		if takes {
 			i++
 		}
 	}
 	return nil, false
+}
+
+// sudoShellCluster reports sudo's -s or -i, alone or in a cluster of its short options (`-i`, `-iu`, `-Hs`).
+func sudoShellCluster(w string) bool {
+	sudo := wrappers["sudo"]
+	if len(w) < 2 || strings.HasPrefix(w, "--") || !strings.HasPrefix(w, "-") {
+		return false
+	}
+	letters := w[1:]
+	valid := strings.Trim(letters, sudo.boolLetters) == "" || sudo.clusterTakesValue(w)
+	return valid && strings.ContainsAny(letters, "si")
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // splitString reads `env -S "bash -c x"` (also --split-string, -Sbash): env splits the string into
@@ -193,6 +221,16 @@ func peelMiseExec(words []string) ([]string, bool) {
 	return rest, true
 }
 
+// clusterTakesValue reports a cluster of short options (`-Hu`, `-nu`) that ends with an option taking a value.
+func (w wrapper) clusterTakesValue(arg string) bool {
+	if len(arg) < 3 || strings.HasPrefix(arg, "--") || w.valueLetters == "" {
+		return false
+	}
+	letters := arg[1:]
+	last := letters[len(letters)-1:]
+	return strings.Contains(w.valueLetters, last) && strings.Trim(letters[:len(letters)-1], w.boolLetters) == ""
+}
+
 // skipOptions drops the options of a wrapper, and the operands it takes before its command.
 func skipOptions(words []string, w wrapper) []string {
 	operands := w.operands
@@ -202,7 +240,7 @@ func skipOptions(words []string, w wrapper) []string {
 			break
 		}
 		skip := 1
-		if slices.Contains(w.valueFlags, words[0]) {
+		if slices.Contains(w.valueFlags, words[0]) || w.clusterTakesValue(words[0]) {
 			skip = 2
 		}
 		if slices.Contains(w.unless, words[0]) {
