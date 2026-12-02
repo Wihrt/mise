@@ -88,3 +88,21 @@ func TestWasHeadSeesARequestOnTheSecondPage(t *testing.T) {
 		t.Fatalf("pr=%+v found=%v err=%v", pr, found, err)
 	}
 }
+
+func TestWasHeadReturnsTheHighestIidWithItsMergeDate(t *testing.T) {
+	f, _ := glab(t, map[string]string{
+		"projects_:id_merge_requests_source_branch=t": `[{"iid":9,"source_branch":"t","state":"closed"},{"iid":11,"source_branch":"t","state":"merged","merged_at":"2026-12-01T10:00:00Z"}]` + "\n" + `[{"iid":4,"source_branch":"t","state":"merged"}]`,
+	})
+	pr, found, err := f.WasHead("t")
+	want := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if err != nil || !found || pr.Number != 11 || !pr.MergedAt.Equal(want) {
+		t.Fatalf("pr=%+v found=%v err=%v", pr, found, err)
+	}
+}
+
+func TestDefaultIsTheDefaultBranchOfTheProject(t *testing.T) {
+	f, _ := glab(t, map[string]string{"projects_:id": `{"default_branch":"trunk"}`})
+	if got, err := f.Default(); err != nil || got != "trunk" {
+		t.Fatalf("got %q, err %v", got, err)
+	}
+}

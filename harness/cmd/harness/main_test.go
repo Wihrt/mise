@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -87,8 +88,24 @@ func TestCleanupFailsOnAnUnknownForgeHost(t *testing.T) {
 	}
 }
 
-func TestCleanupDoesNotServeGitLabYet(t *testing.T) {
-	inRepoWithOrigin(t, "https://gitlab.com/x/y.git")
+func TestCleanupAsksGlabOnAGitLabOrigin(t *testing.T) {
+	inRepoWithOrigin(t, "git@gitlab.com:x/y.git")
+	// The fetch of cleanup reaches an empty bare repository through a stand-in ssh.
+	bare := t.TempDir()
+	if out, err := exec.CommandContext(context.Background(), "git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatalf("git init: %s: %v", out, err)
+	}
+	ssh := filepath.Join(t.TempDir(), "ssh")
+	script := "#!/bin/sh\nfor last; do :; done\neval \"set -- $last\"\nexec git \"${1#git-}\" '" + bare + "'\n"
+	if err := os.WriteFile(ssh, []byte(script), 0o700); err != nil { //nolint:gosec // G306: a stand-in executable
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_SSH_COMMAND", ssh)
+	bin := t.TempDir()
+	if err := os.WriteFile(bin+"/glab", []byte("#!/bin/sh\necho 'glab refused' >&2\nexit 1\n"), 0o700); err != nil { //nolint:gosec // G306: a stand-in executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	var stdout bytes.Buffer
 	env := func(k string) string {
 		if k == "CLAUDE_LOCAL_DIR" {
@@ -96,7 +113,7 @@ func TestCleanupDoesNotServeGitLabYet(t *testing.T) {
 		}
 		return ""
 	}
-	if code := run([]string{"cleanup"}, strings.NewReader(""), &stdout, &bytes.Buffer{}, env); code != 1 || !strings.Contains(stdout.String(), "GitLab") {
+	if code := run([]string{"cleanup"}, strings.NewReader(""), &stdout, &bytes.Buffer{}, env); code != 1 || !strings.Contains(stdout.String(), "glab refused") {
 		t.Errorf("code %d, stdout %q", code, stdout.String())
 	}
 }
