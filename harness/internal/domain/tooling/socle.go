@@ -321,10 +321,9 @@ func Revisions(hooks []Hook) []string {
 			continue
 		}
 		seen[h.Repo] = true
-		switch {
-		case h.Rev == "":
+		if h.Rev == "" {
 			problems = append(problems, h.Repo+" has no revision: pin a tag or a commit")
-		case moving(h.Rev):
+		} else if moving(h.Rev) {
 			problems = append(problems, h.Repo+" is pinned to "+h.Rev+", a moving revision: pin a tag or a commit")
 		}
 	}

@@ -78,22 +78,26 @@ func globRe(glob string) (*regexp.Regexp, bool) {
 		if re, found := globWildcards[token]; found {
 			return re
 		}
-		switch {
-		case token == "{":
+		if token == "{" {
 			depth++
 			return "(?:"
-		case token == "}":
-			ok = ok && depth > 0 && last != "{" && last != ","
+		}
+		if token == "}" {
+			ok = ok && depth != 0 && last != "{" && last != ","
 			depth--
 			return ")"
-		case token == "," && depth > 0:
+		}
+		if token == "," && depth > 0 {
 			ok = ok && last != "{" && last != ","
 			return "|"
-		case token == "\\" || token == "[":
+		}
+		if token == "\\" || token == "[" {
 			ok = false // a trailing backslash, an unclosed class
-		case len(token) > 1 && token[0] == '\\':
+		}
+		if len(token) > 1 && token[0] == '\\' {
 			return regexp.QuoteMeta(token[1:])
-		case len(token) > 1 && token[0] == '[':
+		}
+		if len(token) > 1 && token[0] == '[' {
 			class, classOK := globClass(token)
 			ok = ok && classOK
 			return class
@@ -121,7 +125,7 @@ func globClass(token string) (string, bool) {
 		negation, inner = "^", inner[1:]
 	}
 	body := classItems.ReplaceAllStringFunc(inner, func(item string) string {
-		if item[0] == '\\' && len(item) > 1 {
+		if item[0] == '\\' {
 			return classEscape.ReplaceAllString(item[1:], `\$0`)
 		}
 		if item == "[" || item == "]" || item == "^" {
