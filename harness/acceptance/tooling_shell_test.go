@@ -39,19 +39,40 @@ func TestOUT017_TaskFilesPassShellcheckAndShfmt(t *testing.T) {
 		mutate(t, dir, func(dir string) { editTask(t, dir, "lint/shell", "shellcheck mise-tasks/*/* mise-tasks/*\n", "") })
 
 		_, out := tooling(t, dir)
-		if l := shellMissing(out); !strings.Contains(l, "shellcheck") {
-			t.Errorf("no MISSING shell line names shellcheck:\n%s", out)
+		if l := shellMissing(out); !strings.Contains(l, "shellcheck") || strings.Contains(l, "shfmt") {
+			t.Errorf("the MISSING shell line must name shellcheck and not shfmt:\n%s", out)
 		}
 	})
-	t.Run("the hook is manual", func(t *testing.T) {
-		dir := tooledRepo(t, "go")
+	t.Run("the only hook of shellcheck is manual", func(t *testing.T) {
+		dir := toolHooksRepo(t)
 		mutate(t, dir, func(dir string) {
-			edit(t, dir, ".pre-commit-config.yaml", "entry: mise run lint:shell\n", "entry: mise run lint:shell\n        stages: [manual]\n")
+			edit(t, dir, ".pre-commit-config.yaml", "entry: mise run lint:shellcheck\n", "entry: mise run lint:shellcheck\n        stages: [manual]\n")
 		})
 
 		_, out := tooling(t, dir)
+		if l := shellMissing(out); !strings.Contains(l, "shellcheck") || strings.Contains(l, "shfmt") {
+			t.Errorf("the MISSING shell line must name shellcheck and not shfmt:\n%s", out)
+		}
+	})
+	t.Run("a hook reaches the tools through a composing task", func(t *testing.T) {
+		dir := tooledRepo(t, "go")
+		mutate(t, dir, func(dir string) {
+			splitShellTasks(t, dir)
+			editMise(t, dir, "[tasks.check]", "[tasks.\"lint:shell\"]\ndescription = \"Lint the task files\"\ndepends = [\"lint:shellcheck\", \"lint:shfmt\"]\n\n[tasks.check]")
+		})
+
+		_, out := tooling(t, dir)
+		if !requirementLine(out, "OK shell") {
+			t.Errorf("the row shell is not OK:\n%s", out)
+		}
+	})
+	t.Run("a hook whose files pattern selects no task file", func(t *testing.T) {
+		dir := tooledRepo(t, "go")
+		mutate(t, dir, func(dir string) { edit(t, dir, ".pre-commit-config.yaml", "files: ^mise-tasks/", "files: '\\.sh$'") })
+
+		_, out := tooling(t, dir)
 		if shellMissing(out) == "" {
-			t.Errorf("no MISSING shell line although the only hook is manual:\n%s", out)
+			t.Errorf("no MISSING shell line although the only hook selects files that are not task files:\n%s", out)
 		}
 	})
 	t.Run("a repository without task files has no such requirement", func(t *testing.T) {
@@ -73,4 +94,27 @@ func TestOUT017_TaskFilesPassShellcheckAndShfmt(t *testing.T) {
 			t.Errorf("a repository without task files is asked for shell: %q", l)
 		}
 	})
+}
+
+// splitShellTasks replaces the task file lint:shell of a tooled "go" repository by one task file per tool,
+// lint:shellcheck and lint:shfmt.
+func splitShellTasks(t *testing.T, dir string) {
+	t.Helper()
+	run1(t, dir, "git", "rm", "-q", "mise-tasks/lint/shell")
+	write(t, dir+"/mise-tasks/lint/shellcheck", "#!/usr/bin/env bash\n#MISE description=\"Check the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\n")
+	write(t, dir+"/mise-tasks/lint/shfmt", "#!/usr/bin/env bash\n#MISE description=\"Format the task files\"\nshfmt -d mise-tasks\n")
+}
+
+// toolHooksRepo is a tooled "go" repository where each shell tool has a task file and a hook of its own.
+func toolHooksRepo(t *testing.T) string {
+	t.Helper()
+	dir := tooledRepo(t, "go")
+	mutate(t, dir, func(dir string) {
+		splitShellTasks(t, dir)
+		edit(t, dir, ".pre-commit-config.yaml", "      - id: mise-lint-shell\n        name: mise lint:shell\n        entry: mise run lint:shell\n",
+			"      - id: mise-lint-shellcheck\n        name: mise lint:shellcheck\n        entry: mise run lint:shellcheck\n        language: system\n        files: ^mise-tasks/\n        pass_filenames: false\n"+
+				"      - id: mise-lint-shfmt\n        name: mise lint:shfmt\n        entry: mise run lint:shfmt\n")
+		regenDocs(t, dir)
+	})
+	return dir
 }
