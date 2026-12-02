@@ -6,29 +6,50 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// trustEnv is the environment of a user whose mise has never been told to trust the repository: no
-// MISE_TRUSTED_CONFIG_PATHS, no MISE_YES, and a state directory of its own, where mise keeps its trust records.
-func trustEnv(state string) []string {
+// trustEnvKeep lists the variables the child processes of the trust test inherit. It is an allowlist because
+// mise holds every configuration as trusted on a CI runner (it looks at CI, GITHUB_ACTIONS, GITLAB_CI and the
+// like): removing two names would leave the precondition of the test, a repository mise does not know, to
+// the machine the test runs on. Only what the binary and mise need stays: the search path, the home, the
+// temporary directory, the locale, the Go build caches, the places mise keeps its tools, and the proxy and
+// certificate variables of a sandbox.
+var trustEnvKeep = []string{
+	"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "GOPATH", "GOCACHE", "GOMODCACHE", "GOFLAGS", "GOROOT",
+	"MISE_DATA_DIR", "MISE_CACHE_DIR", "MISE_CONFIG_DIR", "MISE_CEILING_PATHS",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO",
+}
+
+// trustEnv is the environment of a user whose mise has never been told to trust the repository, on a machine
+// that is not a CI runner: the variables of trustEnvKeep and a state directory of its own, where mise keeps its
+// trust records; extra is added last.
+func trustEnv(state string, extra ...string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "MISE_TRUSTED_CONFIG_PATHS=") || strings.HasPrefix(kv, "MISE_YES=") || strings.HasPrefix(kv, "MISE_STATE_DIR=") {
-			continue
+		name, _, _ := strings.Cut(kv, "=")
+		if slices.Contains(trustEnvKeep, name) || strings.HasPrefix(name, "LC_") {
+			env = append(env, kv)
 		}
-		env = append(env, kv)
 	}
-	return append(env, "MISE_STATE_DIR="+state)
+	return append(append(env, "MISE_STATE_DIR="+state), extra...)
 }
 
 // runTrust runs a command in dir with trustEnv and the input on its standard input.
 func runTrust(t *testing.T, dir, state, input string, name string, args ...string) (int, string, string) {
 	t.Helper()
+	return runTrustEnv(t, dir, state, nil, input, name, args...)
+}
+
+// runTrustEnv is runTrust with extra variables in the environment of the command.
+func runTrustEnv(t *testing.T, dir, state string, extra []string, input, name string, args ...string) (int, string, string) {
+	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...) //nolint:gosec // G204: the tests choose the command
 	var out, errOut bytes.Buffer
-	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = dir, strings.NewReader(input), &out, &errOut, trustEnv(state)
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = dir, strings.NewReader(input), &out, &errOut, trustEnv(state, extra...)
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
@@ -127,6 +148,16 @@ func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 		}
 		errorLine(t, out+errOut)
 		untouched(t)
+	})
+	t.Run("on a CI runner mise holds the repository as safe", func(t *testing.T) {
+		// Written down as mise behaves (2026.11.10): sur un exécuteur de CI, mise tient le dépôt pour sûr, et
+		// l'audit lit alors la configuration sans erreur. Si mise change, ce test le signale.
+		code, out, errOut := runTrustEnv(t, dir, state, []string{"CI=true"}, "", harness, "local", "tooling", "--repo", dir)
+		if strings.Contains(out+errOut, "ERROR") {
+			t.Errorf("the audit reports an error on a CI runner:\n%s%s", out, errOut)
+		}
+		ends(t, code, out, 0, "PASS")
+		_ = os.Remove(marker)
 	})
 	t.Run("once the user trusts the repository the audit evaluates it", func(t *testing.T) {
 		if code, out, errOut := runTrust(t, dir, state, "", "mise", "trust", dir); code != 0 {
