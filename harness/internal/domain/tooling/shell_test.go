@@ -99,6 +99,7 @@ func TestShellHookMustSelectTheTaskFiles(t *testing.T) {
 	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"docs/**", "mise-tasks/*/*"}}}}), OK, "shell")
 	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"**/shell"}}}}), OK, "shell")
 	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/?/shell"}}}}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/lin?/shell"}}}}), OK, "shell")
 	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/*"}}}}), Missing, "shell", no)
 	lineIs(t, with(Selection{Exclude: []Pattern{{Globs: []string{"mise-tasks/**"}}}}), Missing, "shell", no)
 	// a pattern the engine cannot read is reported, not guessed, and says no more
