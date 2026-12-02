@@ -191,19 +191,19 @@ func TestHookTask(t *testing.T) {
 		task string
 		ok   bool
 	}{
-		{"local mise run", Hook{"local", "x", "mise run lint:go", nil}, "lint:go", true},
-		{"with arguments", Hook{"local", "x", "mise run lint:go --fix", nil}, "lint:go", true},
-		{"local script", Hook{"local", "x", "./lint.sh", nil}, "", false},
-		{"no task", Hook{"local", "x", "mise run ", nil}, "", false},
-		{"blank task", Hook{"local", "x", "mise run    ", nil}, "", false},
-		{"prefix without space", Hook{"local", "x", "mise runx", nil}, "", false},
-		{"mise alone", Hook{"local", "x", "mise", nil}, "", false},
-		{"remote hook with such an entry", Hook{"https://x/y", "x", "mise run lint", nil}, "", false},
-		{"builtin", Hook{"builtin", "x", "mise run lint", nil}, "", false},
-		{"no entry", Hook{"local", "x", "", nil}, "", false},
-		{"a flag before the task", Hook{"local", "x", "mise run -q lint", nil}, "lint", true},
-		{"flags before the task", Hook{"local", "x", "mise run -q --no-cache lint:go --fix", nil}, "lint:go", true},
-		{"flags only", Hook{"local", "x", "mise run -q", nil}, "", false},
+		{"local mise run", Hook{"local", "x", "mise run lint:go", nil, "", "", nil, nil}, "lint:go", true},
+		{"with arguments", Hook{"local", "x", "mise run lint:go --fix", nil, "", "", nil, nil}, "lint:go", true},
+		{"local script", Hook{"local", "x", "./lint.sh", nil, "", "", nil, nil}, "", false},
+		{"no task", Hook{"local", "x", "mise run ", nil, "", "", nil, nil}, "", false},
+		{"blank task", Hook{"local", "x", "mise run    ", nil, "", "", nil, nil}, "", false},
+		{"prefix without space", Hook{"local", "x", "mise runx", nil, "", "", nil, nil}, "", false},
+		{"mise alone", Hook{"local", "x", "mise", nil, "", "", nil, nil}, "", false},
+		{"remote hook with such an entry", Hook{"https://x/y", "x", "mise run lint", nil, "", "", nil, nil}, "", false},
+		{"builtin", Hook{"builtin", "x", "mise run lint", nil, "", "", nil, nil}, "", false},
+		{"no entry", Hook{"local", "x", "", nil, "", "", nil, nil}, "", false},
+		{"a flag before the task", Hook{"local", "x", "mise run -q lint", nil, "", "", nil, nil}, "lint", true},
+		{"flags before the task", Hook{"local", "x", "mise run -q --no-cache lint:go --fix", nil, "", "", nil, nil}, "lint:go", true},
+		{"flags only", Hook{"local", "x", "mise run -q", nil, "", "", nil, nil}, "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,10 +216,10 @@ func TestHookTask(t *testing.T) {
 }
 
 func TestLocalHooks(t *testing.T) {
-	good := []Hook{{"builtin", "trailing", "", nil}, {"https://x", "remote", "whatever", nil}, {"local", "lint", "mise run lint", nil}}
+	good := []Hook{{"builtin", "trailing", "", nil, "", "", nil, nil}, {"https://x", "remote", "whatever", nil, "", "", nil, nil}, {"local", "lint", "mise run lint", nil, "", "", nil, nil}}
 	lineIs(t, LocalHooks(good), OK, "hooks")
 	lineIs(t, LocalHooks(nil), OK, "hooks")
-	bad := append([]Hook{{"local", "custom-lint", "./lint.sh", nil}, {"local", "empty", "mise run ", nil}}, good...)
+	bad := append([]Hook{{"local", "custom-lint", "./lint.sh", nil, "", "", nil, nil}, {"local", "empty", "mise run ", nil, "", "", nil, nil}}, good...)
 	got := LocalHooks(bad)
 	lineIs(t, got, Missing, "hooks", "custom-lint, empty")
 	if strings.Contains(got.Detail, "remote") || strings.Contains(got.Detail, "lint, lint") {
@@ -228,7 +228,7 @@ func TestLocalHooks(t *testing.T) {
 }
 
 func TestRenovate(t *testing.T) {
-	validator := Hook{"https://github.com/renovatebot/pre-commit-hooks", "renovate-config-validator", "", nil}
+	validator := Hook{"https://github.com/renovatebot/pre-commit-hooks", "renovate-config-validator", "", nil, "", "", nil, nil}
 	tests := []struct {
 		name    string
 		tracked []string
@@ -243,16 +243,16 @@ func TestRenovate(t *testing.T) {
 		{"github dir json5", []string{".github/renovate.json5"}, []Hook{validator}, ""},
 		{"gitlab dir", []string{".gitlab/renovate.json"}, []Hook{validator}, ""},
 		{"gitlab dir json5", []string{".gitlab/renovate.json5"}, []Hook{validator}, ""},
-		{"local hook by id", []string{"renovate.json"}, []Hook{{"local", "renovate-check", "mise run lint:json", nil}}, ""},
-		{"local hook by task", []string{"renovate.json"}, []Hook{{"local", "check", "mise run lint:renovate", nil}}, ""},
+		{"local hook by id", []string{"renovate.json"}, []Hook{{"local", "renovate-check", "mise run lint:json", nil, "", "", nil, nil}}, ""},
+		{"local hook by task", []string{"renovate.json"}, []Hook{{"local", "check", "mise run lint:renovate", nil, "", "", nil, nil}}, ""},
 		{"no file", []string{"README.md"}, []Hook{validator}, "no Renovate configuration file"},
 		{"file in a subfolder", []string{"sub/renovate.json"}, []Hook{validator}, "no Renovate configuration file"},
 		{"no file and no hook only says the file", nil, nil, "no Renovate configuration file"},
-		{"no hook", []string{"renovate.json"}, []Hook{{"builtin", "trailing", "", nil}}, "no prek hook validates"},
-		{"validator id from a local repo", []string{"renovate.json"}, []Hook{{"local", "renovate-config-validator", "echo", nil}}, "no prek hook validates"},
-		{"local hook without mise run", []string{"renovate.json"}, []Hook{{"local", "renovate", "./check.sh", nil}}, "no prek hook validates"},
-		{"local mise run hook unrelated to renovate", []string{"renovate.json"}, []Hook{{"local", "lint", "mise run lint", nil}}, "no prek hook validates"},
-		{"remote hook of another id", []string{"renovate.json"}, []Hook{{"https://x", "renovate", "", nil}}, "no prek hook validates"},
+		{"no hook", []string{"renovate.json"}, []Hook{{"builtin", "trailing", "", nil, "", "", nil, nil}}, "no prek hook validates"},
+		{"validator id from a local repo", []string{"renovate.json"}, []Hook{{"local", "renovate-config-validator", "echo", nil, "", "", nil, nil}}, "no prek hook validates"},
+		{"local hook without mise run", []string{"renovate.json"}, []Hook{{"local", "renovate", "./check.sh", nil, "", "", nil, nil}}, "no prek hook validates"},
+		{"local mise run hook unrelated to renovate", []string{"renovate.json"}, []Hook{{"local", "lint", "mise run lint", nil, "", "", nil, nil}}, "no prek hook validates"},
+		{"remote hook of another id", []string{"renovate.json"}, []Hook{{"https://x", "renovate", "", nil, "", "", nil, nil}}, "no prek hook validates"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestSocleJudgesTheFacts(t *testing.T) {
 		},
 		MisePresent: true, DocsFile: "doc", DocsFilePresent: true,
 		ADRDir: "docs/adr", ADRDirPresent: true, DocsReadme: true, PrekPresent: true,
-		Hooks:   []Hook{{"https://x", "renovate-config-validator", "", nil}},
+		Hooks:   []Hook{{"https://x", "renovate-config-validator", "", nil, "", "", nil, nil}},
 		Tracked: []string{"docs/adr/0001-x.md", "renovate.json"},
 	}
 	for _, l := range Socle(Declaration{}, facts) {
@@ -358,10 +358,10 @@ func TestReached(t *testing.T) {
 			[]string{"mutation:go", "mutation:go:deep"}, nil},
 		{"a double star does not match its own prefix alone", "mutation", tasks, nil, []string{"mutation:go"}, []string{"check"}},
 		{"a hook reaches a task and what it depends on", "check", tasks,
-			[]Hook{{"local", "h", "mise run hooked", nil}},
+			[]Hook{{"local", "h", "mise run hooked", nil, "", "", nil, nil}},
 			[]string{"hooked", "hooked-dep", "check"}, nil},
 		{"a hook that is not a mise run reaches nothing", "check", tasks,
-			[]Hook{{"local", "h", "./orphan.sh", nil}, {"https://x", "orphan", "mise run orphan", nil}}, nil, []string{"orphan"}},
+			[]Hook{{"local", "h", "./orphan.sh", nil, "", "", nil, nil}, {"https://x", "orphan", "mise run orphan", nil, "", "", nil, nil}}, nil, []string{"orphan"}},
 		{"a cycle ends", "loop-a", tasks, nil, []string{"loop-a", "loop-b"}, nil},
 		{"depends_post runs", "post", tasks, nil, []string{"post", "cleanup"}, nil},
 		{"a dependency with arguments", "withargs", tasks, nil, []string{"arg-dep"}, nil},
@@ -550,18 +550,18 @@ func TestHookRuns(t *testing.T) {
 func TestAManualHookReachesNothing(t *testing.T) {
 	tasks := map[string]Task{"check": {}, "viahook": {}, "manualonly": {}}
 	hooks := []Hook{
-		{"local", "a", "mise run viahook", nil},
-		{"local", "b", "mise run manualonly", []string{"manual"}},
+		{"local", "a", "mise run viahook", nil, "", "", nil, nil},
+		{"local", "b", "mise run manualonly", []string{"manual"}, "", "", nil, nil},
 	}
 	got := Reached("check", tasks, hooks)
 	if !got["viahook"] || got["manualonly"] {
 		t.Errorf("reached = %v", got)
 	}
-	validator := Hook{"https://x", "renovate-config-validator", "", []string{"manual"}}
+	validator := Hook{"https://x", "renovate-config-validator", "", []string{"manual"}, "", "", nil, nil}
 	lineIs(t, Renovate([]string{"renovate.json"}, nil, []Hook{validator}), Missing, "renovate", "no prek hook validates")
 	validator.Stages = []string{"pre-commit"}
 	lineIs(t, Renovate([]string{"renovate.json"}, nil, []Hook{validator}), OK, "renovate")
-	local := Hook{"local", "renovate-check", "mise run lint:renovate", []string{"manual"}}
+	local := Hook{"local", "renovate-check", "mise run lint:renovate", []string{"manual"}, "", "", nil, nil}
 	lineIs(t, Renovate([]string{"renovate.json"}, nil, []Hook{local}), Missing, "renovate")
 }
 

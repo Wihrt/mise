@@ -52,6 +52,10 @@ type Hook struct {
 	ID     string
 	Entry  string
 	Stages []string
+	// Files and Exclude are the regular expressions that select the files the hook runs on ("" : all or none);
+	// Types and TypesOr restrict it by file type.
+	Files, Exclude string
+	Types, TypesOr []string
 }
 
 // gitStages are the stages that run by themselves; `manual` and anything else only on request.
@@ -477,13 +481,18 @@ type SocleFacts struct {
 // through depends, depends_post and the task entries of run, transitively.
 // A task a script calls is not among them.
 func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool {
-	reached := map[string]bool{}
 	queue := []string{entry}
 	for _, h := range hooks {
 		if task, ok := HookTask(h); ok && h.Runs() {
 			queue = append(queue, task)
 		}
 	}
+	return reachFrom(queue, tasks)
+}
+
+// reachFrom are the tasks that run when the queued ones do, transitively.
+func reachFrom(queue []string, tasks map[string]Task) map[string]bool {
+	reached := map[string]bool{}
 	for len(queue) > 0 {
 		name := queue[0]
 		queue = queue[1:]

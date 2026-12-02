@@ -175,3 +175,15 @@ func TestDecodeStages(t *testing.T) {
 		t.Errorf("hooks = %v, %v", hooks, err)
 	}
 }
+
+func TestDecodeReadsWhatAHookSelects(t *testing.T) {
+	yaml := "repos:\n  - repo: local\n    hooks:\n      - id: a\n        entry: mise run a\n        files: ^mise-tasks/\n        exclude: ^docs/\n        types: [text]\n        types_or: [shell, go]\n"
+	toml := "[[repos]]\nrepo = \"local\"\n[[repos.hooks]]\nid = \"a\"\nentry = \"mise run a\"\nfiles = \"^mise-tasks/\"\nexclude = \"^docs/\"\ntypes = [\"text\"]\ntypes_or = [\"shell\", \"go\"]\n"
+	want := []tooling.Hook{{Repo: "local", ID: "a", Entry: "mise run a", Files: "^mise-tasks/", Exclude: "^docs/", Types: []string{"text"}, TypesOr: []string{"shell", "go"}}}
+	for name, data := range map[string]string{"x.yaml": yaml, "prek.toml": toml} {
+		got, err := Decode(name, []byte(data))
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}

@@ -26,9 +26,13 @@ type config struct {
 	Repos         []struct {
 		Repo  string `yaml:"repo" toml:"repo"`
 		Hooks []struct {
-			ID     string   `yaml:"id" toml:"id"`
-			Entry  string   `yaml:"entry" toml:"entry"`
-			Stages []string `yaml:"stages" toml:"stages"`
+			ID      string   `yaml:"id" toml:"id"`
+			Entry   string   `yaml:"entry" toml:"entry"`
+			Stages  []string `yaml:"stages" toml:"stages"`
+			Files   string   `yaml:"files" toml:"files"`
+			Exclude string   `yaml:"exclude" toml:"exclude"`
+			Types   []string `yaml:"types" toml:"types"`
+			TypesOr []string `yaml:"types_or" toml:"types_or"`
 		} `yaml:"hooks" toml:"hooks"`
 	} `yaml:"repos" toml:"repos"`
 }
@@ -72,7 +76,7 @@ func Decode(name string, data []byte) ([]tooling.Hook, error) {
 			if stages == nil {
 				stages = cfg.DefaultStages
 			}
-			hooks = append(hooks, tooling.Hook{Repo: r.Repo, ID: h.ID, Entry: h.Entry, Stages: stages})
+			hooks = append(hooks, tooling.Hook{Repo: r.Repo, ID: h.ID, Entry: h.Entry, Stages: stages, Files: h.Files, Exclude: h.Exclude, Types: h.Types, TypesOr: h.TypesOr})
 		}
 	}
 	return hooks, nil

@@ -482,12 +482,12 @@ func TestShellRowReadsTheTrackedTaskFiles(t *testing.T) {
 		t.Errorf("a task file that cannot be read: code %d:\n%s", code, out)
 	}
 
-	// a task file git does not track is not read, and does not count
+	// a task file git does not track is not read, does not make the row due, and the task files row says so
 	tree, mise, prek = shellWorld()
 	tree.tracked = slices.DeleteFunc(tree.tracked, func(f string) bool { return f == "mise-tasks/lint/shell" })
-	tree.tracked = append(tree.tracked, "mise-tasks/other")
 	tree.readErr = map[string]error{"mise-tasks/lint/shell": errors.New("must not be read")}
-	if code, out := run(tree, mise, prek); code != 1 || !strings.Contains(out, "MISSING shell: no hook runs a task that runs shellcheck") {
-		t.Errorf("an untracked task file counts: code %d:\n%s", code, out)
+	code, out := run(tree, mise, prek)
+	if code != 1 || strings.Contains(out, " shell") || !strings.Contains(out, "MISSING task files: mise-tasks/lint/shell is not tracked by git") {
+		t.Errorf("an untracked task file: code %d:\n%s", code, out)
 	}
 }
