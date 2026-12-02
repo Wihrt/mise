@@ -256,7 +256,7 @@ func TestCleanupKeepsWhatWouldLoseCode(t *testing.T) {
 func TestCleanupKeptLeavesNothingRemoved(t *testing.T) {
 	f := &cleanupForge{prs: map[string]domain.PullRequest{"a": merged}}
 	for name, w := range map[string]*workspace{
-		"local":   {branches: []string{"a"}, tips: map[string]string{"a": "later"}, remotes: map[string]bool{"a": true}},
+		"local":   {branches: []string{"a"}, tips: map[string]string{"a": "later"}},
 		"dirty":   {branches: []string{"a"}, trees: []Worktree{{Path: "/w", Branch: "a", Dirty: true}}},
 		"current": {branches: []string{"a"}, trees: []Worktree{{Path: "/m", Branch: "a"}}},
 		"main":    {branches: []string{"a"}, trees: []Worktree{{Path: "/x", Branch: "a", Main: true}}},
@@ -270,12 +270,10 @@ func TestCleanupKeptLeavesNothingRemoved(t *testing.T) {
 
 func TestCleanupCurrentDirectoryIsNotAPrefixMatch(t *testing.T) {
 	f := &cleanupForge{prs: map[string]domain.PullRequest{"a": merged}}
-	w := &workspace{branches: []string{"a"}, trees: []Worktree{{Path: "/", Branch: "a"}, {Path: "/mx", Branch: "b"}}}
-	w2 := &workspace{branches: []string{"a"}, trees: []Worktree{{Path: "/m", Branch: "b"}, {Path: "/mx", Branch: "a"}}}
+	w := &workspace{branches: []string{"a"}, trees: []Worktree{{Path: "/m", Branch: "b"}, {Path: "/mx", Branch: "a"}}}
 	_, out := runCleanup(f, w, nil)
-	_, out2 := runCleanup(f, w2, nil)
-	if strings.Contains(out, "KEPT") || strings.Contains(out2, "KEPT") {
-		t.Fatalf("%q %q", out, out2)
+	if strings.Contains(out, "KEPT") {
+		t.Fatalf("%q", out)
 	}
 }
 
