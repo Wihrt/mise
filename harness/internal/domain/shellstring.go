@@ -135,7 +135,7 @@ var launchers = map[string]launcher{
 			"--arg-file", "--delay", "--joblog", "--results", "--halt", "--timeout", "--retries", "--nice", "--workdir", "--wd", "--env",
 			"-C", "--colsep", "-d", "--delimiter", "--tmpdir", "-I", "--replace", "--header", "--tagstring",
 		},
-		flags: []string{"--will-cite", "-i", "-k", "--keep-order", "--pipe", "-X", "-m", "-v", "--bar", "--dry-run", "--tag", "--line-buffer", "-u", "--ungroup", "--group", "-q", "--quote", "--citation", "-0", "--null", "--eta", "--progress", "--shuf", "--fg", "--bg", "--link"},
+		flags: []string{"--will-cite", "-i", "-k", "--keep-order", "--pipe", "-X", "-m", "-v", "--bar", "--dry-run", "--tag", "--line-buffer", "-u", "--ungroup", "--group", "-q", "--quote", "--citation", "-0", "--null", "--eta", "--progress", "--shuf", "--fg", "--bg", "--link", "--lb", "--shellquote", "--no-notice", "--silent"},
 	},
 	"entr":    {flags: []string{"-r", "-c", "-d", "-n", "-p", "-s", "-z", "-a"}},
 	"direnv":  {subs: []string{"exec"}, operands: 1},

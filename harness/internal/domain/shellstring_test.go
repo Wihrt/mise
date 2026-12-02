@@ -218,6 +218,8 @@ func TestRunsShellStringOfALocalProgram(t *testing.T) {
 		{"parallel -h", false, false},
 		{"parallel --citation", false, false},
 		{"parallel -i echo sh -c x", false, false},
+		{"parallel --lb echo ::: a b", false, false},
+		{"parallel --shellquote echo ::: a", false, false},
 		{"tmux new-window -d ls bash -c x", false, false},
 		{"uv run ls", false, false},
 		{"uv run uv run uv run uv run uv run ls", false, false},
