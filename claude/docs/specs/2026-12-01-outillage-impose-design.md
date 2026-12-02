@@ -253,13 +253,12 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Alors** une ligne `MISSING` nomme `mutation`, bien que la déclaration n'en parle pas
 
 ### OUT-005 — Une déclaration qui contredit le dépôt est refusée
-- **Étant donné** un dépôt avec un `go.mod`, du code de production Go (`cmd/` ou `internal/`) et `languages = []`
+- **Étant donné** un dépôt avec un `go.mod` et `languages = []`
 - **Quand** l'audit est lancé
 - **Alors**
   - une ligne `MISSING` nomme l'incohérence entre `go.mod` et `languages`
   - la dernière ligne est `FAIL`
-- **Et étant donné** un dépôt avec un `go.mod` sans `cmd/` ni `internal/` (un dépôt de charts dont le `go.mod` ne sert qu'à Terratest) et `languages = []`
-- **Alors** aucune ligne ne réclame `go` dans `languages` (décision du propriétaire du 2026-12-02 : même règle que `harness local stack`, le signal est le code de production, pas le manifeste)
+- Décision du propriétaire du 2026-12-02 : la règle reste « `go.mod` ⇒ `go` ». Le cas d'un dépôt d'infrastructure avec un `go.mod` de Terratest ne se présentera pas : ces dépôts se testent avec le cadre de test natif d'OpenTofu/Terraform.
 
 ### OUT-006 — Une dispense est visible et ne vaut que pour un besoin exigé
 - **Étant donné** un dépôt de code Go sans test d'architecture, avec `architecture` dans `[exceptions]` et sa raison
