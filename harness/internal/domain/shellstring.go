@@ -22,64 +22,151 @@ var (
 	stringRunners = []string{"su", "script"}
 )
 
-// launcher is a program that starts a command given among its words: where that command
-// starts is after the options of the launcher (with those that take a value), its
-// subcommands, and the operands it keeps for itself.
+// launcher is a program that starts a command given among its words. Where that command
+// starts: after the options of the launcher (valueFlags take the next word as their value, flags
+// do not), its subcommands (subOperands: the words some of them keep, `yarn workspace <name>`),
+// and the operands it keeps for itself.
 type launcher struct {
-	valueFlags []string
-	subs       []string
-	operands   int
+	valueFlags  []string
+	flags       []string
+	subs        []string
+	subOperands map[string]int
+	operands    int
 }
 
+// callOptions are the options whose value is a string that the program runs through a shell.
+var callOptions = map[string][]string{
+	"npx": {"-c", "--call"}, "npm": {"-c", "--call"}, "pnpm": {"-c", "--shell-mode"},
+	"flock": {"-c", "--command"}, "runuser": {"-c", "--command"},
+}
+
+// maxDepth bounds how many launchers are followed one inside another.
+const maxDepth = 6
+
 // launchers is the table of the programs that start a command (uv run, npx, watch, tmux
-// new-session...). Only the command they start is judged: a shell word further right is
-// an argument of that command (`npx shfmt -ln bash -s`), not a launch. A launcher missing here
-// is a shell launch the guard does not see: add it to this table. A launcher with an option
-// that takes a value missing from its valueFlags reads that value as the command: it is
-// then judged as that command, which is not a shell, and the launch is missed.
+// new-session...). Only the command they start is judged, again as any command (wrappers,
+// launchers, shells): a shell word further right is an argument of that command
+// (`npx shfmt -ln bash -s`), not a launch. A launcher missing here is a shell launch the guard
+// does not see: add it to this table. An option of a launcher that is in neither valueFlags nor
+// flags is unknown: the word after it may be its value or the command, so both readings are
+// judged and either one launching a shell refuses. The cost is a rare false refusal, such as
+// `uv run --unknown-flag tool bash -c f` (the command `tool` has `bash -c` as arguments).
+// The value options come from the `--help` of uv, npm and npx, pnpm, yarn, bun and bunx (tmux,
+// watch, strace, make, screen from their manual); GNU parallel was not installed to check.
 var launchers = map[string]launcher{
-	"find":     {},
-	"uv":       {subs: []string{"run", "tool"}, valueFlags: []string{"--with", "--python", "-p", "--project", "--directory", "--env-file", "--extra", "--group", "--package", "--index", "--with-requirements"}},
-	"uvx":      {valueFlags: []string{"--from", "--with", "--python", "-p"}},
-	"pipx":     {subs: []string{"run"}, valueFlags: []string{"--spec", "--python"}},
-	"poetry":   {subs: []string{"run"}},
-	"pdm":      {subs: []string{"run"}},
-	"npx":      {valueFlags: []string{"-p", "--package"}},
-	"npm":      {subs: []string{"exec", "x"}, valueFlags: []string{"-w", "--workspace", "-p", "--package"}},
-	"pnpm":     {subs: []string{"exec", "dlx"}},
-	"yarn":     {subs: []string{"exec", "dlx"}},
-	"bun":      {subs: []string{"x"}},
-	"bunx":     {},
-	"watch":    {valueFlags: []string{"-n", "--interval"}},
-	"parallel": {valueFlags: []string{"-j", "--jobs", "-n", "-N", "-S", "-a", "--arg-file", "--sshlogin", "--colsep"}},
-	"entr":     {},
-	"direnv":   {subs: []string{"exec"}, operands: 1},
-	"dotenv":   {valueFlags: []string{"-f", "-e"}},
-	"nsenter":  {valueFlags: []string{"-t", "--target", "-S", "-G", "-W", "--wd"}},
-	"unshare":  {},
-	"chroot":   {valueFlags: []string{"--userspec", "--groups"}, operands: 1},
-	"runuser":  {valueFlags: []string{"-u", "--user", "-g", "--group", "-G"}},
-	"strace":   {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-E", "-b", "-P", "-I", "-O", "-S", "-a", "-X"}},
-	"ltrace":   {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-n"}},
-	"git":      {subs: []string{"bisect", "run"}},
-	"make":     {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
-	"gmake":    {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
+	"find": {},
+	"uv": {
+		subs: []string{"run", "tool"},
+		valueFlags: []string{
+			"--with", "-w", "--with-editable", "--with-requirements", "--python", "-p", "--project", "--directory", "--env-file",
+			"--extra", "--no-extra", "--group", "--no-group", "--only-group", "--package", "--index", "--default-index",
+			"--index-url", "-i", "--extra-index-url", "--find-links", "-f", "--index-strategy", "--keyring-provider",
+			"--upgrade-package", "-P", "--upgrade-group", "--resolution", "--prerelease", "--fork-strategy", "--exclude-newer",
+			"--exclude-newer-package", "--no-sources-package", "--reinstall-package", "--link-mode", "--config-setting", "-C",
+			"--config-settings-package", "--no-build-isolation-package", "--no-build-package", "--no-binary-package",
+			"--no-editable-package", "--cache-dir", "--refresh-package", "--color", "--allow-insecure-host", "--config-file",
+			"--python-platform", "--constraints", "-c", "--build-constraints", "-b", "--overrides", "--torch-backend", "--from",
+		},
+		flags: []string{
+			"--isolated", "--no-sync", "--locked", "--frozen", "--no-project", "--no-dev", "--offline", "-q", "--quiet", "-v",
+			"--verbose", "-n", "--no-cache", "--active", "--all-extras", "--all-groups", "--no-env-file", "--module", "-m",
+			"--script", "-s", "--no-config", "--no-progress", "--refresh", "--reinstall", "-U", "--upgrade", "--no-index",
+		},
+	},
+	"uvx": {
+		valueFlags: []string{
+			"--from", "--with", "-w", "--with-editable", "--with-requirements", "--python", "-p", "--env-file", "--index-url", "-i",
+			"--extra-index-url", "--find-links", "-f", "--constraints", "-c", "--overrides", "--cache-dir", "--color",
+			"--project", "--directory", "--config-file", "--index", "--default-index",
+		},
+		flags: []string{"--isolated", "--refresh", "-q", "--quiet", "-v", "--verbose", "--offline", "--no-cache", "-n", "--no-config", "--no-progress"},
+	},
+	"pipx":   {subs: []string{"run"}, valueFlags: []string{"--spec", "--python", "--index-url", "--pip-args"}},
+	"poetry": {subs: []string{"run"}, valueFlags: []string{"--directory", "-C", "--project", "-P"}},
+	"pdm":    {subs: []string{"run"}, valueFlags: []string{"-p", "--project", "-f", "--from"}},
+	"npx": {
+		valueFlags: []string{
+			"-p", "--package", "-w", "--workspace", "--registry", "--cache", "--prefix", "--loglevel", "--userconfig", "--globalconfig",
+			"--otp", "--tag", "--scope", "--before", "--omit", "--include", "--node-options", "--call", "-c",
+		},
+		flags: []string{"-y", "--yes", "--no", "--no-install", "-q", "--quiet", "--silent", "--offline", "--prefer-offline", "--force", "--no-fund", "--no-audit"},
+	},
+	"npm": {
+		subs: []string{"exec", "x"},
+		valueFlags: []string{
+			"-p", "--package", "-w", "--workspace", "--registry", "--cache", "--prefix", "--loglevel", "--userconfig", "--globalconfig",
+			"--otp", "--tag", "--scope", "--before", "--omit", "--include", "--node-options", "--call", "-c",
+		},
+		flags: []string{"-y", "--yes", "--no", "--no-install", "-q", "--quiet", "--silent", "--offline", "--prefer-offline", "--force", "-ws", "--workspaces", "--include-workspace-root", "--no-fund", "--no-audit"},
+	},
+	"pnpm": {
+		subs:       []string{"exec", "dlx"},
+		valueFlags: []string{"--filter", "-F", "-C", "--dir", "--workspace-dir", "--reporter", "--loglevel", "--registry", "--store-dir", "--config", "--workspace-concurrency", "--package", "-p", "--shell-mode", "-c"},
+		flags:      []string{"-r", "--recursive", "--silent", "-s", "--offline", "--prefer-offline", "--if-present", "--parallel", "--stream", "--no-bail", "-w", "--workspace-root", "--aggregate-output"},
+	},
+	"yarn": {
+		subs:        []string{"exec", "dlx", "workspace"},
+		subOperands: map[string]int{"workspace": 1},
+		valueFlags: []string{
+			"--cwd", "--cache-folder", "--global-folder", "--link-folder", "--modules-folder", "--mutex", "--network-concurrency",
+			"--network-timeout", "--proxy", "--https-proxy", "--registry", "--otp", "--preferred-cache-folder", "--use-yarnrc", "-p", "--package",
+		},
+		flags: []string{"--json", "--silent", "-s", "--offline", "--prefer-offline", "--verbose", "--no-progress", "--non-interactive", "-q", "--quiet"},
+	},
+	"bun": {
+		subs:       []string{"x"},
+		valueFlags: []string{"--cwd", "-c", "--config", "--env-file", "--port", "-p", "--package", "--registry", "--ca", "--cafile", "--minimum-release-age", "--filter", "-F", "--inspect"},
+		flags:      []string{"--bun", "--no-install", "--silent", "--verbose", "--trust", "--ignore-scripts", "-b"},
+	},
+	"bunx": {
+		valueFlags: []string{"-p", "--package", "--cwd", "--env-file", "--registry", "--ca", "--cafile", "--minimum-release-age"},
+		flags:      []string{"--bun", "--no-install", "--silent", "--verbose", "--trust", "--ignore-scripts"},
+	},
+	"watch": {
+		valueFlags: []string{"-n", "--interval"},
+		flags:      []string{"-d", "--differences", "-b", "--beep", "-c", "--color", "-C", "--no-color", "-e", "--errexit", "-g", "--chgexit", "-p", "--precise", "-t", "--no-title", "-w", "--no-wrap", "-x", "--exec", "-r", "--no-rerun"},
+	},
+	"parallel": {
+		valueFlags: []string{
+			"-j", "--jobs", "-P", "--max-procs", "-n", "--max-args", "-N", "-L", "--max-lines", "-S", "--sshlogin", "--sshloginfile", "-a",
+			"--arg-file", "--delay", "--joblog", "--results", "--halt", "--timeout", "--retries", "--nice", "--workdir", "--wd", "--env",
+			"-C", "--colsep", "-d", "--delimiter", "--tmpdir", "-I", "-i", "--replace", "--header", "--tagstring",
+		},
+		flags: []string{"--will-cite", "-k", "--keep-order", "--pipe", "-X", "-m", "-v", "--bar", "--dry-run", "--tag", "--line-buffer", "-u", "--ungroup", "--group", "-q", "--quote", "--citation", "-0", "--null", "--eta", "--progress", "--shuf", "--fg", "--bg", "--link"},
+	},
+	"entr":    {flags: []string{"-r", "-c", "-d", "-n", "-p", "-s", "-z", "-a"}},
+	"direnv":  {subs: []string{"exec"}, operands: 1},
+	"dotenv":  {valueFlags: []string{"-f", "-e"}},
+	"nsenter": {valueFlags: []string{"-t", "--target", "-S", "-G", "-W", "--wd", "-N", "--net"}, flags: []string{"-m", "-u", "-i", "-n", "-p", "-C", "-U", "-T", "-a", "--all", "-r", "-F", "--preserve-credentials"}},
+	"unshare": {flags: []string{"-r", "--map-root-user", "-m", "-u", "-i", "-n", "-p", "-U", "-C", "-T", "-f", "--fork", "--kill-child"}},
+	"chroot":  {valueFlags: []string{"--userspec", "--groups"}, operands: 1},
+	"runuser": {valueFlags: []string{"-u", "--user", "-g", "--group", "-G", "-l", "-s", "--shell", "-w"}, flags: []string{"-m", "-p", "--preserve-environment", "--login", "-P", "--pty"}},
+	"strace":  {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-E", "-b", "-P", "-I", "-O", "-S", "-a", "-X", "-U", "-Z"}, flags: []string{"-f", "-ff", "-c", "-C", "-d", "-D", "-i", "-k", "-n", "-q", "-qq", "-r", "-t", "-tt", "-ttt", "-T", "-v", "-w", "-x", "-xx", "-y", "-yy", "-z"}},
+	"ltrace":  {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-n", "-a", "-A", "-F", "-l", "-L", "-w"}, flags: []string{"-f", "-c", "-C", "-d", "-i", "-r", "-S", "-t", "-tt", "-ttt", "-T", "-x"}},
+	"git":     {subs: []string{"bisect", "run"}},
+	"make":    {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
+	"gmake":   {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
 	"tmux": {
 		subs:       []string{"new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawn-window"},
-		valueFlags: []string{"-c", "-n", "-s", "-t", "-x", "-y", "-e", "-F", "-f"},
+		valueFlags: []string{"-c", "-n", "-s", "-t", "-x", "-y", "-e", "-F", "-f", "-L", "-S", "-T"},
+		flags:      []string{"-d", "-A", "-D", "-P", "-X", "-E", "-b", "-h", "-v", "-Z", "-k", "-a", "-2", "-u", "-l", "-C"},
 	},
-	"screen": {valueFlags: []string{"-S", "-t", "-c", "-p", "-h", "-s"}},
+	"screen": {valueFlags: []string{"-S", "-t", "-c", "-p", "-h", "-s", "-T", "-e", "-L"}, flags: []string{"-d", "-m", "-D", "-R", "-r", "-x", "-U", "-A", "-O", "-l", "-ls", "-list", "-wipe", "-dm", "-dmS"}},
 }
 
 // RunsShellString reports an invocation that makes a shell execute a string or a
 // script it reads on its input: `eval`, a shell with -c or -s, a shell that a
-// pipe, a redirection or a here-document feeds and that runs no script file, `su -c`.
-// It looks at the program of the invocation (after the wrappers) and, for a launcher
-// of the table, at the command it starts (`uv run bash -c`, `find -exec env sh -c`),
-// itself seen through the wrappers. What runs in another environment (`docker exec`,
-// `kubectl exec`, `ssh`) and the words of any other program (`echo bash -c x`) are not.
-func RunsShellString(inv Invocation) bool {
+// pipe, a redirection or a here-document feeds and that runs no script file, `su -c`,
+// `npx -c`. It looks at the program of the invocation (after the wrappers) and, for a
+// launcher of the table, at the command it starts, judged the same way (so
+// `uv run -- uv run -- bash -c x` and `echo x | find . -exec bash ;` are found).
+// What runs in another environment (`docker exec`, `kubectl exec`, `ssh`) and the words of
+// any other program (`echo bash -c x`) are not.
+func RunsShellString(inv Invocation) bool { return runsShellString(inv, 0) }
+
+func runsShellString(inv Invocation, depth int) bool {
 	inv = inv.Unwrap()
+	fed := inv.Stdin
 	name := inv.Name()
 	if name == "eval" {
 		return true
@@ -88,59 +175,123 @@ func RunsShellString(inv Invocation) bool {
 		return false
 	}
 	if isShell(name) {
-		return readsAString(inv.Args(), inv.Stdin)
+		return readsAString(inv.Args(), fed)
 	}
-	if slices.Contains(stringRunners, name) {
-		return hasCommandOption(inv.Args())
+	if slices.Contains(stringRunners, name) && hasCommandOption(inv.Args()) {
+		return true
 	}
 	l, ok := launchers[name]
 	if !ok {
 		return false
 	}
+	if hasCallOption(name, l, inv.Words) {
+		return true
+	}
+	if depth == maxDepth {
+		return false
+	}
 	for _, command := range launched(name, l, inv.Words) {
-		if runsShellString(Invocation{Words: command}.Unwrap()) {
+		// What a launcher starts reads what is fed to it, and a bare shell given by a launcher is a shell
+		// that runs what it reads.
+		if runsShellString(Invocation{Words: command, Stdin: true}, depth+1) {
 			return true
 		}
 	}
 	return false
 }
 
-// runsShellString judges the command a launcher started, which is not itself a launcher run again.
-func runsShellString(inv Invocation) bool {
-	if len(inv.Words) == 0 {
-		return false
+// hasCallOption reports an option of the launcher, before the command it starts, whose value is run
+// through a shell (`npx -c "x"`, `npm exec --call=x`); the same option after the command belongs to the command.
+func hasCallOption(name string, l launcher, words []string) bool {
+	calls := callOptions[name]
+	rest, unknown := words[1:], false
+	for len(rest) > 0 {
+		w := rest[0]
+		if slices.Contains(calls, w) && len(rest) > 1 {
+			return true // the string to run follows
+		}
+		for _, option := range calls {
+			if strings.HasPrefix(option, "--") && strings.HasPrefix(w, option+"=") {
+				return true
+			}
+		}
+		var more bool
+		rest, unknown, more = l.skip(rest, unknown)
+		if !more {
+			return false
+		}
 	}
-	name := inv.Name()
-	if name == "eval" {
-		return true
-	}
-	if isShell(name) {
-		return readsAString(inv.Args(), false)
-	}
-	return slices.Contains(stringRunners, name) && hasCommandOption(inv.Args())
+	return false
 }
 
-// launched are the commands a launcher starts: after each -exec of find, else after
-// the options, subcommands and operands of the launcher.
+// launched are the commands a launcher may start: after each -exec of find, else the word where its
+// options, subcommands and operands end, and, when the last option before it is unknown, the word
+// after it too (that one may have been the value of the option).
 func launched(name string, l launcher, words []string) [][]string {
 	if name == "find" {
 		var commands [][]string
 		for i, w := range words {
 			if slices.Contains(findExec, w) {
-				commands = append(commands, words[i+1:])
+				commands = append(commands, untilTerminator(words[i+1:]))
 			}
 		}
 		return commands
 	}
-	rest := words[1:]
-	for {
-		rest = skipOptions(rest, wrapper{valueFlags: l.valueFlags})
-		if len(rest) == 0 || !slices.Contains(l.subs, rest[0]) {
+	rest, unknown := words[1:], false
+	for len(rest) > 0 {
+		var more bool
+		rest, unknown, more = l.skip(rest, unknown)
+		if !more {
 			break
 		}
-		rest = rest[1:]
 	}
-	return [][]string{rest[min(l.operands, len(rest)):]}
+	rest = rest[min(l.operands, len(rest)):]
+	if name == "parallel" && (len(rest) == 0 || strings.HasPrefix(rest[0], ":::")) {
+		return [][]string{{"sh"}} // GNU parallel without a command runs the lines it reads as commands
+	}
+	if len(rest) == 0 {
+		return nil
+	}
+	commands := [][]string{rest}
+	if unknown && len(rest) > 0 {
+		commands = append(commands, rest[1:])
+	}
+	return commands
+}
+
+// untilTerminator is the command of a find -exec without its terminator (`;`, `\;` or `+`).
+func untilTerminator(words []string) []string {
+	for i, w := range words {
+		if w == ";" || w == "\\;" || w == "+" {
+			return words[:i]
+		}
+	}
+	return words
+}
+
+// skip advances over one option, subcommand or operand of the launcher at the head of rest; more
+// tells that something was skipped and the scan goes on. unknown reports that the last thing skipped
+// is an option the table does not know.
+func (l launcher) skip(rest []string, unknown bool) (_ []string, _ bool, more bool) {
+	w := rest[0]
+	switch {
+	case w == "--":
+		return rest[1:], false, false
+	case slices.Contains(l.subs, w):
+		return rest[1+min(l.subOperands[w], len(rest)-1):], false, true
+	case !strings.HasPrefix(w, "-") || w == "-":
+		return rest, unknown, false
+	case slices.Contains(l.valueFlags, w):
+		return rest[min(2, len(rest)):], false, true
+	case slices.Contains(l.flags, w) || strings.Contains(w, "=") || l.gluedValue(w):
+		return rest[1:], false, true
+	}
+	return rest[1:], true, true
+}
+
+// gluedValue reports a short option written with its value (`-j4`, `-n1`).
+func (l launcher) gluedValue(w string) bool {
+	return len(w) > 2 && !strings.HasPrefix(w, "--") && slices.Contains(l.valueFlags, w[:2])
 }
 
 // hasCommandOption reports a -c (or --command) of su, script: the string it runs through a shell.

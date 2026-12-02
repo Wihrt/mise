@@ -23,7 +23,8 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // nohup, timeout, rtk, mise exec --, xargs...), so that the program really run
 // comes first. Every guard reads commands through it.
 func (i Invocation) Unwrap() Invocation {
-	return Invocation{Words: peel(i.Words), Scope: i.Scope, Stdin: i.Stdin}
+	words, fed := peelFed(i.Words)
+	return Invocation{Words: words, Scope: i.Scope, Stdin: i.Stdin || fed}
 }
 
 // Name is the base name of the program (`/usr/bin/git` is `git`), or "" for an empty invocation.

@@ -18,7 +18,7 @@ type wrapper struct {
 var wrappers = map[string]wrapper{
 	"command": {},
 	"builtin": {},
-	"exec":    {},
+	"exec":    {valueFlags: []string{"-a"}},
 	"time":    {},
 	"nohup":   {},
 	"setsid":  {},
@@ -33,34 +33,120 @@ var wrappers = map[string]wrapper{
 	"sudo":    {valueFlags: []string{"-u", "-g", "-h", "-p", "-r", "-t", "-C", "-D", "-R", "-T", "-U"}},
 	"doas":    {valueFlags: []string{"-u", "-C"}},
 	"timeout": {valueFlags: []string{"-s", "--signal", "-k", "--kill-after"}, operands: 1},
-	"xargs":   {valueFlags: []string{"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--max-procs", "--delimiter"}},
+	"xargs":   {valueFlags: []string{"-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "-J", "-S", "-R", "--max-args", "--max-procs", "--delimiter"}},
 }
 
 // program is a word read as the shell reads a command name: a leading backslash
 // (`\git`) only turns aliases off, and a path is its base name.
 func program(word string) string { return filepath.Base(strings.TrimPrefix(word, "\\")) }
 
-// peel drops the leading NAME=value words and wrappers, with their options.
-func peel(words []string) []string {
+// peelFed drops the leading NAME=value words and wrappers, with their options, and tells whether
+// xargs was among them: it feeds its input to the command.
+func peelFed(words []string) ([]string, bool) {
+	fed := false
+	wrapped := false // a wrapper was peeled: a `--` that follows ends its options
 	for len(words) > 0 {
+		if wrapped && words[0] == "--" {
+			words = words[1:]
+			continue
+		}
 		if assignment.MatchString(words[0]) {
 			words = words[1:]
 			continue
 		}
+		if split, ok := splitString(words); ok {
+			words, wrapped = split, true
+			continue
+		}
+		if shell, ok := shellOf(words); ok {
+			words, wrapped = shell, true
+			continue
+		}
 		if rest, ok := peelMiseExec(words); ok {
-			words = rest
+			words, wrapped = rest, true
 			continue
 		}
 		w, ok := wrappers[program(words[0])]
 		if !ok {
-			return append([]string{strings.TrimPrefix(words[0], "\\")}, words[1:]...)
+			return append([]string{strings.TrimPrefix(words[0], "\\")}, words[1:]...), fed
 		}
+		wrapped = true
+		fed = fed || program(words[0]) == "xargs"
 		words = skipOptions(words[1:], w)
 		if len(words) > 0 && slices.Contains(w.passes, words[0]) {
 			words = words[1:]
 		}
 	}
-	return words
+	return words, fed
+}
+
+// shellOf reads the wrappers that run a shell: `flock -c "x" file` is `sh -c x`, and so is `sudo -s x` or
+// `sudo -i x`; a bare `sudo -s` or `sudo -i` is a shell that reads its input, `sh -s`.
+func shellOf(words []string) ([]string, bool) {
+	switch program(words[0]) {
+	case "flock":
+		for i := 1; i < len(words); i++ {
+			if v, ok := strings.CutPrefix(words[i], "--command="); ok {
+				return []string{"sh", "-c", v}, true
+			}
+			if (words[i] == "-c" || words[i] == "--command") && i+1 < len(words) {
+				return []string{"sh", "-c", words[i+1]}, true
+			}
+		}
+	case "sudo":
+		return sudoShell(words)
+	}
+	return nil, false
+}
+
+// sudoShell reads sudo's -s/--shell and -i/--login, which run the user's shell with the rest as its command.
+func sudoShell(words []string) ([]string, bool) {
+	for i := 1; i < len(words); i++ {
+		w := words[i]
+		if !strings.HasPrefix(w, "-") || w == "--" {
+			return nil, false
+		}
+		if w == "-s" || w == "--shell" || w == "-i" || w == "--login" {
+			if rest := words[i+1:]; len(rest) > 0 {
+				return []string{"sh", "-c", strings.Join(rest, " ")}, true
+			}
+			return []string{"sh", "-s"}, true
+		}
+		if slices.Contains(wrappers["sudo"].valueFlags, w) {
+			i++
+		}
+	}
+	return nil, false
+}
+
+// splitString reads `env -S "bash -c x"` (also --split-string, -Sbash): env splits the string into
+// the command it runs, so the words are those of the string followed by the rest.
+func splitString(words []string) ([]string, bool) {
+	if program(words[0]) != "env" {
+		return nil, false
+	}
+	for i := 1; i < len(words); i++ {
+		w := words[i]
+		if w == "-S" || w == "--split-string" {
+			if i+1 == len(words) {
+				return nil, false
+			}
+			return append(strings.Fields(words[i+1]), words[i+2:]...), true
+		}
+		if v, ok := strings.CutPrefix(w, "--split-string="); ok {
+			return append(strings.Fields(v), words[i+1:]...), true
+		}
+		if v, ok := strings.CutPrefix(w, "-S"); ok {
+			return append(strings.Fields(v), words[i+1:]...), true
+		}
+		if !strings.HasPrefix(w, "-") && !assignment.MatchString(w) {
+			return nil, false // the command: no -S before it
+		}
+		if slices.Contains(wrappers["env"].valueFlags, w) {
+			i++
+		}
+	}
+	return nil, false
 }
 
 // peelMiseExec drops `mise exec ... --` and `mise x ... --`, the command that follows the `--` being the one run;
@@ -89,7 +175,8 @@ func skipOptions(words []string, w wrapper) []string {
 	operands := w.operands
 	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "-" {
 		if words[0] == "--" {
-			return words[1:]
+			words = words[1:]
+			break
 		}
 		skip := 1
 		if slices.Contains(w.valueFlags, words[0]) {
