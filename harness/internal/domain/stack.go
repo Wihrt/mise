@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Timing bounds the waits on the forge.
 type Timing struct {
@@ -45,6 +48,9 @@ type Stack []PullRequest
 
 // Top is the last request of the stack, the one whose code is the outcome.
 func (s Stack) Top() PullRequest { return s[len(s)-1] }
+
+// ErrNoBranch tells that a local branch does not exist.
+var ErrNoBranch = errors.New("no such local branch")
 
 // Worktree is one working tree of a clone.
 type Worktree struct {

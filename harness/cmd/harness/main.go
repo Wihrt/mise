@@ -132,7 +132,7 @@ func mergeStack(args []string, stdout, stderr io.Writer, getenv func(string) str
 	// A local-path origin has no forge host, so no tool: gh.
 	forge := newForge(tool, dir, timing)
 	opt := app.MergeOptions{Top: flags.Arg(0), DryRun: *dryRun, Validate: *validate}
-	cleaner := app.NewCleanup(newCleanupForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout)
+	cleaner := app.NewCleanup(newCleanupForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout).WithoutVerdict()
 	if app.NewMergeStack(forge, clone, clone, cleaner, stdout).Run(opt) {
 		return 0
 	}
