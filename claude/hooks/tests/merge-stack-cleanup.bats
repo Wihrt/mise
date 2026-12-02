@@ -91,3 +91,20 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
   git rev-parse -q --verify refs/heads/fix >/dev/null || { echo "local branch fix gone"; return 1; }
   last_line "PASS"
 }
+
+@test "CLN-013 a stack branch without a local branch has only its remote branch tidied" {
+  git worktree remove --force "$BATS_TEST_TMPDIR/wt-a"
+  git branch -q -D feat/a
+
+  run harness merge-stack 2
+  [ "$(jq -r '.[] | select(.number == 2) | .state' "$GH_STATE/prs.json")" = MERGED ] || { echo "$output"; return 1; }
+  if origin_branch a; then echo "origin branch feat/a still there"; echo "$output"; return 1; fi
+  last_line "PASS"
+}
+
+@test "CLN-015 merge-stack prints a single verdict, the last line" {
+  run harness merge-stack 2
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(printf '%s\n' "$output" | grep -c '^PASS')" -eq 1 ] || { echo "$output"; return 1; }
+  last_line "PASS"
+}
