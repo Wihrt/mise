@@ -76,6 +76,7 @@ var usage = strings.Join([]string{
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
+	"       harness cleanup",
 }, "\n")
 
 // duration reads a Go duration from the environment, or returns the default.
@@ -88,6 +89,14 @@ func duration(getenv func(string) string, name string, def time.Duration) time.D
 
 // newForge builds the adapter of the forge tool that serves the clone.
 func newForge(tool, dir string, t domain.Timing) app.Forge {
+	if tool == "glab" {
+		return gitlab.NewForge(dir, t)
+	}
+	return github.NewForge(dir, t)
+}
+
+// newCleanupForge picks the forge of the cleanup; a local-path origin has no forge host, so no tool: gh.
+func newCleanupForge(tool, dir string, t domain.Timing) app.CleanupForge {
 	if tool == "glab" {
 		return gitlab.NewForge(dir, t)
 	}
@@ -123,7 +132,8 @@ func mergeStack(args []string, stdout, stderr io.Writer, getenv func(string) str
 	// A local-path origin has no forge host, so no tool: gh.
 	forge := newForge(tool, dir, timing)
 	opt := app.MergeOptions{Top: flags.Arg(0), DryRun: *dryRun, Validate: *validate}
-	if app.NewMergeStack(forge, clone, clone, stdout).Run(opt) {
+	cleaner := app.NewCleanup(newCleanupForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout)
+	if app.NewMergeStack(forge, clone, clone, cleaner, stdout).Run(opt) {
 		return 0
 	}
 	return 1
@@ -142,11 +152,7 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 		return 1
 	}
 	timing := domain.Timing{Timeout: time.Minute}
-	var forge app.CleanupForge = github.NewForge(dir, timing) // A local-path origin has no forge host, so no tool: gh.
-	if tool == "glab" {
-		forge = gitlab.NewForge(dir, timing)
-	}
-	if app.NewCleanup(forge, git.NewWorkspace(dir), dir, stdout).Run(args) {
+	if app.NewCleanup(newCleanupForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout).Run(args) {
 		return 0
 	}
 	return 1

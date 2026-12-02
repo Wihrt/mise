@@ -17,7 +17,7 @@ type fakeForge struct {
 	mainChecks domain.Checks
 	main       *string // commit of main, shared with fakeHistory
 	drift      string  // when set, the commit main ends on instead of the merged head
-	wasErr     error // what WasHead answers instead of looking
+	wasErr     error   // what WasHead answers instead of looking
 	calls      []string
 }
 
@@ -121,10 +121,51 @@ func threeHigh() (*fakeForge, *fakeHistory) {
 	return forge, history
 }
 
+// fakeCleaner records the branches it was asked to tidy.
+type fakeCleaner struct {
+	asked [][]string
+	fails bool
+}
+
+func (c *fakeCleaner) Run(branches []string) bool {
+	c.asked = append(c.asked, branches)
+	return !c.fails
+}
+
 func runStack(forge *fakeForge, history *fakeHistory, opt MergeOptions) (string, bool) {
+	out, ok, _ := runStackCleaning(forge, history, opt, &fakeCleaner{})
+	return out, ok
+}
+
+func runStackCleaning(forge *fakeForge, history *fakeHistory, opt MergeOptions, cleaner *fakeCleaner) (string, bool, *fakeCleaner) {
 	var out strings.Builder
-	ok := NewMergeStack(forge, history, history, &out).Run(opt)
-	return out.String(), ok
+	ok := NewMergeStack(forge, history, history, cleaner, &out).Run(opt)
+	return out.String(), ok, cleaner
+}
+
+func TestMergeStackCleansTheStackAfterPass(t *testing.T) {
+	forge, history := threeHigh()
+	out, ok, cleaner := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{})
+	if !ok || len(cleaner.asked) != 1 || strings.Join(cleaner.asked[0], ",") != "a,b,c" {
+		t.Fatalf("ok=%v asked=%v\n%s", ok, cleaner.asked, out)
+	}
+}
+
+func TestMergeStackSaysPassOnlyAfterCleanup(t *testing.T) {
+	forge, history := threeHigh()
+	out, ok, _ := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{fails: true})
+	if ok || !strings.HasSuffix(out, "FAIL stack merged, cleanup incomplete\n") || strings.Contains(out, "\nPASS") {
+		t.Fatalf("ok=%v\n%s", ok, out)
+	}
+}
+
+func TestMergeStackDoesNotCleanAfterFailure(t *testing.T) {
+	forge, history := threeHigh()
+	forge.mainChecks = domain.ChecksFail
+	_, ok, cleaner := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{})
+	if ok || len(cleaner.asked) != 0 {
+		t.Fatalf("ok=%v asked=%v", ok, cleaner.asked)
+	}
 }
 
 func wantLines(t *testing.T, out string, lines ...string) {
