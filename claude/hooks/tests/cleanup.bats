@@ -9,7 +9,6 @@ g() { git -c user.email=a@b -c user.name=a "$@"; }
 setup() {
   export GH_STATE=$BATS_TEST_TMPDIR/forge
   export PATH="$BATS_TEST_DIRNAME/fake-forge:$PATH"
-  export HARNESS_POLL_INTERVAL=10ms HARNESS_CHECKS_GRACE=0s HARNESS_CHECKS_TIMEOUT=5s
   mkdir -p "$GH_STATE"
   git init -q --bare -b main "$GH_STATE/origin.git"
   W=$BATS_TEST_TMPDIR/work
@@ -69,7 +68,7 @@ assert_kept() {
   g merge -q --squash feat/a
   g commit -q -m "feat: a (#1)"
   g push -q origin main
-  ! g merge-base --is-ancestor feat/a main
+  if git merge-base --is-ancestor feat/a main; then echo "feat/a is an ancestor of main: not a squash"; return 1; fi
   add_pr 1 feat/a MERGED 2026-12-01T10:00:00Z
 
   run harness cleanup
