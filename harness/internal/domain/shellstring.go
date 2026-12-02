@@ -51,6 +51,8 @@ const maxDepth = 6
 // flags is unknown: the word after it may be its value or the command, so both readings are
 // judged and either one launching a shell refuses. The cost is a rare false refusal, such as
 // `uv run --unknown-flag tool bash -c f` (the command `tool` has `bash -c` as arguments).
+// Not seen, and stated as limits in the spec: a quoted one-word command (`uv run 'bash -c x'`, `xargs 'sh -c x'`),
+// an interpreter that is not a shell (`python -c`, `node -e`), a launcher that is not in this table.
 // The value options come from the `--help` of uv, npm and npx, pnpm, yarn, bun and bunx (tmux,
 // watch, strace, make, screen from their manual); GNU parallel was not installed to check.
 var launchers = map[string]launcher{

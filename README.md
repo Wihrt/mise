@@ -121,7 +121,7 @@ après un changement de hook, relancez `mise bootstrap --update`
 que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
 la tentative de l'agent de le recompiler comprise.
 
-Les hooks de `claude/settings.json`, un par ligne. Avant chaque appel d'outil (`PreToolUse`) :
+Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `SessionStart`. Avant chaque appel d'outil (`PreToolUse`) :
 - `require-worktree` : refuse les éditions et les commits du checkout principal ;
 - `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
 - `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
