@@ -21,7 +21,7 @@ Le `lint` de CI et les hooks pre-commit étaient deux listes tenues à la main (
 
 - Un seul `renovate.json`, à la racine : Renovate ne lit sa config qu'à des chemins fixes depuis la racine (`lib/config/app-strings.ts`). Le hook Renovate n'existe donc que dans le `.pre-commit-config.yaml` de la racine.
 - Chaque service a son propre `.pre-commit-config.yaml` : prek cherche la config en remontant depuis le dossier courant et s'arrête à la première (`docs/reference/workspace.md`, Discovery). Le `lint` d'un service, lancé dans son dossier, ne lance donc que ses hooks.
-- Ce fichier vient d'un gabarit de service : les hooks `builtin` d'hygiène (sans `no-commit-to-branch`), puis un hook local par tâche `lint:*` du service. Pas de hook Renovate, pas de `lint:secrets` (historique git, racine), pas de `hook:commit-msg` ni de `test` pre-push (racine).
+- Ce fichier vient d'un gabarit de service : les hooks `builtin` d'hygiène (sans `no-commit-to-branch`), puis les hooks amont de typos, shellcheck et shfmt (décision du 2026-12-02), puis un hook local par autre tâche `lint:*` du service. Pas de hook Renovate, pas de `lint:secrets` (historique git, racine), pas de `hook:commit-msg` ni de `test` pre-push (racine).
 
 ## Approches
 

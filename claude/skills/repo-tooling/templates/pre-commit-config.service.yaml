@@ -1,7 +1,8 @@
 # Template for a monorepo service's own .pre-commit-config.yaml (skill repo-tooling, section Monorepo).
 # prek stops at the first config found going up, so a service lint runs only these hooks.
-# The Renovate hook, lint:secrets, hook:commit-msg, the MISE.md check and the pre-push test stay in the root config.
-# Add one local hook per lint:* task of the service mise.toml; lint-typos is the example.
+# The Renovate hook, gitleaks, editorconfig-checker, hook:commit-msg, the MISE.md check and the pre-push test stay in the root config.
+# typos, shellcheck and shfmt run through their upstream hooks (below); add one local `mise run` hook per other
+# lint:* task of the service mise.toml.
 default_stages: [pre-commit]
 repos:
   - repo: builtin
@@ -22,22 +23,19 @@ repos:
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
       - id: detect-private-key
-  - repo: local
+  # Upstream hooks of the tools' own repositories; each rev is a tag that Renovate bumps (:enablePreCommit).
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
     hooks:
-      - id: lint-typos
-        name: lint:typos
-        entry: mise run lint:typos
-        language: system
-        pass_filenames: false
-      - id: lint-shell
-        name: lint:shell
-        entry: mise run lint:shell
-        language: system
-        pass_filenames: false
-        files: ^mise-tasks/|\.sh$
-      - id: fmt-shell
-        name: fmt:shell
-        entry: mise run fmt:shell
-        language: system
-        pass_filenames: false
-        files: ^mise-tasks/|\.sh$
+      - id: typos
+        args: [--force-exclude]
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x, --source-path=.]
+  - repo: https://github.com/scop/pre-commit-shfmt
+    rev: v3.15.0-1
+    hooks:
+      - id: shfmt
+        args: [-i, "2", --write]

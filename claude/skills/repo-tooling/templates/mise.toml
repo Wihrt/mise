@@ -3,12 +3,8 @@
 # only compose others; every task that runs a command is a file under mise-tasks/ (ADR 0006).
 [tools]
 cocogitto = "7.0.0"
-editorconfig-checker = "4.0.2"
-gitleaks = "8.30.1"
 prek = "0.5.12"
-shellcheck = "0.11.0"
 shfmt = "3.14.1"
-typos = "1.52.2"
 # UV_PYTHON_PREFERENCE = "only-system" under [env] for a Python application: else uv picks its own Python over the pinned one.
 
 # fmt composes the formatters: add the formatter of the stack to it (a task file under mise-tasks/fmt/, then its name here).
