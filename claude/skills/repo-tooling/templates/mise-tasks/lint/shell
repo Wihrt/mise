@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Shellcheck the mise task files and the shell scripts (the shellcheck git hook)"
-set -euo pipefail
-git ls-files -z 'mise-tasks/*' '*.sh' | xargs -0 --no-run-if-empty shellcheck -x --source-path=. "$@"

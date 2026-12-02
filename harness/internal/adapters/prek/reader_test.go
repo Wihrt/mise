@@ -42,7 +42,7 @@ entry = "mise run lint"
 var (
 	yamlHooks = []tooling.Hook{
 		{Repo: "builtin", ID: "trailing-whitespace"},
-		{Repo: "https://github.com/renovatebot/pre-commit-hooks", ID: "renovate-config-validator"},
+		{Repo: "https://github.com/renovatebot/pre-commit-hooks", ID: "renovate-config-validator", Rev: "45.5.0"},
 		{Repo: "local", ID: "mise-lint", Entry: "mise run lint"},
 		{Repo: "local", ID: "second", Entry: "./x.sh"},
 	}
@@ -173,5 +173,51 @@ func TestDecodeStages(t *testing.T) {
 	hooks, err = Decode("prek.toml", []byte(tomlStages))
 	if err != nil || len(hooks) != 2 || !reflect.DeepEqual(hooks[0].Stages, []string{"manual"}) || !reflect.DeepEqual(hooks[1].Stages, []string{"pre-commit"}) {
 		t.Errorf("hooks = %v, %v", hooks, err)
+	}
+}
+
+func TestDecodeReadsWhatAHookSelects(t *testing.T) {
+	yaml := "files: ^top/\nexclude: {glob: [\"vendor/**\"]}\nrepos:\n  - repo: https://x/y\n    rev: v1.2.3\n    hooks:\n      - id: a\n        files: ^mise-tasks/\n        exclude: ^docs/\n        types: [text]\n        types_or: [shell, go]\n        exclude_types: [markdown]\n        always_run: true\n"
+	toml := "files = \"^top/\"\n[exclude]\nglob = [\"vendor/**\"]\n[[repos]]\nrepo = \"https://x/y\"\nrev = \"v1.2.3\"\n[[repos.hooks]]\nid = \"a\"\nfiles = \"^mise-tasks/\"\nexclude = \"^docs/\"\ntypes = [\"text\"]\ntypes_or = [\"shell\", \"go\"]\nexclude_types = [\"markdown\"]\nalways_run = true\n"
+	want := []tooling.Hook{{Repo: "https://x/y", ID: "a", Rev: "v1.2.3", Selection: tooling.Selection{
+		Include: []tooling.Pattern{tooling.RegexpPattern("^top/"), tooling.RegexpPattern("^mise-tasks/")},
+		Exclude: []tooling.Pattern{tooling.GlobPattern("vendor/**"), tooling.RegexpPattern("^docs/")},
+		Types:   []string{"text"}, TypesOr: []string{"shell", "go"}, ExcludeTypes: []string{"markdown"}, AlwaysRun: true,
+	}}}
+	for name, data := range map[string]string{"x.yaml": yaml, "prek.toml": toml} {
+		got, err := Decode(name, []byte(data))
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
+func TestDecodeReadsTheFormsOfAPattern(t *testing.T) {
+	tests := []struct {
+		files string
+		want  tooling.Pattern
+	}{
+		{`"^a/"`, tooling.RegexpPattern("^a/")},
+		{`{glob: "a/**"}`, tooling.GlobPattern("a/**")},
+		{`{glob: ["a/**", "b"]}`, tooling.GlobPattern("a/**", "b")},
+		{`["a", "b"]`, tooling.UnreadablePattern()},   // prek: invalid type: sequence
+		{`{regex: "a"}`, tooling.UnreadablePattern()}, // prek: unknown field `regex`
+		{`{glob: [1]}`, tooling.UnreadablePattern()},  // not strings
+		{`{glob: "a", x: "b"}`, tooling.UnreadablePattern()},
+		{`42`, tooling.UnreadablePattern()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.files, func(t *testing.T) {
+			data := "repos:\n  - repo: local\n    hooks:\n      - id: a\n        files: " + tt.files + "\n"
+			got, err := Decode("c.yaml", []byte(data))
+			if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Selection.Include, []tooling.Pattern{tt.want}) {
+				t.Errorf("%+v, %v", got, err)
+			}
+		})
+	}
+	// no files, or an empty one: no pattern
+	got, err := Decode("c.yaml", []byte("repos:\n  - repo: local\n    hooks:\n      - id: a\n        files: \"\"\n"))
+	if err != nil || got[0].Selection.Include != nil {
+		t.Errorf("%+v, %v", got, err)
 	}
 }

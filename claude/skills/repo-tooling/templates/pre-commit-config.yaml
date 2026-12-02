@@ -1,6 +1,8 @@
 # Template for .pre-commit-config.yaml: append missing hooks to an existing file,
 # keep every existing hook. Hooks run `mise run <task>`; no command logic here.
 # Every lint:* task of mise.toml has its hook here: `mise run lint` is `prek run --all-files`.
+# The tools with an upstream hook (typos, editorconfig-checker, shellcheck, shfmt) have no task; gitleaks has the
+# tasks lint:secrets-staged and lint:secrets (history).
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit]
 repos:
@@ -30,36 +32,42 @@ repos:
     hooks:
       - id: renovate-config-validator
         args: [--strict]
+  # Upstream hooks of the tools' own repositories (standardisation); each rev is a tag that Renovate bumps
+  # (:enablePreCommit). They install a prebuilt tool (a wheel) and need nothing on PATH. What has no such hook
+  # (gitleaks) stays a local `mise run` hook below: mise finds the pinned binary even when git runs the hook from
+  # a shell where mise is not activated.
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
+    hooks:
+      - id: typos
+        args: [--force-exclude]
+  - repo: https://github.com/editorconfig-checker/editorconfig-checker.python
+    rev: 3.11.1
+    hooks:
+      - id: editorconfig-checker
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x, --source-path=.]
+  - repo: https://github.com/scop/pre-commit-shfmt
+    rev: v3.15.0-1
+    hooks:
+      - id: shfmt
+        args: [-i, "2", --write]
   - repo: local
     hooks:
+      # gitleaks: the staged changes at each commit, the git history in CI (`mise run lint` has nothing staged).
+      - id: lint-secrets-staged
+        name: lint:secrets-staged
+        entry: mise run lint:secrets-staged
+        language: system
+        pass_filenames: false
       - id: lint-secrets
         name: lint:secrets
         entry: mise run lint:secrets
         language: system
         pass_filenames: false
-      - id: lint-typos
-        name: lint:typos
-        entry: mise run lint:typos
-        language: system
-        pass_filenames: false
-      - id: lint-editorconfig
-        name: lint:editorconfig
-        entry: mise run lint:editorconfig
-        language: system
-        pass_filenames: false
-      - id: lint-shell
-        name: lint:shell
-        entry: mise run lint:shell
-        language: system
-        pass_filenames: false
-        # The task files have no extension: select them by path.
-        files: ^mise-tasks/|\.sh$
-      - id: fmt-shell
-        name: fmt:shell
-        entry: mise run fmt:shell
-        language: system
-        pass_filenames: false
-        files: ^mise-tasks/|\.sh$
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg

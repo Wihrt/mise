@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 		Docs: "doc",
 	}
 	hooks := []tooling.Hook{
-		{Repo: "https://x/renovate", ID: "renovate-config-validator"},
+		{Repo: "https://x/renovate", ID: "renovate-config-validator", Rev: "v1.0.0"},
 		{Repo: "local", ID: "mise-lint-go", Entry: "mise run lint:go"},
 		{Repo: "local", ID: "mise-t", Entry: "mise run t"},
 	}
@@ -381,7 +382,7 @@ func TestAServiceIsNotJudgedOnTheRootsFiles(t *testing.T) {
 	var out strings.Builder
 	New(folderDecls{"r": root, "r/a": goDecl(allTests)}, tree, mise, prek, &out).Run("r")
 	for _, l := range strings.Split(out.String(), "\n") {
-		for _, row := range []string{"adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"} {
+		for _, row := range []string{"adr", "docs/README.md", "prek", "renovate", "legacy"} {
 			if strings.HasPrefix(l, "MISSING a/"+row) || strings.HasPrefix(l, "OK a/"+row) {
 				t.Errorf("the service is judged on %s: %q", row, l)
 			}
@@ -448,5 +449,64 @@ func TestOnlyTrackedSourcesOfMiseCount(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("output lacks %q:\n%s", w, got)
 		}
+	}
+}
+
+// shellWorld is the conforming repository with a task file that runs both tools, wired by a hook.
+func shellWorld() (fakeTree, fakeMise, fakePrek) {
+	tree, mise, prek := conforming()
+	tree.tracked = append(tree.tracked, "mise-tasks/lint/shell")
+	tree.files["mise-tasks/lint/shell"] = "shellcheck x\nshfmt x\n"
+	mise.cfg.Tools = append(mise.cfg.Tools,
+		tooling.Tool{Name: "shellcheck", Requested: "1.0.0", Resolved: "1.0.0", Installed: true},
+		tooling.Tool{Name: "shfmt", Requested: "1.0.0", Resolved: "1.0.0", Installed: true})
+	mise.cfg.Tasks["lint:shell"] = tooling.Task{Name: "lint:shell", Description: "d", File: "mise-tasks/lint/shell"}
+	prek.hooks = append(prek.hooks, tooling.Hook{Repo: "local", ID: "s", Entry: "mise run lint:shell"})
+	return tree, mise, prek
+}
+
+func TestShellRowReadsTheTrackedTaskFiles(t *testing.T) {
+	run := func(tree fakeTree, mise fakeMise, prek fakePrek) (int, string) {
+		var out strings.Builder
+		code := New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, &out).Run("repo")
+		return code, out.String()
+	}
+	tree, mise, prek := shellWorld()
+	if code, out := run(tree, mise, prek); code != 0 || !strings.Contains(out, "OK shell\n") {
+		t.Errorf("code %d:\n%s", code, out)
+	}
+
+	tree, mise, prek = shellWorld()
+	tree.readErr = map[string]error{"mise-tasks/lint/shell": errors.New("boom")}
+	if code, out := run(tree, mise, prek); code != 2 || !strings.Contains(out, "boom") {
+		t.Errorf("a task file that cannot be read: code %d:\n%s", code, out)
+	}
+
+	// a task file git does not track is not read, does not make the row due, and the task files row says so
+	tree, mise, prek = shellWorld()
+	tree.tracked = slices.DeleteFunc(tree.tracked, func(f string) bool { return f == "mise-tasks/lint/shell" })
+	tree.readErr = map[string]error{"mise-tasks/lint/shell": errors.New("must not be read")}
+	code, out := run(tree, mise, prek)
+	if code != 1 || strings.Contains(out, " shell") || !strings.Contains(out, "MISSING task files: mise-tasks/lint/shell is not tracked by git") {
+		t.Errorf("an untracked task file: code %d:\n%s", code, out)
+	}
+}
+
+func TestAServiceIsHeldToFixedRevisionsOnItsOwnHooks(t *testing.T) {
+	root := goDecl(allTests)
+	root.Layout = "monorepo"
+	run := func(serviceRev string) string {
+		tree, mise, _ := conforming()
+		tree.monorepo, tree.roots, tree.only = true, []string{"a"}, "r"
+		prek := fakePrek{found: true, hooks: []tooling.Hook{{Repo: "https://x/typos", ID: "typos", Rev: serviceRev}}}
+		var out strings.Builder
+		New(folderDecls{"r": root, "r/a": goDecl(allTests)}, tree, mise, prek, &out).Run("r")
+		return out.String()
+	}
+	if out := run("v1.0.0"); !strings.Contains(out, "OK a/hooks\n") {
+		t.Errorf("a fixed revision in a service:\n%s", out)
+	}
+	if out := run("main"); !strings.Contains(out, "MISSING a/hooks: https://x/typos is pinned to main, a moving revision") {
+		t.Errorf("a moving revision in a service:\n%s", out)
 	}
 }

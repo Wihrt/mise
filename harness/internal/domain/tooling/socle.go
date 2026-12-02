@@ -25,6 +25,7 @@ type Task struct {
 	Commands    bool     // `run` holds a command string
 	File        string   // the task file, relative to the folder, when the task is a file under it
 	Source      string   // the file that defines the task, relative to the folder; "" when it lies outside
+	Body        string   // the content of the task file, read for the rows that look at what a task runs
 	Params      []Param
 }
 
@@ -44,13 +45,16 @@ type MiseConfig struct {
 	Docs  string // the task documentation mise generates
 }
 
-// Hook is a prek hook: the repository it comes from ("builtin", "local" or a URL), its id and its entry,
-// and the git stages it runs in (empty: the default ones).
+// Hook is a prek hook: the repository it comes from ("builtin", "meta", "local" or a URL) with the revision it
+// is pinned to (an upstream repository only), its id and its entry, the git stages it runs in (empty: the
+// default ones) and what decides which files it runs on.
 type Hook struct {
-	Repo   string
-	ID     string
-	Entry  string
-	Stages []string
+	Repo      string
+	ID        string
+	Entry     string
+	Stages    []string
+	Rev       string
+	Selection Selection
 }
 
 // gitStages are the stages that run by themselves; `manual` and anything else only on request.
@@ -298,18 +302,46 @@ func HookTask(h Hook) (string, bool) {
 	return "", false
 }
 
-// LocalHooks: every local hook runs a mise task.
+// movingRevs are the names of a branch or a channel, not of a fixed revision. A moving major tag such as `v1`
+// is accepted: the audit does not know which tags move.
+var movingRevs = []string{"main", "master", "head", "develop", "trunk", "latest", "stable"}
+
+// moving reports a revision that names a branch or a channel (`main`, `refs/heads/x`).
+func moving(rev string) bool {
+	return strings.HasPrefix(rev, "refs/heads/") || slices.Contains(movingRevs, strings.ToLower(rev))
+}
+
+// Revisions are the problems of the upstream repositories of the hooks that are not pinned to a fixed
+// revision (a tag or a commit), one per repository, so that a run does not change under the repository.
+func Revisions(hooks []Hook) []string {
+	var problems []string
+	seen := map[string]bool{}
+	for _, h := range hooks {
+		if !h.upstream() || seen[h.Repo] {
+			continue
+		}
+		seen[h.Repo] = true
+		if h.Rev == "" {
+			problems = append(problems, h.Repo+" has no revision: pin a tag or a commit")
+		} else if moving(h.Rev) {
+			problems = append(problems, h.Repo+" is pinned to "+h.Rev+", a moving revision: pin a tag or a commit")
+		}
+	}
+	return problems
+}
+
+// LocalHooks: every local hook runs a mise task, and every upstream repository is pinned to a fixed revision.
 func LocalHooks(hooks []Hook) Line {
-	var bad []string
+	var bad, problems []string
 	for _, h := range hooks {
 		if _, ok := HookTask(h); h.Repo == "local" && !ok {
 			bad = append(bad, h.ID)
 		}
 	}
-	if len(bad) == 0 {
-		return verdict("hooks", nil)
+	if len(bad) > 0 {
+		problems = append(problems, "local hooks whose entry is not `mise run <task>`: "+strings.Join(bad, ", "))
 	}
-	return verdict("hooks", []string{"local hooks whose entry is not `mise run <task>`: " + strings.Join(bad, ", ")})
+	return verdict("hooks", append(problems, Revisions(hooks)...))
 }
 
 func validatesRenovate(h Hook) bool {
@@ -350,19 +382,24 @@ func Legacy(d Declaration, tracked []string) Line {
 // Socle is the lines of the socle after the declaration, in the order of the spec's table.
 func Socle(d Declaration, in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
-	return []Line{
+	lines := []Line{
 		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent, un([]string{"MISE.md"})),
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
+	}
+	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked, in.PrekPresent); required {
+		lines = append(lines, shell)
+	}
+	return append(lines,
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
 		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),
 		LocalHooks(in.Hooks),
 		Renovate(in.Tracked, un(renovateFile), in.Hooks),
 		Legacy(d, in.Tracked),
-	}
+	)
 }
 
 // OwnSources keeps the tools and tasks whose configuration file git tracks: a
@@ -411,19 +448,25 @@ func setOf(m map[string]string) map[string]bool {
 }
 
 // ServiceSocle is what a service of a monorepo is judged on besides its needs:
-// the mise configuration, the tools, the descriptions, the arguments and the task
-// files. The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
+// the mise configuration, the tools, the descriptions, the arguments, the task
+// files and the shell row (the service's own task files, its own prek configuration).
+// The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
 // legacy runners) belongs to the root: Renovate reads only the root configuration and
 // `mise generate task-docs` documents the tasks of the folder it runs in.
 func ServiceSocle(in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
-	return []Line{
+	lines := []Line{
 		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		verdict("tasks", undescribed(in.Mise.Tasks)),
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
 	}
+	lines = append(lines, verdict("hooks", Revisions(in.Hooks)))
+	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked, in.PrekPresent); required {
+		lines = append(lines, shell)
+	}
+	return lines
 }
 
 // withProblems adds problems to a line, which becomes MISSING if it was OK.
@@ -471,13 +514,18 @@ type SocleFacts struct {
 // through depends, depends_post and the task entries of run, transitively.
 // A task a script calls is not among them.
 func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool {
-	reached := map[string]bool{}
 	queue := []string{entry}
 	for _, h := range hooks {
 		if task, ok := HookTask(h); ok && h.Runs() {
 			queue = append(queue, task)
 		}
 	}
+	return reachFrom(queue, tasks)
+}
+
+// reachFrom are the tasks that run when the queued ones do, transitively.
+func reachFrom(queue []string, tasks map[string]Task) map[string]bool {
+	reached := map[string]bool{}
 	for len(queue) > 0 {
 		name := queue[0]
 		queue = queue[1:]
