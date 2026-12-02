@@ -126,7 +126,7 @@ Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hoo
 - `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
 - `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
 - `cluster-guard` : demande l'accord avant une écriture sur un cluster ou sur de l'infrastructure réelle ;
-- `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`) : lancer la commande directement, ou en faire une tâche mise ;
+- `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`, shell nu donné par un lanceur ou `xargs`, `sudo -s`/`-i`, `su -c`, `runuser -c`, `flock -c`, `env -S`, `npx -c`, `parallel` sans commande) : lancer la commande directement, ou en faire une tâche mise, et le refus dit l'alternative (`runuser -u USER -- CMD`, `sudo -u USER CMD`, `flock FICHIER CMD`, `mise exec -- CMD`) ;
 - `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
 - `search-hint` : rappelle Semble quand une recherche se lit comme une question.
 
