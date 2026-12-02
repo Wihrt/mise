@@ -190,7 +190,7 @@ func runsShellString(inv Invocation, depth int) bool {
 		return true
 	}
 	if depth == maxDepth {
-		return false
+		return true // launchers nested too deep to follow: refuse rather than guess
 	}
 	for _, command := range launched(name, l, inv.Words) {
 		// What a launcher starts reads what is fed to it, and a bare shell given by a launcher is a shell
