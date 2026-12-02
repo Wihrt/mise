@@ -87,6 +87,7 @@ Puis, dans cet ordre : `REMOVED worktree <chemin>`, `REMOVED branch <branche>`, 
 - Après `PASS` (et seulement : sur `FAIL`, « ne rien réparer, ne rien défaire »), il range les branches des PR/MR qu'il vient de fusionner, avec les mêmes règles, et imprime les mêmes lignes. Une branche de la pile sans branche locale : seule sa branche distante est traitée.
 - Si ce rangement échoue, la dernière ligne devient `FAIL stack merged, cleanup incomplete` ; la fusion, elle, est faite et prouvée (`TREE IDENTICAL`, `CHECKS PASS` restent imprimés au-dessus).
 - Lancé depuis le worktree de la pile, ce worktree est gardé (`KEPT … current directory`) ; les skills disent de lancer `merge-stack` depuis le worktree principal. *Décision de l'orchestrateur.*
+- Une pile qui vise une autre branche que la branche par défaut (FGL-011, `docs/superpowers/specs/2026-11-19-merge-stack-gitlab-design.md`) n'est pas rangée : son code n'a pas atteint la branche par défaut, chaque branche serait `NOT LANDED`, et FGL-011 exige que la sortie se termine par `PASS`. *Décision de l'orchestrateur, critère CLN-012.*
 
 ### Tests
 
@@ -208,3 +209,12 @@ Puis, dans cet ordre : `REMOVED worktree <chemin>`, `REMOVED branch <branche>`, 
   - le code de sortie est 0
 - **Frontière** : binaire `harness`, dépôt git réel, faux `glab`
 - Cas réel : `merge-stack` GitLab supprime la branche source (`should_remove_source_branch=true`, `harness/internal/adapters/gitlab/forge.go:238`).
+
+### CLN-012 — `merge-stack` vers une autre branche que la branche par défaut ne range rien et réussit
+- **Étant donné** une PR #1 de `fix` vers `dev`, `dev` n'étant la branche source d'aucune PR et `main` étant la branche par défaut (faux `gh`), `fix` avec son worktree, `merge-stack` lancé depuis le worktree principal
+- **Quand** `harness merge-stack 1` finit sa preuve
+- **Alors**
+  - le worktree et la branche locale de `fix` existent toujours
+  - la sortie se termine par `PASS`
+- **Frontière** : binaire `harness`, dépôt git réel, faux `gh`
+- Cas réel : FGL-011 (`docs/superpowers/specs/2026-11-19-merge-stack-gitlab-design.md`) ; avec le rangement sur toute pile, sa variante GitHub finissait par `FAIL stack merged, cleanup incomplete` (`NOT LANDED #1: merged into dev, not in main`), commit `e60eb5e`.
