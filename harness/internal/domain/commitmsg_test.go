@@ -120,6 +120,14 @@ func TestCommitMessage(t *testing.T) {
 		{"--no-fixup before --fixup does nothing", []string{"git", "commit", "--no-fixup", "--fixup", "HEAD~1", "-m", "docs: q"}, "", false},
 		{"--no-squash does not cancel --fixup", []string{"git", "commit", "--fixup", "HEAD", "--no-squash", "-m", "docs: q"}, "", false},
 		{"--no-fixup does not cancel --squash", []string{"git", "commit", "--squash", "HEAD", "--no-fixup", "-m", "docs: q"}, "", false},
+		// the value of -m is a word of the message, not an option (git records the subject `--no-message`)
+		{"-m --no-message -m", []string{"git", "commit", "-m", "--no-message", "-m", "docs: y"}, "--no-message", true},
+		{"--message --no-message", []string{"git", "commit", "--message", "--no-message", "-m", "docs: y"}, "--no-message", true},
+		{"-m x -m --no-message", []string{"git", "commit", "-m", "docs: x", "-m", "--no-message"}, "docs: x", true},
+		{"-m x --message --fixup=HEAD", []string{"git", "commit", "-m", "docs: x", "--message", "--fixup=HEAD"}, "docs: x", true},
+		{"-m --fixup HEAD is a message", []string{"git", "commit", "-m", "--fixup", "-m", "docs: y"}, "--fixup", true},
+		{"-am --no-message", []string{"git", "commit", "-am", "--no-message", "-m", "docs: y"}, "--no-message", true},
+		{"--message=--no-message", []string{"git", "commit", "--message=--no-message", "-m", "docs: y"}, "--no-message", true},
 		{"no arguments", []string{"git"}, "", false},
 	}
 	for _, tt := range tests {

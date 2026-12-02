@@ -30,9 +30,13 @@ const shortValueFlags = "FCcStu"
 // git records another one (a --fixup or --squash still in force): the hook cannot read it.
 func CommitMessage(inv Invocation) (string, bool) {
 	var msg string
-	var readable, seen, fixup, squash bool
+	var readable, seen, fixup, squash, skip bool // skip: the word is the value of the -m before it
 	args := inv.Args()
 	for n, arg := range args {
+		if skip {
+			skip = false
+			continue
+		}
 		if name, value, hasValue, ok := longOption(arg); ok {
 			switch name {
 			case "fixup":
@@ -46,6 +50,7 @@ func CommitMessage(inv Invocation) (string, bool) {
 			case "no-message":
 				msg, readable, seen = "", false, false
 			case "message":
+				skip = !hasValue
 				if !seen {
 					seen = true
 					if hasValue {
@@ -57,10 +62,12 @@ func CommitMessage(inv Invocation) (string, bool) {
 			}
 			continue
 		}
-		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") || seen {
+		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") {
 			continue
 		}
-		if m, found, takesNext := shortMessage(arg[1:]); found {
+		m, found, takesNext := shortMessage(arg[1:])
+		skip = found && takesNext
+		if found && !seen {
 			seen = true
 			if takesNext {
 				msg, readable = resolve(valueAfter(args, n))
