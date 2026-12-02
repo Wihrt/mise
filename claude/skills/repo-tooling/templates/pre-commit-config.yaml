@@ -1,8 +1,8 @@
 # Template for .pre-commit-config.yaml: append missing hooks to an existing file,
 # keep every existing hook. Hooks run `mise run <task>`; no command logic here.
 # Every lint:* task of mise.toml has its hook here: `mise run lint` is `prek run --all-files`.
-# The tools with an upstream hook (typos, editorconfig-checker, shellcheck, shfmt) have no task; gitleaks has its
-# hook (staged changes) and lint:secrets (history).
+# The tools with an upstream hook (typos, editorconfig-checker, shellcheck, shfmt) have no task; gitleaks has the
+# tasks lint:secrets-staged and lint:secrets (history).
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit]
 repos:
@@ -33,16 +33,9 @@ repos:
       - id: renovate-config-validator
         args: [--strict]
   # Upstream hooks of the tools' own repositories (standardisation); each rev is a tag that Renovate bumps
-  # (:enablePreCommit). They install a prebuilt tool (a wheel) or run the pinned one (`-system`): nothing is built from
-  # source. What has no upstream hook stays a local `mise run` hook below.
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
-    hooks:
-      # gitleaks-system runs the `gitleaks` of PATH (the version mise pins), on the staged changes
-      # (`gitleaks git --pre-commit --redact --staged --verbose`); `gitleaks` itself would build it from source.
-      # The -system manifest does not set pass_filenames: false, and gitleaks takes at most one argument.
-      - id: gitleaks-system
-        pass_filenames: false
+  # (:enablePreCommit). They install a prebuilt tool (a wheel) and need nothing on PATH. What has no such hook
+  # (gitleaks) stays a local `mise run` hook below: mise finds the pinned binary even when git runs the hook from
+  # a shell where mise is not activated.
   - repo: https://github.com/crate-ci/typos
     rev: v1.53.0
     hooks:
@@ -64,7 +57,12 @@ repos:
         args: [-i, "2", --write]
   - repo: local
     hooks:
-      # The history scan the staged hook does not do: CI runs `mise run lint` on a tree with nothing staged.
+      # gitleaks: the staged changes at each commit, the git history in CI (`mise run lint` has nothing staged).
+      - id: lint-secrets-staged
+        name: lint:secrets-staged
+        entry: mise run lint:secrets-staged
+        language: system
+        pass_filenames: false
       - id: lint-secrets
         name: lint:secrets
         entry: mise run lint:secrets
