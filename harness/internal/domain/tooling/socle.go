@@ -421,19 +421,24 @@ func setOf(m map[string]string) map[string]bool {
 }
 
 // ServiceSocle is what a service of a monorepo is judged on besides its needs:
-// the mise configuration, the tools, the descriptions, the arguments and the task
-// files. The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
+// the mise configuration, the tools, the descriptions, the arguments, the task
+// files and the shell row (the service's own task files, its own prek configuration).
+// The rest of the socle (MISE.md, adr, docs/README.md, prek, hooks, Renovate,
 // legacy runners) belongs to the root: Renovate reads only the root configuration and
 // `mise generate task-docs` documents the tasks of the folder it runs in.
 func ServiceSocle(in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
-	return []Line{
+	lines := []Line{
 		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		verdict("tasks", undescribed(in.Mise.Tasks)),
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
 	}
+	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked); required {
+		lines = append(lines, shell)
+	}
+	return lines
 }
 
 // withProblems adds problems to a line, which becomes MISSING if it was OK.

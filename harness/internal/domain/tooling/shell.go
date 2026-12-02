@@ -13,29 +13,45 @@ var shellTools = []string{"shellcheck", "shfmt"}
 // keeps the hook away from the task files.
 var anyFile = []string{"file", "text", "executable", "shell", "bash", "sh"}
 
-// Shell: when a task of the folder is a file git tracks, shellcheck and shfmt are in [tools] and a hook
-// that runs by itself and selects the task files reaches, through `mise run <task>`, a task whose file
-// names each of them. The audit runs neither tool: it checks that they are wired, textually. Only local
-// hooks are followed; an upstream shellcheck or shfmt hook is not. A monorepo is judged at the root, like
-// the hooks and prek rows. The exact version of a pin is the business of the tools row.
+// Shell: when a task of the folder is a file git tracks, each of shellcheck and shfmt is run by a hook of the
+// folder's own prek configuration that runs by itself and selects the task files. Two ways serve a tool: a
+// local hook that reaches, through `mise run <task>`, a task whose file names the tool (the tool must then be
+// in [tools]), or an upstream hook whose id is the tool (it brings its own binary: no pin required). The audit
+// runs neither tool: it checks that they are wired, textually. Every folder of a monorepo is judged on its own
+// tasks and hooks. The exact version of a pin is the business of the tools row.
 //
-// A repository without task files has no such requirement: it gets no row.
+// A folder without task files has no such requirement: it gets no row.
 func Shell(tools []Tool, tasks map[string]Task, hooks []Hook, tracked []string) (Line, bool) {
 	files := taskFiles(tasks, tracked)
 	if len(files) == 0 {
 		return Line{}, false
 	}
 	selecting, problems := selectingHooks(hooks, files)
-	reached := reachFrom(hookTasks(selecting), tasks)
+	var local []Hook
+	for _, h := range selecting {
+		if _, ok := HookTask(h); ok {
+			local = append(local, h)
+		}
+	}
+	reached := reachFrom(hookTasks(local), tasks)
 	for _, tool := range shellTools {
 		switch {
+		case servedUpstream(selecting, tool):
+		case !runsTool(tasks, reached, tool):
+			problems = append(problems, "no hook that selects the task files runs "+tool+" (a local `mise run <task>` hook or the upstream hook "+tool+" is expected)")
 		case !hasTool(tools, tool):
 			problems = append(problems, tool+" is not in [tools]")
-		case !runsTool(tasks, reached, tool):
-			problems = append(problems, "no hook that selects the task files runs a task that runs "+tool+" (a local `mise run <task>` hook is expected)")
 		}
 	}
 	return verdict("shell", problems), true
+}
+
+// upstream reports a hook of a repository other than the one of the project.
+func (h Hook) upstream() bool { return h.Repo != "local" && h.Repo != "builtin" }
+
+// servedUpstream tells whether one of the hooks is the upstream hook of the tool.
+func servedUpstream(hooks []Hook, tool string) bool {
+	return slices.ContainsFunc(hooks, func(h Hook) bool { return h.upstream() && h.ID == tool && h.Runs() })
 }
 
 // taskFiles are the files of the tasks of the folder that git tracks.
@@ -65,7 +81,7 @@ func hookTasks(hooks []Hook) []string {
 // Python expressions of prek, and a hook is not guessed at when it fails to compile.
 func selectingHooks(hooks []Hook, files []string) (kept []Hook, problems []string) {
 	for _, h := range hooks {
-		if _, ok := HookTask(h); !ok {
+		if _, ok := HookTask(h); !ok && (!h.upstream() || !slices.Contains(shellTools, h.ID)) {
 			continue
 		}
 		selects, readable := h.Selects(files)

@@ -495,9 +495,10 @@ func TestTaskFiles(t *testing.T) {
 }
 
 func TestServiceSocle(t *testing.T) {
-	task := Task{Description: "d", File: "mise-tasks/x"}
+	task := Task{Description: "d", File: "mise-tasks/x", Body: "shellcheck x\nshfmt x\n"}
 	facts := SocleFacts{
-		Mise:        MiseConfig{Tools: []Tool{{"jq", "1.8.2", "1.8.2", true, ""}}, Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}, Docs: "doc"},
+		Hooks:       []Hook{{Repo: "local", ID: "s", Entry: "mise run setup"}},
+		Mise:        MiseConfig{Tools: []Tool{{"jq", "1.8.2", "1.8.2", true, ""}, {"shellcheck", "1.0.0", "1.0.0", true, ""}, {"shfmt", "1.0.0", "1.0.0", true, ""}}, Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}, Docs: "doc"},
 		MisePresent: true, Tracked: []string{"mise-tasks/x"},
 	}
 	var names []string
@@ -507,7 +508,7 @@ func TestServiceSocle(t *testing.T) {
 			t.Errorf("%v", l)
 		}
 	}
-	if want := []string{"mise.toml", "tools", "tasks", "arguments", "task files"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "shell"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("rows = %v, want %v", names, want)
 	}
 	// Nothing of the root's rows is judged: no MISE.md, adr, README, prek, hooks, Renovate, legacy files.

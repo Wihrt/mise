@@ -40,7 +40,7 @@ func TestShell(t *testing.T) {
 	loose := []Tool{pinned[0], {Name: "shfmt", Requested: "latest", Resolved: "latest"}}
 	lineIs(t, shell(loose, tasks(body), hook, files), OK, "shell")
 	lineIs(t, shell(pinned, tasks("shfmt -d .\n"), hook, files), Missing, "shell",
-		"no hook that selects the task files runs a task that runs shellcheck", "`mise run <task>`")
+		"no hook that selects the task files runs shellcheck", "`mise run <task>`")
 	lineIs(t, shell(pinned, tasks("# shellcheck\nshfmt .\nmyshellcheck x\nshellcheck-x y\n"), hook, files), Missing, "shell", "runs shellcheck")
 	lineIs(t, shell(pinned, tasks("  shellcheck x\nshfmt x"), hook, files), OK, "shell")
 	manual := []Hook{{Repo: "local", ID: "s", Entry: "mise run lint:shell", Stages: []string{"manual"}}}
@@ -95,10 +95,61 @@ func TestSocleHasTheShellRowAfterTaskFiles(t *testing.T) {
 	}
 }
 
-func TestServiceSocleHasNoShellRow(t *testing.T) {
-	for _, l := range ServiceSocle(SocleFacts{Mise: MiseConfig{Tasks: map[string]Task{"x": {File: "mise-tasks/x"}}}, Tracked: []string{"mise-tasks/x"}}) {
-		if l.Requirement == "shell" {
-			t.Errorf("a service is judged on shell: the hooks live at the root")
+func TestServiceSocleJudgesItsOwnShellRow(t *testing.T) {
+	facts := func(files ...string) SocleFacts {
+		tasks := map[string]Task{}
+		for _, f := range files {
+			tasks[f] = Task{Name: f, File: f}
 		}
+		return SocleFacts{Mise: MiseConfig{Tasks: tasks}, Tracked: files}
 	}
+	row := func(in SocleFacts) (Line, bool) {
+		for _, l := range ServiceSocle(in) {
+			if l.Requirement == "shell" {
+				return l, true
+			}
+		}
+		return Line{}, false
+	}
+	if l, ok := row(facts("mise-tasks/x")); !ok || l.Kind != Missing {
+		t.Errorf("a service with task files and no wiring: %v %v", l, ok)
+	}
+	if _, ok := row(facts()); ok {
+		t.Error("a service without task files is judged on shell")
+	}
+}
+
+func TestShellUpstreamHooks(t *testing.T) {
+	tasks := map[string]Task{"lint:shell": {Name: "lint:shell", File: "mise-tasks/x", Body: "shfmt -d .\n"}}
+	files := []string{"mise-tasks/x"}
+	local := Hook{Repo: "local", ID: "l", Entry: "mise run lint:shell"}
+	check := Hook{Repo: "https://x/shellcheck-py", ID: "shellcheck", Types: []string{"shell"}}
+	shfmtPin := []Tool{{Name: "shfmt", Requested: "1.0.0", Resolved: "1.0.0", Installed: true}}
+
+	// shellcheck by the upstream hook (no pin), shfmt by a local task (pinned)
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, check}, files), OK, "shell")
+	// the pin of a tool served by a local hook is still required
+	lineIs(t, shell(nil, tasks, []Hook{local, check}, files), Missing, "shell", "shfmt is not in [tools]")
+	// a local hook that is only named shellcheck is not upstream
+	named := Hook{Repo: "local", ID: "shellcheck", Entry: "./x"}
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, named}, files), Missing, "shell", "runs shellcheck")
+	// the upstream hook must run by itself and select the task files
+	manual := check
+	manual.Stages = []string{"manual"}
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, manual}, files), Missing, "shell", "runs shellcheck")
+	python := check
+	python.Types = []string{"python"}
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, python}, files), Missing, "shell", "runs shellcheck")
+	unreadable := check
+	unreadable.Files = "(?!x)"
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, unreadable}, files), Missing, "shell", "the files pattern of hook shellcheck cannot be read")
+	// an upstream hook of another id serves nothing
+	other := check
+	other.ID = "shellharden"
+	lineIs(t, shell(shfmtPin, tasks, []Hook{local, other}, files), Missing, "shell", "runs shellcheck")
+	// upstream hooks serve both tools, with no [tools] entry at all
+	both := []Hook{check, {Repo: "https://x/shfmt", ID: "shfmt", Types: []string{"shell"}}}
+	lineIs(t, shell(nil, tasks, both, files), OK, "shell")
+	builtin := Hook{Repo: "builtin", ID: "shellcheck"}
+	lineIs(t, shell(nil, tasks, []Hook{builtin}, files), Missing, "shell")
 }
