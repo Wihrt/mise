@@ -310,9 +310,7 @@ func launched(name string, l launcher, words []string) [][]string {
 			}
 			continue
 		}
-		if len(rest) > 0 {
-			commands = append(commands, rest)
-		}
+		commands = append(commands, rest)
 	}
 	return commands
 }
@@ -328,19 +326,16 @@ func informational(words []string) bool {
 // options (`-C dir`, `-c k=v`); any other git command starts no command (`git log sh` is a ref).
 func gitLaunched(rest []string) [][]string {
 	rest = skipOptions(rest, wrapper{valueFlags: []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace"}})
-	if len(rest) < 2 {
-		return nil
-	}
-	sub, rest := rest[0], rest[1:]
-	if sub == "submodule" {
-		rest = skipOptions(rest, wrapper{})
-		if len(rest) < 2 || rest[0] != "foreach" {
-			return nil
+	switch word(rest, 0) {
+	case "submodule":
+		rest = skipOptions(rest[1:], wrapper{})
+		if word(rest, 0) == "foreach" {
+			return [][]string{skipOptions(rest[1:], wrapper{})}
 		}
-		return [][]string{skipOptions(rest[1:], wrapper{})}
-	}
-	if sub == "bisect" && rest[0] == "run" {
-		return [][]string{rest[1:]}
+	case "bisect":
+		if word(rest, 1) == "run" {
+			return [][]string{rest[2:]}
+		}
 	}
 	return nil
 }
@@ -460,4 +455,12 @@ func readsAString(args []string, fed bool) bool {
 		skip = optionNames(arg)
 	}
 	return fed
+}
+
+// word is words[i], or the empty string past the end: git's sub-command lines are short and often incomplete.
+func word(words []string, i int) string {
+	if i < len(words) {
+		return words[i]
+	}
+	return ""
 }

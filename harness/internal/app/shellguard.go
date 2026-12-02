@@ -12,8 +12,7 @@ type ShellGuard struct {
 func NewShellGuard(parser CommandParser) *ShellGuard { return &ShellGuard{parser: parser} }
 
 // first is the sentence every refusal starts with: what is refused, and the two ways out.
-const first = "A shell launched to run a string (bash -c, sh -c, eval, a script piped to sh) is refused: the guards cannot read it. " +
-	"Run the command directly, or make it a mise task (a task of mise.toml) and run that. "
+const first = "A shell launched to run a string (bash -c, sh -c, eval, a script piped to sh) is refused: the guards cannot read it. Run the command directly, or make it a mise task (a task of mise.toml) and run that. "
 
 // hints say, for each form of launch, what to do instead.
 var hints = map[domain.ShellKind]string{
