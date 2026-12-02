@@ -15,6 +15,9 @@ type Invocation struct {
 	// Stdin is true when the command reads what a pipe, a redirection or a
 	// here-document gives it.
 	Stdin bool
+	// Via names the wrapper that made up the shell the words start with (`sudo -s`, `flock -c`) or that
+	// feeds them (`xargs`), after Unwrap; the reason of a refusal depends on it.
+	Via string
 }
 
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
@@ -23,8 +26,8 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // nohup, timeout, rtk, mise exec --, xargs...), so that the program really run
 // comes first. Every guard reads commands through it.
 func (i Invocation) Unwrap() Invocation {
-	words, fed := peelFed(i.Words)
-	return Invocation{Words: words, Scope: i.Scope, Stdin: i.Stdin || fed}
+	words, fed, via := peelFed(i.Words)
+	return Invocation{Words: words, Scope: i.Scope, Stdin: i.Stdin || fed, Via: via}
 }
 
 // Name is the base name of the program (`/usr/bin/git` is `git`), or "" for an empty invocation.

@@ -589,3 +589,50 @@ func TestReadsAStringSkipsTheNamesOfTheOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestShellRefusalKind(t *testing.T) {
+	tests := []struct {
+		command string
+		stdin   bool
+		want    ShellKind
+	}{
+		{"bash -c x", false, KindString},
+		{"sh -s", false, KindString},
+		{"npx -c x", false, KindString},
+		{"npm exec --call x", false, KindString},
+		{"uv run bash -c x", false, KindString},
+		{"env -S bash -c x", false, KindString},
+		{"eval x", false, KindEval},
+		{"env eval x", false, KindEval},
+		{"su -c x", false, KindUser},
+		{"su - user -c x", false, KindUser},
+		{"script -qc x /dev/null", false, KindUser},
+		{"runuser -l u -c x", false, KindUser},
+		{"runuser u -c x", false, KindUser},
+		{"sudo -s", false, KindSudoShell},
+		{"sudo -i ls", false, KindSudoShell},
+		{"sudo -iu postgres psql", false, KindSudoShell},
+		{"flock /l -c make", false, KindFlock},
+		{"flock -c make /l", false, KindFlock},
+		{"xargs sh -c x", false, KindLoop},
+		{"xargs bash", false, KindLoop},
+		{"find . -exec sh -c x ;", false, KindLoop},
+		{"find . -exec bash ;", false, KindLoop},
+		{"uv run bash", false, KindBare},
+		{"npx sh", false, KindBare},
+		{"uv run -- uv run bash", false, KindBare},
+		{"bash", true, KindPipe},
+		{"sh -l", true, KindPipe},
+		{"bash script.sh", true, ""},
+		{"ls", false, ""},
+		{"flock /l ls", false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			got, found := ShellRefusal(Invocation{Words: strings.Fields(tt.command), Stdin: tt.stdin})
+			if found != (tt.want != "") || got != tt.want {
+				t.Errorf("ShellRefusal(%q) = %q, %v; want %q", tt.command, got, found, tt.want)
+			}
+		})
+	}
+}

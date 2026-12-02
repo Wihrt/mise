@@ -48,9 +48,9 @@ var wrappers = map[string]wrapper{
 func program(word string) string { return filepath.Base(strings.TrimPrefix(word, "\\")) }
 
 // peelFed drops the leading NAME=value words and wrappers, with their options, and tells whether
-// xargs was among them: it feeds its input to the command.
-func peelFed(words []string) ([]string, bool) {
-	fed := false
+// xargs was among them (it feeds its input to the command), and which wrapper made up the shell
+// the words now start with (`sudo -s`, `flock -c`) or fed it (`xargs`).
+func peelFed(words []string) (peeled []string, fed bool, via string) {
 	wrapped := false // a wrapper was peeled: a `--` that follows ends its options
 	for len(words) > 0 {
 		if wrapped && words[0] == "--" {
@@ -65,8 +65,8 @@ func peelFed(words []string) ([]string, bool) {
 			words, wrapped = split, true
 			continue
 		}
-		if shell, ok := shellOf(words); ok {
-			words, wrapped = shell, true
+		if shell, by, ok := shellOf(words); ok {
+			words, wrapped, via = shell, true, by
 			continue
 		}
 		if rest, ok := peelMiseExec(words); ok {
@@ -75,28 +75,30 @@ func peelFed(words []string) ([]string, bool) {
 		}
 		w, ok := wrappers[program(words[0])]
 		if !ok {
-			return append([]string{strings.TrimPrefix(words[0], "\\")}, words[1:]...), fed
+			return append([]string{strings.TrimPrefix(words[0], "\\")}, words[1:]...), fed, via
 		}
 		wrapped = true
-		fed = fed || program(words[0]) == "xargs"
+		if program(words[0]) == "xargs" {
+			fed, via = true, "xargs"
+		}
 		words = skipOptions(words[1:], w)
 		if len(words) > 0 && slices.Contains(w.passes, words[0]) {
 			words = words[1:]
 		}
 	}
-	return words, fed
+	return words, fed, via
 }
 
 // shellOf reads the wrappers that run a shell: `flock -c "x" file` is `sh -c x`, and so is `sudo -s x` or
 // `sudo -i x`; a bare `sudo -s` or `sudo -i` is a shell that reads its input, `sh -s`.
-func shellOf(words []string) ([]string, bool) {
+func shellOf(words []string) (shell []string, by string, ok bool) {
 	switch program(words[0]) {
 	case "flock":
-		return flockCommand(words)
+		shell, ok = flockCommand(words)
 	case "sudo":
-		return sudoShell(words)
+		shell, ok = sudoShell(words)
 	}
-	return nil, false
+	return shell, program(words[0]), ok
 }
 
 // flockCommand reads flock's own -c/--command, which passes a single command to a shell: it can stand

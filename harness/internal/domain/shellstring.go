@@ -157,6 +157,21 @@ var launchers = map[string]launcher{
 	"screen": {valueFlags: []string{"-S", "-dmS", "-t", "-c", "-p", "-h", "-s", "-T", "-e", "-Logfile", "-d", "-D", "-r", "-R", "-x"}, flags: []string{"-m", "-U", "-A", "-O", "-l", "-L", "-ls", "-list", "-wipe", "-dm"}},
 }
 
+// ShellKind says which form of shell launch was found, so that the refusal can say what to do instead.
+type ShellKind string
+
+// The forms of shell launch the guard refuses.
+const (
+	KindString    ShellKind = "string"     // bash -c x, npx -c x, a shell run with -c or -s
+	KindEval      ShellKind = "eval"       // eval "..."
+	KindUser      ShellKind = "user"       // su -c, script -c, runuser -c
+	KindSudoShell ShellKind = "sudo-shell" // sudo -s, sudo -i
+	KindFlock     ShellKind = "flock"      // flock -c
+	KindLoop      ShellKind = "loop"       // xargs sh -c, find -exec sh -c
+	KindBare      ShellKind = "bare"       // a bare shell handed by a launcher (uv run bash)
+	KindPipe      ShellKind = "pipe"       // curl ... | sh, bash < file, a here-document
+)
+
 // RunsShellString reports an invocation that makes a shell execute a string or a
 // script it reads on its input: `eval`, a shell with -c or -s, a shell that a
 // pipe, a redirection or a here-document feeds and that runs no script file, `su -c`,
@@ -165,42 +180,78 @@ var launchers = map[string]launcher{
 // `uv run -- uv run -- bash -c x` and `echo x | find . -exec bash ;` are found).
 // What runs in another environment (`docker exec`, `kubectl exec`, `ssh`) and the words of
 // any other program (`echo bash -c x`) are not.
-func RunsShellString(inv Invocation) bool { return runsShellString(inv, 0) }
+func RunsShellString(inv Invocation) bool {
+	_, found := ShellRefusal(inv)
+	return found
+}
 
-func runsShellString(inv Invocation, depth int) bool {
+// ShellRefusal is RunsShellString with the form of the launch it found.
+func ShellRefusal(inv Invocation) (ShellKind, bool) { return refusal(inv, 0) }
+
+func refusal(inv Invocation, depth int) (ShellKind, bool) {
 	inv = inv.Unwrap()
-	fed := inv.Stdin
 	name := inv.Name()
 	if name == "eval" {
-		return true
+		return KindEval, true
 	}
 	if slices.Contains(otherEnvironment, name) {
-		return false
+		return "", false
 	}
 	if isShell(name) {
-		return readsAString(inv.Args(), fed)
+		return shellKind(inv, depth)
 	}
 	if slices.Contains(stringRunners, name) && hasCommandOption(inv.Args()) {
-		return true
+		return KindUser, true
 	}
 	l, ok := launchers[name]
 	if !ok {
-		return false
+		return "", false
 	}
 	if hasCallOption(name, l, inv.Words) {
-		return true
+		if name == "runuser" {
+			return KindUser, true
+		}
+		return KindString, true
 	}
 	if depth == maxDepth {
-		return true // launchers nested too deep to follow: refuse rather than guess
+		return KindString, true // launchers nested too deep to follow: refuse rather than guess
 	}
 	for _, command := range launched(name, l, inv.Words) {
 		// What a launcher starts reads what is fed to it, and a bare shell given by a launcher is a shell
 		// that runs what it reads.
-		if runsShellString(Invocation{Words: command, Stdin: true}, depth+1) {
-			return true
+		if kind, found := refusal(Invocation{Words: command, Stdin: true}, depth+1); found {
+			if name == "find" && (kind == KindString || kind == KindBare) {
+				kind = KindLoop
+			}
+			return kind, true
 		}
 	}
-	return false
+	return "", false
+}
+
+// shellKind judges a shell: with -c or -s it runs a string; fed without a script it runs what it reads.
+func shellKind(inv Invocation, depth int) (ShellKind, bool) {
+	if readsAString(inv.Args(), false) {
+		switch inv.Via {
+		case "sudo":
+			return KindSudoShell, true
+		case "flock":
+			return KindFlock, true
+		case "xargs":
+			return KindLoop, true
+		}
+		return KindString, true
+	}
+	if !readsAString(inv.Args(), inv.Stdin) {
+		return "", false
+	}
+	if inv.Via == "xargs" {
+		return KindLoop, true
+	}
+	if depth > 0 {
+		return KindBare, true
+	}
+	return KindPipe, true
 }
 
 // hasCallOption reports an option of the launcher, before the command it starts, whose value is run
