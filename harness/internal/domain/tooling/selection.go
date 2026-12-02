@@ -94,7 +94,7 @@ func globRe(glob string) (*regexp.Regexp, bool) {
 		if token == "\\" || token == "[" {
 			ok = false // a trailing backslash, an unclosed class
 		}
-		if len(token) > 1 && token[0] == '\\' {
+		if token[0] == '\\' {
 			return regexp.QuoteMeta(token[1:])
 		}
 		if len(token) > 1 && token[0] == '[' {
