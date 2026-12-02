@@ -24,52 +24,71 @@ func ToolingOrDocs(message string) bool {
 const shortValueFlags = "FCcStu"
 
 // CommitMessage is the message given to a `git commit` by its first -m, written
-// `-m x`, `-mx`, `-am x`, `--message x` or `--message=x`. It is false when the
-// command gives none (-F, an editor, --amend alone), or when git records another one (--fixup, --squash): the hook cannot read it.
+// `-m x`, `-mx`, `-am x`, `--message x` or `--message=x`, as git reads the options in order: a
+// later --no-message forgets what came before, a later --no-fixup or --no-squash cancels an earlier
+// --fixup or --squash. It is false when the command gives none (-F, an editor, --amend alone), or when
+// git records another one (a --fixup or --squash still in force): the hook cannot read it.
 func CommitMessage(inv Invocation) (string, bool) {
+	var msg string
+	var readable, seen, fixup, squash bool
 	args := inv.Args()
-	for _, arg := range args {
-		if name, _, _, ok := longOption(arg); ok && (name == "fixup" || name == "squash") {
-			return "", false // git records `fixup! <subject>`, not the message given
-		}
-	}
 	for n, arg := range args {
-		if name, value, hasValue, ok := longOption(arg); ok && name == "message" {
-			if hasValue {
-				return resolve(value, true)
+		if name, value, hasValue, ok := longOption(arg); ok {
+			switch name {
+			case "fixup":
+				fixup = true
+			case "squash":
+				squash = true
+			case "no-fixup":
+				fixup = false
+			case "no-squash":
+				squash = false
+			case "no-message":
+				msg, readable, seen = "", false, false
+			case "message":
+				if !seen {
+					seen = true
+					if hasValue {
+						msg, readable = resolve(value, true)
+					} else {
+						msg, readable = resolve(valueAfter(args, n))
+					}
+				}
 			}
-			return resolve(valueAfter(args, n))
-		}
-		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") {
 			continue
 		}
-		if msg, found, takesNext := shortMessage(arg[1:]); found {
+		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") || seen {
+			continue
+		}
+		if m, found, takesNext := shortMessage(arg[1:]); found {
+			seen = true
 			if takesNext {
-				return resolve(valueAfter(args, n))
+				msg, readable = resolve(valueAfter(args, n))
+			} else {
+				msg, readable = resolve(m, true)
 			}
-			return resolve(msg, true)
 		}
 	}
-	return "", false
+	if fixup || squash {
+		return "", false // git records `fixup! <subject>`, not the message given
+	}
+	return msg, readable
 }
 
-// commitLongOptions are the long options of `git commit` (git 2.43, `git commit --git-completion-helper`
-// and the hidden ones), each also with its `no-` form.
-var commitLongOptions = func() []string {
-	names := []string{
-		"quiet", "verbose", "file", "author", "date", "message", "reedit-message", "reuse-message", "fixup", "squash",
-		"reset-author", "trailer", "signoff", "template", "edit", "cleanup", "status", "gpg-sign", "all", "include",
-		"interactive", "patch", "only", "verify", "dry-run", "short", "branch", "ahead-behind", "porcelain", "long",
-		"null", "amend", "post-rewrite", "untracked-files", "pathspec-from-file", "pathspec-file-nul",
-		"allow-empty", "allow-empty-message", "no-verify",
-	}
-	for _, n := range slices.Clone(names) {
-		if !strings.HasPrefix(n, "no-") {
-			names = append(names, "no-"+n)
-		}
-	}
-	return names
-}()
+// commitLongOptions are the long options of `git commit` (git 2.43: `git commit --git-completion-helper`,
+// plus the hidden --allow-empty ones), the negated forms as git lists them: there is no --no-trailer.
+var commitLongOptions = []string{
+	"quiet", "verbose", "file", "author", "date", "message", "reedit-message", "reuse-message", "fixup", "squash",
+	"reset-author", "trailer", "signoff", "template", "edit", "cleanup", "status", "gpg-sign", "all", "include",
+	"interactive", "patch", "only", "no-verify", "dry-run", "short", "branch", "ahead-behind", "porcelain", "long",
+	"null", "amend", "no-post-rewrite", "untracked-files", "pathspec-from-file", "pathspec-file-nul", "verify",
+	"post-rewrite", "allow-empty", "allow-empty-message",
+	"no-quiet", "no-verbose", "no-file", "no-author", "no-date", "no-message", "no-reedit-message", "no-reuse-message",
+	"no-fixup", "no-squash", "no-reset-author", "no-signoff", "no-template", "no-edit", "no-cleanup", "no-status",
+	"no-gpg-sign", "no-all", "no-include", "no-interactive", "no-patch", "no-only", "no-dry-run", "no-short",
+	"no-branch", "no-ahead-behind", "no-porcelain", "no-long", "no-null", "no-amend", "no-untracked-files",
+	"no-pathspec-from-file", "no-pathspec-file-nul", "no-allow-empty", "no-allow-empty-message",
+}
 
 // longOption reads a long option of `git commit` as git does (parse-options): the name is
 // exact, or the only option that starts with the words given (`--fixu`, `--fix=HEAD`, `--sq`,

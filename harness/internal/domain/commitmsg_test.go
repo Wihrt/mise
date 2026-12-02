@@ -107,6 +107,19 @@ func TestCommitMessage(t *testing.T) {
 		{"--re is ambiguous", []string{"git", "commit", "--re=x", "-m", "docs: x"}, "docs: x", true},
 		{"--reu is --reuse-message", []string{"git", "commit", "--reu=HEAD"}, "", false},
 		{"--no-edit", []string{"git", "commit", "--no-edit", "-m", "docs: x"}, "docs: x", true},
+		// git reads the options in order (checked with git 2.43): a later --no-message forgets the earlier messages.
+		{"--no-message resets", []string{"git", "commit", "-m", "docs: x", "--no-message", "-m", "feat: y"}, "feat: y", true},
+		{"--no-message then nothing", []string{"git", "commit", "-m", "docs: x", "--no-message"}, "", false},
+		{"--no-mes abbreviated", []string{"git", "commit", "-m", "docs: x", "--no-mes", "--message=feat: y"}, "feat: y", true},
+		{"--no-message first is harmless", []string{"git", "commit", "--no-message", "-m", "docs: x"}, "docs: x", true},
+		{"the first message after the reset wins", []string{"git", "commit", "-m", "a: 1", "--no-message", "-m", "docs: b", "-m", "feat: c"}, "docs: b", true},
+		{"an unreadable first message stays unreadable", []string{"git", "commit", "-m", "$MSG", "-m", "docs: x"}, "", false},
+		{"--no-fixup cancels --fixup", []string{"git", "commit", "--fixup", "HEAD", "--no-fixup", "-m", "docs: z"}, "docs: z", true},
+		{"--no-squash cancels --squash", []string{"git", "commit", "--squash=HEAD", "--no-squash", "-m", "docs: w"}, "docs: w", true},
+		{"--fixup again after --no-fixup", []string{"git", "commit", "--fixup", "HEAD", "--no-fixup", "--fixup", "HEAD~1", "-m", "docs: q"}, "", false},
+		{"--no-fixup before --fixup does nothing", []string{"git", "commit", "--no-fixup", "--fixup", "HEAD~1", "-m", "docs: q"}, "", false},
+		{"--no-squash does not cancel --fixup", []string{"git", "commit", "--fixup", "HEAD", "--no-squash", "-m", "docs: q"}, "", false},
+		{"--no-fixup does not cancel --squash", []string{"git", "commit", "--squash", "HEAD", "--no-fixup", "-m", "docs: q"}, "", false},
 		{"no arguments", []string{"git"}, "", false},
 	}
 	for _, tt := range tests {
@@ -214,5 +227,23 @@ func TestLongOption(t *testing.T) {
 		if name != tt.name || value != tt.value || has != tt.has || ok != tt.ok {
 			t.Errorf("longOption(%q) = %q, %q, %v, %v; want %q, %q, %v, %v", tt.arg, name, value, has, ok, tt.name, tt.value, tt.has, tt.ok)
 		}
+	}
+}
+
+func TestCommitLongOptionsAreGits(t *testing.T) {
+	seen := map[string]bool{}
+	for _, o := range commitLongOptions {
+		if seen[o] {
+			t.Errorf("%s is listed twice", o)
+		}
+		seen[o] = true
+	}
+	for _, o := range []string{"message", "no-message", "fixup", "no-fixup", "squash", "no-squash", "no-verify", "verify", "allow-empty", "no-allow-empty"} {
+		if !seen[o] {
+			t.Errorf("%s is missing", o)
+		}
+	}
+	if seen["no-trailer"] {
+		t.Error("git 2.43 has no --no-trailer")
 	}
 }
