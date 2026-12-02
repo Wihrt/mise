@@ -202,3 +202,41 @@ func TestServiceSocleJudgesItsOwnShellRow(t *testing.T) {
 		t.Error("a service without task files is judged on shell")
 	}
 }
+
+func TestGlobRe(t *testing.T) {
+	tests := []struct {
+		glob, path string
+		want       bool
+	}{
+		{"mise-tasks/**", "mise-tasks/a/b", true},
+		{"mise-tasks/**", "mise-tasks/", true},
+		{"mise-tasks/**", "other/a", false},
+		{"a/**/b", "a/b", true},
+		{"a/**/b", "a/x/y/b", true},
+		{"a/**/b", "a/xb", false},
+		{"a/**b", "a/x/yb", true},
+		{"a/**b", "a/b", true},
+		{"**/**", "a/b/c", true},
+		{"**/**", "", true},
+		{"***", "a/b", true},
+		{"*", "ab", true},
+		{"*", "a/b", false},
+		{"a*", "a/b", false},
+		{"a*c", "abc", true},
+		{"a?c", "abc", true},
+		{"a?c", "a/c", false},
+		{"a?c", "ac", false},
+		{"a.c", "a.c", true},
+		{"a.c", "abc", false},
+		{"a+b(c)[d]{e}|f^g$", "a+b(c)[d]{e}|f^g$", true},
+		{"a+b", "aab", false},
+		{"é*", "éa", true},
+		{"a", "ab", false},
+		{"b", "ab", false},
+	}
+	for _, tt := range tests {
+		if got := globRe(tt.glob).MatchString(tt.path); got != tt.want {
+			t.Errorf("globRe(%q) on %q = %v, want %v", tt.glob, tt.path, got, tt.want)
+		}
+	}
+}

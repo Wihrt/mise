@@ -3,7 +3,6 @@ package tooling
 import (
 	"regexp"
 	"slices"
-	"strings"
 )
 
 // Pattern is one `files` or `exclude` of a prek configuration: a regular expression searched in the path, or
@@ -35,33 +34,22 @@ func (p Pattern) match(path string) (matched, readable bool) {
 	return false, true
 }
 
+// globTokens splits a glob into its wildcards and, one by one, the other characters; the longest wildcard comes first.
+var globTokens = regexp.MustCompile(`\*\*/|\*\*|\*|\?|[\s\S]`)
+
+// globWildcards is the regular expression of each wildcard.
+var globWildcards = map[string]string{"**/": "(.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
+
 // globRe reads a glob as prek does for the common cases: `**` crosses folders, `*` and `?` stay in one.
+// The tokens are replaced as they come, so that no position is counted.
 func globRe(glob string) *regexp.Regexp {
-	var b strings.Builder
-	b.WriteString("^")
-	for i := 0; i < len(glob); i++ {
-		if strings.HasPrefix(glob[i:], "**/") {
-			b.WriteString("(.*/)?")
-			i += 2
-			continue
+	body := globTokens.ReplaceAllStringFunc(glob, func(token string) string {
+		if re, ok := globWildcards[token]; ok {
+			return re
 		}
-		if strings.HasPrefix(glob[i:], "**") {
-			b.WriteString(".*")
-			i++
-			continue
-		}
-		if glob[i] == '*' {
-			b.WriteString("[^/]*")
-			continue
-		}
-		if glob[i] == '?' {
-			b.WriteString("[^/]")
-			continue
-		}
-		b.WriteString(regexp.QuoteMeta(glob[i : i+1]))
-	}
-	b.WriteString("$")
-	return regexp.MustCompile(b.String())
+		return regexp.QuoteMeta(token)
+	})
+	return regexp.MustCompile("^" + body + "$")
 }
 
 // Selection is what decides which files a hook runs on: every Include must match a file and no Exclude may
