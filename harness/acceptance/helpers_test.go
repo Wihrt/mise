@@ -392,6 +392,7 @@ func tooledFiles(t *testing.T, profile string) files {
 	switch profile {
 	case "go":
 		f["go.mod"] = "module example.com/x\n\ngo 1.22\n"
+		f["cmd/app/main.go"] = "package main\n\nfunc main() {}\n"
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/lint/go"] = fileTask("Layer rules of the Go code", "")
