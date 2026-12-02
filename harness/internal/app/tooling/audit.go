@@ -264,6 +264,9 @@ func (a *Audit) socleFacts(ctx context.Context, repo string, tracked []string) (
 		return facts, err
 	}
 	facts.Mise, facts.Dropped = tooling.OwnSources(cfg, tracked)
+	if err := a.readBodies(repo, facts.Mise.Tasks, tracked); err != nil {
+		return facts, err
+	}
 	if facts.DocsFilePresent {
 		if facts.DocsFile, _, err = a.tree.Read(repo, "MISE.md"); err != nil {
 			return facts, err
@@ -281,6 +284,22 @@ func (a *Audit) socleFacts(ctx context.Context, repo string, tracked []string) (
 		}
 	}
 	return facts, nil
+}
+
+// readBodies gives each task whose tracked file lies in the folder the content of that file.
+func (a *Audit) readBodies(repo string, tasks map[string]tooling.Task, tracked []string) error {
+	for name, t := range tasks {
+		if t.File == "" || !slices.Contains(tracked, t.File) {
+			continue
+		}
+		body, _, err := a.tree.Read(repo, t.File)
+		if err != nil {
+			return err
+		}
+		t.Body = body
+		tasks[name] = t
+	}
+	return nil
 }
 
 // untracked are the files the socle looks for that are on the disk and not tracked by git.

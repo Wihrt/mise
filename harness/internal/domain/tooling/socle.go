@@ -25,6 +25,7 @@ type Task struct {
 	Commands    bool     // `run` holds a command string
 	File        string   // the task file, relative to the folder, when the task is a file under it
 	Source      string   // the file that defines the task, relative to the folder; "" when it lies outside
+	Body        string   // the content of the task file, read for the rows that look at what a task runs
 	Params      []Param
 }
 
@@ -350,19 +351,24 @@ func Legacy(d Declaration, tracked []string) Line {
 // Socle is the lines of the socle after the declaration, in the order of the spec's table.
 func Socle(d Declaration, in SocleFacts) []Line {
 	un := func(files []string) []string { return filterIn(in.Untracked, files) }
-	return []Line{
+	lines := []Line{
 		withProblems(MiseToml(in.MisePresent, un(miseFiles), in.Mise.Tasks), in.Dropped),
 		Tools(in.Mise.Tools),
 		TaskDocs(in.Mise.Tasks, in.Mise.Docs, in.DocsFile, in.DocsFilePresent, un([]string{"MISE.md"})),
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
+	}
+	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked); required {
+		lines = append(lines, shell)
+	}
+	return append(lines,
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
 		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),
 		LocalHooks(in.Hooks),
 		Renovate(in.Tracked, un(renovateFile), in.Hooks),
 		Legacy(d, in.Tracked),
-	}
+	)
 }
 
 // OwnSources keeps the tools and tasks whose configuration file git tracks: a
