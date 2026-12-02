@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -448,5 +449,45 @@ func TestOnlyTrackedSourcesOfMiseCount(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("output lacks %q:\n%s", w, got)
 		}
+	}
+}
+
+// shellWorld is the conforming repository with a task file that runs both tools, wired by a hook.
+func shellWorld() (fakeTree, fakeMise, fakePrek) {
+	tree, mise, prek := conforming()
+	tree.tracked = append(tree.tracked, "mise-tasks/lint/shell")
+	tree.files["mise-tasks/lint/shell"] = "shellcheck x\nshfmt x\n"
+	mise.cfg.Tools = append(mise.cfg.Tools,
+		tooling.Tool{Name: "shellcheck", Requested: "1.0.0", Resolved: "1.0.0", Installed: true},
+		tooling.Tool{Name: "shfmt", Requested: "1.0.0", Resolved: "1.0.0", Installed: true})
+	mise.cfg.Tasks["lint:shell"] = tooling.Task{Name: "lint:shell", Description: "d", File: "mise-tasks/lint/shell"}
+	prek.hooks = append(prek.hooks, tooling.Hook{Repo: "local", ID: "s", Entry: "mise run lint:shell"})
+	return tree, mise, prek
+}
+
+func TestShellRowReadsTheTrackedTaskFiles(t *testing.T) {
+	run := func(tree fakeTree, mise fakeMise, prek fakePrek) (int, string) {
+		var out strings.Builder
+		code := New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, &out).Run("repo")
+		return code, out.String()
+	}
+	tree, mise, prek := shellWorld()
+	if code, out := run(tree, mise, prek); code != 0 || !strings.Contains(out, "OK shell\n") {
+		t.Errorf("code %d:\n%s", code, out)
+	}
+
+	tree, mise, prek = shellWorld()
+	tree.readErr = map[string]error{"mise-tasks/lint/shell": errors.New("boom")}
+	if code, out := run(tree, mise, prek); code != 2 || !strings.Contains(out, "boom") {
+		t.Errorf("a task file that cannot be read: code %d:\n%s", code, out)
+	}
+
+	// a task file git does not track is not read, and does not count
+	tree, mise, prek = shellWorld()
+	tree.tracked = slices.DeleteFunc(tree.tracked, func(f string) bool { return f == "mise-tasks/lint/shell" })
+	tree.tracked = append(tree.tracked, "mise-tasks/other")
+	tree.readErr = map[string]error{"mise-tasks/lint/shell": errors.New("must not be read")}
+	if code, out := run(tree, mise, prek); code != 1 || !strings.Contains(out, "MISSING shell: no hook runs a task that runs shellcheck") {
+		t.Errorf("an untracked task file counts: code %d:\n%s", code, out)
 	}
 }
