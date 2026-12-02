@@ -141,12 +141,12 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 		_, _ = fmt.Fprintf(stdout, "FAIL %v\n", err)
 		return 1
 	}
+	timing := domain.Timing{Timeout: time.Minute}
+	var forge app.CleanupForge = github.NewForge(dir, timing) // A local-path origin has no forge host, so no tool: gh.
 	if tool == "glab" {
-		_, _ = fmt.Fprintln(stdout, "FAIL cleanup does not serve GitLab yet")
-		return 1
+		forge = gitlab.NewForge(dir, timing)
 	}
-	// A local-path origin has no forge host, so no tool: gh.
-	if app.NewCleanup(github.NewForge(dir, domain.Timing{Timeout: time.Minute}), git.NewWorkspace(dir), dir, stdout).Run(args) {
+	if app.NewCleanup(forge, git.NewWorkspace(dir), dir, stdout).Run(args) {
 		return 0
 	}
 	return 1
