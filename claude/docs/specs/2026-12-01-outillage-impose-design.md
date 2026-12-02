@@ -253,11 +253,13 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Alors** une ligne `MISSING` nomme `mutation`, bien que la déclaration n'en parle pas
 
 ### OUT-005 — Une déclaration qui contredit le dépôt est refusée
-- **Étant donné** un dépôt avec un `go.mod` et `languages = []`
+- **Étant donné** un dépôt avec un `go.mod`, du code de production Go (`cmd/` ou `internal/`) et `languages = []`
 - **Quand** l'audit est lancé
 - **Alors**
   - une ligne `MISSING` nomme l'incohérence entre `go.mod` et `languages`
   - la dernière ligne est `FAIL`
+- **Et étant donné** un dépôt avec un `go.mod` sans `cmd/` ni `internal/` (un dépôt de charts dont le `go.mod` ne sert qu'à Terratest) et `languages = []`
+- **Alors** aucune ligne ne réclame `go` dans `languages` (décision du propriétaire du 2026-12-02 : même règle que `harness local stack`, le signal est le code de production, pas le manifeste)
 
 ### OUT-006 — Une dispense est visible et ne vaut que pour un besoin exigé
 - **Étant donné** un dépôt de code Go sans test d'architecture, avec `architecture` dans `[exceptions]` et sa raison
@@ -346,3 +348,24 @@ Décision du propriétaire du 2026-12-01 : une tâche mise porte elle-même son 
 - **Alors** une ligne `MISSING` nomme cette tâche et `mise-tasks`, et la dernière ligne est `FAIL`
 - **Et** un dépôt dont toutes les tâches à commande sont des fichiers sous `mise-tasks/`, et dont `check` est une liste de tâches dans `mise.toml`, passe
 - **Frontière** : `harness local tooling --repo DIR`
+
+### OUT-017 — Les fichiers de tâche passent shellcheck et shfmt
+Décision du propriétaire du 2026-12-02 : la règle écrite dans `repo-tooling` devient une ligne du socle.
+- **Étant donné** un dépôt outillé dont des tâches sont des fichiers sous `mise-tasks/`
+- **Quand** l'audit est lancé
+- **Alors** la ligne `shell` est `OK` si `shellcheck` et `shfmt` sont des outils épinglés du dépôt et si un hook prek non manuel lance une tâche mise pour chacun des deux (une même tâche peut servir les deux)
+- **Et** elle est `MISSING` en nommant ce qui manque : l'outil non épinglé, ou l'outil qu'aucun hook n'atteint
+- **Et** un dépôt sans fichier sous `mise-tasks/` n'a pas cette exigence
+- **Frontière** : `harness local tooling --repo DIR`. L'audit ne lance ni shellcheck ni shfmt : il vérifie qu'ils sont branchés. Une tâche est tenue pour « lancer » un outil quand son fichier nomme la commande (`shellcheck`, `shfmt`).
+
+### OUT-018 — Un argument peut être dispensé de variable d'environnement, sur décision écrite
+Décision du propriétaire du 2026-12-02 : `mise run release --publish` de neon-drifters pousse `main`, un tag, l'image et le chart ; ce drapeau ne doit pas pouvoir venir d'une variable exportée par mégarde.
+- `stack.toml` reçoit une table `[exceptions.arguments]` : la clé est `"<tâche> <argument ou drapeau>"` tel que mise le nomme (`"release --publish"`), la valeur est la raison.
+- **Étant donné** un dépôt outillé dont le drapeau `--publish` de la tâche `release` n'a pas de `env=`, et `"release --publish"` dans `[exceptions.arguments]` avec sa raison
+- **Quand** l'audit est lancé
+- **Alors** une ligne `ACCEPTED arguments` porte `release --publish` et la raison, la ligne `arguments` ne le réclame pas, et la dernière ligne est `PASS`
+- **Et étant donné** la même dispense alors que le drapeau porte un `env=`, ou que la tâche ou l'argument n'existe pas
+- **Alors** l'audit sort en erreur (code 2) et nomme la dispense périmée
+- **Et** une raison vide est une erreur, comme pour les dispenses de besoins
+- **Frontière** : `harness local tooling --repo DIR`
+
