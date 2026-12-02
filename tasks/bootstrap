@@ -130,3 +130,6 @@ trivy completion bash
 uv generate-shell-completion bash
 yq shell-completion bash
 EOF
+
+# Service tailscaled (système, sudo), lancé par les shims : voir tasks/tailscale.
+mise run tailscale

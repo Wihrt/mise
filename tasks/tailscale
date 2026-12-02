@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+#MISE description="Déploie tailscaled en service systemd système, lancé par les shims mise"
+# Lancée par tasks/bootstrap à chaque exécution : chaque étape est idempotente,
+# le service ne redémarre que si un de ses fichiers a changé.
+set -euo pipefail
+
+data_dir="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+config_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+shims="$data_dir/shims"
+# Unités systemd livrées dans l'archive statique de Tailscale.
+srcs=("$(mise where tailscale)"/*/systemd)
+src=${srcs[0]}
+state=/var/lib/tailscale
+units=/etc/systemd/system
+
+# Reprise d'une migration interrompue entre les deux `mv` ci-dessous.
+if [[ -d $state.keep && ! -e $state ]]; then
+  sudo mv "$state.keep" "$state"
+fi
+
+# Paquet apt d'avant : purgé, car `remove` masque l'unité et un purge ultérieur
+# effacerait /var/lib/tailscale. L'état (clé du nœud) est mis de côté pendant
+# le purge : pas de nouvelle authentification.
+if dpkg-query --show tailscale >/dev/null 2>&1; then
+  sudo systemctl stop tailscaled || true
+  if [[ -d $state ]]; then
+    sudo mv "$state" "$state.keep"
+  fi
+  sudo apt-get purge --yes tailscale
+  if [[ -d $state.keep ]]; then
+    sudo mv "$state.keep" "$state"
+  fi
+fi
+for f in /etc/apt/sources.list.d/tailscale.list /usr/share/keyrings/tailscale-archive-keyring.gpg; do
+  if [[ -e $f ]]; then
+    sudo rm "$f"
+  fi
+done
+
+changed=false
+# place <chemin> : écrit l'entrée standard dans <chemin> si le contenu diffère.
+# Jamais au bout d'un pipe : `changed` serait posé dans un sous-shell.
+place() {
+  local tmp
+  tmp=$(mktemp)
+  cat >"$tmp"
+  if ! cmp -s "$tmp" "$1"; then
+    sudo install -D -m 644 "$tmp" "$1"
+    changed=true
+  fi
+  rm -f "$tmp"
+}
+
+# Unités de l'archive, les binaires remplacés par les shims : une montée de
+# version de tailscale par mise est prise au redémarrage suivant.
+place "$units/tailscaled.service" < <(sed "s|/usr/sbin/tailscaled|$shims/tailscaled|g" "$src/tailscaled.service")
+place "$units/tailscale-wait-online.service" < <(sed "s|/usr/bin/tailscale|$shims/tailscale|g" "$src/tailscale-wait-online.service")
+place "$units/tailscale-online.target" <"$src/tailscale-online.target"
+
+# Réglages du démon (PORT, FLAGS) : posés une fois, ensuite à la main.
+if [[ ! -f /etc/default/tailscaled ]]; then
+  sudo install -m 644 "$src/tailscaled.defaults" /etc/default/tailscaled
+fi
+
+# Le shim, lancé par root, doit lire les outils et la config mise de l'utilisateur.
+place "$units/tailscaled.service.d/mise.conf" <<EOF
+[Service]
+Environment=MISE_DATA_DIR=$data_dir
+Environment=MISE_CONFIG_DIR=$config_dir
+EOF
+
+# Proxy du poste, repris de l'[env] de mise (config.local.toml, hors du repo).
+proxy_conf="$units/tailscaled.service.d/proxy.conf"
+if [[ -n ${HTTP_PROXY:-}${HTTPS_PROXY:-}${NO_PROXY:-} ]]; then
+  place "$proxy_conf" < <(
+    echo "[Service]"
+    for var in HTTP_PROXY HTTPS_PROXY NO_PROXY; do
+      if [[ -n ${!var:-} ]]; then
+        echo "Environment=$var=${!var}"
+      fi
+    done
+  )
+elif [[ -e $proxy_conf ]]; then
+  sudo rm "$proxy_conf"
+  changed=true
+fi
+
+if $changed; then
+  sudo systemctl daemon-reload
+fi
+if ! systemctl is-enabled --quiet tailscaled; then
+  sudo systemctl enable tailscaled
+fi
+if $changed; then
+  sudo systemctl restart tailscaled
+elif ! systemctl is-active --quiet tailscaled; then
+  sudo systemctl start tailscaled
+fi

@@ -51,7 +51,7 @@ mise bootstrap --update
 | shell          | Ajoute l'activation de mise : complète dans `~/.bashrc`, par shims dans `~/.bash_profile`                                        |
 | packages       | Installe Docker (`docker.io`, Compose, Buildx) et `skopeo` avec apt (sudo)                                                                         |
 | tools          | Installe les outils de `[tools]`                                                                                                 |
-| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic, identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
+| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic, identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash, service `tailscaled` ([`tasks/tailscale`](tasks/tailscale)) |
 
 Chaque étape ne modifie que ce qui diffère de la configuration, et la tâche
 peut être relancée sans effet de bord.
@@ -175,6 +175,28 @@ l'installation. La tâche `bootstrap` ajoute l'utilisateur au groupe `docker`
 `newgrp docker`. kind et tilt utilisent Docker sans réglage supplémentaire.
 
 `skopeo` (apt) copie et inspecte des images d'un registre à l'autre sans démon.
+
+## Tailscale
+
+`tailscale` et `tailscaled` viennent de mise (`[tools]`, archive statique de
+pkgs.tailscale.com). La tâche [`tasks/tailscale`](tasks/tailscale), lancée par
+`bootstrap` ou par `mise run tailscale`, déploie `tailscaled` en service systemd
+système (sudo) :
+
+- les unités de l'archive vont dans `/etc/systemd/system`, les binaires
+  remplacés par les shims mise : une montée de version est prise au
+  redémarrage suivant du service ;
+- le drop-in `tailscaled.service.d/mise.conf` donne au shim, lancé par root,
+  les dossiers mise de l'utilisateur (`MISE_DATA_DIR`, `MISE_CONFIG_DIR`) ;
+- le drop-in `tailscaled.service.d/proxy.conf` reprend `HTTP_PROXY`,
+  `HTTPS_PROXY` et `NO_PROXY` de l'`[env]` de mise (`config.local.toml` sur un
+  poste derrière un proxy), et disparaît quand aucun n'est défini ;
+- `/etc/default/tailscaled` (`PORT`, `FLAGS`) est posé une fois, puis laissé
+  aux réglages faits à la main.
+
+Un paquet apt `tailscale` présent est purgé, avec sa source apt ; l'état du
+nœud (`/var/lib/tailscale`) est mis de côté pendant le purge, sans nouvelle
+authentification. Le service ne redémarre que si un de ses fichiers change.
 
 ## Git
 
