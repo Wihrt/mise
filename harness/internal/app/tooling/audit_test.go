@@ -382,7 +382,7 @@ func TestAServiceIsNotJudgedOnTheRootsFiles(t *testing.T) {
 	var out strings.Builder
 	New(folderDecls{"r": root, "r/a": goDecl(allTests)}, tree, mise, prek, &out).Run("r")
 	for _, l := range strings.Split(out.String(), "\n") {
-		for _, row := range []string{"adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"} {
+		for _, row := range []string{"adr", "docs/README.md", "prek", "renovate", "legacy"} {
 			if strings.HasPrefix(l, "MISSING a/"+row) || strings.HasPrefix(l, "OK a/"+row) {
 				t.Errorf("the service is judged on %s: %q", row, l)
 			}
@@ -489,5 +489,24 @@ func TestShellRowReadsTheTrackedTaskFiles(t *testing.T) {
 	code, out := run(tree, mise, prek)
 	if code != 1 || strings.Contains(out, " shell") || !strings.Contains(out, "MISSING task files: mise-tasks/lint/shell is not tracked by git") {
 		t.Errorf("an untracked task file: code %d:\n%s", code, out)
+	}
+}
+
+func TestAServiceIsHeldToFixedRevisionsOnItsOwnHooks(t *testing.T) {
+	root := goDecl(allTests)
+	root.Layout = "monorepo"
+	run := func(serviceRev string) string {
+		tree, mise, _ := conforming()
+		tree.monorepo, tree.roots, tree.only = true, []string{"a"}, "r"
+		prek := fakePrek{found: true, hooks: []tooling.Hook{{Repo: "https://x/typos", ID: "typos", Rev: serviceRev}}}
+		var out strings.Builder
+		New(folderDecls{"r": root, "r/a": goDecl(allTests)}, tree, mise, prek, &out).Run("r")
+		return out.String()
+	}
+	if out := run("v1.0.0"); !strings.Contains(out, "OK a/hooks\n") {
+		t.Errorf("a fixed revision in a service:\n%s", out)
+	}
+	if out := run("main"); !strings.Contains(out, "MISSING a/hooks: https://x/typos is pinned to main, a moving revision") {
+		t.Errorf("a moving revision in a service:\n%s", out)
 	}
 }

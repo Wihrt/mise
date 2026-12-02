@@ -302,31 +302,47 @@ func HookTask(h Hook) (string, bool) {
 	return "", false
 }
 
-// movingRevs are the names of a branch or a channel, not of a fixed revision.
-var movingRevs = []string{"", "main", "master", "head", "develop", "trunk", "latest", "stable"}
+// movingRevs are the names of a branch or a channel, not of a fixed revision. A moving major tag such as `v1`
+// is accepted: the audit does not know which tags move.
+var movingRevs = []string{"main", "master", "head", "develop", "trunk", "latest", "stable"}
 
-// LocalHooks: every local hook runs a mise task, and every upstream repository is pinned to a fixed revision
-// (a tag or a commit), so that a run does not change under the repository.
+// moving reports a revision that names a branch or a channel (`main`, `refs/heads/x`).
+func moving(rev string) bool {
+	return strings.HasPrefix(rev, "refs/heads/") || slices.Contains(movingRevs, strings.ToLower(rev))
+}
+
+// Revisions are the problems of the upstream repositories of the hooks that are not pinned to a fixed
+// revision (a tag or a commit), one per repository, so that a run does not change under the repository.
+func Revisions(hooks []Hook) []string {
+	var problems []string
+	seen := map[string]bool{}
+	for _, h := range hooks {
+		if !h.upstream() || seen[h.Repo] {
+			continue
+		}
+		seen[h.Repo] = true
+		switch {
+		case h.Rev == "":
+			problems = append(problems, h.Repo+" has no revision: pin a tag or a commit")
+		case moving(h.Rev):
+			problems = append(problems, h.Repo+" is pinned to "+h.Rev+", a moving revision: pin a tag or a commit")
+		}
+	}
+	return problems
+}
+
+// LocalHooks: every local hook runs a mise task, and every upstream repository is pinned to a fixed revision.
 func LocalHooks(hooks []Hook) Line {
 	var bad, problems []string
-	seen := map[string]bool{}
 	for _, h := range hooks {
 		if _, ok := HookTask(h); h.Repo == "local" && !ok {
 			bad = append(bad, h.ID)
 		}
-		if h.upstream() && !seen[h.Repo] && slices.Contains(movingRevs, strings.ToLower(h.Rev)) {
-			seen[h.Repo] = true
-			rev := h.Rev
-			if rev == "" {
-				rev = "nothing"
-			}
-			problems = append(problems, h.Repo+" is pinned to "+rev+", a moving revision: pin a tag or a commit")
-		}
 	}
 	if len(bad) > 0 {
-		problems = append([]string{"local hooks whose entry is not `mise run <task>`: " + strings.Join(bad, ", ")}, problems...)
+		problems = append(problems, "local hooks whose entry is not `mise run <task>`: "+strings.Join(bad, ", "))
 	}
-	return verdict("hooks", problems)
+	return verdict("hooks", append(problems, Revisions(hooks)...))
 }
 
 func validatesRenovate(h Hook) bool {
@@ -447,6 +463,7 @@ func ServiceSocle(in SocleFacts) []Line {
 		TaskArgs(in.Mise.Tasks),
 		TaskFiles(in.Mise.Tasks, in.Tracked),
 	}
+	lines = append(lines, verdict("hooks", Revisions(in.Hooks)))
 	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked, in.PrekPresent); required {
 		lines = append(lines, shell)
 	}

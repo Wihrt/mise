@@ -231,17 +231,17 @@ func TestUpstreamHooksArePinnedToAFixedRevision(t *testing.T) {
 	upstream := func(rev string) []Hook {
 		return []Hook{{Repo: "https://x/y", ID: "a", Rev: rev}, {Repo: "https://x/y", ID: "b", Rev: rev}}
 	}
-	for _, rev := range []string{"v1.2.3", "1.2.3", "0123456789abcdef0123456789abcdef01234567", "release-2"} {
+	for _, rev := range []string{"v1.2.3", "1.2.3", "0123456789abcdef0123456789abcdef01234567", "release-2", "v1", "feature/main"} {
 		lineIs(t, LocalHooks(upstream(rev)), OK, "hooks")
 	}
-	for _, rev := range []string{"", "main", "master", "HEAD", "develop", "trunk", "latest", "stable", "Main"} {
+	for _, rev := range []string{"", "main", "master", "HEAD", "develop", "trunk", "latest", "stable", "Main", "refs/heads/main", "refs/heads/x"} {
 		got := LocalHooks(upstream(rev))
-		name := rev
+		want := "https://x/y is pinned to " + rev + ", a moving revision: pin a tag or a commit"
 		if rev == "" {
-			name = "nothing"
+			want = "https://x/y has no revision: pin a tag or a commit"
 		}
-		lineIs(t, got, Missing, "hooks", "https://x/y is pinned to "+name+", a moving revision: pin a tag or a commit")
-		if strings.Count(got.Detail, "moving") != 1 {
+		lineIs(t, got, Missing, "hooks", want)
+		if strings.Count(got.Detail, "https://x/y") != 1 {
 			t.Errorf("a repository is named once: %q", got.Detail)
 		}
 	}
@@ -535,7 +535,7 @@ func TestServiceSocle(t *testing.T) {
 			t.Errorf("%v", l)
 		}
 	}
-	if want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "shell"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "hooks", "shell"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("rows = %v, want %v", names, want)
 	}
 	// Nothing of the root's rows is judged: no MISE.md, adr, README, prek, hooks, Renovate, legacy files.
