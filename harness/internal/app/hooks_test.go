@@ -25,6 +25,11 @@ func TestGitDir(t *testing.T) {
 		{"-C without a value", []string{"git", "-C"}, "/cwd"},
 		{"-c without a value", []string{"git", "-c"}, "/cwd"},
 		{"no subcommand", []string{"git"}, "/cwd"},
+		{"several -c and -C", []string{"git", "-c", "a=b", "-C", "/x", "-c", "c=d", "-C", "y", "commit"}, "/x/y"},
+		{"-C after -c with a path value", []string{"git", "-c", "-C", "-C", "/z", "commit"}, "/z"},
+		{"flags without value", []string{"git", "--no-pager", "-p", "-C", "/z", "status"}, "/z"},
+		{"-C then the subcommand's -C", []string{"git", "-C", "/z", "commit", "-C", "HEAD", "-C", "/w"}, "/z"},
+		{"-C value that looks like an option", []string{"git", "-C", "-x", "commit"}, "/cwd/-x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -294,3 +294,39 @@ func TestRunsShellStringOfALocalProgram(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionNames(t *testing.T) {
+	for arg, want := range map[string]int{
+		"-o": 1, "+o": 1, "-O": 1, "+O": 1, "-ou": 1, "-eou": 1, "-ox": 1, "-Ou": 1, "-oo": 2, "-oO": 2, "-OO": 2, "-euxo": 1,
+		"-x": 0, "-eux": 0, "-c": 0, "-": 0, "--": 0, "--rcfile": 0, "--noprofile": 0, "": 0,
+	} {
+		if got := optionNames(arg); got != want {
+			t.Errorf("optionNames(%q) = %d, want %d", arg, got, want)
+		}
+	}
+}
+
+func TestReadsAStringSkipsTheNamesOfTheOptions(t *testing.T) {
+	tests := []struct {
+		args []string
+		fed  bool
+		want bool
+	}{
+		{[]string{"--rcfile", "f", "-c", "x"}, false, true},
+		{[]string{"--rcfile", "-c", "script.sh"}, false, false}, // -c is the file name of --rcfile; script.sh is the script
+		{[]string{"--init-file", "f", "script.sh", "-c"}, false, false},
+		{[]string{"--rcfile", "f"}, true, true},
+		{[]string{"-o", "-c", "script.sh"}, false, false}, // `-c` names the option, the script follows
+		{[]string{"-oo", "a", "b", "-c", "x"}, false, true},
+		{[]string{"-oo", "a", "b", "script.sh", "-c"}, false, false},
+		{[]string{"-O", "a", "-O", "b", "-s"}, false, true},
+		{[]string{"-o", "a", "-o", "b", "script.sh"}, false, false},
+		{[]string{"-x", "-c", "x"}, false, true},
+		{[]string{"-ou"}, true, true},
+	}
+	for _, tt := range tests {
+		if got := readsAString(tt.args, tt.fed); got != tt.want {
+			t.Errorf("readsAString(%q, %v) = %v, want %v", tt.args, tt.fed, got, tt.want)
+		}
+	}
+}

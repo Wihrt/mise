@@ -69,8 +69,10 @@ func peelMiseExec(words []string) ([]string, bool) {
 	if program(words[0]) != "mise" || len(words) == 1 || (words[1] != "exec" && words[1] != "x") {
 		return nil, false
 	}
-	if at := slices.Index(words, "--"); at != -1 {
-		return words[at+1:], true
+	for i, w := range words {
+		if w == "--" {
+			return words[i+1:], true
+		}
 	}
 	rest := skipOptions(words[2:], wrapper{valueFlags: []string{"-C", "--cd", "-E", "--env", "-j", "--jobs"}})
 	for len(rest) > 0 && strings.Contains(rest[0], "@") {

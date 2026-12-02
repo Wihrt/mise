@@ -50,20 +50,29 @@ func gitCalls(parser CommandParser, req domain.Request, subs ...string) []domain
 // A -C after the subcommand belongs to the subcommand (`git commit -C HEAD`).
 func gitDir(inv domain.Invocation, cwd string) string {
 	dir := cwd
-	args := inv.Args()
-	for n := 0; n < len(args) && strings.HasPrefix(args[n], "-"); n++ {
-		if !slices.Contains(gitFlags, args[n]) || n+1 == len(args) {
+	pending := "" // the option that waits for its value
+	for _, arg := range inv.Args() {
+		if pending != "" {
+			if pending == "-C" {
+				dir = joinDir(dir, arg)
+			}
+			pending = ""
 			continue
 		}
-		n++
-		if args[n-1] != "-C" {
-			continue
+		if !strings.HasPrefix(arg, "-") {
+			break // the subcommand
 		}
-		if strings.HasPrefix(args[n], "/") {
-			dir = args[n]
-		} else {
-			dir += "/" + args[n]
+		if slices.Contains(gitFlags, arg) {
+			pending = arg
 		}
 	}
 	return dir
+}
+
+// joinDir is the directory a -C leads to from dir.
+func joinDir(dir, c string) string {
+	if strings.HasPrefix(c, "/") {
+		return c
+	}
+	return dir + "/" + c
 }

@@ -174,8 +174,12 @@ func optionNames(arg string) int {
 // in a cluster of short options, mean a string or a script read from the input;
 // no script and an input fed by a pipe or a redirection mean the same.
 func readsAString(args []string, fed bool) bool {
-	for n := 0; n < len(args); n++ {
-		arg := args[n]
+	skip := 0 // the words that name the options of the previous cluster
+	for _, arg := range args {
+		if skip > 0 {
+			skip--
+			continue
+		}
 		if arg == "--" || !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+") {
 			return false // the script, or the end of the options
 		}
@@ -183,7 +187,7 @@ func readsAString(args []string, fed bool) bool {
 			return false // it prints and exits
 		}
 		if arg == "--rcfile" || arg == "--init-file" {
-			n++
+			skip = 1
 			continue
 		}
 		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") {
@@ -194,7 +198,7 @@ func readsAString(args []string, fed bool) bool {
 				return true
 			}
 		}
-		n += optionNames(arg) // the words that name the options of the o and O of the cluster
+		skip = optionNames(arg)
 	}
 	return fed
 }
