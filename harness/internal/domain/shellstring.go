@@ -255,7 +255,7 @@ func launched(name string, l launcher, words []string) [][]string {
 		return nil
 	}
 	commands := [][]string{rest}
-	if unknown && len(rest) > 0 {
+	if unknown {
 		commands = append(commands, rest[1:])
 	}
 	return commands
