@@ -132,9 +132,9 @@ var launchers = map[string]launcher{
 		valueFlags: []string{
 			"-j", "--jobs", "-P", "--max-procs", "-n", "--max-args", "-N", "-L", "--max-lines", "-S", "--sshlogin", "--sshloginfile", "-a",
 			"--arg-file", "--delay", "--joblog", "--results", "--halt", "--timeout", "--retries", "--nice", "--workdir", "--wd", "--env",
-			"-C", "--colsep", "-d", "--delimiter", "--tmpdir", "-I", "-i", "--replace", "--header", "--tagstring",
+			"-C", "--colsep", "-d", "--delimiter", "--tmpdir", "-I", "--replace", "--header", "--tagstring",
 		},
-		flags: []string{"--will-cite", "-k", "--keep-order", "--pipe", "-X", "-m", "-v", "--bar", "--dry-run", "--tag", "--line-buffer", "-u", "--ungroup", "--group", "-q", "--quote", "--citation", "-0", "--null", "--eta", "--progress", "--shuf", "--fg", "--bg", "--link"},
+		flags: []string{"--will-cite", "-i", "-k", "--keep-order", "--pipe", "-X", "-m", "-v", "--bar", "--dry-run", "--tag", "--line-buffer", "-u", "--ungroup", "--group", "-q", "--quote", "--citation", "-0", "--null", "--eta", "--progress", "--shuf", "--fg", "--bg", "--link"},
 	},
 	"entr":    {flags: []string{"-r", "-c", "-d", "-n", "-p", "-s", "-z", "-a"}},
 	"direnv":  {subs: []string{"exec"}, operands: 1},
@@ -142,18 +142,19 @@ var launchers = map[string]launcher{
 	"nsenter": {valueFlags: []string{"-t", "--target", "-S", "-G", "-W", "--wd", "-N", "--net"}, flags: []string{"-m", "-u", "-i", "-n", "-p", "-C", "-U", "-T", "-a", "--all", "-r", "-F", "--preserve-credentials"}},
 	"unshare": {flags: []string{"-r", "--map-root-user", "-m", "-u", "-i", "-n", "-p", "-U", "-C", "-T", "-f", "--fork", "--kill-child"}},
 	"chroot":  {valueFlags: []string{"--userspec", "--groups"}, operands: 1},
-	"runuser": {valueFlags: []string{"-u", "--user", "-g", "--group", "-G", "-l", "-s", "--shell", "-w"}, flags: []string{"-m", "-p", "--preserve-environment", "--login", "-P", "--pty"}},
-	"strace":  {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-E", "-b", "-P", "-I", "-O", "-S", "-a", "-X", "-U", "-Z"}, flags: []string{"-f", "-ff", "-c", "-C", "-d", "-D", "-i", "-k", "-n", "-q", "-qq", "-r", "-t", "-tt", "-ttt", "-T", "-v", "-w", "-x", "-xx", "-y", "-yy", "-z"}},
+	"runuser": {valueFlags: []string{"-u", "--user", "-g", "--group", "-G", "-s", "--shell", "-w", "--whitelist-environment"}, flags: []string{"-l", "-m", "-p", "--preserve-environment", "--login", "-P", "--pty"}},
+	"strace":  {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-E", "-b", "-P", "-I", "-O", "-S", "-a", "-X"}, flags: []string{"-Z", "-U", "-f", "-ff", "-c", "-C", "-d", "-D", "-i", "-k", "-n", "-q", "-qq", "-r", "-t", "-tt", "-ttt", "-T", "-v", "-w", "-x", "-xx", "-y", "-yy", "-z"}},
 	"ltrace":  {valueFlags: []string{"-e", "-o", "-p", "-s", "-u", "-n", "-a", "-A", "-F", "-l", "-L", "-w"}, flags: []string{"-f", "-c", "-C", "-d", "-i", "-r", "-S", "-t", "-tt", "-ttt", "-T", "-x"}},
-	"git":     {subs: []string{"bisect", "run"}},
-	"make":    {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
-	"gmake":   {valueFlags: []string{"-C", "-f", "-j", "-I", "-o", "-W", "-l"}},
+	"git":     {}, // only `bisect run <cmd>` and `submodule foreach <cmd>` start a command: see gitLaunched
 	"tmux": {
-		subs:       []string{"new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawn-window"},
-		valueFlags: []string{"-c", "-n", "-s", "-t", "-x", "-y", "-e", "-F", "-f", "-L", "-S", "-T"},
-		flags:      []string{"-d", "-A", "-D", "-P", "-X", "-E", "-b", "-h", "-v", "-Z", "-k", "-a", "-2", "-u", "-l", "-C"},
+		subs: []string{"new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawn-window"},
+		// -l (a size for split-window), -S (a flag of new-window, a socket path before the subcommand) and -T are in
+		// neither list: the table does not know what they take, so the unknown-option rule reads both ways.
+		valueFlags: []string{"-c", "-n", "-s", "-t", "-x", "-y", "-e", "-F", "-f", "-L"},
+		flags:      []string{"-d", "-A", "-D", "-P", "-X", "-E", "-b", "-h", "-v", "-Z", "-k", "-a", "-2", "-u", "-C"},
 	},
-	"screen": {valueFlags: []string{"-S", "-t", "-c", "-p", "-h", "-s", "-T", "-e", "-L"}, flags: []string{"-d", "-m", "-D", "-R", "-r", "-x", "-U", "-A", "-O", "-l", "-ls", "-list", "-wipe", "-dm", "-dmS"}},
+	// -d -D -r -R -x take an optional session name, so they consume the next word: `screen -r sh` is a session.
+	"screen": {valueFlags: []string{"-S", "-dmS", "-t", "-c", "-p", "-h", "-s", "-T", "-e", "-Logfile", "-d", "-D", "-r", "-R", "-x"}, flags: []string{"-m", "-U", "-A", "-O", "-l", "-L", "-ls", "-list", "-wipe", "-dm"}},
 }
 
 // RunsShellString reports an invocation that makes a shell execute a string or a
@@ -203,12 +204,16 @@ func runsShellString(inv Invocation, depth int) bool {
 }
 
 // hasCallOption reports an option of the launcher, before the command it starts, whose value is run
-// through a shell (`npx -c "x"`, `npm exec --call=x`); the same option after the command belongs to the command.
+// through a shell (`npx -c "x"`, `npm exec --call=x`); the same option after the command belongs to the
+// command. runuser takes its options after the user too (`runuser gate -s /bin/bash -c x`).
 func hasCallOption(name string, l launcher, words []string) bool {
 	calls := callOptions[name]
-	rest, unknown := words[1:], false
+	rest := words[1:]
 	for len(rest) > 0 {
 		w := rest[0]
+		if w == "--" {
+			return false
+		}
 		if slices.Contains(calls, w) && len(rest) > 1 {
 			return true // the string to run follows
 		}
@@ -217,18 +222,20 @@ func hasCallOption(name string, l launcher, words []string) bool {
 				return true
 			}
 		}
-		var more bool
-		rest, unknown, more = l.skip(rest, unknown)
-		if !more {
-			return false
+		next, command := l.step(rest)
+		if command {
+			if name != "runuser" {
+				return false
+			}
+			next = rest[1:] // runuser: the user, then more options
 		}
+		rest = next
 	}
 	return false
 }
 
-// launched are the commands a launcher may start: after each -exec of find, else the word where its
-// options, subcommands and operands end, and, when the last option before it is unknown, the word
-// after it too (that one may have been the value of the option).
+// launched are the commands a launcher may start: after each -exec of find, after `bisect run` or
+// `submodule foreach` of git, else wherever its options, subcommands and operands may end (see starts).
 func launched(name string, l launcher, words []string) [][]string {
 	if name == "find" {
 		var commands [][]string
@@ -239,26 +246,93 @@ func launched(name string, l launcher, words []string) [][]string {
 		}
 		return commands
 	}
-	rest, unknown := words[1:], false
-	for len(rest) > 0 {
-		var more bool
-		rest, unknown, more = l.skip(rest, unknown)
-		if !more {
-			break
+	if name == "git" {
+		return gitLaunched(words[1:])
+	}
+	var commands [][]string
+	for _, rest := range l.starts(words[1:]) {
+		rest = rest[min(l.operands, len(rest)):]
+		if name == "parallel" && (len(rest) == 0 || strings.HasPrefix(rest[0], ":::")) {
+			if !informational(words) {
+				commands = append(commands, []string{"sh"}) // GNU parallel without a command runs the lines it reads as commands
+			}
+			continue
+		}
+		if len(rest) > 0 {
+			commands = append(commands, rest)
 		}
 	}
-	rest = rest[min(l.operands, len(rest)):]
-	if name == "parallel" && (len(rest) == 0 || strings.HasPrefix(rest[0], ":::")) {
-		return [][]string{{"sh"}} // GNU parallel without a command runs the lines it reads as commands
-	}
-	if len(rest) == 0 {
+	return commands
+}
+
+// informational reports --version, --help, -h and --citation of parallel: they print and exit.
+func informational(words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		return w == "--version" || w == "--help" || w == "-h" || w == "--citation"
+	})
+}
+
+// gitLaunched is the command of `git bisect run <cmd>` and `git submodule foreach <cmd>`, after git's own
+// options (`-C dir`, `-c k=v`); any other git command starts no command (`git log sh` is a ref).
+func gitLaunched(rest []string) [][]string {
+	rest = skipOptions(rest, wrapper{valueFlags: []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace"}})
+	if len(rest) < 2 {
 		return nil
 	}
-	commands := [][]string{rest}
-	if unknown {
-		commands = append(commands, rest[1:])
+	sub, rest := rest[0], rest[1:]
+	if sub == "submodule" {
+		rest = skipOptions(rest, wrapper{})
+		if len(rest) < 2 || rest[0] != "foreach" {
+			return nil
+		}
+		return [][]string{skipOptions(rest[1:], wrapper{})}
 	}
-	return commands
+	if sub == "bisect" && rest[0] == "run" {
+		return [][]string{rest[1:]}
+	}
+	return nil
+}
+
+// starts are the places where the command of the launcher may start in rest. An option the table
+// knows neither as a value option nor as a flag is read both ways, as a flag and as an option that
+// takes the next word, so each unknown option doubles the readings.
+func (l launcher) starts(rest []string) [][]string {
+	for len(rest) > 0 {
+		if rest[0] == "--" {
+			return [][]string{rest[1:]}
+		}
+		next, command := l.step(rest)
+		if command {
+			return [][]string{rest}
+		}
+		if !l.known(rest[0]) {
+			return append(l.starts(next), l.starts(rest[min(2, len(rest)):])...)
+		}
+		rest = next
+	}
+	return [][]string{rest}
+}
+
+// known reports an option of the table (a value option, a flag, a glued value), or a subcommand.
+func (l launcher) known(w string) bool {
+	return slices.Contains(l.subs, w) || slices.Contains(l.valueFlags, w) || slices.Contains(l.flags, w) ||
+		strings.Contains(w, "=") || l.gluedValue(w)
+}
+
+// step goes over the word at the head of rest: a subcommand (with the words it keeps), an option (and its
+// value), or tells that the word is the command.
+func (l launcher) step(rest []string) (next []string, command bool) {
+	w := rest[0]
+	if slices.Contains(l.subs, w) {
+		return rest[min(1+l.subOperands[w], len(rest)):], false
+	}
+	if !strings.HasPrefix(w, "-") || w == "-" || w == "--" {
+		return rest, true
+	}
+	if slices.Contains(l.valueFlags, w) {
+		return rest[min(2, len(rest)):], false
+	}
+	return rest[1:], false
 }
 
 // untilTerminator is the command of a find -exec without its terminator (`;`, `\;` or `+`).
@@ -269,29 +343,6 @@ func untilTerminator(words []string) []string {
 		}
 	}
 	return words
-}
-
-// skip advances over one option, subcommand or operand of the launcher at the head of rest; more
-// tells that something was skipped and the scan goes on. unknown reports that the last thing skipped
-// is an option the table does not know.
-func (l launcher) skip(rest []string, unknown bool) (_ []string, _ bool, more bool) {
-	w := rest[0]
-	if w == "--" {
-		return rest[1:], false, false
-	}
-	if slices.Contains(l.subs, w) {
-		return rest[min(1+l.subOperands[w], len(rest)):], false, true
-	}
-	if !strings.HasPrefix(w, "-") || w == "-" {
-		return rest, unknown, false
-	}
-	if slices.Contains(l.valueFlags, w) {
-		return rest[min(2, len(rest)):], false, true
-	}
-	if slices.Contains(l.flags, w) || strings.Contains(w, "=") || l.gluedValue(w) {
-		return rest[1:], false, true
-	}
-	return rest[1:], true, true
 }
 
 // gluedValue reports a short option written with its value (`-j4`, `-n1`).
