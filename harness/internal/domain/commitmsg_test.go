@@ -88,6 +88,25 @@ func TestCommitMessage(t *testing.T) {
 		{"--squash", []string{"git", "commit", "-m", "docs: x", "--squash", "HEAD"}, "", false},
 		{"--squash=", []string{"git", "commit", "--squash=HEAD", "-m", "docs: x"}, "", false},
 		{"a message that merely mentions --fixup", []string{"git", "commit", "-m", "docs: explain --fixup"}, "docs: explain --fixup", true},
+		{"--fixu", []string{"git", "commit", "--fixu", "HEAD", "-m", "docs: x"}, "", false},
+		{"--fix=", []string{"git", "commit", "--fix=HEAD", "-m", "docs: x"}, "", false},
+		{"--fixup abbreviated with =", []string{"git", "commit", "--fixu=amend:HEAD"}, "", false},
+		{"--squa=", []string{"git", "commit", "--squa=HEAD", "-m", "docs: x"}, "", false},
+		{"--sq=", []string{"git", "commit", "--sq=HEAD", "-m", "docs: x"}, "", false},
+		{"--squ", []string{"git", "commit", "--squ", "HEAD"}, "", false},
+		{"--fi is ambiguous (--file, --fixup) and an error for git", []string{"git", "commit", "--fi=HEAD", "-m", "docs: x"}, "docs: x", true},
+		{"--s is ambiguous", []string{"git", "commit", "--s=HEAD", "-m", "docs: x"}, "docs: x", true},
+		{"--fil is --file", []string{"git", "commit", "--fil", "msg.txt"}, "", false},
+		{"--mes x is --message", []string{"git", "commit", "--mes", "feat: x"}, "feat: x", true},
+		{"--mess=x", []string{"git", "commit", "--mess=docs: y"}, "docs: y", true},
+		{"--m=x", []string{"git", "commit", "--m=docs: y"}, "docs: y", true},
+		{"--me", []string{"git", "commit", "--me", "docs: y"}, "docs: y", true},
+		{"--message without value", []string{"git", "commit", "--mes"}, "", false},
+		{"--amen without -m", []string{"git", "commit", "--amen", "--no-edit"}, "", false},
+		{"--sig is --signoff, not a message", []string{"git", "commit", "--sig", "-m", "docs: x"}, "docs: x", true},
+		{"--re is ambiguous", []string{"git", "commit", "--re=x", "-m", "docs: x"}, "docs: x", true},
+		{"--reu is --reuse-message", []string{"git", "commit", "--reu=HEAD"}, "", false},
+		{"--no-edit", []string{"git", "commit", "--no-edit", "-m", "docs: x"}, "docs: x", true},
 		{"no arguments", []string{"git"}, "", false},
 	}
 	for _, tt := range tests {
@@ -149,6 +168,51 @@ func TestCommitMessageHeredocAndShellText(t *testing.T) {
 					t.Errorf("CommitMessage = %q, %v; want %q, %v", got, found, tt.want, tt.found)
 				}
 			})
+		}
+	}
+}
+
+func TestLongOption(t *testing.T) {
+	// git resolves a long option as parse-options does: the exact name wins, else the only option
+	// that starts with the text; the commit options that start with f are file and fixup, with s
+	// short, signoff, squash and status, so --fix and --sq are the shortest forms of fixup and squash.
+	tests := []struct {
+		arg   string
+		name  string
+		value string
+		has   bool
+		ok    bool
+	}{
+		{"--message", "message", "", false, true},
+		{"--message=x y", "message", "x y", true, true},
+		{"--mes=x", "message", "x", true, true},
+		{"--fixup=HEAD", "fixup", "HEAD", true, true},
+		{"--fix", "fixup", "", false, true},
+		{"--fixu", "fixup", "", false, true},
+		{"--fi", "", "", false, false},
+		{"--fil", "file", "", false, true},
+		{"--sq", "squash", "", false, true},
+		{"--sh", "short", "", false, true},
+		{"--si", "signoff", "", false, true},
+		{"--st", "status", "", false, true},
+		{"--s", "", "", false, false},
+		{"--no-edit", "no-edit", "", false, true},
+		{"--no-ed", "no-edit", "", false, true},
+		{"--no", "", "", false, false},
+		{"--no-verify", "no-verify", "", false, true},
+		{"--verify", "verify", "", false, true},
+		{"--ver", "", "", false, false},
+		{"--amen", "amend", "", false, true},
+		{"--unknown", "", "", false, false},
+		{"--", "", "", false, false},
+		{"-m", "", "", false, false},
+		{"msg", "", "", false, false},
+		{"--=x", "", "", false, false},
+	}
+	for _, tt := range tests {
+		name, value, has, ok := longOption(tt.arg)
+		if name != tt.name || value != tt.value || has != tt.has || ok != tt.ok {
+			t.Errorf("longOption(%q) = %q, %q, %v, %v; want %q, %q, %v, %v", tt.arg, name, value, has, ok, tt.name, tt.value, tt.has, tt.ok)
 		}
 	}
 }

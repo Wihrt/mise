@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -28,16 +29,16 @@ const shortValueFlags = "FCcStu"
 func CommitMessage(inv Invocation) (string, bool) {
 	args := inv.Args()
 	for _, arg := range args {
-		if arg == "--fixup" || arg == "--squash" || strings.HasPrefix(arg, "--fixup=") || strings.HasPrefix(arg, "--squash=") {
+		if name, _, _, ok := longOption(arg); ok && (name == "fixup" || name == "squash") {
 			return "", false // git records `fixup! <subject>`, not the message given
 		}
 	}
 	for n, arg := range args {
-		if arg == "--message" {
+		if name, value, hasValue, ok := longOption(arg); ok && name == "message" {
+			if hasValue {
+				return resolve(value, true)
+			}
 			return resolve(valueAfter(args, n))
-		}
-		if msg, ok := strings.CutPrefix(arg, "--message="); ok {
-			return resolve(msg, true)
 		}
 		if strings.HasPrefix(arg, "--") || !strings.HasPrefix(arg, "-") {
 			continue
@@ -50,6 +51,50 @@ func CommitMessage(inv Invocation) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// commitLongOptions are the long options of `git commit` (git 2.43, `git commit --git-completion-helper`
+// and the hidden ones), each also with its `no-` form.
+var commitLongOptions = func() []string {
+	names := []string{
+		"quiet", "verbose", "file", "author", "date", "message", "reedit-message", "reuse-message", "fixup", "squash",
+		"reset-author", "trailer", "signoff", "template", "edit", "cleanup", "status", "gpg-sign", "all", "include",
+		"interactive", "patch", "only", "verify", "dry-run", "short", "branch", "ahead-behind", "porcelain", "long",
+		"null", "amend", "post-rewrite", "untracked-files", "pathspec-from-file", "pathspec-file-nul",
+		"allow-empty", "allow-empty-message", "no-verify",
+	}
+	for _, n := range slices.Clone(names) {
+		if !strings.HasPrefix(n, "no-") {
+			names = append(names, "no-"+n)
+		}
+	}
+	return names
+}()
+
+// longOption reads a long option of `git commit` as git does (parse-options): the name is
+// exact, or the only option that starts with the words given (`--fixu`, `--fix=HEAD`, `--sq`,
+// `--mes x` are `--fixup`, `--fixup`, `--squash`, `--message`); an ambiguous prefix (`--fi` is
+// `--file` or `--fixup`, `--s`) is an error for git and not an option here. The value is the
+// text after `=`, when there is one.
+func longOption(arg string) (name, value string, hasValue, ok bool) {
+	body, found := strings.CutPrefix(arg, "--")
+	if !found || body == "" {
+		return "", "", false, false
+	}
+	prefix, value, hasValue := strings.Cut(body, "=")
+	if slices.Contains(commitLongOptions, prefix) {
+		return prefix, value, hasValue, true
+	}
+	var matches []string
+	for _, option := range commitLongOptions {
+		if strings.HasPrefix(option, prefix) {
+			matches = append(matches, option)
+		}
+	}
+	if len(matches) != 1 {
+		return "", "", false, false
+	}
+	return matches[0], value, hasValue, true
 }
 
 // heredocMessage is the usual way an agent passes a long message: a command
