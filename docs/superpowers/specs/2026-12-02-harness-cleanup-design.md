@@ -64,7 +64,7 @@ Toutes ces conditions, dans cet ordre ; la première qui manque donne une ligne 
 
    La date, et non l'ascendance git, parce que les fusions par squash ne laissent pas d'ancêtre. Cas réel : #143 fusionnée dans `outillage-impose` à 14:38:11, #142 (`outillage-impose` → `main`) fusionnée à 14:37:56, donc avant : `NOT LANDED`. Si #143 avait été fusionnée avant #142, son code serait parti dans le squash de #142 : atteint. *Décision de l'orchestrateur.*
 3. La pointe locale de la branche est la tête fusionnée de la PR/MR. Sinon `KEPT <branche>: local commits after the merged head`.
-4. Son worktree, s'il en a un, n'a ni fichier modifié ni fichier non suivi. Sinon `KEPT <chemin>: uncommitted changes`.
+4. Son worktree, s'il en a un, n'a ni fichier modifié ni fichier non suivi. Sinon `KEPT <chemin>: uncommitted changes`. Le test est `git status --porcelain`, qui ne voit pas les fichiers ignorés par git : ils ne sont pas protégés et partent avec le worktree (`git worktree remove` sans `--force` les supprime en silence, vérifié avec git 2.53.0), par exemple le registre SDD sous `.superpowers/` ou les rapports sous `.tdd/`. *Décision de l'utilisateur.*
 5. Son worktree ne contient pas le répertoire courant. Sinon `KEPT <chemin>: current directory`.
 
 Puis, dans cet ordre : `REMOVED worktree <chemin>`, `REMOVED branch <branche>`, et la branche distante. Une suppression qui échoue arrête cette branche-là (les étapes suivantes ne sont pas tentées), la commande continue avec les autres branches et finit par `FAIL`. *Décision de l'orchestrateur.*
