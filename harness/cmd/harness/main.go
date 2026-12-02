@@ -7,6 +7,7 @@
 //	harness gate coverage ...
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
+//	harness cleanup [<branch>...]
 //
 // Configuration comes from the environment: HOME, KUBECONFIG,
 // CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_AGENTS_DIR (default <HOME>/.claude/agents),
@@ -128,6 +129,29 @@ func mergeStack(args []string, stdout, stderr io.Writer, getenv func(string) str
 	return 1
 }
 
+// cleanup runs the cleanup command in the current directory.
+func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	dir, err := os.Getwd()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
+		return 1
+	}
+	tool, _, err := local.New(localDir(getenv), git.NewRunner(), fsys.New(), stdout).Tool(dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdout, "FAIL %v\n", err)
+		return 1
+	}
+	if tool == "glab" {
+		_, _ = fmt.Fprintln(stdout, "FAIL cleanup does not serve GitLab yet")
+		return 1
+	}
+	// A local-path origin has no forge host, so no tool: gh.
+	if app.NewCleanup(github.NewForge(dir, domain.Timing{Timeout: time.Minute}), git.NewWorkspace(dir), stdout).Run(args) {
+		return 0
+	}
+	return 1
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
 	if len(args) > 0 && args[0] == "gate" {
 		return runGate(args[1:], stdout, stderr)
@@ -137,6 +161,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if len(args) > 0 && args[0] == "merge-stack" {
 		return mergeStack(args[1:], stdout, stderr, getenv)
+	}
+	if len(args) > 0 && args[0] == "cleanup" {
+		return cleanup(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) < 2 || args[0] != "hook" {
 		_, _ = fmt.Fprintln(stderr, usage)

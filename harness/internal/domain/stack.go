@@ -18,7 +18,9 @@ type PullRequest struct {
 	SHA    string // commit at the tip of Head
 	State  string // as the forge says it, lower case
 	Open   bool
-	Draft  bool
+	// MergedAt is when the forge merged the request, zero when it did not.
+	MergedAt time.Time
+	Draft    bool
 	// Conflicts and MergeStatus are what a forge says of mergeability; MergeStatus is
 	// empty when it does not say (GitHub), otherwise "mergeable" or the obstacle.
 	Conflicts   bool
@@ -43,3 +45,9 @@ type Stack []PullRequest
 
 // Top is the last request of the stack, the one whose code is the outcome.
 func (s Stack) Top() PullRequest { return s[len(s)-1] }
+
+// Worktree is one working tree of a clone.
+type Worktree struct {
+	Path, Branch string
+	Main, Dirty  bool
+}

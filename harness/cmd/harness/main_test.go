@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -55,5 +58,60 @@ func TestRun(t *testing.T) {
 				t.Errorf("stdout = %q, want it to contain %q", stdout.String(), tt.wantStdout)
 			}
 		})
+	}
+}
+
+// inRepoWithOrigin changes to a new repository whose origin is url.
+func inRepoWithOrigin(t *testing.T, url string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", url}} {
+		if out, err := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+			t.Fatalf("git %v: %s: %v", args, out, err)
+		}
+	}
+	t.Chdir(dir)
+}
+
+func TestCleanupFailsOnAnUnknownForgeHost(t *testing.T) {
+	inRepoWithOrigin(t, "https://nowhere.example/x/y.git")
+	var stdout bytes.Buffer
+	env := func(k string) string {
+		if k == "CLAUDE_LOCAL_DIR" {
+			return t.TempDir()
+		}
+		return ""
+	}
+	if code := run([]string{"cleanup"}, strings.NewReader(""), &stdout, &bytes.Buffer{}, env); code != 1 || !strings.HasPrefix(stdout.String(), "FAIL ") {
+		t.Errorf("code %d, stdout %q", code, stdout.String())
+	}
+}
+
+func TestCleanupDoesNotServeGitLabYet(t *testing.T) {
+	inRepoWithOrigin(t, "https://gitlab.com/x/y.git")
+	var stdout bytes.Buffer
+	env := func(k string) string {
+		if k == "CLAUDE_LOCAL_DIR" {
+			return t.TempDir()
+		}
+		return ""
+	}
+	if code := run([]string{"cleanup"}, strings.NewReader(""), &stdout, &bytes.Buffer{}, env); code != 1 || !strings.Contains(stdout.String(), "GitLab") {
+		t.Errorf("code %d, stdout %q", code, stdout.String())
+	}
+}
+
+func TestCleanupFailsWithoutACurrentDirectory(t *testing.T) {
+	gone := t.TempDir() + "/gone"
+	if err := os.Mkdir(gone, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if code := run([]string{"cleanup"}, strings.NewReader(""), &bytes.Buffer{}, &stderr, noEnv); code != 1 || !strings.Contains(stderr.String(), "harness:") {
+		t.Errorf("code %d, stderr %q", code, stderr.String())
 	}
 }
