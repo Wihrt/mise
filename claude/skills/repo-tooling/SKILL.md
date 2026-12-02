@@ -39,7 +39,7 @@ depends_post = ["stack:down"]          # runs whether the gate passes or fails
 3. Run `mise run docs:mise` to write `MISE.md`, commit, then add the hook that keeps it current to `.pre-commit-config.yaml` (`id: lint-mise-docs`, `entry: mise run lint:mise-docs`, `files: ^(\.config/)?mise\.toml$|^MISE\.md$|^mise-tasks/`, `language: system`, `pass_filenames: false`): it is not in the template because it fails until `MISE.md` exists.
    Go application with a Dockerfile: in `go/container/mise-tasks/test/container`, set `tool` (first lines) to the command-line tool under `./cmd/`; the variables `TOOL_BIN` and `TOOL_COVERDIR` are the names the test helper reads (`stack-go-app`).
 4. `mise run lint`, then the audit (`harness local tooling --repo .`, skill `repo-init`).
-The task files pass shellcheck and shfmt (`lint:shell`, `fmt:shell`, hooks selecting `^mise-tasks/`; `fmt:shell` formats with two spaces whatever the `.editorconfig`). The `helm/` file named `<chart>` holds placeholders in its name and body: the repo that holds the templates excludes it from both hooks.
+The task files pass shellcheck and shfmt, and the audit checks it (row `shell`: both tools pinned, a non-manual hook reaching a task that runs each) (`lint:shell`, `fmt:shell`, hooks selecting `^mise-tasks/`; `fmt:shell` formats with two spaces whatever the `.editorconfig`). The `helm/` file named `<chart>` holds placeholders in its name and body: the repo that holds the templates excludes it from both hooks.
 
 ## Stages
 - pre-commit: fast hygiene and lint tasks. pre-push: `mise run test`. CI: `mise run check`, `cog check <range>`, plus `trivy image` and `glab ci lint` where relevant. Local hooks are advisory (`--no-verify`, no `mise install`); CI is the authority.
