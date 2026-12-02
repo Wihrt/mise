@@ -40,20 +40,25 @@ func globRe(glob string) *regexp.Regexp {
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(glob); i++ {
-		switch {
-		case strings.HasPrefix(glob[i:], "**/"):
+		if strings.HasPrefix(glob[i:], "**/") {
 			b.WriteString("(.*/)?")
 			i += 2
-		case strings.HasPrefix(glob[i:], "**"):
+			continue
+		}
+		if strings.HasPrefix(glob[i:], "**") {
 			b.WriteString(".*")
 			i++
-		case glob[i] == '*':
-			b.WriteString("[^/]*")
-		case glob[i] == '?':
-			b.WriteString("[^/]")
-		default:
-			b.WriteString(regexp.QuoteMeta(glob[i : i+1]))
+			continue
 		}
+		if glob[i] == '*' {
+			b.WriteString("[^/]*")
+			continue
+		}
+		if glob[i] == '?' {
+			b.WriteString("[^/]")
+			continue
+		}
+		b.WriteString(regexp.QuoteMeta(glob[i : i+1]))
 	}
 	b.WriteString("$")
 	return regexp.MustCompile(b.String())
