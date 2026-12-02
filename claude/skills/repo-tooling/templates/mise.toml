@@ -3,6 +3,7 @@
 # only compose others; every task that runs a command is a file under mise-tasks/ (ADR 0006).
 [tools]
 cocogitto = "7.0.0"
+gitleaks = "8.30.1"
 prek = "0.5.12"
 shfmt = "3.14.1"
 # UV_PYTHON_PREFERENCE = "only-system" under [env] for a Python application: else uv picks its own Python over the pinned one.

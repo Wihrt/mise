@@ -1,6 +1,6 @@
 # Template for a monorepo service's own .pre-commit-config.yaml (skill repo-tooling, section Monorepo).
 # prek stops at the first config found going up, so a service lint runs only these hooks.
-# The Renovate hook, gitleaks, editorconfig-checker, hook:commit-msg, the MISE.md check and the pre-push test stay in the root config.
+# The Renovate hook, gitleaks and lint:secrets, editorconfig-checker, hook:commit-msg, the MISE.md check and the pre-push test stay in the root config.
 # typos, shellcheck and shfmt run through their upstream hooks (below); add one local `mise run` hook per other
 # lint:* task of the service mise.toml.
 default_stages: [pre-commit]
