@@ -88,7 +88,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 		Docs: "doc",
 	}
 	hooks := []tooling.Hook{
-		{Repo: "https://x/renovate", ID: "renovate-config-validator"},
+		{Repo: "https://x/renovate", ID: "renovate-config-validator", Rev: "v1.0.0"},
 		{Repo: "local", ID: "mise-lint-go", Entry: "mise run lint:go"},
 		{Repo: "local", ID: "mise-t", Entry: "mise run t"},
 	}
