@@ -53,10 +53,11 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
 }
 
 @test "FUS-002 a single merge request is merged alone" {
+  a_tree=$(git rev-parse 'a^{tree}')
   run harness merge-stack a
   [ "$status" -eq 0 ]
   [ "$(state_of 1) $(state_of 2) $(state_of 3)" = "MERGED OPEN OPEN" ]
-  [ "$(origin_main '^{tree}')" = "$(git rev-parse 'a^{tree}')" ]
+  [ "$(origin_main '^{tree}')" = "$a_tree" ]
   last_line "PASS"
 }
 

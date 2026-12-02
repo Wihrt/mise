@@ -68,3 +68,26 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
     local_branch "$b" || { echo "local branch feat/$b gone"; return 1; }
   done
 }
+
+@test "CLN-012 a stack aimed at another branch than the default one is tidied nothing and passes" {
+  local b
+  for b in dev fix; do
+    git switch -q -c "$b" "$([ "$b" = dev ] && echo origin/main || echo dev)"
+    echo "$b" >"$b.txt"
+    git add "$b.txt"
+    g commit -q -m "feat: $b"
+    g push -q origin "$b"
+  done
+  jq -n --arg sha "$(git rev-parse fix)" \
+    '[{number:1, url:"https://forge/pr/1", headRefName:"fix", baseRefName:"dev", headRefOid:$sha, state:"OPEN", mergedAt:null, isDraft:false, mergeable:"MERGEABLE", checks:"pass", refuse:false}]' \
+    >"$GH_STATE/prs.json"
+  git switch -q main
+  git worktree add -q "$BATS_TEST_TMPDIR/wt-fix" fix
+
+  run harness merge-stack 1
+  [ "$(jq -r '.[] | select(.number == 1) | .state' "$GH_STATE/prs.json")" = MERGED ] || { echo "$output"; return 1; }
+  [ -d "$BATS_TEST_TMPDIR/wt-fix" ] || { echo "worktree of fix gone"; return 1; }
+  listed fix || { echo "worktree entry of fix not listed"; return 1; }
+  git rev-parse -q --verify refs/heads/fix >/dev/null || { echo "local branch fix gone"; return 1; }
+  last_line "PASS"
+}
