@@ -3,53 +3,133 @@ package tooling
 import (
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Pattern is one `files` or `exclude` of a prek configuration: a regular expression searched in the path, or
-// globs matched against the whole path (prek's `{glob: ...}` form). A form the audit cannot read is Unreadable.
+// globs matched against the whole path (prek's `{glob: ...}` form). It is compiled once, when it is built, by
+// one of the constructors below. A pattern the audit cannot read with certainty is unreadable.
 type Pattern struct {
-	Regexp     string
-	Globs      []string
-	Unreadable bool
+	source []string
+	res    []*regexp.Regexp
+	bad    bool
 }
 
-// match tells whether the pattern matches the path, and whether it could be read. The expressions are prek's
-// own (Rust); Go's regexp reads their common subset, and an expression it cannot compile is reported, not guessed.
+// RegexpPattern is a regular expression searched in the path. prek reads its expressions with fancy-regex;
+// Go's regexp reads the common subset. What it cannot read (lookaheads, lookbehinds, backreferences, atomic
+// groups, `\Z`, class intersection) does not compile, and `{,n}` and `&&` in a class, which it reads with another
+// meaning, are refused: the pattern is unreadable, not guessed.
+func RegexpPattern(expr string) Pattern {
+	re, err := regexp.Compile(expr)
+	if err != nil || readDifferently.MatchString(escapes.ReplaceAllString(expr, "")) {
+		return UnreadablePattern()
+	}
+	return Pattern{source: []string{expr}, res: []*regexp.Regexp{re}}
+}
+
+// escapes are the escaped characters of an expression, which no rule below may look into.
+var escapes = regexp.MustCompile(`\\[\s\S]`)
+
+// readDifferently are the constructs that Go's regexp compiles but reads with another meaning than fancy-regex:
+// a `{,n}` quantifier (a literal in Go, `{0,n}` in prek) and `&&` inside a class (an intersection in prek).
+var readDifferently = regexp.MustCompile(`\{,\d*\}|\[[^\]]*&&`)
+
+// GlobPattern is the globs of prek's `{glob: ...}`: a path matches when one of them does.
+func GlobPattern(globs ...string) Pattern {
+	p := Pattern{source: globs}
+	for _, g := range globs {
+		re, ok := globRe(g)
+		if !ok {
+			return UnreadablePattern()
+		}
+		p.res = append(p.res, re)
+	}
+	return p
+}
+
+// UnreadablePattern is a form of pattern the audit does not know.
+func UnreadablePattern() Pattern { return Pattern{bad: true} }
+
+// match tells whether the pattern matches the path, and whether it could be read.
 func (p Pattern) match(path string) (matched, readable bool) {
-	if p.Unreadable {
+	if p.bad {
 		return false, false
 	}
-	if len(p.Globs) == 0 {
-		re, err := regexp.Compile(p.Regexp)
-		if err != nil {
-			return false, false
-		}
-		return re.MatchString(path), true
-	}
-	for _, g := range p.Globs {
-		if globRe(g).MatchString(path) {
-			return true, true
-		}
-	}
-	return false, true
+	return slices.ContainsFunc(p.res, func(re *regexp.Regexp) bool { return re.MatchString(path) }), true
 }
 
-// globTokens splits a glob into its wildcards and, one by one, the other characters; the longest wildcard comes first.
-var globTokens = regexp.MustCompile(`\*\*/|\*\*|\*|\?|[\s\S]`)
+// globTokens splits a glob into its parts: an escaped character, a class, the wildcards (the longest first),
+// the characters of an alternation, and any other character, one by one.
+var globTokens = regexp.MustCompile(`\\[\s\S]|\[[!^]?\]?(?:\\[\s\S]|[^\]\\])*\]|\*\*/|\*\*|\*|\?|[{},]|[\s\S]`)
 
-// globWildcards is the regular expression of each wildcard.
-var globWildcards = map[string]string{"**/": "(.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
+// globWildcards is the regular expression of each wildcard. In prek (globset) `*` and `?` cross the folders.
+var globWildcards = map[string]string{"**/": "(.*/)?", "**": ".*", "*": ".*", "?": "."}
 
-// globRe reads a glob as prek does for the common cases: `**` crosses folders, `*` and `?` stay in one.
-// The tokens are replaced as they come, so that no position is counted.
-func globRe(glob string) *regexp.Regexp {
+// globRe reads a glob as prek does: `**/` and `**` and `*` and `?` cross folders, `{a,b}` is an alternation
+// (nested too), `[a-z]` and `[!a]` (or `[^a]`) are classes, `\x` is the character x. The whole path must match.
+// A glob it cannot read with certainty (unclosed `[` or `{`, a stray `}`, an empty alternative, a `[:name:]`
+// class, a trailing backslash) is not translated. The tokens are replaced as they come: no position is counted.
+func globRe(glob string) (*regexp.Regexp, bool) {
+	var depth int
+	var last string
+	ok := true
 	body := globTokens.ReplaceAllStringFunc(glob, func(token string) string {
-		if re, ok := globWildcards[token]; ok {
+		defer func() { last = token }()
+		if re, found := globWildcards[token]; found {
 			return re
+		}
+		switch {
+		case token == "{":
+			depth++
+			return "(?:"
+		case token == "}":
+			ok = ok && depth > 0 && last != "{" && last != ","
+			depth--
+			return ")"
+		case token == "," && depth > 0:
+			ok = ok && last != "{" && last != ","
+			return "|"
+		case token == "\\" || token == "[":
+			ok = false // a trailing backslash, an unclosed class
+		case len(token) > 1 && token[0] == '\\':
+			return regexp.QuoteMeta(token[1:])
+		case len(token) > 1 && token[0] == '[':
+			class, classOK := globClass(token)
+			ok = ok && classOK
+			return class
 		}
 		return regexp.QuoteMeta(token)
 	})
-	return regexp.MustCompile("^" + body + "$")
+	if !ok || depth != 0 {
+		return nil, false
+	}
+	re, err := regexp.Compile("^" + body + "$")
+	return re, err == nil
+}
+
+// classItems are the parts of a class: an escaped character, or one character.
+var classItems = regexp.MustCompile(`\\[\s\S]|[\s\S]`)
+
+// classEscape are the punctuation characters, which Go's regexp lets a backslash make literal in a class (a `-` too).
+var classEscape = regexp.MustCompile("[!-/:-@\\[-`{-~]")
+
+// globClass is the regular expression of a glob class `[...]`, `[!...]` or `[^...]`; false for `[:name:]`.
+func globClass(token string) (string, bool) {
+	inner := token[1 : len(token)-1]
+	negation := ""
+	if inner != "" && (inner[0] == '!' || inner[0] == '^') {
+		negation, inner = "^", inner[1:]
+	}
+	body := classItems.ReplaceAllStringFunc(inner, func(item string) string {
+		if item[0] == '\\' && len(item) > 1 {
+			return classEscape.ReplaceAllString(item[1:], `\$0`)
+		}
+		if item == "[" || item == "]" || item == "^" {
+			return "\\" + item
+		}
+		return item
+	})
+	return "[" + negation + body + "]", !strings.Contains(inner, "[:")
 }
 
 // Selection is what decides which files a hook runs on: every Include must match a file and no Exclude may

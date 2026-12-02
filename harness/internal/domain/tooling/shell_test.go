@@ -7,7 +7,9 @@ func shell(tools []Tool, tasks map[string]Task, hooks []Hook, tracked []string) 
 	return l
 }
 
-func re(s string) []Pattern { return []Pattern{{Regexp: s}} }
+func re(s string) []Pattern { return []Pattern{RegexpPattern(s)} }
+
+func glob(globs ...string) []Pattern { return []Pattern{GlobPattern(globs...)} }
 
 var (
 	pinned = []Tool{
@@ -92,22 +94,34 @@ func TestShellHookMustSelectTheTaskFiles(t *testing.T) {
 	lineIs(t, with(Selection{AlwaysRun: true, Include: re(`\.sh$`), Types: []string{"go"}}), OK, "shell")
 	lineIs(t, with(Selection{AlwaysRun: true, Include: re(`(?!x)`)}), OK, "shell")
 	// the configuration's own files and exclude apply too: every include must match, no exclude may
-	lineIs(t, with(Selection{Include: append(re(`^mise-tasks/`), Pattern{Regexp: `^docs/`})}), Missing, "shell", no)
-	lineIs(t, with(Selection{Exclude: append(re(`^docs/`), Pattern{Regexp: `^mise-tasks/`})}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: append(re(`^mise-tasks/`), RegexpPattern(`^docs/`))}), Missing, "shell", no)
+	lineIs(t, with(Selection{Exclude: append(re(`^docs/`), RegexpPattern(`^mise-tasks/`))}), Missing, "shell", no)
 	// glob forms are evaluated
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/**"}}}}), OK, "shell")
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"docs/**", "mise-tasks/*/*"}}}}), OK, "shell")
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"**/shell"}}}}), OK, "shell")
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/?/shell"}}}}), Missing, "shell", no)
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/lin?/shell"}}}}), OK, "shell")
-	lineIs(t, with(Selection{Include: []Pattern{{Globs: []string{"mise-tasks/*"}}}}), Missing, "shell", no)
-	lineIs(t, with(Selection{Exclude: []Pattern{{Globs: []string{"mise-tasks/**"}}}}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: glob("mise-tasks/**")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("docs/**", "mise-tasks/*/*")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("**/shell")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("mise-tasks/?/shell")}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: glob("mise-tasks/lin?/shell")}), OK, "shell")
+	// `*` and `?` cross the folders in prek: the nested task files of the templates are selected
+	lineIs(t, with(Selection{Include: glob("mise-tasks/*")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("mise-tasks/lint*")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("mise-tasks/{lint,fmt}/*")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("mise-tasks/[a-m]*")}), OK, "shell")
+	lineIs(t, with(Selection{Include: glob("mise-tasks/[!l]*")}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: glob("*.sh")}), Missing, "shell", no)
+	lineIs(t, with(Selection{Include: glob("*.sh", "mise-tasks/**")}), OK, "shell")
+	lineIs(t, with(Selection{Exclude: glob("*/lint/*")}), Missing, "shell", no)
+	lineIs(t, with(Selection{Exclude: glob("mise-tasks/**")}), Missing, "shell", no)
 	// a pattern the engine cannot read is reported, not guessed, and says no more
 	bad := "the files pattern of hook s cannot be read"
 	for _, s := range []Selection{
 		{Include: re(`^(?!docs/)`)},
 		{Include: re(`^mise-tasks/`), Exclude: re(`(?<x`)},
-		{Include: []Pattern{{Unreadable: true}}},
+		{Include: []Pattern{UnreadablePattern()}},
+		{Include: glob("mise-tasks/[a")},
+		{Include: glob("mise-tasks/{lint")},
+		{Include: re(`shel{,1}l`)},
+		{Include: re(`[a-z&&[^x]]+`)},
 	} {
 		l := with(s)
 		lineIs(t, l, Missing, "shell", bad)
@@ -203,6 +217,9 @@ func TestServiceSocleJudgesItsOwnShellRow(t *testing.T) {
 	}
 }
 
+// TestGlobRe states prek's own behaviour, measured with prek 0.5.12 on a scratch repository (a local hook
+// `entry: echo`, `verbose: true`, `files: {glob: ...}`): `*` and `?` cross the folders, `{a,b}` is an alternation,
+// `[a-b]` `[!a]` `[^a]` are classes, a backslash escapes, the whole path must match.
 func TestGlobRe(t *testing.T) {
 	tests := []struct {
 		glob, path string
@@ -218,25 +235,99 @@ func TestGlobRe(t *testing.T) {
 		{"a/**b", "a/b", true},
 		{"**/**", "a/b/c", true},
 		{"**/**", "", true},
+		{"**/shell", "mise-tasks/lint/shell", true},
 		{"***", "a/b", true},
 		{"*", "ab", true},
-		{"*", "a/b", false},
-		{"a*", "a/b", false},
+		{"*", "a/b", true},
+		{"mise-tasks/*", "mise-tasks/lint/shell", true},
+		{"mise-tasks/*", "mise-tasks/lint/.hid", true},
+		{"*.sh", "a/b/x.sh", true},
+		{"*.sh", "x.shx", false},
+		{"mise-tasks/lint*", "mise-tasks/lint/go", true},
 		{"a*c", "abc", true},
+		{"a*c", "ab", false},
 		{"a?c", "abc", true},
-		{"a?c", "a/c", false},
+		{"a?c", "a/c", true},
 		{"a?c", "ac", false},
+		{"q?a", "q/a", true},
 		{"a.c", "a.c", true},
 		{"a.c", "abc", false},
-		{"a+b(c)[d]{e}|f^g$", "a+b(c)[d]{e}|f^g$", true},
+		{"a+b(c)|f^g$", "a+b(c)|f^g$", true},
 		{"a+b", "aab", false},
 		{"é*", "éa", true},
 		{"a", "ab", false},
 		{"b", "ab", false},
+		// alternation
+		{"mise-tasks/{m,b}", "mise-tasks/m", true},
+		{"mise-tasks/{m,b}", "mise-tasks/b", true},
+		{"mise-tasks/{m,b}", "mise-tasks/x", false},
+		{"mise-tasks/{lint,x}/*", "mise-tasks/x/x", true},
+		{"mise-tasks/{lint/{go,shell},m}", "mise-tasks/lint/shell", true},
+		{"mise-tasks/{lint/{go,shell},m}", "mise-tasks/lint/m", false},
+		{"mise-tasks/{a}", "mise-tasks/a", true},
+		{"mise-tasks/a{b}", "mise-tasks/a{b}", false},
+		{"mise-tasks/a{b}", "mise-tasks/ab", true},
+		{"a,b", "a,b", true},
+		{"a,b", "a", false},
+		// classes
+		{"mise-tasks/[a-b]", "mise-tasks/a", true},
+		{"mise-tasks/[a-b]", "mise-tasks/b", true},
+		{"mise-tasks/[a-b]", "mise-tasks/m", false},
+		{"mise-tasks/[!a]", "mise-tasks/b", true},
+		{"mise-tasks/[!a]", "mise-tasks/a", false},
+		{"mise-tasks/[^a]", "mise-tasks/m", true},
+		{"mise-tasks/[^a]", "mise-tasks/a", false},
+		{"mise-tasks/[]a]", "mise-tasks/]", true},
+		{"mise-tasks/[]a]", "mise-tasks/a", true},
+		{"mise-tasks/a[!-]b", "mise-tasks/a.b", true},
+		{"mise-tasks/a[!-]b", "mise-tasks/a-b", false},
+		{`mise-tasks/[a\-b]`, "mise-tasks/-", true},
+		{`mise-tasks/[a\-b]`, "mise-tasks/m", false},
+		{"a[[]b", "a[b", true},
+		{`[é\-]`, "-", true},
+		// escapes
+		{`mise-tasks/a\.b`, "mise-tasks/a.b", true},
+		{`mise-tasks/a\.b`, "mise-tasks/axb", false},
+		{`mise-tasks/\!neg`, "mise-tasks/!neg", true},
+		{`a\*`, "a*", true},
+		{`a\*`, "ab", false},
 	}
 	for _, tt := range tests {
-		if got := globRe(tt.glob).MatchString(tt.path); got != tt.want {
+		re, ok := globRe(tt.glob)
+		if !ok {
+			t.Errorf("globRe(%q) is not readable", tt.glob)
+			continue
+		}
+		if got := re.MatchString(tt.path); got != tt.want {
 			t.Errorf("globRe(%q) on %q = %v, want %v", tt.glob, tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestGlobReUnreadable(t *testing.T) {
+	// what the audit cannot translate with certainty is not translated: prek rejects some of these, and reads
+	// the others in a way that was not measured
+	for _, glob := range []string{"a[b", "a[!b", "a[", "a{b", "a{b,c", "a}", "a{}", "a{,b}", "a{b,}", "a{b,,c}", "a\\", "a[[:alpha:]]", "{a,b}}"} {
+		if re, ok := globRe(glob); ok {
+			t.Errorf("globRe(%q) = %v, want it unreadable", glob, re)
+		}
+		if _, readable := GlobPattern("ok", glob).match("ok"); readable {
+			t.Errorf("a pattern with the glob %q is readable", glob)
+		}
+	}
+}
+
+func TestRegexpPatternReadsWhatGoReadsAsPrekDoes(t *testing.T) {
+	read := map[string]string{`^mise-tasks/`: "mise-tasks/x", `shell$`: "mise-tasks/lint/shell", `\.sh$`: "a.sh", `[a-z]+\{,1\}`: "ab{,1}", `a{0,1}b`: "b"}
+	for expr, path := range read {
+		if matched, readable := RegexpPattern(expr).match(path); !matched || !readable {
+			t.Errorf("%q on %q: %v %v", expr, path, matched, readable)
+		}
+	}
+	// fancy-regex features Go does not have, and constructs Go reads with another meaning
+	for _, expr := range []string{`^(?!vendor/)`, `(?<=a)b`, `(a)\1`, `(?>a)`, `a\Z`, `shel{,1}l`, `a{,}`, `[a-z&&[^x]]+`, `a(`, `[a`} {
+		if _, readable := RegexpPattern(expr).match("shell"); readable {
+			t.Errorf("%q is read", expr)
 		}
 	}
 }

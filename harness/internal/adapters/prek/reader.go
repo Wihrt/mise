@@ -50,13 +50,13 @@ func pattern(v any) (tooling.Pattern, bool) {
 	case nil:
 		return tooling.Pattern{}, false
 	case string:
-		return tooling.Pattern{Regexp: x}, x != ""
+		return tooling.RegexpPattern(x), x != ""
 	case map[string]any:
 		if g := globs(x["glob"]); len(g) > 0 && len(x) == 1 {
-			return tooling.Pattern{Globs: g}, true
+			return tooling.GlobPattern(g...), true
 		}
 	}
-	return tooling.Pattern{Unreadable: true}, true
+	return tooling.UnreadablePattern(), true
 }
 
 // globs reads a glob or a list of globs; nil when it is neither.
