@@ -85,16 +85,39 @@ func peelFed(words []string) ([]string, bool) {
 func shellOf(words []string) ([]string, bool) {
 	switch program(words[0]) {
 	case "flock":
-		for i := 1; i < len(words); i++ {
-			if v, ok := strings.CutPrefix(words[i], "--command="); ok {
-				return []string{"sh", "-c", v}, true
-			}
-			if (words[i] == "-c" || words[i] == "--command") && i+1 < len(words) {
-				return []string{"sh", "-c", words[i+1]}, true
-			}
-		}
+		return flockCommand(words)
 	case "sudo":
 		return sudoShell(words)
+	}
+	return nil, false
+}
+
+// flockCommand reads flock's own -c/--command, which passes a single command to a shell: it can stand
+// before or after the lock file, and no further: what follows the command word belongs to the command
+// (`flock /l pytest -c pytest.ini`).
+func flockCommand(words []string) ([]string, bool) {
+	fileSeen := false
+	for i := 1; i < len(words); i++ {
+		w := words[i]
+		if v, ok := strings.CutPrefix(w, "--command="); ok {
+			return []string{"sh", "-c", v}, true
+		}
+		if w == "-c" || w == "--command" {
+			if i+1 == len(words) {
+				return nil, false
+			}
+			return []string{"sh", "-c", words[i+1]}, true
+		}
+		if strings.HasPrefix(w, "-") && w != "-" && w != "--" {
+			if slices.Contains(wrappers["flock"].valueFlags, w) {
+				i++
+			}
+			continue
+		}
+		if fileSeen || w == "--" {
+			return nil, false // the command: its options are its own
+		}
+		fileSeen = true
 	}
 	return nil, false
 }
