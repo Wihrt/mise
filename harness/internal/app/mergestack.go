@@ -17,6 +17,8 @@ type Forge interface {
 	// WasHead finds a request of the repository itself, in any state, that came from a branch.
 	WasHead(branch string) (domain.PullRequest, bool, error)
 	Retarget(number int, base string) error
+	// Default is the default branch of the repository.
+	Default() (string, error)
 	// Checks waits for the pipelines of a request to end.
 	Checks(number int) (domain.Checks, error)
 	// Merge merges a request with a merge commit, only if its head is still sha.
@@ -94,6 +96,15 @@ func (m *MergeStack) Run(opt MergeOptions) bool {
 	}
 	if !m.prove(target, stack.Top(), opt.Validate) {
 		return false
+	}
+	def, err := m.forge.Default()
+	if err != nil {
+		m.say("FAIL stack merged, cleanup incomplete: %v", err)
+		return false
+	}
+	if target != def {
+		m.say("PASS")
+		return true
 	}
 	heads := make([]string, len(stack))
 	for i, pr := range stack {

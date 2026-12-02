@@ -11,14 +11,16 @@ import (
 // fakeForge is a forge whose default branch is main. Commits are named after
 // their content: "main", "a", "b"...; merging a request moves main to its head.
 type fakeForge struct {
-	prs        map[int]*domain.PullRequest
-	checks     map[int]domain.Checks
-	mergeErr   map[int]error
-	mainChecks domain.Checks
-	main       *string // commit of main, shared with fakeHistory
-	drift      string  // when set, the commit main ends on instead of the merged head
-	wasErr     error   // what WasHead answers instead of looking
-	calls      []string
+	prs           map[int]*domain.PullRequest
+	checks        map[int]domain.Checks
+	mergeErr      map[int]error
+	mainChecks    domain.Checks
+	main          *string // commit of main, shared with fakeHistory
+	drift         string  // when set, the commit main ends on instead of the merged head
+	wasErr        error   // what WasHead answers instead of looking
+	calls         []string
+	defaultErr    error  // what Default answers instead of main
+	defaultBranch string // the default branch when it is not main
 }
 
 func (f *fakeForge) WasHead(branch string) (domain.PullRequest, bool, error) {
@@ -51,6 +53,16 @@ func (f *fakeForge) Retarget(number int, base string) error {
 	f.calls = append(f.calls, "retarget "+f.prs[number].Head)
 	f.prs[number].Base = base
 	return nil
+}
+
+func (f *fakeForge) Default() (string, error) {
+	if f.defaultErr != nil {
+		return "", f.defaultErr
+	}
+	if f.defaultBranch != "" {
+		return f.defaultBranch, nil
+	}
+	return "main", nil
 }
 
 func (f *fakeForge) Checks(number int) (domain.Checks, error) { return f.checks[number], nil }
@@ -314,4 +326,22 @@ func TestMergeStackWithoutPipeline(t *testing.T) {
 		}
 		wantLines(t, out, "CHECKS NONE", "FAIL stack merged, main not verified")
 	})
+}
+
+func TestMergeStackLeavesAStackAimedAtAnotherBranchUntidy(t *testing.T) {
+	forge, history := threeHigh()
+	forge.defaultBranch = "trunk"
+	out, ok, cleaner := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{})
+	if !ok || len(cleaner.asked) != 0 || !strings.HasSuffix(out, "\nPASS\n") {
+		t.Fatalf("ok=%v asked=%v\n%s", ok, cleaner.asked, out)
+	}
+}
+
+func TestMergeStackFailsWhenTheDefaultBranchIsUnknown(t *testing.T) {
+	forge, history := threeHigh()
+	forge.defaultErr = errors.New("no forge")
+	out, ok, cleaner := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{})
+	if ok || len(cleaner.asked) != 0 || !strings.HasSuffix(out, "FAIL stack merged, cleanup incomplete: no forge\n") {
+		t.Fatalf("ok=%v asked=%v\n%s", ok, cleaner.asked, out)
+	}
 }
