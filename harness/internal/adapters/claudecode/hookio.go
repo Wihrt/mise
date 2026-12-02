@@ -80,3 +80,14 @@ func Write(w io.Writer, d domain.Decision) error {
 	}
 	return nil
 }
+
+// ReadCwd decodes the working directory of a SessionStart hook input.
+func ReadCwd(r io.Reader) (string, error) {
+	var in struct {
+		Cwd string `json:"cwd"`
+	}
+	if err := json.NewDecoder(r).Decode(&in); err != nil {
+		return "", fmt.Errorf("decode hook input: %w", err)
+	}
+	return in.Cwd, nil
+}

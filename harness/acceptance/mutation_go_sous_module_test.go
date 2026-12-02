@@ -1,21 +1,15 @@
 package acceptance
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-// Slug mutation-go-sous-module: MUT-006. Same fragment as MUT-002, but the Go module lives in svc/
-// and the adopting repository sets dir = "svc" on [tasks."mutation:go"].
+// Slug mutation-go-sous-module: MUT-006. Same template tree as MUT-002, but the Go module lives in svc/
+// and the adopting repository sets dir="svc" in the header of the task file mutation:go.
 
 func mutationGoSvc(t *testing.T, change files) (int, string) {
 	t.Helper()
-	fragment := strings.Replace(mutationFragment(t), "[tasks.\"mutation:go\"]\n", "[tasks.\"mutation:go\"]\ndir = \"svc\"\n", 1)
-	if !strings.Contains(fragment, "dir = \"svc\"") {
-		t.Fatal("fragment has no [tasks.\"mutation:go\"] table")
-	}
 	r := newRepo(t)
-	r.write("mise.toml", withGo(t, fragment))
+	goMise(t, r.dir)
+	insertTaskHeader(t, r.dir, "mutation/go", "dir=\"svc\"")
 	r.write("svc/go.mod", goMod)
 	r.write("svc/calc.go", calcBase)
 	r.write("svc/calc_test.go", unitBase)

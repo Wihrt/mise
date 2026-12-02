@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Format the mise task files and the shell scripts with shfmt (the shfmt git hook; two spaces, whatever the .editorconfig)"
+set -euo pipefail
+git ls-files -z 'mise-tasks/*' '*.sh' | xargs -0 --no-run-if-empty shfmt -i 2 -w "$@"

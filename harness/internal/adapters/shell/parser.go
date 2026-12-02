@@ -2,6 +2,8 @@
 package shell
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -25,7 +27,24 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 	}
 	var invs []domain.Invocation
 	printer := syntax.NewPrinter()
+	var nodes []syntax.Node
+	var scopes []string
+	count := 0
+	fed := map[*syntax.CallExpr]bool{} // the commands whose input is a pipe, a redirection or a here-document
 	syntax.Walk(file, func(node syntax.Node) bool {
+		if node == nil { // the end of the node entered last
+			if isScope(nodes[len(nodes)-1]) {
+				scopes = scopes[:len(scopes)-1]
+			}
+			nodes = nodes[:len(nodes)-1]
+			return true
+		}
+		nodes = append(nodes, node)
+		markFed(node, fed)
+		if isScope(node) {
+			count++
+			scopes = append(scopes, strconv.Itoa(count))
+		}
 		call, ok := node.(*syntax.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			return true
@@ -34,10 +53,48 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 		for _, w := range call.Args {
 			words = append(words, text(printer, w))
 		}
-		invs = append(invs, domain.Invocation{Words: words})
+		invs = append(invs, domain.Invocation{Words: words, Scope: strings.Join(scopes, "."), Stdin: fed[call]})
 		return true
 	})
 	return invs
+}
+
+// markFed marks the command of a statement that reads a redirection or a
+// here-document, and the one on the right of a pipe.
+func markFed(node syntax.Node, fed map[*syntax.CallExpr]bool) {
+	switch n := node.(type) {
+	case *syntax.Stmt:
+		if call, ok := n.Cmd.(*syntax.CallExpr); ok && slices.ContainsFunc(n.Redirs, readsInput) {
+			fed[call] = true
+		}
+	case *syntax.BinaryCmd:
+		if n.Op == syntax.Pipe || n.Op == syntax.PipeAll {
+			if call, ok := n.Y.Cmd.(*syntax.CallExpr); ok {
+				fed[call] = true
+			}
+		}
+	}
+}
+
+// readsInput tells the redirections that feed the standard input of a command.
+func readsInput(r *syntax.Redirect) bool {
+	if r.N != nil && r.N.Value != "0" {
+		return false
+	}
+	switch r.Op {
+	case syntax.RdrIn, syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
+		return true
+	}
+	return false
+}
+
+// isScope tells the nodes that run their commands in a subshell of their own.
+func isScope(node syntax.Node) bool {
+	switch node.(type) {
+	case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
+		return true
+	}
+	return false
 }
 
 // text is a word as the program receives it when it is literal or quoted;

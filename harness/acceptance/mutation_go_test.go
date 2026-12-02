@@ -1,16 +1,9 @@
 package acceptance
 
-import (
-	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
-	"testing"
-)
+import "testing"
 
-// Slug mutation-go: MUT-002. The fragment claude/skills/repo-tooling/templates/mutation-go.toml
-// is read from the repository (not copied) and used as the mise.toml of a throwaway Go repository,
-// where `mise run mutation:go` is run against MUTATION_BASE.
+// Slug mutation-go: MUT-002. A throwaway Go repository is assembled from the template tree of
+// claude/skills/repo-tooling/templates (parts mutation and go), where `mise run mutation:go` is run against MUTATION_BASE.
 
 const (
 	goMod    = "module example.com/calc\n\ngo 1.22\n"
@@ -19,40 +12,20 @@ const (
 	unitBase = "package calc\n\nimport \"testing\"\n\nfunc TestName(t *testing.T) {\n\tif Name() != \"calc\" {\n\t\tt.Fatal(\"name\")\n\t}\n}\n"
 )
 
-func mutationFragment(t *testing.T) string {
+// goMise makes dir a Go repository of the template tree: the common mutation part and the Go part,
+// with the go version this repository pins.
+func goMise(t *testing.T, dir string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "claude", "skills", "repo-tooling", "templates", "mutation-go.toml"))
-	if err != nil {
-		t.Fatalf("fragment mutation-go.toml: %v", err)
-	}
-	return string(b)
-}
-
-// withGo makes the throwaway repository declare its own go, as a real repo adopting the fragment does,
-// with the version this repository pins in .config/mise.toml.
-func withGo(t *testing.T, fragment string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".config", "mise.toml"))
-	if err != nil {
-		t.Fatalf(".config/mise.toml: %v", err)
-	}
-	m := regexp.MustCompile(`(?m)^go\s*=\s*"([^"]+)"`).FindSubmatch(b)
-	if m == nil {
-		t.Fatal("no go version pinned in .config/mise.toml")
-	}
-	if !strings.Contains(fragment, "[tools]\n") {
-		t.Fatal("fragment has no [tools] table")
-	}
-	return strings.Replace(fragment, "[tools]\n", "[tools]\ngo = \""+string(m[1])+"\"\n", 1)
+	fromTemplates(t, dir, "mutation", "go")
+	mergeMise(t, dir, goPin(t))
 }
 
 // mutationGo builds a Go repository whose first commit is MUTATION_BASE, applies change in a second
 // commit, runs `mise run mutation:go` and returns its exit code and output.
 func mutationGo(t *testing.T, change files) (int, string) {
 	t.Helper()
-	fragment := mutationFragment(t)
 	r := newRepo(t)
-	r.write("mise.toml", withGo(t, fragment))
+	goMise(t, r.dir)
 	r.write("go.mod", goMod)
 	r.write("calc.go", calcBase)
 	r.write("calc_test.go", unitBase)

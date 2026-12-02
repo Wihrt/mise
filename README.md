@@ -36,6 +36,13 @@ Pour mettre un poste à jour après un changement du dépôt :
 mise bootstrap --update
 ```
 
+> **Attention : à lancer depuis un terminal, avant la prochaine session Claude.**
+> Après avoir tiré un changement qui ajoute un hook à `claude/settings.json`,
+> lancez `mise bootstrap --update` avant d'ouvrir Claude Code.
+> `~/.claude/settings.json` est un lien vers ce dépôt : un `harness` plus ancien
+> répond `unknown hook` avec le code 2, et le code 2 d'un hook `PreToolUse` bloque
+> tous les appels Bash, y compris la tentative de l'agent de lancer `bootstrap`.
+
 ## Ce que fait `mise bootstrap`
 
 | Étape          | Effet                                                                                                                            |
@@ -109,7 +116,21 @@ boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
-après un changement de hook, relancez `mise bootstrap --update`.
+après un changement de hook, relancez `mise bootstrap --update`
+**depuis un terminal, avant la prochaine session Claude** : un binaire plus ancien
+que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
+la tentative de l'agent de le recompiler comprise.
+
+Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `SessionStart`. Avant chaque appel d'outil (`PreToolUse`) :
+- `require-worktree` : refuse les éditions et les commits du checkout principal ;
+- `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
+- `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
+- `cluster-guard` : demande l'accord avant une écriture sur un cluster ou sur de l'infrastructure réelle ;
+- `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`, shell nu donné par un lanceur ou `xargs`, `sudo -s`/`-i`, `su -c`, `runuser -c`, `flock -c`, `env -S`, `npx -c`, `parallel` sans commande) : lancer la commande directement, ou en faire une tâche mise, et le refus dit l'alternative (`runuser -u USER -- CMD`, `sudo -u USER CMD`, `flock FICHIER CMD`, `mise exec -- CMD`) ;
+- `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
+- `search-hint` : rappelle Semble quand une recherche se lit comme une question.
+
+Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt.
 
 Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que

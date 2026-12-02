@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
+#MISE dir="{{config_root}}/harness"
+set -euo pipefail
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
+mkdir -p ../.tdd
+if [ "${MUTATION_FULL:-}" = 1 ]; then
+  gremlins unleash -o ../.tdd/mutation-go.json
+else
+  [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
+  gremlins unleash --diff "$MUTATION_BASE" -o ../.tdd/mutation-go.json
+fi
+jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' ../.tdd/mutation-go.json "$@"

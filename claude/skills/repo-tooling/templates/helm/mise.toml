@@ -1,0 +1,3 @@
+# Helm part: the mutation tool of the charts.
+[tools."github:mmpyro/helm-mutation-test"]
+version = "1.2.0"

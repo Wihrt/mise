@@ -1,6 +1,6 @@
 version: "2"
 linters:
-  enable: [gosec, errcheck, staticcheck, errorlint, noctx, forbidigo]
+  enable: [gosec, errcheck, staticcheck, errorlint, noctx, forbidigo, depguard]
   settings:
     forbidigo:
       analyze-types: true
@@ -9,6 +9,27 @@ linters:
           msg: domain and app must not run processes; put it behind an adapter
         - pattern: ^os\..*$
           msg: domain and app must not touch the file system or the environment; put it behind an adapter
+    # The layers (hexagonal-go): the domain knows the standard library and itself; a use case never
+    # knows an adapter; an adapter never knows a use case, except the one result type of the gate that
+    # the mise runner returns.
+    depguard:
+      rules:
+        domain:
+          list-mode: strict
+          files: ["**/internal/domain/**"]
+          allow:
+            - $gostd
+            - github.com/Wihrt/mise/harness/internal/domain
+        app:
+          files: ["**/internal/app/**"]
+          deny:
+            - pkg: github.com/Wihrt/mise/harness/internal/adapters
+              desc: a use case reaches an adapter through a port, the composition root plugs it
+        adapters:
+          files: ["**/internal/adapters/**", "!**/internal/adapters/mise/runner.go"]
+          deny:
+            - pkg: github.com/Wihrt/mise/harness/internal/app
+              desc: an adapter implements a port, it does not call a use case
   exclusions:
     rules:
       - path-except: internal/(domain|app)/

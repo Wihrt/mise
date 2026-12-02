@@ -5,7 +5,7 @@
 //
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
-//	harness local <forge|cas-reels|stack> ...
+//	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
 //
 // Configuration comes from the environment: HOME, KUBECONFIG,
@@ -33,6 +33,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/shell"
 	"github.com/Wihrt/mise/harness/internal/app"
 	"github.com/Wihrt/mise/harness/internal/app/local"
+	"github.com/Wihrt/mise/harness/internal/app/tooling"
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
@@ -59,6 +60,10 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewSearchHint(parser)
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
+	case "tooling-guard":
+		return app.NewToolingGuard(parser, repo, tooling.NewAuditor(newAudit(nil)))
+	case "shell-guard":
+		return app.NewShellGuard(parser)
 	case "cluster-guard":
 		return app.NewClusterGuard(parser, kubeconfig.NewFile(getenv("KUBECONFIG"), home))
 	}
@@ -68,7 +73,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
 	"       harness gate coverage ...",
-	"       harness local <forge|cas-reels|stack> ...",
+	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 }, "\n")
 
@@ -136,6 +141,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	if len(args) < 2 || args[0] != "hook" {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
+	}
+	if args[1] == "tooling-status" {
+		return toolingStatus(stdin, stdout, stderr)
 	}
 	arg := ""
 	if len(args) > 2 {

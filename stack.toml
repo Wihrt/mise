@@ -1,0 +1,19 @@
+[project]
+languages = ["go"]
+layout    = "single"
+exposes   = []
+packages  = []
+
+# The harness is a Go module under harness/; its unit tests and its acceptance
+# tests (which run the built binary) are both run by test:go.
+[tests.unit]
+task = "test:go"
+
+[tests.architecture]
+task = "lint:go"
+
+[tests.acceptance]
+task = "test:go"
+
+[tests.mutation]
+task = "mutation"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check that every skill is deployed by [dotfiles] and every source exists"
+set -euo pipefail
+.config/lint-harness "$@"

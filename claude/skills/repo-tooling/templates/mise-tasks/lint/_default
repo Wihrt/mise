@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run every prek hook on the whole tree"
+set -euo pipefail
+# lint = the pre-commit hooks: every lint:* task has its hook in .pre-commit-config.yaml.
+# no-commit-to-branch guards commits, not the tree (CI also runs on main).
+prek run --all-files --skip no-commit-to-branch "$@"

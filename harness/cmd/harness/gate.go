@@ -80,6 +80,7 @@ var localUsage = strings.Join([]string{
 	"  harness local forge --repo DIR   print the forge CLI (gh, glab) for the host of DIR's origin",
 	"  harness local cas-reels ID       print the lines of cas-reels.md that name ID",
 	"  harness local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
+	"  harness local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
 }, "\n")
 
@@ -99,6 +100,9 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 			_, _ = fmt.Fprintf(stderr, "harness local: %v\n", err)
 		}
 		return code
+	}
+	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && command == "tooling" && len(rest) <= 2 && repo != "" {
+		return newAudit(stdout).Run(repo)
 	}
 	if command == "cas-reels" && len(rest) == 1 {
 		return l.CasReels(rest[0])

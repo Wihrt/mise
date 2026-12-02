@@ -47,6 +47,19 @@ repos:
         entry: mise run lint:editorconfig
         language: system
         pass_filenames: false
+      - id: lint-shell
+        name: lint:shell
+        entry: mise run lint:shell
+        language: system
+        pass_filenames: false
+        # The task files have no extension: select them by path.
+        files: ^mise-tasks/|\.sh$
+      - id: fmt-shell
+        name: fmt:shell
+        entry: mise run fmt:shell
+        language: system
+        pass_filenames: false
+        files: ^mise-tasks/|\.sh$
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg

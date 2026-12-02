@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)"
+#MISE dir="{{config_root}}/harness"
+set -euo pipefail
+mkdir -p ../.tdd
+gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@"

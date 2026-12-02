@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Run the hook bats tests against the harness binary"
+#MISE depends=["build:harness"]
+set -euo pipefail
+mkdir -p .tdd
+export HARNESS="$PWD/.tdd/harness"
+rm -f .tdd/junit.xml .tdd/report.xml
+status=0
+bats --report-formatter junit --output .tdd claude/hooks/tests/ "$@" || status=$?
+mv .tdd/report.xml .tdd/junit.xml
+exit "$status"

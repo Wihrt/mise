@@ -9,29 +9,33 @@ import (
 // Invocation is one simple command of a shell line: a program and its words.
 type Invocation struct {
 	Words []string
+	// Scope names the subshell or command substitution the command runs in
+	// ("" at the top level, "1" in the first one, "1.2" in the second one nested in it).
+	Scope string
+	// Stdin is true when the command reads what a pipe, a redirection or a
+	// here-document gives it.
+	Stdin bool
+	// Via names the wrapper that made up the shell the words start with (`sudo -s`, `flock -c`) or that
+	// feeds them (`xargs`), after Unwrap; the reason of a refusal depends on it.
+	Via string
 }
 
-var (
-	wrappers   = []string{"command", "env", "sudo", "exec"}
-	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-)
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-// Unwrap drops the leading wrappers (command, env, sudo, exec) and the
-// NAME=value words around them, so that the program really run comes first.
+// Unwrap drops the leading NAME=value words and wrappers (env, sudo, time,
+// nohup, timeout, rtk, mise exec --, xargs...), so that the program really run
+// comes first. Every guard reads commands through it.
 func (i Invocation) Unwrap() Invocation {
-	w := i.Words
-	for len(w) > 0 && (slices.Contains(wrappers, w[0]) || assignment.MatchString(w[0])) {
-		w = w[1:]
-	}
-	return Invocation{Words: w}
+	words, fed, via := peelFed(i.Words)
+	return Invocation{Words: words, Scope: i.Scope, Stdin: i.Stdin || fed, Via: via}
 }
 
-// Name is the program, or "" for an empty invocation.
+// Name is the base name of the program (`/usr/bin/git` is `git`), or "" for an empty invocation.
 func (i Invocation) Name() string {
 	if len(i.Words) == 0 {
 		return ""
 	}
-	return i.Words[0]
+	return program(i.Words[0])
 }
 
 // Args are the words after the program.

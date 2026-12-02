@@ -7,6 +7,7 @@ package acceptance
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -96,7 +98,11 @@ func mkdir(t *testing.T, dir string) {
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	mkdir(t, filepath.Dir(path))
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+	mode := os.FileMode(0o600)
+	if strings.Contains(path, "/mise-tasks/") {
+		mode = 0o700 // a task file must be executable
+	}
+	if err := os.WriteFile(path, []byte(content), mode); err != nil { //nolint:gosec // G306: a task file is a script
 		t.Fatal(err)
 	}
 }
@@ -296,4 +302,311 @@ func (r *repo) coverage(extra ...string) (int, string) {
 		args = append(args, "--coverage", path)
 	}
 	return r.gate(append(args, extra...)...)
+}
+
+// gitRepo creates a throwaway git repository holding f, all committed, and returns its directory.
+func gitRepo(t *testing.T, f files) string {
+	t.Helper()
+	r := newRepo(t)
+	r.wiring = files{}
+	r.commit(f, "fixture")
+	return r.dir
+}
+
+// tooling runs `harness local tooling --repo <dir>` and returns the exit code and the
+// standard output followed by the standard error.
+func tooling(t *testing.T, dir string) (int, string) {
+	t.Helper()
+	code, out, errOut := runBoth(t, dir, nil, harness, "local", "tooling", "--repo", dir)
+	return code, out + errOut
+}
+
+// hasLine reports whether a line of the output starts with prefix and contains every word.
+func hasLine(out, prefix string, words ...string) bool {
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, prefix) && containsAll(l, words) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAll(s string, words []string) bool {
+	for _, w := range words {
+		if !strings.Contains(s, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// miseTask renders a [tasks."name"] table; an empty description renders none.
+func miseTask(name, description, body string) string {
+	key := name
+	if strings.Contains(name, ":") {
+		key = strconv.Quote(name)
+	}
+	s := "[tasks." + key + "]\n"
+	if description != "" {
+		s += fmt.Sprintf("description = %q\n", description)
+	}
+	return s + body + "\n"
+}
+
+// tooledRepo builds a throwaway git repository that satisfies every row of the
+// socle table and every need its profile requires, everything committed:
+//   - "go": languages = ["go"], needs unit, architecture, acceptance, mutation.
+//     The architecture need is served by a task that only a prek local hook runs;
+//     the others are reached from `check`; one task takes an argument.
+//   - "chart": languages = [], packages = ["helm"], needs unit and mutation.
+//   - "none": no code, no package, socle only.
+//
+// Every task that runs a command is an executable file under mise-tasks/; mise.toml holds
+// the tools and the tasks that compose others. It returns the repository directory.
+func tooledRepo(t *testing.T, profile string) string {
+	t.Helper()
+	f := tooledFiles(t, profile)
+	r := newRepo(t)
+	r.wiring = files{}
+	for name, content := range f {
+		r.write(name, content)
+	}
+	regenDocs(t, r.dir)
+	r.commit(files{}, "tooled "+profile)
+	return r.dir
+}
+
+// fileTask is the content of a task file of mise-tasks/: a description, optional usage lines and a trivial command.
+func fileTask(description, usage string) string {
+	return "#!/usr/bin/env bash\n#MISE description=" + strconv.Quote(description) + "\n" + usage + "true\n"
+}
+
+// tooledFiles is the content of tooledRepo for a profile, without MISE.md (regenDocs writes it).
+func tooledFiles(t *testing.T, profile string) files {
+	t.Helper()
+	var stack, hook string
+	f := files{}
+	var tasks string
+	setup := fileTask("Install the environment", "")
+	lint := fileTask("Run the prek hooks", "")
+	switch profile {
+	case "go":
+		f["go.mod"] = "module example.com/x\n\ngo 1.22\n"
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint/_default"] = lint
+		f["mise-tasks/lint/go"] = fileTask("Layer rules of the Go code", "")
+		f["mise-tasks/test/unit"] = fileTask("Unit tests", "")
+		f["mise-tasks/test/acceptance"] = fileTask("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
+		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
+			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
+		stack = "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n" +
+			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
+			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+		hook = "lint:go"
+	case "chart":
+		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint"] = lint
+		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
+		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
+			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
+		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n\n" +
+			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+		hook = "lint"
+	case "none":
+		f["mise-tasks/setup"] = setup
+		f["mise-tasks/lint"] = lint
+		f["mise-tasks/test"] = fileTask("Run the tests", "")
+		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
+		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
+		hook = "lint"
+	default:
+		t.Fatalf("unknown profile %q", profile)
+	}
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n" + tasks
+	hooks := "repos:\n" +
+		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
+		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
+		"  - repo: local\n    hooks:\n      - id: mise-" + strings.ReplaceAll(hook, ":", "-") + "\n        name: mise " + hook +
+		"\n        entry: mise run " + hook + "\n        language: system\n        pass_filenames: false\n"
+	// .adr-dir sits at the root, as adr-tools writes it; a copy under docs/adr
+	// answers the other reading of "docs/adr/ avec .adr-dir".
+	return merge(f, files{
+		"mise.toml":                         mise,
+		"stack.toml":                        stack,
+		".pre-commit-config.yaml":           hooks,
+		"renovate.json":                     "{\n  \"extends\": [\"config:recommended\"]\n}\n",
+		".adr-dir":                          "docs/adr\n",
+		"docs/adr/.adr-dir":                 "docs/adr\n",
+		"docs/adr/0001-record-decisions.md": "# 1. Record architecture decisions\n",
+		"docs/README.md":                    "# The application\n",
+	})
+}
+
+// monorepoTooled builds a throwaway git repository holding a monorepo of the services: a root of the "none"
+// profile that declares them in config_roots, and each service a tooled "go" repository of its own, in its folder.
+// A service listed in without loses the stack.toml entry of that need (for instance "mutation").
+// It returns the repository directory.
+func monorepoTooled(t *testing.T, services []string, without map[string]string) string {
+	t.Helper()
+	f := tooledFiles(t, "none")
+	roots := make([]string, len(services))
+	for i, s := range services {
+		roots[i] = strconv.Quote(s)
+	}
+	f["mise.toml"] = "monorepo_root = true\n\n[monorepo]\nconfig_roots = [" + strings.Join(roots, ", ") + "]\n\n" + f["mise.toml"]
+	f["stack.toml"] = strings.Replace(f["stack.toml"], `layout = "single"`, `layout = "monorepo"`, 1)
+	for _, s := range services {
+		for name, content := range tooledFiles(t, "go") {
+			if name == "stack.toml" && without[s] != "" {
+				content = strings.Replace(content, "[tests."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
+			}
+			f[s+"/"+name] = content
+		}
+	}
+	r := newRepo(t)
+	r.wiring = files{}
+	for name, content := range f {
+		r.write(name, content)
+	}
+	for _, s := range services {
+		regenDocs(t, filepath.Join(r.dir, s))
+	}
+	regenDocs(t, r.dir)
+	r.commit(files{}, "tooled monorepo")
+	return r.dir
+}
+
+// regenDocs writes MISE.md, the task documentation mise generates for the repository.
+func regenDocs(t *testing.T, dir string) {
+	t.Helper()
+	code, out, errOut := runBoth(t, dir, []string{"MISE_TRUSTED_CONFIG_PATHS=" + dir, "MISE_YES=1"}, "mise", "generate", "task-docs")
+	if code != 0 {
+		t.Fatalf("mise generate task-docs: exit %d\n%s%s", code, out, errOut)
+	}
+	write(t, filepath.Join(dir, "MISE.md"), out)
+}
+
+// mutate applies fn to the repository and commits the change, so that every file stays tracked.
+// A change that modifies nothing fails the test.
+func mutate(t *testing.T, dir string, fn func(dir string)) {
+	t.Helper()
+	fn(dir)
+	run1(t, dir, "git", "add", "-A")
+	run1(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "variant")
+}
+
+// edit replaces the first occurrence of old by repl in a file; an absent old fails the test.
+func edit(t *testing.T, dir, name, old, repl string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	s := read(t, path)
+	if !strings.Contains(s, old) {
+		t.Fatalf("%s lacks %q", name, old)
+	}
+	write(t, path, strings.Replace(s, old, repl, 1))
+}
+
+// editMise edits mise.toml and regenerates MISE.md, so that the documentation stays up to date.
+func editMise(t *testing.T, dir, old, repl string) {
+	t.Helper()
+	edit(t, dir, "mise.toml", old, repl)
+	regenDocs(t, dir)
+}
+
+// missingLine reports whether a MISSING line contains every word, ignoring case.
+func missingLine(out string, words ...string) bool {
+	for _, l := range lines(out) {
+		if !strings.HasPrefix(l, "MISSING") {
+			continue
+		}
+		low := strings.ToLower(l)
+		ok := true
+		for _, w := range words {
+			ok = ok && strings.Contains(low, strings.ToLower(w))
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// hookRun runs `harness hook <name>` in dir with the JSON on its standard input and returns the exit code,
+// the standard output and the standard error.
+func hookRun(t *testing.T, dir, name, input string) (int, string, string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), harness, "hook", name) //nolint:gosec // G204: the tests choose the command
+	var out, errOut bytes.Buffer
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = dir, strings.NewReader(input), &out, &errOut
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return 0, out.String(), errOut.String()
+	case errors.As(err, &exit):
+		return exit.ExitCode(), out.String(), errOut.String()
+	default:
+		t.Fatalf("harness hook %s: %v", name, err)
+		return 0, "", ""
+	}
+}
+
+// bashInput is the PreToolUse JSON Claude Code sends a hook for a Bash call.
+func bashInput(t *testing.T, cwd, command string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "Bash",
+		"cwd":             cwd,
+		"tool_input":      map[string]string{"command": command},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// decision reads the answer of a PreToolUse hook as the hook tests do: "deny" when the standard output is a JSON
+// object whose hookSpecificOutput.permissionDecision is "deny", "allow" when the hook exited 0 otherwise,
+// "error" when it exited with a non-zero code.
+func decision(code int, out string) string {
+	if code != 0 {
+		return "error"
+	}
+	var res struct {
+		Output struct {
+			Decision string `json:"permissionDecision"`
+		} `json:"hookSpecificOutput"`
+	}
+	if json.Unmarshal([]byte(out), &res) == nil && res.Output.Decision == "deny" {
+		return "deny"
+	}
+	return "allow"
+}
+
+// editTask replaces the first occurrence of old by repl in a task file of mise-tasks/ and regenerates MISE.md.
+func editTask(t *testing.T, dir, task, old, repl string) {
+	t.Helper()
+	edit(t, dir, filepath.Join("mise-tasks", task), old, repl)
+	regenDocs(t, dir)
+}
+
+// requirementLine reports whether a line of the output starts with prefix and contains every word, ignoring case in the words.
+func requirementLine(out, prefix string, words ...string) bool {
+	for _, l := range lines(out) {
+		if !strings.HasPrefix(l, prefix) {
+			continue
+		}
+		low, ok := strings.ToLower(l), true
+		for _, w := range words {
+			ok = ok && strings.Contains(low, strings.ToLower(w))
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }

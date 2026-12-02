@@ -1,15 +1,9 @@
 package acceptance
 
-import (
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-)
+import "testing"
 
-// Slug mutation-helm: MUT-004. The fragment claude/skills/repo-tooling/templates/mutation-helm.toml is
-// read from the repository and merged with the common part of mutation-go.toml into the mise.toml of a
-// throwaway repository holding the chart charts/demo, where `mise run mutation:helm:demo` is run
+// Slug mutation-helm: MUT-004. A throwaway repository holding the chart charts/demo is assembled from the template
+// tree of claude/skills/repo-tooling/templates (parts mutation and helm), where `mise run mutation:helm:demo` is run
 // against MUTATION_BASE.
 
 const (
@@ -24,30 +18,21 @@ const (
 	helmIgnore  = ".tdd\n"
 )
 
-// helmMise merges the common part of mutation-go.toml (up to the Go section) and the mutation-helm.toml
-// fragment with `<chart>` replaced by demo and `<chart-dir>` by charts/demo.
-func helmMise(t *testing.T) string {
+// helmMise makes dir a repository of the template tree: the common mutation part and the Helm part, with
+// `<chart>` replaced by demo and `<chart-dir>` by charts/demo.
+func helmMise(t *testing.T, dir string) {
 	t.Helper()
-	common, _, found := strings.Cut(mutationFragment(t), "# --- Go ---")
-	if !found {
-		t.Fatal("mutation-go.toml has no `# --- Go ---` marker after the common part")
-	}
-	b, err := os.ReadFile(filepath.Join("..", "..", "claude", "skills", "repo-tooling", "templates", "mutation-helm.toml"))
-	if err != nil {
-		t.Fatalf("fragment mutation-helm.toml: %v", err)
-	}
-	frag := strings.ReplaceAll(string(b), "<chart-dir>", "charts/demo")
-	frag = strings.ReplaceAll(frag, "<chart>", "demo")
-	return common + "\n" + frag
+	fromTemplates(t, dir, "mutation", "helm")
+	fillPlaceholders(t, dir, "<chart-dir>", "charts/demo")
+	fillPlaceholders(t, dir, "<chart>", "demo")
 }
 
 // mutationHelm builds a repository whose first commit (MUTATION_BASE) holds the chart, applies change
 // in a second commit, runs `mise run mutation:helm:demo` and returns its exit code and output.
 func mutationHelm(t *testing.T, change files) (int, string) {
 	t.Helper()
-	mise := helmMise(t)
 	r := newRepo(t)
-	r.write("mise.toml", mise)
+	helmMise(t, r.dir)
 	r.write("charts/demo/Chart.yaml", helmChart)
 	r.write("charts/demo/values.yaml", helmValues)
 	r.write("charts/demo/templates/cm.yaml", helmCMBase)

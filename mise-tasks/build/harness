@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build the harness binary the hook tests run"
+set -euo pipefail
+go build -C harness -o ../.tdd/harness ./cmd/harness "$@"

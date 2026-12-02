@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Boundary tests: the fixture starts the instrumented product"
+set -euo pipefail
+rm -rf .tdd/cover
+mkdir -p .tdd/cover/raw
+chmod 0777 .tdd/cover/raw
+uv run pytest -q tests/container --junitxml=.tdd/container.xml
+# Convert the measure, after the suite: this is what `harness gate coverage --task test` reads.
+COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage combine .tdd/cover/raw
+COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage lcov -o .tdd/cover/py.lcov

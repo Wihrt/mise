@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Unit suite, not instrumented"
+set -euo pipefail
+# Unit tests in tests/unit, boundary tests in tests/container, no testpaths (see UV_PYTHON_PREFERENCE in the root template).
+uv run pytest -q tests/unit --junitxml=.tdd/junit.xml "$@"

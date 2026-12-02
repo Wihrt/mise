@@ -49,12 +49,25 @@ repos:
         entry: mise run lint:editorconfig
         language: system
         pass_filenames: false
+      - id: lint-mise-docs
+        name: lint:mise-docs
+        entry: mise run lint:mise-docs
+        language: system
+        pass_filenames: false
+        files: ^(\.config/mise\.toml|MISE\.md)$
       - id: lint-shell
         name: lint:shell
         entry: mise run lint:shell
         language: system
         pass_filenames: false
-        files: ^(tasks/|claude/hooks/.*\.sh$)
+        # The task files (no extension) under mise-tasks/, the global tasks and the hook scripts.
+        files: ^(mise-tasks/|tasks/|\.config/lint-harness$|claude/hooks/.*\.sh$|claude/skills/.*/mise-tasks/)
+      - id: fmt-shell
+        name: fmt:shell
+        entry: mise run fmt:shell
+        language: system
+        pass_filenames: false
+        files: ^(mise-tasks/|claude/hooks/.*\.sh$|claude/skills/.*/mise-tasks/|\.editorconfig$)
       - id: lint-ci
         name: lint:ci
         entry: mise run lint:ci
