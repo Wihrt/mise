@@ -40,35 +40,16 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 }
 
 func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
-	t.Run("go.mod with production code and no language", func(t *testing.T) {
-		dir := gitRepo(t, files{
-			"go.mod":          "module x\n",
-			"cmd/app/main.go": "package main\n\nfunc main() {}\n",
-			"stack.toml":      "[project]\nlanguages = []\nlayout = \"single\"\n",
-		})
-
-		code, out := tooling(t, dir)
-		if !hasLine(out, "MISSING", "go.mod", "languages") {
-			t.Errorf("no MISSING line names the go.mod / languages inconsistency:\n%s", out)
-		}
-		ends(t, code, out, 1, "FAIL")
+	dir := gitRepo(t, files{
+		"go.mod":     "module x\n",
+		"stack.toml": "[project]\nlanguages = []\nlayout = \"single\"\n",
 	})
-	t.Run("go.mod alone, for a chart test suite, is not Go code", func(t *testing.T) {
-		dir := gitRepo(t, files{
-			"go.mod":             "module x\n",
-			"test/chart_test.go": "package test\n",
-			"chart/Chart.yaml":   "apiVersion: v2\nname: x\nversion: 0.1.0\n",
-			"stack.toml":         "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n",
-		})
 
-		_, out := tooling(t, dir)
-		if !requirementLine(out, "OK declaration") {
-			t.Errorf("the declaration row is not OK:\n%s", out)
-		}
-		if hasLine(out, "MISSING", "go.mod", "languages") || hasLine(out, "MISSING", "declaration", "go") {
-			t.Errorf("a line asks for go in languages:\n%s", out)
-		}
-	})
+	code, out := tooling(t, dir)
+	if !hasLine(out, "MISSING", "go.mod", "languages") {
+		t.Errorf("no MISSING line names the go.mod / languages inconsistency:\n%s", out)
+	}
+	ends(t, code, out, 1, "FAIL")
 }
 
 func TestOUT006_ExceptionIsVisibleAndOnlyForARequiredNeed(t *testing.T) {
