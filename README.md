@@ -121,12 +121,16 @@ après un changement de hook, relancez `mise bootstrap --update`
 que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
 la tentative de l'agent de le recompiler comprise.
 
-Les gardes sur les appels Bash, un hook chacune :
+Les hooks de `claude/settings.json`, un par ligne. Avant chaque appel d'outil (`PreToolUse`) :
 - `require-worktree` : refuse les éditions et les commits du checkout principal ;
+- `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
 - `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
+- `cluster-guard` : demande l'accord avant une écriture sur un cluster ou sur de l'infrastructure réelle ;
 - `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`) : lancer la commande directement, ou en faire une tâche mise ;
 - `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
-- `tooling-status` (début de session) : montre le résultat de l'audit d'outillage du dépôt.
+- `search-hint` : rappelle Semble quand une recherche se lit comme une question.
+
+Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt.
 
 Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que
