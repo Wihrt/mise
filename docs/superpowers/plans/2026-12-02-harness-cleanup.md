@@ -110,3 +110,37 @@
 - [ ] **Step 3:** implement; update the three skills.
 - [ ] **Step 4:** `mise run test:go`, `mise run test:hooks`, `MUTATION_BASE=feat/cleanup-gitlab mise run check` green.
 - [ ] **Step 5:** commit `feat(merge-stack-cleanup): merge-stack range sa pile après PASS`.
+
+### Task 5: corrections de la revue finale
+
+Branche `feat/merge-stack-cleanup` (haut de la pile, PR #139). Source : revue finale du 2026-12-02 (I1, I2, M1), reproduite sur le binaire de `1ee0ab6`. **Mise task :** `test:hooks`. **Test files :** `claude/hooks/tests/merge-stack-cleanup.bats` (CLN-013, CLN-015), `claude/hooks/tests/cleanup.bats` (CLN-014).
+
+## Critères d'acceptation
+
+### CLN-013 — `merge-stack` : une branche de la pile sans branche locale, seule sa branche distante est rangée
+- **Étant donné** la pile de CLN-009 (PR #1 `feat/a` → `main`, PR #2 `feat/b` → `feat/a`, faux `gh`), le worktree et la branche locale de `feat/a` supprimés avant la fusion, `merge-stack` lancé depuis le worktree principal
+- **Quand** `harness merge-stack 2`
+- **Alors**
+  - `feat/a` n'existe plus sur `origin`
+  - la sortie se termine par `PASS`
+- **Frontière** : binaire `harness`, dépôt git réel, faux `gh`
+- Cas réel : ligne de la spec, section « `merge-stack` » : « Une branche de la pile sans branche locale : seule sa branche distante est traitée. » Sur `1ee0ab6`, la sortie contient `FAIL feat/a: git rev-parse: fatal: Needed a single revision` et se termine par `FAIL stack merged, cleanup incomplete`.
+
+### CLN-014 — Un worktree orphelin ne bloque pas le rangement
+- **Étant donné** CLN-001, plus un second worktree dont le dossier a été supprimé sans `git worktree remove` (listé `prunable`)
+- **Quand** `harness cleanup`
+- **Alors**
+  - le worktree, la branche locale et la branche distante de `feat/a` n'existent plus
+  - le code de sortie est 0
+- **Frontière** : binaire `harness`, dépôt git réel, faux `gh`
+- Cas réel : la spec, « Hors champ », reconnaît les worktrees orphelins (« `git worktree prune` le fait ») ; sur `1ee0ab6`, un seul orphelin fait imprimer `FAIL git status: fatal: cannot change to '…/wt-o'`, code 1, rien n'est rangé.
+
+### CLN-015 — `merge-stack` n'imprime qu'un verdict, le dernier
+- **Étant donné** CLN-009
+- **Quand** `harness merge-stack 2`
+- **Alors**
+  - la sortie contient une seule ligne `PASS`, et c'est la dernière
+- **Frontière** : binaire `harness`, dépôt git réel, faux `gh`
+- Cas réel : sortie de CLN-009 sur `1ee0ab6` : le `PASS` de `Cleanup.Run` puis celui de `merge-stack`. Le nombre est le contrat : un lecteur (ou `harness merge-stack` appelé par un script) prend la première ligne `PASS` pour le verdict de la fusion.
+
+**Sans test (implementer seul, pas de changement de comportement) :** `newCleanupForge` dupliqué de `newForge` (`harness/cmd/harness/main.go:91-104`, revue M3) ; commentaire de `main.go` `harness cleanup [<branch>...]` aligné sur `usage` (revue M2).
