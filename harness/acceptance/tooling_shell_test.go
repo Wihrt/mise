@@ -118,3 +118,94 @@ func toolHooksRepo(t *testing.T) string {
 	})
 	return dir
 }
+
+// shellHook is the local hook of lint:shell in the shared fixtures.
+const shellHook = "      - id: mise-lint-shell\n        name: mise lint:shell\n        entry: mise run lint:shell\n        language: system\n        files: ^mise-tasks/\n        pass_filenames: false\n"
+
+// upstreamHook is a hook of an upstream repository for the tool; extra lines are added under its id.
+func upstreamHook(tool, extra string) string {
+	repo, rev := "https://github.com/shellcheck-py/shellcheck-py", "v0.11.0.1"
+	if tool == "shfmt" {
+		repo, rev = "https://github.com/scop/pre-commit-shfmt", "v3.12.0-2"
+	}
+	return "  - repo: " + repo + "\n    rev: " + rev + "\n    hooks:\n      - id: " + tool + "\n" + extra
+}
+
+// withUpstream adds the upstream repositories to the prek configuration of dir, before the local one.
+func withUpstream(t *testing.T, dir string, blocks ...string) {
+	t.Helper()
+	edit(t, dir, ".pre-commit-config.yaml", "  - repo: local\n", strings.Join(blocks, "")+"  - repo: local\n")
+}
+
+// withoutTool drops the pin of a tool and its command from the task file lint:shell.
+func withoutTool(t *testing.T, dir, tool string) {
+	t.Helper()
+	edit(t, dir, "mise.toml", tool+" = ", "# "+tool+" = ")
+	cmd := map[string]string{"shellcheck": "shellcheck mise-tasks/*/* mise-tasks/*\n", "shfmt": "shfmt -d mise-tasks\n"}[tool]
+	edit(t, dir, "mise-tasks/lint/shell", cmd, "")
+	regenDocs(t, dir)
+}
+
+func TestOUT017_AnUpstreamHookCountsForItsTool(t *testing.T) {
+	// onlyShellcheck leaves shellcheck to the case: it is neither pinned nor run by a task.
+	shellcheckAlone := func(t *testing.T, mutateHooks func(t *testing.T, dir string)) string {
+		t.Helper()
+		dir := tooledRepo(t, "go")
+		mutate(t, dir, func(dir string) {
+			withoutTool(t, dir, "shellcheck")
+			mutateHooks(t, dir)
+		})
+		return dir
+	}
+	missingShellcheck := func(t *testing.T, dir string) {
+		t.Helper()
+		_, out := tooling(t, dir)
+		if l := shellMissing(out); !strings.Contains(l, "shellcheck") || strings.Contains(l, "shfmt") {
+			t.Errorf("the MISSING shell line must name shellcheck and not shfmt:\n%s", out)
+		}
+	}
+
+	t.Run("shellcheck through an upstream hook, shfmt through the local hook", func(t *testing.T) {
+		dir := shellcheckAlone(t, func(t *testing.T, dir string) { withUpstream(t, dir, upstreamHook("shellcheck", "")) })
+
+		code, out := tooling(t, dir)
+		for _, row := range []string{"OK shell", "OK prek", "OK hooks"} {
+			if !requirementLine(out, row) {
+				t.Errorf("the row %q is not OK:\n%s", row, out)
+			}
+		}
+		ends(t, code, out, 0, "PASS")
+	})
+	t.Run("both tools through upstream hooks, neither pinned", func(t *testing.T) {
+		dir := tooledRepo(t, "go")
+		mutate(t, dir, func(dir string) {
+			withoutTool(t, dir, "shellcheck")
+			withoutTool(t, dir, "shfmt")
+			edit(t, dir, ".pre-commit-config.yaml", shellHook, "")
+			withUpstream(t, dir, upstreamHook("shellcheck", ""), upstreamHook("shfmt", ""))
+		})
+
+		code, out := tooling(t, dir)
+		for _, row := range []string{"OK shell", "OK prek", "OK hooks"} {
+			if !requirementLine(out, row) {
+				t.Errorf("the row %q is not OK:\n%s", row, out)
+			}
+		}
+		ends(t, code, out, 0, "PASS")
+	})
+	t.Run("a manual upstream hook does not count", func(t *testing.T) {
+		missingShellcheck(t, shellcheckAlone(t, func(t *testing.T, dir string) {
+			withUpstream(t, dir, upstreamHook("shellcheck", "        stages: [manual]\n"))
+		}))
+	})
+	t.Run("an upstream hook that cannot select a task file does not count", func(t *testing.T) {
+		missingShellcheck(t, shellcheckAlone(t, func(t *testing.T, dir string) {
+			withUpstream(t, dir, upstreamHook("shellcheck", "        files: '\\.sh$'\n"))
+		}))
+	})
+	t.Run("a local hook named shellcheck is not an upstream hook", func(t *testing.T) {
+		missingShellcheck(t, shellcheckAlone(t, func(t *testing.T, dir string) {
+			edit(t, dir, ".pre-commit-config.yaml", shellHook, shellHook+"      - id: shellcheck\n        name: shellcheck\n        entry: echo\n        language: system\n")
+		}))
+	})
+}
