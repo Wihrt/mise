@@ -276,16 +276,19 @@ func untilTerminator(words []string) []string {
 // is an option the table does not know.
 func (l launcher) skip(rest []string, unknown bool) (_ []string, _ bool, more bool) {
 	w := rest[0]
-	switch {
-	case w == "--":
+	if w == "--" {
 		return rest[1:], false, false
-	case slices.Contains(l.subs, w):
-		return rest[1+min(l.subOperands[w], len(rest)-1):], false, true
-	case !strings.HasPrefix(w, "-") || w == "-":
+	}
+	if slices.Contains(l.subs, w) {
+		return rest[min(1+l.subOperands[w], len(rest)):], false, true
+	}
+	if !strings.HasPrefix(w, "-") || w == "-" {
 		return rest, unknown, false
-	case slices.Contains(l.valueFlags, w):
+	}
+	if slices.Contains(l.valueFlags, w) {
 		return rest[min(2, len(rest)):], false, true
-	case slices.Contains(l.flags, w) || strings.Contains(w, "=") || l.gluedValue(w):
+	}
+	if slices.Contains(l.flags, w) || strings.Contains(w, "=") || l.gluedValue(w) {
 		return rest[1:], false, true
 	}
 	return rest[1:], true, true
@@ -293,7 +296,7 @@ func (l launcher) skip(rest []string, unknown bool) (_ []string, _ bool, more bo
 
 // gluedValue reports a short option written with its value (`-j4`, `-n1`).
 func (l launcher) gluedValue(w string) bool {
-	return len(w) > 2 && !strings.HasPrefix(w, "--") && slices.Contains(l.valueFlags, w[:2])
+	return !strings.HasPrefix(w, "--") && slices.Contains(l.valueFlags, w[:min(2, len(w))])
 }
 
 // hasCommandOption reports a -c (or --command) of su, script: the string it runs through a shell.
