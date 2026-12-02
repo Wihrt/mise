@@ -150,8 +150,8 @@ func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 		untouched(t)
 	})
 	t.Run("on a CI runner mise holds the repository as safe", func(t *testing.T) {
-		// Written down as mise behaves (2026.11.10): sur un exécuteur de CI, mise tient le dépôt pour sûr, et
-		// l'audit lit alors la configuration sans erreur. Si mise change, ce test le signale.
+		// Written down as mise behaves (2026.11.10): on a CI runner mise holds the repository as safe, and
+		// the audit then reads the configuration without an error. If mise changes, this test says so.
 		code, out, errOut := runTrustEnv(t, dir, state, []string{"CI=true"}, "", harness, "local", "tooling", "--repo", dir)
 		if strings.Contains(out+errOut, "ERROR") {
 			t.Errorf("the audit reports an error on a CI runner:\n%s%s", out, errOut)
