@@ -61,6 +61,11 @@ func (w *Workspace) Remote(branch string) (string, bool, error) {
 	return out, out != "", err
 }
 
+// Tip is the commit of a local branch.
+func (w *Workspace) Tip(branch string) (string, error) {
+	return w.git(10*time.Second, "rev-parse", "--verify", "refs/heads/"+branch)
+}
+
 // RemoveWorktree removes a worktree, refusing when it holds changes.
 func (w *Workspace) RemoveWorktree(path string) error {
 	_, err := w.git(time.Minute, "worktree", "remove", path)

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -129,5 +130,20 @@ func TestFetchForgetsBranchesOriginDropped(t *testing.T) {
 	}
 	if _, ok, _ := w.Remote("feat/a"); ok {
 		t.Error("stale remote-tracking branch kept")
+	}
+}
+
+func TestTipIsTheCommitOfALocalBranch(t *testing.T) {
+	w, _ := workspaceRepo(t)
+	want, err := execGit("-C", w.dir, "rev-parse", "main")
+	if err != nil {
+		t.Fatal(string(want), err)
+	}
+	got, err := w.Tip("main")
+	if err != nil || got != strings.TrimSpace(string(want)) {
+		t.Fatalf("got %q, %v; want %q", got, err, want)
+	}
+	if _, err := w.Tip("nope"); err == nil {
+		t.Fatal("a missing branch has no tip")
 	}
 }

@@ -146,7 +146,7 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 		return 1
 	}
 	// A local-path origin has no forge host, so no tool: gh.
-	if app.NewCleanup(github.NewForge(dir, domain.Timing{Timeout: time.Minute}), git.NewWorkspace(dir), stdout).Run(args) {
+	if app.NewCleanup(github.NewForge(dir, domain.Timing{Timeout: time.Minute}), git.NewWorkspace(dir), dir, stdout).Run(args) {
 		return 0
 	}
 	return 1
