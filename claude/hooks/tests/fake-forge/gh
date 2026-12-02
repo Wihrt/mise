@@ -51,7 +51,7 @@ case "${args[0]} ${args[1]}" in
     fi
     git -C "$tmp/c" push -q origin "$base"
     rm -rf "$tmp"
-    update --arg n "$n" 'map(if (.number|tostring) == $n then .state = "MERGED" else . end)' ;;
+    update --arg n "$n" 'map(if (.number|tostring) == $n then .state = "MERGED" | .mergedAt = "2026-12-02T10:00:00Z" else . end)' ;;
   "api repos/{owner}/{repo}/commits/"*)
     case $(cat "$state/main-checks") in
       pass) echo '{"check_runs":[{"status":"completed","conclusion":"success"}]}' ;;

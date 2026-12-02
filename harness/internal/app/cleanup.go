@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +19,7 @@ type Workspace interface {
 	Branches() ([]string, error)
 	// Remote is the commit of a branch of origin, and whether origin has it.
 	Remote(branch string) (string, bool, error)
-	// Tip is the commit of a local branch.
+	// Tip is the commit of a local branch, or domain.ErrNoBranch.
 	Tip(branch string) (string, error)
 	RemoveWorktree(path string) error
 	DeleteBranch(branch string) error
@@ -41,11 +42,19 @@ type Cleanup struct {
 	out   io.Writer
 	// notLanded is set when a merged request's code did not reach the default branch.
 	notLanded bool
+	// quiet leaves the verdict to the caller.
+	quiet bool
 }
 
 // NewCleanup builds the use case.
 func NewCleanup(forge CleanupForge, ws Workspace, cwd string, out io.Writer) *Cleanup {
 	return &Cleanup{forge: forge, ws: ws, cwd: cwd, out: out}
+}
+
+// WithoutVerdict makes Run print no PASS nor bare FAIL line: the caller states the verdict.
+func (c *Cleanup) WithoutVerdict() *Cleanup {
+	c.quiet = true
+	return c
 }
 
 // Run tidies the given branches, every local branch when none is given; true means PASS.
@@ -56,11 +65,17 @@ func (c *Cleanup) Run(branches []string) bool {
 		return false
 	}
 	if !ok || c.notLanded {
-		_, _ = fmt.Fprintln(c.out, "FAIL")
+		c.verdict("FAIL")
 		return false
 	}
-	_, _ = fmt.Fprintln(c.out, "PASS")
+	c.verdict("PASS")
 	return true
+}
+
+func (c *Cleanup) verdict(line string) {
+	if !c.quiet {
+		_, _ = fmt.Fprintln(c.out, line)
+	}
 }
 
 func (c *Cleanup) tidyAll(branches []string) (bool, error) {
@@ -134,12 +149,34 @@ func (c *Cleanup) tidy(branch, def string, trees []Worktree) error {
 		return nil
 	}
 	tip, err := c.ws.Tip(branch)
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrNoBranch) {
 		return err
 	}
+	if err == nil {
+		if proceed, err := c.tidyLocal(branch, tip, pr, trees); err != nil || !proceed {
+			return err
+		}
+	}
+	sha, present, err := c.ws.Remote(branch)
+	if err != nil || !present {
+		return err
+	}
+	if sha != pr.SHA {
+		c.kept("remote %s: commits after the merged head", branch)
+		return nil
+	}
+	if err := c.ws.DeleteRemote(branch); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(c.out, "REMOVED remote %s\n", branch)
+	return nil
+}
+
+// tidyLocal removes the worktrees and the local branch; false means the branch is kept, so is its remote.
+func (c *Cleanup) tidyLocal(branch, tip string, pr domain.PullRequest, trees []Worktree) (bool, error) {
 	if tip != pr.SHA {
 		c.kept("%s: local commits after the merged head", branch)
-		return nil
+		return false, nil
 	}
 	for _, t := range trees {
 		if t.Branch != branch {
@@ -155,32 +192,20 @@ func (c *Cleanup) tidy(branch, def string, trees []Worktree) error {
 		default:
 			continue
 		}
-		return nil
+		return false, nil
 	}
 	for _, t := range trees {
 		if t.Branch != branch {
 			continue
 		}
 		if err := c.ws.RemoveWorktree(t.Path); err != nil {
-			return err
+			return false, err
 		}
 		_, _ = fmt.Fprintf(c.out, "REMOVED worktree %s\n", t.Path)
 	}
 	if err := c.ws.DeleteBranch(branch); err != nil {
-		return err
+		return false, err
 	}
 	_, _ = fmt.Fprintf(c.out, "REMOVED branch %s\n", branch)
-	sha, present, err := c.ws.Remote(branch)
-	if err != nil || !present {
-		return err
-	}
-	if sha != pr.SHA {
-		c.kept("remote %s: commits after the merged head", branch)
-		return nil
-	}
-	if err := c.ws.DeleteRemote(branch); err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(c.out, "REMOVED remote %s\n", branch)
-	return nil
+	return true, nil
 }

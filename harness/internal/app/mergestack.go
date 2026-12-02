@@ -17,6 +17,8 @@ type Forge interface {
 	// WasHead finds a request of the repository itself, in any state, that came from a branch.
 	WasHead(branch string) (domain.PullRequest, bool, error)
 	Retarget(number int, base string) error
+	// Default is the default branch of the repository.
+	Default() (string, error)
 	// Checks waits for the pipelines of a request to end.
 	Checks(number int) (domain.Checks, error)
 	// Merge merges a request with a merge commit, only if its head is still sha.
@@ -41,18 +43,24 @@ type Validator interface {
 	Run(sha, command string) error
 }
 
+// Cleaner tidies the branches of a stack that was merged.
+type Cleaner interface {
+	Run(branches []string) bool
+}
+
 // MergeStack merges a stack of merge requests, bottom first, then proves that
 // the target branch holds the code of the top of the stack and that it passes.
 type MergeStack struct {
 	forge     Forge
 	history   History
 	validator Validator
+	cleaner   Cleaner
 	out       io.Writer
 }
 
 // NewMergeStack builds the use case.
-func NewMergeStack(forge Forge, history History, validator Validator, out io.Writer) *MergeStack {
-	return &MergeStack{forge: forge, history: history, validator: validator, out: out}
+func NewMergeStack(forge Forge, history History, validator Validator, cleaner Cleaner, out io.Writer) *MergeStack {
+	return &MergeStack{forge: forge, history: history, validator: validator, cleaner: cleaner, out: out}
 }
 
 // MergeOptions tunes one run.
@@ -86,7 +94,28 @@ func (m *MergeStack) Run(opt MergeOptions) bool {
 	if !m.merge(target, stack) {
 		return false
 	}
-	return m.prove(target, stack.Top(), opt.Validate)
+	if !m.prove(target, stack.Top(), opt.Validate) {
+		return false
+	}
+	def, err := m.forge.Default()
+	if err != nil {
+		m.say("FAIL stack merged, cleanup incomplete: %v", err)
+		return false
+	}
+	if target != def {
+		m.say("PASS")
+		return true
+	}
+	heads := make([]string, len(stack))
+	for i, pr := range stack {
+		heads[i] = pr.Head
+	}
+	if !m.cleaner.Run(heads) {
+		m.say("FAIL stack merged, cleanup incomplete")
+		return false
+	}
+	m.say("PASS")
+	return true
 }
 
 // resolve walks down from the top request to the branch the stack lands on, refusing one that is, or was, the head of a request.
@@ -269,6 +298,5 @@ func (m *MergeStack) prove(target string, top domain.PullRequest, validate strin
 		}
 		m.say("VALIDATION PASS %s", validate)
 	}
-	m.say("PASS")
 	return true
 }

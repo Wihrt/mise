@@ -86,3 +86,18 @@ assert_kept() {
   assert_kept c
   assert_kept d
 }
+
+@test "CLN-014 an orphan worktree does not block the cleanup" {
+  branch_with_worktree feat/a
+  g merge -q --no-ff feat/a -m "Merge pull request #1"
+  g push -q origin main
+  add_pr 1 feat/a MERGED 2026-12-01T10:00:00Z
+  branch_with_worktree feat/o
+  rm -rf "$BATS_TEST_TMPDIR/wt-o"
+  # positive selector: the orphan is listed prunable
+  git worktree list --porcelain | grep -q '^prunable' || { echo "no prunable worktree"; return 1; }
+
+  run harness cleanup
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  assert_gone a
+}

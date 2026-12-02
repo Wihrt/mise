@@ -19,7 +19,8 @@ func (w *Workspace) Fetch() error {
 	return err
 }
 
-// Worktrees lists the worktrees; the first one is the main one.
+// Worktrees lists the worktrees; the first one is the main one. A worktree whose directory is gone
+// (prunable) is left out: there is nothing to remove nor to read in it.
 func (w *Workspace) Worktrees() ([]domain.Worktree, error) {
 	out, err := w.git(10*time.Second, "worktree", "list", "--porcelain")
 	if err != nil {
@@ -28,13 +29,19 @@ func (w *Workspace) Worktrees() ([]domain.Worktree, error) {
 	var trees []domain.Worktree
 	for block := range strings.SplitSeq(out, "\n\n") {
 		var t domain.Worktree
+		prunable := false
 		for line := range strings.SplitSeq(block, "\n") {
 			switch key, value, _ := strings.Cut(line, " "); key {
 			case "worktree":
 				t.Path = value
 			case "branch":
 				t.Branch = strings.TrimPrefix(value, "refs/heads/")
+			case "prunable":
+				prunable = true
 			}
+		}
+		if prunable {
+			continue
 		}
 		status, err := NewClone(t.Path).git(time.Minute, "status", "--porcelain")
 		if err != nil {
@@ -63,7 +70,11 @@ func (w *Workspace) Remote(branch string) (string, bool, error) {
 
 // Tip is the commit of a local branch.
 func (w *Workspace) Tip(branch string) (string, error) {
-	return w.git(10*time.Second, "rev-parse", "--verify", "refs/heads/"+branch)
+	tip, err := w.git(10*time.Second, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch)
+	if err == nil && tip == "" {
+		return "", domain.ErrNoBranch
+	}
+	return tip, err
 }
 
 // RemoveWorktree removes a worktree, refusing when it holds changes.
