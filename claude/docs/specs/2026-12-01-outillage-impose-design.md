@@ -331,7 +331,7 @@ Décision du 2026-12-01 (revue finale) : l'audit juge ce que la branche porte, p
 ### OUT-015 — L'audit n'accorde pas la confiance de mise à la place de l'utilisateur
 Décision du 2026-12-01 (revue finale) : lire la configuration mise d'un dépôt exécute ses gabarits et son `[env]` ; l'audit ne lève donc pas le contrôle de confiance de mise.
 - **Étant donné** un dépôt outillé que mise ne tient pas pour sûr (jamais passé par `mise trust`), dont le `mise.toml` écrirait un fichier témoin s'il était évalué
-- **Quand** l'audit, le hook `tooling-guard` ou le hook `tooling-status` est lancé, sans `MISE_TRUSTED_CONFIG_PATHS` ni `MISE_YES` dans l'environnement
+- **Quand** l'audit, le hook `tooling-guard` ou le hook `tooling-status` est lancé, sans `MISE_TRUSTED_CONFIG_PATHS` ni `MISE_YES` dans l'environnement, hors d'un exécuteur de CI (mise tient tout dépôt pour sûr dès qu'il détecte une CI, par exemple `CI=true` ou `GITHUB_ACTIONS=true` : l'audit suit alors mise)
 - **Alors**
   - la sortie porte une ligne `ERROR` qui nomme le dossier et `mise trust`, et l'audit sort en 2
   - le fichier témoin n'existe pas
