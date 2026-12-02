@@ -381,6 +381,9 @@ func fileTask(description, usage string) string {
 	return "#!/usr/bin/env bash\n#MISE description=" + strconv.Quote(description) + "\n" + usage + "true\n"
 }
 
+// shellTask is the task file that runs shellcheck and shfmt on the task files.
+const shellTask = "#!/usr/bin/env bash\n#MISE description=\"Lint the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\nshfmt -d mise-tasks\n"
+
 // tooledFiles is the content of tooledRepo for a profile, without MISE.md (regenDocs writes it).
 func tooledFiles(t *testing.T, profile string) files {
 	t.Helper()
@@ -408,7 +411,7 @@ func tooledFiles(t *testing.T, profile string) files {
 	case "chart":
 		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
 		f["mise-tasks/setup"] = setup
-		f["mise-tasks/lint"] = lint
+		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
 		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
@@ -418,7 +421,7 @@ func tooledFiles(t *testing.T, profile string) files {
 		hook = "lint"
 	case "none":
 		f["mise-tasks/setup"] = setup
-		f["mise-tasks/lint"] = lint
+		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/test"] = fileTask("Run the tests", "")
 		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
 		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
@@ -426,12 +429,14 @@ func tooledFiles(t *testing.T, profile string) files {
 	default:
 		t.Fatalf("unknown profile %q", profile)
 	}
-	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n" + tasks
+	f["mise-tasks/lint/shell"] = shellTask
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
 		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
 		"  - repo: local\n    hooks:\n      - id: mise-" + strings.ReplaceAll(hook, ":", "-") + "\n        name: mise " + hook +
-		"\n        entry: mise run " + hook + "\n        language: system\n        pass_filenames: false\n"
+		"\n        entry: mise run " + hook + "\n        language: system\n        pass_filenames: false\n" +
+		"      - id: mise-lint-shell\n        name: mise lint:shell\n        entry: mise run lint:shell\n        language: system\n        files: ^mise-tasks/\n        pass_filenames: false\n"
 	// .adr-dir sits at the root, as adr-tools writes it; a copy under docs/adr
 	// answers the other reading of "docs/adr/ avec .adr-dir".
 	return merge(f, files{
