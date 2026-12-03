@@ -6,7 +6,7 @@ Build the harness binary the hook tests run
 
 ## `check`
 
-- Depends: lint, test, mutation
+- Depends: lint
 
 - **Usage:** `check`
 

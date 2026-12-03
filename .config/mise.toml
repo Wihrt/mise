@@ -32,7 +32,8 @@ depends = ["test:*"]
 
 [tasks.check]
 description = "lint, test and mutation (CI entrypoint)"
-depends = ["lint", "test", "mutation"]
+depends = ["lint"]
+run = [{ tasks = ["test", "mutation"] }]
 
 [tasks.mutation]
 description = "Run every mutation:* task"
