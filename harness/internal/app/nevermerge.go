@@ -39,8 +39,8 @@ var (
 	glabMergePath = regexp.MustCompile(`(^|/)merge_requests/[^/]+/merge$`)
 	ghMergePath   = regexp.MustCompile(`(^|/)pulls/[^/]+/merge$`)
 
-	ghMergeMutation   = regexp.MustCompile(`\b(mergePullRequest|enablePullRequestAutoMerge)\b`)
-	glabMergeMutation = regexp.MustCompile(`\bmergeRequestAccept\b`)
+	ghMergeMutation   = regexp.MustCompile(`mergePullRequest|enablePullRequestAutoMerge`)
+	glabMergeMutation = regexp.MustCompile(`mergeRequestAccept`)
 )
 
 // Evaluate implements Policy.
@@ -107,7 +107,7 @@ func forgeAPI(inv domain.Invocation, restPath, mutation *regexp.Regexp, reason s
 	}
 	if ops[1] == "graphql" {
 		for _, f := range inv.FlagValues("-f", "-F", "--field", "--raw-field") {
-			if q, ok := strings.CutPrefix(f, "query="); ok && mutation.MatchString(q) {
+			if mutation.MatchString(f) {
 				return domain.Denied(reason)
 			}
 		}
