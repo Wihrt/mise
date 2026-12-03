@@ -67,7 +67,7 @@ func TestNeverMergeForgeAPI(t *testing.T) {
 		"gh api repos/o/r/merge_requests/1/merge":                                         domain.Allow,
 		"gh api --help": domain.Allow,
 		"gh pr view 1 ; glab api -X PUT projects/1/merge_requests/2/merge": domain.Deny,
-		"sudo gh api -X PUT repos/o/r/pulls/1/merge":                        domain.Deny,
+		"sudo gh api -X PUT repos/o/r/pulls/1/merge":                       domain.Deny,
 	}
 	for command, want := range cases {
 		got := p.Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
@@ -86,6 +86,29 @@ func TestNeverMergeForgeAPIReasonNamesTheForge(t *testing.T) {
 		got := p.Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
 		if !strings.Contains(got.Reason, want) || !strings.Contains(got.Reason, "harness merge-stack") {
 			t.Errorf("%q: reason %q", command, got.Reason)
+		}
+	}
+}
+
+func TestNeverMergeForgeGraphQL(t *testing.T) {
+	p := NewNeverMerge(fieldsParser{}, fakeRepo{def: "main", cur: "feat"})
+	cases := map[string]domain.Verdict{
+		"gh api graphql -f query=mutation{mergePullRequest(input:{})}":           domain.Deny,
+		"gh api graphql -F query=mutation{enablePullRequestAutoMerge(input:{})}": domain.Deny,
+		"gh api graphql --raw-field query=mutation{mergePullRequest(input:{})}":  domain.Deny,
+		"gh api graphql --field query=mutation{mergePullRequest(input:{})}":      domain.Deny,
+		"gh api graphql -f query={viewer{login}}":                                domain.Allow,
+		"gh api graphql -f query=@file.graphql":                                  domain.Allow,
+		"gh api graphql -f other=mergePullRequest -f query={viewer{login}}":      domain.Allow,
+		"gh api graphql -f query=mutation{notmergePullRequestx(input:{})}":       domain.Allow,
+		"glab api graphql -f query=mutation{mergeRequestAccept(input:{})}":       domain.Deny,
+		"glab api graphql -f query=mutation{mergePullRequest(input:{})}":         domain.Allow,
+		"gh api graphql -f query=mutation{mergeRequestAccept(input:{})}":         domain.Allow,
+	}
+	for command, want := range cases {
+		got := p.Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
+		if got.Verdict != want {
+			t.Errorf("%q: got %v, want %v", command, got.Verdict, want)
 		}
 	}
 }

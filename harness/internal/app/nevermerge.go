@@ -38,6 +38,9 @@ var (
 
 	glabMergePath = regexp.MustCompile(`(^|/)merge_requests/[^/]+/merge$`)
 	ghMergePath   = regexp.MustCompile(`(^|/)pulls/[^/]+/merge$`)
+
+	ghMergeMutation   = regexp.MustCompile(`\b(mergePullRequest|enablePullRequestAutoMerge)\b`)
+	glabMergeMutation = regexp.MustCompile(`\bmergeRequestAccept\b`)
 )
 
 // Evaluate implements Policy.
@@ -55,13 +58,13 @@ func (p *NeverMerge) Evaluate(req domain.Request) domain.Decision {
 			const reason = "glab mr merge is blocked. Stop at a green pipeline and hand over the MR link; when the user asks for the merge, run `harness merge-stack <top MR>`."
 			d = forgeMerge(inv, "mr", reason)
 			if d.Verdict == domain.Allow {
-				d = forgeAPI(inv, glabMergePath, reason)
+				d = forgeAPI(inv, glabMergePath, glabMergeMutation, reason)
 			}
 		case "gh":
 			const reason = "gh pr merge is blocked. Stop at a green pipeline and hand over the PR link; when the user asks for the merge, run `harness merge-stack <top PR>`."
 			d = forgeMerge(inv, "pr", reason)
 			if d.Verdict == domain.Allow {
-				d = forgeAPI(inv, ghMergePath, reason)
+				d = forgeAPI(inv, ghMergePath, ghMergeMutation, reason)
 			}
 		case "git":
 			d = p.git(inv, req.Cwd)
@@ -95,10 +98,19 @@ func forgeMerge(inv domain.Invocation, noun, reason string) domain.Decision {
 }
 
 // forgeAPI refuses `gh api` / `glab api` calls to a merge endpoint, unless the
-// method is an explicit GET.
-func forgeAPI(inv domain.Invocation, restPath *regexp.Regexp, reason string) domain.Decision {
+// method is an explicit GET, and GraphQL calls whose inline query runs a merge
+// mutation of the forge.
+func forgeAPI(inv domain.Invocation, restPath, mutation *regexp.Regexp, reason string) domain.Decision {
 	ops := inv.Operands(apiFlags...)
 	if len(ops) < 2 || ops[0] != "api" || inv.WantsHelp() {
+		return domain.Allowed()
+	}
+	if ops[1] == "graphql" {
+		for _, f := range inv.FlagValues("-f", "-F", "--field", "--raw-field") {
+			if q, ok := strings.CutPrefix(f, "query="); ok && mutation.MatchString(q) {
+				return domain.Denied(reason)
+			}
+		}
 		return domain.Allowed()
 	}
 	endpoint, _, _ := strings.Cut(ops[1], "?")
