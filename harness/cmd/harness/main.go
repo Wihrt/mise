@@ -52,7 +52,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	parser, repo := shell.NewParser(), git.NewRepo()
 	switch name {
 	case "require-worktree":
-		return app.NewRequireWorktree(parser, repo)
+		return app.NewRequireWorktree(parser, repo, repo)
 	case "never-merge":
 		return app.NewNeverMerge(parser, repo)
 	case "guard-subagent-model":

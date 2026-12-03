@@ -65,7 +65,7 @@ func TestWorktreeHome(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if h, bad := NewRepo().WorktreeHome(beside); bad || h != "" {
+	if h, _, bad := NewRepo().WorktreeHome(beside); bad || h != "" {
 		t.Errorf("no origin: got %q, %v", h, bad)
 	}
 	gitIn(t, mainDir, "remote", "add", "origin", filepath.Join(root, "origin.git"))
@@ -74,22 +74,23 @@ func TestWorktreeHome(t *testing.T) {
 		name string
 		dir  string
 		home string
+		root string
 		bad  bool
 	}{
-		{"beside the clone", beside, home, true},
-		{"under the home", good, home, false},
-		{"under a sibling of the home", old, home, true},
-		{"main checkout", mainDir, "", false},
-		{"outside git", root, "", false},
+		{"beside the clone", beside, home, beside, true},
+		{"under the home", good, home, good, false},
+		{"under a sibling of the home", old, home, old, true},
+		{"main checkout", mainDir, "", "", false},
+		{"outside git", root, "", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if h, bad := NewRepo().WorktreeHome(tt.dir); h != tt.home || bad != tt.bad {
-				t.Errorf("WorktreeHome(%s) = %q, %v; want %q, %v", tt.dir, h, bad, tt.home, tt.bad)
+			if h, r, bad := NewRepo().WorktreeHome(tt.dir); h != tt.home || r != tt.root || bad != tt.bad {
+				t.Errorf("WorktreeHome(%s) = %q, %q, %v; want %q, %q, %v", tt.dir, h, r, bad, tt.home, tt.root, tt.bad)
 			}
 		})
 	}
-	if h, bad := NewRepo().WorktreeHome(filepath.Join(link, ".claude", "worktrees", "x")); h != home || bad {
+	if h, _, bad := NewRepo().WorktreeHome(filepath.Join(link, ".claude", "worktrees", "x")); h != home || bad {
 		t.Errorf("through a symlink: got %q, %v", h, bad)
 	}
 }

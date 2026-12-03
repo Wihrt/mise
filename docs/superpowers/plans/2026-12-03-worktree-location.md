@@ -72,3 +72,20 @@
 - [ ] **Step 3: implement** — dans `[dotfiles]` de `config.toml`, entrée `"~/.config/git/ignore/claude-worktrees" = { line = ".claude/worktrees/" }` (même forme que `~/.bashrc/local-bin`), avec un commentaire d'une ligne : pourquoi (worktrees sous `.claude/worktrees/`, spec WTL-005).
 - [ ] **Step 4: verify** — WTL-005 et les autres tests de `dotfiles.bats` `ok` ; CI verte. Pas de code Go : pas de mutation.
 - [ ] **Step 5: commit** `feat(worktree-ignore): .claude/worktrees ignoré partout`.
+
+### Task 3: corrections de la revue finale
+
+**Criteria:** WTL-006 · **Frontière :** `harness hook require-worktree` (`claude/hooks/tests/worktree-location.bats`)
+
+**Branch:** `feat/worktree-ignore` (top of the stack; Ruling: fixes on top, the stack merges as a whole)
+
+**Files:**
+- Modify: `harness/internal/app/worktree.go` (message de refus, commentaire de `RequireWorktree`, port)
+- Modify: `harness/internal/adapters/git/repo.go` si le port change
+- Modify: `claude/skills/parallel-repo-plan-dispatch/SKILL.md:37`, `templates/task-brief.md:10`
+
+- [ ] **Step 1: acceptance (acceptance-writer)** — WTL-006, rouge ; commit `test(worktree-location): acceptance WTL-006`.
+- [ ] **Step 2: fix** — le message de refus (édition et commit) ajoute `git worktree move <racine du worktree> <home>/<basename de la racine>` ; la racine vient du port (`WorktreeHome` rend aussi la racine du worktree, ou méthode voisine). Commentaire de `RequireWorktree` : il refuse aussi hors de `.claude/worktrees/`.
+- [ ] **Step 3: docs** — `parallel-repo-plan-dispatch/SKILL.md:37` : `<dir>` devient `<main>/.claude/worktrees/<sujet>` et la phrase qui fait supprimer les worktrees « nested inside the clone » est réécrite (seul l'emplacement `.claude/worktrees/` dans le clone est correct, chemin absolu) ; `templates/task-brief.md:10` : `ROOT_DIR/REPO_NAME/.claude/worktrees/BRANCH` (placeholders en majuscules, comme le reste du gabarit).
+- [ ] **Step 4: refactor** — port `Checkout` à 4 méthodes : extraire un port consommateur `WorktreeLocator` (1 méthode) que `RequireWorktree` reçoit à côté de `Checkout` (hexagonal-go : 1 à 3 méthodes). Commit `refactor(worktree-location)`, tests inchangés hors câblage.
+- [ ] **Step 5: verify** — `mise run test:hooks` 0 `not ok` ; `mise run test:go` ; `MUTATION_BASE=origin/feat/worktree-location mise run mutation` exit 0, `Lived: 0`.

@@ -39,10 +39,10 @@ func TestEveryGuardSeesThroughTheWrappers(t *testing.T) {
 	kube := fakeKube("prod")
 	t.Run("require-worktree", func(t *testing.T) {
 		for _, c := range wrapped("git commit -m y") {
-			check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{main: true}), bash(c), domain.Deny)
+			check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{main: true}, fakeRepo{main: true}), bash(c), domain.Deny)
 		}
-		check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{main: true}), bash("/usr/bin/git commit -m y"), domain.Deny)
-		check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{}), bash("nohup git commit -m y"), domain.Allow)
+		check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{main: true}, fakeRepo{main: true}), bash("/usr/bin/git commit -m y"), domain.Deny)
+		check(t, NewRequireWorktree(fieldsParser{}, fakeRepo{}, fakeRepo{}), bash("nohup git commit -m y"), domain.Allow)
 	})
 	t.Run("never-merge", func(t *testing.T) {
 		for _, c := range wrapped("git push --force origin feat") {

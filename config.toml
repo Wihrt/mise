@@ -110,6 +110,8 @@ bash = true
 # avant les blocs d'activation.
 "~/.bash_profile/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
 "~/.bashrc/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
+# Les worktrees vivent sous .claude/worktrees/ : ignorés dans tout dépôt (spec WTL-005).
+"~/.config/git/ignore/claude-worktrees" = { line = ".claude/worktrees/" }
 # mise exec trouve fnox même si ce bloc précède l'activation de mise.
 "~/.bashrc/fnox" = { block = 'eval "$(mise exec fnox -- fnox activate bash)"' }
 
