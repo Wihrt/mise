@@ -87,3 +87,33 @@ func (i Invocation) FlagValue(names ...string) string {
 	}
 	return ""
 }
+
+// FlagValues is every value, in order, of the named flags, written "--flag value",
+// "--flag=value" or, for a one-letter name such as "-X", "-Xvalue".
+func (i Invocation) FlagValues(names ...string) []string {
+	var vals []string
+	args := i.Args()
+	skip := false
+	for n, a := range args {
+		if skip {
+			skip = false
+			continue
+		}
+		for _, name := range names {
+			if a == name && n+1 < len(args) {
+				vals = append(vals, args[n+1])
+				skip = true
+				break
+			}
+			if v, ok := strings.CutPrefix(a, name+"="); ok {
+				vals = append(vals, v)
+				break
+			}
+			if v, ok := strings.CutPrefix(a, name); ok && len(name) == 2 && v != "" {
+				vals = append(vals, v)
+				break
+			}
+		}
+	}
+	return vals
+}
