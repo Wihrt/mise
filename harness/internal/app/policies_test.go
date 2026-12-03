@@ -24,15 +24,16 @@ type fakeRepo struct {
 	ignored   bool
 	def, cur  string
 	home      string
+	root      string
 	misplaced bool
 }
 
-func (f fakeRepo) Exists(string) bool                 { return true }
-func (f fakeRepo) InMainCheckout(string) bool         { return f.main }
-func (f fakeRepo) Ignored(string, string) bool        { return f.ignored }
-func (f fakeRepo) WorktreeHome(string) (string, bool) { return f.home, f.misplaced }
-func (f fakeRepo) Default(string) string              { return f.def }
-func (f fakeRepo) Current(string) string              { return f.cur }
+func (f fakeRepo) Exists(string) bool                         { return true }
+func (f fakeRepo) InMainCheckout(string) bool                 { return f.main }
+func (f fakeRepo) Ignored(string, string) bool                { return f.ignored }
+func (f fakeRepo) WorktreeHome(string) (string, string, bool) { return f.home, f.root, f.misplaced }
+func (f fakeRepo) Default(string) string                      { return f.def }
+func (f fakeRepo) Current(string) string                      { return f.cur }
 
 type fakeKube string
 
@@ -192,14 +193,14 @@ func TestClusterGuard(t *testing.T) {
 }
 
 func TestRequireWorktreeMisplacedReason(t *testing.T) {
-	repo := fakeRepo{home: "/m/.claude/worktrees", misplaced: true}
+	repo := fakeRepo{home: "/m/.claude/worktrees", root: "/w/feat", misplaced: true}
 	p := NewRequireWorktree(fieldsParser{}, repo)
 	for _, req := range []domain.Request{
 		{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"},
 		bash("git commit -m y"),
 	} {
 		reason := p.Evaluate(req).Reason
-		for _, want := range []string{"/m/.claude/worktrees", "git worktree add /m/.claude/worktrees/"} {
+		for _, want := range []string{"/m/.claude/worktrees", "git worktree add /m/.claude/worktrees/", "git worktree move /w/feat /m/.claude/worktrees/feat"} {
 			if !strings.Contains(reason, want) {
 				t.Errorf("reason %q lacks %q", reason, want)
 			}
