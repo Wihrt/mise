@@ -26,7 +26,7 @@ jobs:
       - name: Adopt as global config
         run: |
           mkdir -p ~/.config
-          cp -r "$GITHUB_WORKSPACE" ~/.config/mise
+          cp -R "$GITHUB_WORKSPACE" ~/.config/mise
       - name: Bootstrap dry run
         working-directory: ${{ runner.temp }}
         run: mise bootstrap --dry-run --yes
