@@ -54,3 +54,11 @@ setup_file() {
   [ "$(verdict "$(out "$(file_json Edit "$W/f.txt" "$W")")")" = allow ]
   [ "$(verdict "$(out "$(bash_json "git commit -m x" "$W")")")" = allow ]
 }
+
+@test "[WTL-006] the refusal proposes git worktree move of the misplaced worktree into the main checkout" {
+  W=$BATS_FILE_TMPDIR
+  o=$(out "$(file_json Edit "$W/misplaced/f.txt" "$W/misplaced")")
+  [ "$(verdict "$o")" = deny ] || { echo "$o"; return 1; }
+  r=$(reason "$o")
+  [[ "$r" == *"git worktree move $W/misplaced $W/main/.claude/worktrees/misplaced"* ]] || { echo "$r"; return 1; }
+}
