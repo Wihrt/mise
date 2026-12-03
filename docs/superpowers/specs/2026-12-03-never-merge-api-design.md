@@ -34,7 +34,7 @@ De plus `claude/settings.json:8` autorise `Bash(glab api -X PUT projects/*/merge
 Dans `NeverMerge.Evaluate`, pour `gh` et `glab`, quand le premier opérande est `api` :
 
 - **REST** : l'endpoint (premier opérande après `api`) se termine, sans query string, par `/merge` précédé de `merge_requests/<x>` (glab) ou `pulls/<x>` (gh). Refus sauf si la méthode est explicitement `GET` (`-X GET`, `-XGET`, `--method GET`, `--method=GET`, casse indifférente). Sans méthode explicite, refus : glab/gh passent en POST dès qu'un champ est donné, la garde ne recalcule pas cette règle.
-- **GraphQL** (gh seulement) : endpoint `graphql`, refus si une valeur de `-f`, `-F`, `--raw-field`, `--field` contient `mergePullRequest` ou `enablePullRequestAutoMerge`.
+- **GraphQL** : endpoint `graphql`, refus si une valeur de `-f`, `-F`, `--raw-field`, `--field` contient `mergePullRequest` ou `enablePullRequestAutoMerge` (gh) ou `mergeRequestAccept` (glab).
 - Les options à valeur de `gh api` / `glab api` (`-X`, `--method`, `-f`, `-F`, `--raw-field`, `--field`, `-H`, `--header`, `--hostname`, `--input`, `-q`, `--jq`, `-t`, `--template`, `-p`, `--preview`, `--cache`) ne sont pas prises pour l'endpoint.
 - `--help` laisse passer, comme `forgeMerge`.
 
@@ -70,7 +70,7 @@ Dans `NeverMerge.Evaluate`, pour `gh` et `glab`, quand le premier opérande est 
 - **Alors**
   - la décision est `deny`
 - **Frontière** : `harness hook never-merge`
-- **Profils** : `mergePullRequest` via `-f`, `enablePullRequestAutoMerge` via `-F`
+- **Profils** : `mergePullRequest` via `-f`, `enablePullRequestAutoMerge` via `-F`, `glab api graphql -f query='mutation { mergeRequestAccept(input: {projectPath: "g/r", iid: "2"}) { errors } }'`
 
 ### NMA-004 — Les lectures et les autres appels d'API passent
 - **Étant donné** une commande Bash parmi :
