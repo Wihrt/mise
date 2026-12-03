@@ -20,16 +20,19 @@ func (fieldsParser) Parse(command string) []domain.Invocation {
 
 // fakeRepo is a repository whose every directory exists.
 type fakeRepo struct {
-	main     bool
-	ignored  bool
-	def, cur string
+	main      bool
+	ignored   bool
+	def, cur  string
+	home      string
+	misplaced bool
 }
 
-func (f fakeRepo) Exists(string) bool          { return true }
-func (f fakeRepo) InMainCheckout(string) bool  { return f.main }
-func (f fakeRepo) Ignored(string, string) bool { return f.ignored }
-func (f fakeRepo) Default(string) string       { return f.def }
-func (f fakeRepo) Current(string) string       { return f.cur }
+func (f fakeRepo) Exists(string) bool                 { return true }
+func (f fakeRepo) InMainCheckout(string) bool         { return f.main }
+func (f fakeRepo) Ignored(string, string) bool        { return f.ignored }
+func (f fakeRepo) WorktreeHome(string) (string, bool) { return f.home, f.misplaced }
+func (f fakeRepo) Default(string) string              { return f.def }
+func (f fakeRepo) Current(string) string              { return f.cur }
 
 type fakeKube string
 
@@ -81,6 +84,7 @@ func TestNeverMerge(t *testing.T) {
 
 func TestRequireWorktree(t *testing.T) {
 	edit := domain.Request{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"}
+	misplaced := fakeRepo{home: "/m/.claude/worktrees", misplaced: true}
 	tests := []struct {
 		name string
 		repo fakeRepo
@@ -93,6 +97,11 @@ func TestRequireWorktree(t *testing.T) {
 		{"commit in the main checkout", fakeRepo{main: true}, bash("git -c user.name=x commit -m y"), domain.Deny},
 		{"commit in a worktree", fakeRepo{}, bash("git commit -m y"), domain.Allow},
 		{"status in the main checkout", fakeRepo{main: true}, bash("git status"), domain.Allow},
+		{"edit in a misplaced worktree", misplaced, edit, domain.Deny},
+		{"commit in a misplaced worktree", misplaced, bash("git commit -m y"), domain.Deny},
+		{"commit -C in a misplaced worktree", misplaced, bash("git -C /elsewhere commit -m y"), domain.Deny},
+		{"status in a misplaced worktree", misplaced, bash("git status"), domain.Allow},
+		{"edit of an ignored file in a misplaced worktree", fakeRepo{home: "/m/.claude/worktrees", misplaced: true, ignored: true}, edit, domain.Deny},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -179,5 +188,26 @@ func TestClusterGuard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			check(t, NewClusterGuard(fieldsParser{}, fakeKube(tt.context)), bash(tt.command), tt.want)
 		})
+	}
+}
+
+func TestRequireWorktreeMisplacedReason(t *testing.T) {
+	repo := fakeRepo{home: "/m/.claude/worktrees", misplaced: true}
+	p := NewRequireWorktree(fieldsParser{}, repo)
+	for _, req := range []domain.Request{
+		{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"},
+		bash("git commit -m y"),
+	} {
+		reason := p.Evaluate(req).Reason
+		for _, want := range []string{"/m/.claude/worktrees", "git worktree add /m/.claude/worktrees/"} {
+			if !strings.Contains(reason, want) {
+				t.Errorf("reason %q lacks %q", reason, want)
+			}
+		}
+	}
+	main := NewRequireWorktree(fieldsParser{}, fakeRepo{main: true, home: "/m/.claude/worktrees", misplaced: true})
+	want := "Edits in the main checkout are blocked: /repo/a.go. Create or enter a git worktree first, then edit the file there."
+	if got := main.Evaluate(domain.Request{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"}).Reason; got != want {
+		t.Errorf("main checkout reason = %q, want %q", got, want)
 	}
 }

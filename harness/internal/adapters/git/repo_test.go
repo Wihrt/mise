@@ -30,3 +30,66 @@ func TestToplevel(t *testing.T) {
 		t.Errorf("a missing directory is no repository: %q, %v", top, ok)
 	}
 }
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", dir, "-c", "user.email=a@b", "-c", "user.name=a"}, args...)
+	if out, err := exec.CommandContext(context.Background(), "git", full...).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func TestWorktreeHome(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainDir := filepath.Join(root, "main")
+	gitIn(t, root, "init", "-q", "-b", "main", mainDir)
+	gitIn(t, mainDir, "commit", "-q", "--allow-empty", "-m", "init")
+	home := filepath.Join(mainDir, ".claude", "worktrees")
+	if err := os.MkdirAll(home, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(mainDir, ".claude", "worktrees-old"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	beside := filepath.Join(root, "beside")
+	good := filepath.Join(home, "x")
+	old := filepath.Join(mainDir, ".claude", "worktrees-old", "x")
+	gitIn(t, mainDir, "worktree", "add", "-q", beside, "-b", "beside")
+	gitIn(t, mainDir, "worktree", "add", "-q", good, "-b", "good")
+	gitIn(t, mainDir, "worktree", "add", "-q", old, "-b", "old")
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(mainDir, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if h, bad := NewRepo().WorktreeHome(beside); bad || h != "" {
+		t.Errorf("no origin: got %q, %v", h, bad)
+	}
+	gitIn(t, mainDir, "remote", "add", "origin", filepath.Join(root, "origin.git"))
+
+	tests := []struct {
+		name string
+		dir  string
+		home string
+		bad  bool
+	}{
+		{"beside the clone", beside, home, true},
+		{"under the home", good, home, false},
+		{"under a sibling of the home", old, home, true},
+		{"main checkout", mainDir, "", false},
+		{"outside git", root, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if h, bad := NewRepo().WorktreeHome(tt.dir); h != tt.home || bad != tt.bad {
+				t.Errorf("WorktreeHome(%s) = %q, %v; want %q, %v", tt.dir, h, bad, tt.home, tt.bad)
+			}
+		})
+	}
+	if h, bad := NewRepo().WorktreeHome(filepath.Join(link, ".claude", "worktrees", "x")); h != home || bad {
+		t.Errorf("through a symlink: got %q, %v", h, bad)
+	}
+}
