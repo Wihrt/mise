@@ -96,3 +96,11 @@ Cas réel : `~/Documents/Projects/gitlab-tech-orange/c-iam-integration/ui-mfe-do
   - la ligne `**/.claude/settings.local.json` est toujours présente dans `~/.config/git/ignore`
 - **Frontière** : `mise dot apply` sur `HOME` jetable (`test:dotfiles`)
 - Cas réel : `.claude/` non suivi dans le checkout principal `~/Documents/Projects/github/mise` ; `~/.config/git/ignore` du poste
+
+### WTL-006 — Le refus propose de déplacer le worktree mal placé
+- **Étant donné** un dépôt avec un remote `origin` et un worktree lié mal placé, dont la branche est extraite (cas de tout worktree existant : git refuse `git worktree add` d'une branche déjà extraite)
+- **Quand** un outil d'édition vise un fichier de ce worktree
+- **Alors**
+  - le message de refus donne la commande `git worktree move <racine du worktree> <checkout principal>/.claude/worktrees/<nom du dossier du worktree>`
+- **Frontière** : `harness hook require-worktree`
+- Cas réel : `~/.config/mise-wt-harness`, branche `feat/harness-copilot-fixes-3` extraite (revue finale)
