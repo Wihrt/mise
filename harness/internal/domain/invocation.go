@@ -93,18 +93,23 @@ func (i Invocation) FlagValue(names ...string) string {
 func (i Invocation) FlagValues(names ...string) []string {
 	var vals []string
 	args := i.Args()
-	for n := 0; n < len(args); n++ {
+	skip := false
+	for n, a := range args {
+		if skip {
+			skip = false
+			continue
+		}
 		for _, name := range names {
-			if args[n] == name && n+1 < len(args) {
-				n++
-				vals = append(vals, args[n])
+			if a == name && n+1 < len(args) {
+				vals = append(vals, args[n+1])
+				skip = true
 				break
 			}
-			if v, ok := strings.CutPrefix(args[n], name+"="); ok {
+			if v, ok := strings.CutPrefix(a, name+"="); ok {
 				vals = append(vals, v)
 				break
 			}
-			if v, ok := strings.CutPrefix(args[n], name); ok && len(name) == 2 && v != "" {
+			if v, ok := strings.CutPrefix(a, name); ok && len(name) == 2 && v != "" {
 				vals = append(vals, v)
 				break
 			}
