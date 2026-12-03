@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -73,4 +74,28 @@ func (r *Repo) Current(dir string) string {
 func (r *Repo) Toplevel(dir string) (string, bool) {
 	top, ok := run(dir, "rev-parse", "--show-toplevel")
 	return top, ok && top != ""
+}
+
+// WorktreeHome is <main checkout>/.claude/worktrees, and whether dir is in a
+// linked worktree of a repository with an origin remote that lies outside it.
+func (r *Repo) WorktreeHome(dir string) (string, bool) {
+	gitDir, ok1 := run(dir, "rev-parse", "--path-format=absolute", "--git-dir")
+	common, ok2 := run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	top, ok3 := run(dir, "rev-parse", "--show-toplevel")
+	if !ok1 || !ok2 || !ok3 || gitDir == common {
+		return "", false
+	}
+	if _, ok := run(dir, "remote", "get-url", "origin"); !ok {
+		return "", false
+	}
+	mainRoot, err := filepath.EvalSymlinks(filepath.Dir(common))
+	if err != nil {
+		return "", false
+	}
+	top, err = filepath.EvalSymlinks(top)
+	if err != nil {
+		return "", false
+	}
+	home := filepath.Join(mainRoot, ".claude", "worktrees")
+	return home, !strings.HasPrefix(top, home+string(filepath.Separator))
 }

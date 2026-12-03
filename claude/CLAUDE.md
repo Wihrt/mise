@@ -2,6 +2,7 @@
 
 ## Worktrees
 - Always work from a git worktree; create one without asking. A hook refuses edits and commits in the main checkout.
+- Worktrees live in `<repo>/.claude/worktrees/<name>`, never beside the clone; the hook refuses edits and commits elsewhere.
 - Does not apply outside git repositories.
 
 ## Merge requests
