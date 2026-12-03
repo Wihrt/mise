@@ -60,3 +60,16 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [ -e "$HOME/.claude/agents/acceptance-writer.md" ]
   [ -e "$HOME/.claude/agents/implementer.md" ]
 }
+
+@test "[WTL-005] .claude/worktrees/ is ignored by git after deployment" {
+  unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+  mkdir -p "$HOME/.config/git"
+  echo '**/.claude/settings.local.json' > "$HOME/.config/git/ignore"
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  git init -q "$BATS_TEST_TMPDIR/repo"
+  cd "$BATS_TEST_TMPDIR/repo"
+  run git check-ignore .claude/worktrees/x/f
+  [ "$status" -eq 0 ]
+  grep -qxF '**/.claude/settings.local.json' "$HOME/.config/git/ignore"
+}
