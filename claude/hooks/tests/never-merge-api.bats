@@ -36,3 +36,15 @@ allowed() {
   allowed "$q"
 }
 @test "[NMA-004] gh api --help" { allowed 'gh api --help'; }
+
+# NMA-003: GraphQL merge / auto-merge mutations
+is_denied() { jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null <<<"$(out "$1")"; }
+@test "[NMA-003] gh api graphql mergePullRequest via -f" {
+  is_denied 'gh api graphql -f query='"'"'mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } }'"'"
+}
+@test "[NMA-003] gh api graphql enablePullRequestAutoMerge via -F" {
+  is_denied 'gh api graphql -F query='"'"'mutation { enablePullRequestAutoMerge(input: {pullRequestId: "X"}) { clientMutationId } }'"'"
+}
+@test "[NMA-003] glab api graphql mergeRequestAccept" {
+  is_denied 'glab api graphql -f query='"'"'mutation { mergeRequestAccept(input: {projectPath: "g/r", iid: "2"}) { errors } }'"'"
+}
