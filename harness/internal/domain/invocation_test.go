@@ -67,3 +67,23 @@ func TestFlagValue(t *testing.T) {
 		})
 	}
 }
+
+func TestFlagValuesCollectsEveryForm(t *testing.T) {
+	inv := words("gh", "api", "x", "-f", "a=1", "--field=b=2", "-Xput", "-F", "c=3")
+	if got, want := inv.FlagValues("-f", "--field", "-F"), []string{"a=1", "b=2", "c=3"}; !slices.Equal(got, want) {
+		t.Errorf("FlagValues(-f --field -F) = %q, want %q", got, want)
+	}
+	if got, want := inv.FlagValues("-X"), []string{"put"}; !slices.Equal(got, want) {
+		t.Errorf("FlagValues(-X) = %q, want %q", got, want)
+	}
+	if got := inv.FlagValues("--method"); got != nil {
+		t.Errorf("FlagValues(--method) = %q, want nil", got)
+	}
+}
+
+func TestFlagValuesLongNameTakesNoGluedForm(t *testing.T) {
+	inv := words("gh", "api", "--methodput", "-X")
+	if got := inv.FlagValues("--method", "-X"); got != nil {
+		t.Errorf("FlagValues = %q, want nil", got)
+	}
+}
