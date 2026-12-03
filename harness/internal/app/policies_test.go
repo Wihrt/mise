@@ -106,7 +106,7 @@ func TestRequireWorktree(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			check(t, NewRequireWorktree(fieldsParser{}, tt.repo), tt.req, tt.want)
+			check(t, NewRequireWorktree(fieldsParser{}, tt.repo, tt.repo), tt.req, tt.want)
 		})
 	}
 }
@@ -194,7 +194,7 @@ func TestClusterGuard(t *testing.T) {
 
 func TestRequireWorktreeMisplacedReason(t *testing.T) {
 	repo := fakeRepo{home: "/m/.claude/worktrees", root: "/w/feat", misplaced: true}
-	p := NewRequireWorktree(fieldsParser{}, repo)
+	p := NewRequireWorktree(fieldsParser{}, repo, repo)
 	for _, req := range []domain.Request{
 		{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"},
 		bash("git commit -m y"),
@@ -206,7 +206,7 @@ func TestRequireWorktreeMisplacedReason(t *testing.T) {
 			}
 		}
 	}
-	main := NewRequireWorktree(fieldsParser{}, fakeRepo{main: true, home: "/m/.claude/worktrees", misplaced: true})
+	main := NewRequireWorktree(fieldsParser{}, fakeRepo{main: true, home: "/m/.claude/worktrees", misplaced: true}, fakeRepo{main: true, home: "/m/.claude/worktrees", misplaced: true})
 	want := "Edits in the main checkout are blocked: /repo/a.go. Create or enter a git worktree first, then edit the file there."
 	if got := main.Evaluate(domain.Request{Tool: "Edit", Path: "/repo/a.go", Cwd: "/repo"}).Reason; got != want {
 		t.Errorf("main checkout reason = %q, want %q", got, want)
