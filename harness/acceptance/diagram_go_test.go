@@ -42,27 +42,27 @@ func diaRunGo(t *testing.T, spec string) (int, string) {
 }
 
 const diaFlowSame = `  order["internal/domain/order"]
-  customer["internal/domain/customer"]
-  place["internal/app/place"]
-  order --> customer
-  place --> order
+	customer["internal/domain/customer"]
+	place["internal/app/place"]
+	order --> customer
+	place --> order
 `
 
 const diaClassSame = `  class Order["internal/domain/order.Order"]
-  class Customer["internal/domain/customer.Customer"]
-  Order --> Customer
+	class Customer["internal/domain/customer.Customer"]
+	Order --> Customer
 `
 
 // diaDiffSpec names a package absent from the code and omits one import edge and one field edge.
 func diaDiffSpec() string {
 	flow := `  order["internal/domain/order"]
-  customer["internal/domain/customer"]
-  place["internal/app/place"]
-  ghost["internal/domain/ghost"]
-  order --> customer
+	customer["internal/domain/customer"]
+	place["internal/app/place"]
+	ghost["internal/domain/ghost"]
+	order --> customer
 `
 	class := `  class Order["internal/domain/order.Order"]
-  class Customer["internal/domain/customer.Customer"]
+	class Customer["internal/domain/customer.Customer"]
 `
 	return diaSpec(flow, class)
 }
