@@ -82,3 +82,21 @@ func TestCAT023_TheCIMustRunMiseRunCheck(t *testing.T) {
 		t.Errorf("a MISSING line names ci although a script: line runs mise run check:\n%s", out)
 	}
 }
+
+func TestCAT024_TheCompleteOldFormatIsRefusedWithBothTranslations(t *testing.T) {
+	dir := tooledRepo(t, "go")
+	withStack(t, dir, "tools = [\"go\"]", "languages = [\"go\"]\npackages = [\"docker\"]")
+	withStack(t, dir, "[tests.go.unit]", "[tests.unit]")
+
+	code, out := tooling(t, dir)
+
+	if code != 2 || !strings.Contains(out, "ERROR") {
+		t.Errorf("want exit 2 and ERROR, got %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, `tools = ["go", "docker"]`) {
+		t.Errorf("the output lacks the translation of tools:\n%s", out)
+	}
+	if !strings.Contains(out, "[tests.go.unit]") {
+		t.Errorf("the output lacks the translation of the needs:\n%s", out)
+	}
+}
