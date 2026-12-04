@@ -114,3 +114,33 @@ func TestConflictingLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestClassLabelKeysDomainNode(t *testing.T) {
+	d, err := ParseSpec(spec("classDiagram\n class Order[\"internal/domain/order.Order\"]\n class Item {\n +id string\n }\n Order --> Item"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const order = "internal/domain/order.Order"
+	if !d.Nodes[Domain][order] || !d.Nodes[Domain]["Item"] || len(d.Nodes[Domain]) != 2 {
+		t.Errorf("nodes = %v", d.Nodes[Domain])
+	}
+	if !d.Edges[Domain][Edge{From: order, To: "Item", Kind: Dep}] {
+		t.Errorf("edges = %v", d.Edges[Domain])
+	}
+}
+
+func TestConflictingClassLabels(t *testing.T) {
+	if _, err := ParseSpec(spec("classDiagram\n class A[\"x.A\"]\n class A[\"y.A\"]")); err == nil {
+		t.Fatal("no error")
+	}
+}
+
+func TestCommentsIgnored(t *testing.T) {
+	d, err := ParseSpec(spec("%% first\nflowchart LR\n%% inside\n a --> b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.Edges[Packages][Edge{From: "a", To: "b", Kind: Dep}] {
+		t.Errorf("edges = %v", d.Edges[Packages])
+	}
+}

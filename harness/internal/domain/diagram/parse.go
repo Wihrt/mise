@@ -20,7 +20,7 @@ var (
 	headerClass  = regexp.MustCompile(`^classDiagram$`)
 	nodeLine     = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\["([^"]*)"\])?$`)
 	depLine      = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\["([^"]*)"\])? --> ([A-Za-z_][A-Za-z0-9_]*)(?:\["([^"]*)"\])?$`)
-	classLine    = regexp.MustCompile(`^class ([A-Za-z_][A-Za-z0-9_]*)(?: \{)?$`)
+	classLine    = regexp.MustCompile(`^class ([A-Za-z_][A-Za-z0-9_]*)(?:\["([^"]*)"\])?(?: \{)?$`)
 	classDep     = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*) --> ([A-Za-z_][A-Za-z0-9_]*)$`)
 	classInherit = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*) <\|-- ([A-Za-z_][A-Za-z0-9_]*)$`)
 )
@@ -30,6 +30,7 @@ type ref struct{ id, label string }
 
 type rawEdge struct {
 	from, to ref
+	kind     EdgeKind
 }
 
 // ParseSpec reads the mermaid blocks of the "## Diagramme" section of a spec.
@@ -39,9 +40,8 @@ func ParseSpec(markdown string) (Diagram, error) {
 		return Diagram{}, ErrNoSection
 	}
 	d := New()
-	labels := map[string]string{}
-	var nodes []ref
-	var edges []rawEdge
+	nodes := map[View][]ref{}
+	edges := map[View][]rawEdge{}
 	view, inBlock, inBody := View(""), false, false
 	first := false
 	for _, raw := range lines {
@@ -56,7 +56,7 @@ func ParseSpec(markdown string) (Diagram, error) {
 			inBlock = false
 			continue
 		}
-		if line == "" {
+		if line == "" || strings.HasPrefix(line, "%%") {
 			continue
 		}
 		switch {
@@ -75,50 +75,30 @@ func ParseSpec(markdown string) (Diagram, error) {
 		default:
 			if view == Packages {
 				if m := nodeLine.FindStringSubmatch(line); m != nil {
-					nodes = append(nodes, ref{m[1], m[2]})
+					nodes[Packages] = append(nodes[Packages], ref{m[1], m[2]})
 				} else if m := depLine.FindStringSubmatch(line); m != nil {
-					edges = append(edges, rawEdge{ref{m[1], m[2]}, ref{m[3], m[4]}})
+					edges[Packages] = append(edges[Packages], rawEdge{ref{m[1], m[2]}, ref{m[3], m[4]}, Dep})
 				} else {
 					return Diagram{}, &LineError{Line: line}
 				}
 				continue
 			}
 			if m := classLine.FindStringSubmatch(line); m != nil {
-				d.AddNode(Domain, m[1])
+				nodes[Domain] = append(nodes[Domain], ref{m[1], m[2]})
 				inBody = strings.HasSuffix(line, "{")
 			} else if m := classDep.FindStringSubmatch(line); m != nil {
-				d.AddEdge(Domain, Edge{From: m[1], To: m[2], Kind: Dep})
+				edges[Domain] = append(edges[Domain], rawEdge{ref{m[1], ""}, ref{m[2], ""}, Dep})
 			} else if m := classInherit.FindStringSubmatch(line); m != nil {
-				d.AddEdge(Domain, Edge{From: m[2], To: m[1], Kind: Inherit})
+				edges[Domain] = append(edges[Domain], rawEdge{ref{m[2], ""}, ref{m[1], ""}, Inherit})
 			} else {
 				return Diagram{}, &LineError{Line: line}
 			}
 		}
 	}
-	all := append([]ref{}, nodes...)
-	for _, e := range edges {
-		all = append(all, e.from, e.to)
-	}
-	for _, r := range all {
-		if r.label == "" {
-			continue
+	for _, v := range []View{Packages, Domain} {
+		if err := resolve(&d, v, nodes[v], edges[v]); err != nil {
+			return Diagram{}, err
 		}
-		if prev, seen := labels[r.id]; seen && prev != r.label {
-			return Diagram{}, fmt.Errorf("node %s has two labels: %q and %q", r.id, prev, r.label)
-		}
-		labels[r.id] = r.label
-	}
-	key := func(r ref) string {
-		if l, ok := labels[r.id]; ok {
-			return l
-		}
-		return r.id
-	}
-	for _, n := range nodes {
-		d.AddNode(Packages, key(n))
-	}
-	for _, e := range edges {
-		d.AddEdge(Packages, Edge{From: key(e.from), To: key(e.to), Kind: Dep})
 	}
 	return d, nil
 }
@@ -138,4 +118,35 @@ func section(markdown string) ([]string, bool) {
 		}
 	}
 	return out, found
+}
+
+// resolve adds the nodes and edges of one view, keyed by label when there is one.
+func resolve(d *Diagram, v View, nodes []ref, edges []rawEdge) error {
+	all := append([]ref{}, nodes...)
+	for _, e := range edges {
+		all = append(all, e.from, e.to)
+	}
+	labels := map[string]string{}
+	for _, r := range all {
+		if r.label == "" {
+			continue
+		}
+		if prev, seen := labels[r.id]; seen && prev != r.label {
+			return fmt.Errorf("node %s has two labels: %q and %q", r.id, prev, r.label)
+		}
+		labels[r.id] = r.label
+	}
+	key := func(r ref) string {
+		if l, ok := labels[r.id]; ok {
+			return l
+		}
+		return r.id
+	}
+	for _, n := range nodes {
+		d.AddNode(v, key(n))
+	}
+	for _, e := range edges {
+		d.AddEdge(v, Edge{From: key(e.from), To: key(e.to), Kind: e.kind})
+	}
+	return nil
 }
