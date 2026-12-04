@@ -11,6 +11,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/goextract"
+	"github.com/Wihrt/mise/harness/internal/adapters/pyextract"
 	appdiagram "github.com/Wihrt/mise/harness/internal/app/diagram"
 )
 
@@ -31,7 +32,7 @@ func runDiagram(args []string, stdout, stderr io.Writer) int {
 	}
 	files := fsys.New()
 	service := appdiagram.Service{
-		Extractors: map[string]appdiagram.Extractor{"stack-go-app": goextract.New()},
+		Extractors: map[string]appdiagram.Extractor{"stack-go-app": goextract.New(), "stack-py-app": pyextract.New()},
 		Changes:    git.NewRepo(),
 		Has:        func(rel string) bool { return files.Exists(filepath.Join(*repo, rel)) },
 	}
