@@ -107,3 +107,55 @@ func TestRunDiagramWithoutSpecPrintsActualDiagram(t *testing.T) {
 		t.Errorf("unknown base: code = %d, output = %q", code, out.String())
 	}
 }
+
+func TestRunDiagramVerdicts(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		full := append([]string{"-C", dir, "-c", "user.email=a@b", "-c", "user.name=a"}, args...)
+		if out, err := exec.CommandContext(context.Background(), "git", full...).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(p, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	write(filepath.Join(dir, "go.mod"), "module example.com/m\n\ngo 1.22\n")
+	write(filepath.Join(dir, "internal/old/old.go"), "package old\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "base")
+	write(filepath.Join(dir, "internal/fresh/fresh.go"), "package fresh\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "change")
+
+	fence := "```"
+	spec := func(node string) string {
+		return "## Diagramme\n\n" + fence + "mermaid\nflowchart LR\n  n[\"" + node + "\"]\n" + fence +
+			"\n\n" + fence + "mermaid\nclassDiagram\n" + fence + "\n"
+	}
+	cases := map[string]struct {
+		node, verdict string
+		code          int
+	}{
+		"identical": {"internal/fresh", "IDENTICAL", 0},
+		"different": {"internal/other", "DIFF", 1},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "spec.md")
+			write(path, spec(c.node))
+			var out bytes.Buffer
+			code := runDiagram([]string{"--repo", dir, "--spec", path, "--base", "HEAD~1"}, &out, &out)
+			if code != c.code || !strings.Contains(out.String(), c.verdict) {
+				t.Errorf("code = %d, output = %q, want %d and %s", code, out.String(), c.code, c.verdict)
+			}
+		})
+	}
+}
