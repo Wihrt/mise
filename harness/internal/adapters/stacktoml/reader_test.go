@@ -136,3 +136,32 @@ func TestReaderOldFormatIsTranslated(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderOldFormatWithLegacyKeysGivesBothTranslations(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\nlanguages = [\"go\"]\npackages = [\"docker\"]\n[tests.unit]\ntask = \"test:go\"\n"))
+	if err == nil {
+		t.Fatal("err = nil")
+	}
+	for _, want := range []string{`write tools = ["go", "docker"] and [tests.go.`, "[tests.docker."} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	}
+}
+
+func TestReaderOldFormatWithToolsKeepsOnlyTables(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\ntools = [\"go\"]\nlanguages = [\"docker\"]\n[tests.unit]\ntask = \"x\"\n"))
+	if err == nil || strings.Contains(err.Error(), "tools = [") || strings.Contains(err.Error(), "[tests.docker.") {
+		t.Errorf("err = %v, want tables of go only", err)
+	}
+}
+
+func TestReaderOldFormatWithOneLegacyKeyGivesTheToolsLine(t *testing.T) {
+	for key, want := range map[string]string{"languages": `tools = ["go"]`, "packages": `tools = ["docker"]`} {
+		tool := map[string]string{"languages": "go", "packages": "docker"}[key]
+		_, _, err := New().Read(write(t, "[project]\n"+key+" = [\""+tool+"\"]\n[tests.unit]\ntask = \"x\"\n"))
+		if err == nil || !strings.Contains(err.Error(), "write "+want+" and [tests."+tool+".") {
+			t.Errorf("%s: err = %v, want %q", key, err, want)
+		}
+	}
+}

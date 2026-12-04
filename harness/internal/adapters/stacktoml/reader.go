@@ -47,7 +47,9 @@ type file struct {
 // whose keys are not tables, an [exceptions] whose values are not tables.
 type oldFormat struct {
 	Project struct {
-		Tools []string `toml:"tools"`
+		Tools     []string  `toml:"tools"`
+		Languages *[]string `toml:"languages"`
+		Packages  *[]string `toml:"packages"`
 	} `toml:"project"`
 	Tests      map[string]map[string]any `toml:"tests"`
 	Exceptions map[string]any            `toml:"exceptions"`
@@ -69,6 +71,17 @@ func (o oldFormat) found() bool {
 	return false
 }
 
+// message gives the translation of the old format: the tables per tool, preceded by the tools
+// line when the file still names its tools with languages and packages.
+func (o oldFormat) message() string {
+	const head = "needs are declared under the tool that requires them: write "
+	if len(o.Project.Tools) == 0 && (o.Project.Languages != nil || o.Project.Packages != nil) {
+		tools := legacyTools(o.Project.Languages, o.Project.Packages)
+		return head + translation(o.Project.Languages, o.Project.Packages) + " and " + needsTranslation(tools)
+	}
+	return head + needsTranslation(o.Project.Tools)
+}
+
 // Read returns the declaration, and false when the repository has no stack.toml.
 // Unknown keys and wrong types are errors; values are checked by Declaration.Validate.
 func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
@@ -82,7 +95,7 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 	var probe oldFormat
 	_ = toml.Unmarshal(data, &probe) // a file that does not decode is refused by the strict decode below
 	if probe.found() {
-		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: needs are declared under the tool that requires them: write %s", needsTranslation(probe.Project.Tools))
+		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: %s", probe.message())
 	}
 	var raw file
 	dec := toml.NewDecoder(bytes.NewReader(data))
@@ -118,17 +131,23 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 
 // translation is the tools line that replaces the old languages and packages keys.
 func translation(languages, packages *[]string) string {
+	ids := legacyTools(languages, packages)
+	quoted := make([]string, len(ids))
+	for i, id := range ids {
+		quoted[i] = strconv.Quote(id)
+	}
+	return "tools = [" + strings.Join(quoted, ", ") + "]"
+}
+
+// legacyTools are the tools the old languages then packages keys name, in order.
+func legacyTools(languages, packages *[]string) []string {
 	var ids []string
 	for _, list := range []*[]string{languages, packages} {
 		if list != nil {
 			ids = append(ids, *list...)
 		}
 	}
-	quoted := make([]string, len(ids))
-	for i, id := range ids {
-		quoted[i] = strconv.Quote(id)
-	}
-	return "tools = [" + strings.Join(quoted, ", ") + "]"
+	return ids
 }
 
 // needsTranslation are the tables that replace the old per-need ones: for each listed tool, in
