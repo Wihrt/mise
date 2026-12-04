@@ -48,6 +48,14 @@ Check a commit message with cocogitto (commit-msg hook only)
 
 Run every prek hook on the whole tree
 
+## `lint:catalog`
+
+- Depends: build:harness
+
+- **Usage:** `lint:catalog`
+
+Check the tool catalogue against the skills (harness local catalog)
+
 ## `lint:ci`
 
 - **Usage:** `lint:ci`

@@ -85,6 +85,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^harness/
+      - id: lint-catalog
+        name: lint:catalog
+        entry: mise run lint:catalog
+        language: system
+        pass_filenames: false
+        files: ^(harness/|claude/skills/)
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg
