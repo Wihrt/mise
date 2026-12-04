@@ -35,6 +35,7 @@
 - A design that makes an architectural decision gets an ADR (skill `adr`), in the same merge request as its spec.
 - Execute plans with `stacked-tdd-mr` (wrapper over `subagent-driven-development`).
 - Every spec has a `Critères d'acceptation` section (`stacked-tdd-mr/templates/acceptance-criteria.md`); each plan task lists its criterion IDs and contains no acceptance test code.
+- A spec of a repo whose `repo-stack` names a Go or Python stack has a `## Diagramme` section (Mermaid subset read by `harness diagram`), approved with the spec.
 - Acceptance tests, written by `acceptance-writer` from the criteria, are the guarantee; the proof is the `mutation` task of the repo (`mise run mutation`, in CI) plus the coverage gate. Unit tests are required: they are what `mise run mutation` measures.
 - A script stays in bash as long as it sequences commands: chaining, idempotence guard ("already done, skip"), checking its own arguments. As soon as it decides a result by itself (it parses an output or a file, compares, computes, returns a verdict), it moves to Python or Go, with tests run by `mise run test`.
 - Every repo follows `repo-tooling` (mise, prek, Renovate).
