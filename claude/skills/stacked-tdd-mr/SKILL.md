@@ -53,6 +53,7 @@ Who does what (the orchestrator still writes nothing):
 - A sub-agent's report is a claim: re-run the decisive check yourself and quote command and output; a number enters the ledger only after you read the output.
 - An acceptance file starts the product only through the common helpers of the test repository, so a proof made mandatory later turns no earlier file red.
 - A test task that manipulates repositories and is launched from a git hook begins with `unset $(git rev-parse --local-env-vars)`.
+- No local failure is ledgered as "environmental" or "known" without a proven cause: a local red that recurs goes through `superpowers:systematic-debugging` the first time, and the ledger cites the proof.
 
 ## Merging a stack
 Only when the user asks for it, in that message, for the stack or the merge request they name. An earlier go does not carry over.
