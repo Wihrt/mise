@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 // Line is the stack of a folder; Stack is "none" when the folder has none, and
@@ -64,14 +66,14 @@ func checkRoot(root string, before []string) error {
 // Detect names the stack of dir, one line per stack, a single "none" line when
 // it has neither. has reports whether a path relative to the repository exists.
 func Detect(has func(rel string) bool, dir string) []Line {
-	at := func(name string) bool { return has(path.Join(dir, name)) }
-	image := at("Dockerfile")
+	in := catalog.InDir(dir, has, func(string, string) bool { return false })
+	docker, _ := catalog.Lookup("docker")
+	image := docker.Detect(in)
 	var lines []Line
-	if at("go.mod") && (at("cmd") || at("internal")) {
-		lines = append(lines, Line{Dir: dir, Stack: "stack-go-app", Image: image})
-	}
-	if at("pyproject.toml") && at("src") {
-		lines = append(lines, Line{Dir: dir, Stack: "stack-py-app", Image: image})
+	for _, t := range catalog.All() {
+		if t.Kind == catalog.Stack && t.Detect(in) {
+			lines = append(lines, Line{Dir: dir, Stack: t.Skill, Image: image})
+		}
 	}
 	if lines == nil {
 		lines = []Line{{Dir: dir, Stack: "none"}}

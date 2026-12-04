@@ -13,6 +13,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/goextract"
 	"github.com/Wihrt/mise/harness/internal/adapters/pyextract"
 	appdiagram "github.com/Wihrt/mise/harness/internal/app/diagram"
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 // runDiagram implements `harness diagram`: IDENTICAL exit 0, DIFF exit 1, ERROR exit 2. Without
@@ -32,7 +33,7 @@ func runDiagram(args []string, stdout, stderr io.Writer) int {
 	}
 	files := fsys.New()
 	service := appdiagram.Service{
-		Extractors: map[string]appdiagram.Extractor{"stack-go-app": goextract.New(), "stack-py-app": pyextract.New()},
+		Extractors: stackExtractors(),
 		Changes:    git.NewRepo(),
 		Has:        func(rel string) bool { return files.Exists(filepath.Join(*repo, rel)) },
 	}
@@ -65,4 +66,20 @@ func runDiagram(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, g)
 	}
 	return 1
+}
+
+// extractorsByTool holds the diagram extractor of each tool of the catalogue
+// whose Diagram flag is set.
+var extractorsByTool = map[string]appdiagram.Extractor{"go": goextract.New(), "python": pyextract.New()}
+
+// stackExtractors keys the extractors by the stack skill of their tool, the
+// name a detected folder carries.
+func stackExtractors() map[string]appdiagram.Extractor {
+	out := map[string]appdiagram.Extractor{}
+	for _, t := range catalog.All() {
+		if t.Diagram {
+			out[t.Skill] = extractorsByTool[t.ID]
+		}
+	}
+	return out
 }

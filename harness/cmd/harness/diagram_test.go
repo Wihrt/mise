@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 func TestRunDiagramErrors(t *testing.T) {
@@ -157,5 +159,19 @@ func TestRunDiagramVerdicts(t *testing.T) {
 				t.Errorf("code = %d, output = %q, want %d and %s", code, out.String(), c.code, c.verdict)
 			}
 		})
+	}
+}
+
+func TestEveryDiagramToolHasExtractor(t *testing.T) {
+	for _, tool := range catalog.All() {
+		if !tool.Diagram {
+			continue
+		}
+		if extractorsByTool[tool.ID] == nil {
+			t.Errorf("tool %s has Diagram set but no extractor", tool.ID)
+		}
+		if stackExtractors()[tool.Skill] == nil {
+			t.Errorf("no extractor under the skill %s of tool %s", tool.Skill, tool.ID)
+		}
 	}
 }
