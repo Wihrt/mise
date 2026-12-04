@@ -381,13 +381,27 @@ func fileTask(description, usage string) string {
 	return "#!/usr/bin/env bash\n#MISE description=" + strconv.Quote(description) + "\n" + usage + "true\n"
 }
 
+// checkSetup makes check depend on setup, as the socle requires.
+const checkSetup = "depends = [\"setup\"]\n"
+
+// goMiseTools are the mise tools the go entry requires; gremlins is written as the repo would, with its backend.
+const goMiseTools = "go = \"1.22.0\"\ngotestsum = \"1.12.0\"\ngolangci-lint = \"2.0.0\"\n\"github:go-gremlins/gremlins\" = \"0.5.0\"\n"
+
+// helmMiseTools are the mise tools the helm entry requires.
+const helmMiseTools = "helm = \"3.16.0\"\nkubeconform = \"0.6.7\"\ntrivy = \"0.58.0\"\n" +
+	"helm-mutation-test = \"0.1.0\"\nhelm-schema = \"0.10.0\"\nhelm-docs = \"1.14.2\"\n"
+
+// helmSetup is the setup task of a chart repository: it installs the helm-unittest plugin, idempotently.
+const helmSetup = "#!/usr/bin/env bash\n#MISE description=\"Install the environment\"\nset -euo pipefail\n" +
+	"helm plugin list | grep -q helm-unittest || helm plugin install https://github.com/helm-unittest/helm-unittest\n"
+
 // shellTask is the task file that runs shellcheck and shfmt on the task files.
 const shellTask = "#!/usr/bin/env bash\n#MISE description=\"Lint the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\nshfmt -d mise-tasks\n"
 
 // tooledFiles is the content of tooledRepo for a profile, without MISE.md (regenDocs writes it).
 func tooledFiles(t *testing.T, profile string) files {
 	t.Helper()
-	var stack, hook string
+	var stack, hook, tools string
 	f := files{}
 	var tasks string
 	setup := fileTask("Install the environment", "")
@@ -402,11 +416,12 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/test/acceptance"] = fileTask("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
 		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
+			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
 		stack = "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
 			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint:go"
+		tools = goMiseTools
 	case "chart":
 		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
 		f["mise-tasks/setup"] = setup
@@ -416,23 +431,25 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/test/architecture"] = fileTask("Chart architecture checks", "")
 		f["mise-tasks/test/sast"] = fileTask("Chart static security analysis", "")
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }, { task = "test:architecture" }, { task = "test:sast" }]`) +
-			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
+			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
 		stack = "[project]\ntools = [\"helm\"]\nlayout = \"single\"\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"test:architecture\"\n\n" +
 			"[tests.sast]\ntask = \"test:sast\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint"
+		tools = helmMiseTools
+		f["mise-tasks/setup"] = helmSetup
 	case "none":
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/test"] = fileTask("Run the tests", "")
-		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
+		tasks = miseTask("check", "The gate of a feature", checkSetup+`run = [{ tasks = ["lint", "test"] }]`)
 		stack = "[project]\ntools = []\nlayout = \"single\"\n"
 		hook = "lint"
 	default:
 		t.Fatalf("unknown profile %q", profile)
 	}
 	f["mise-tasks/lint/shell"] = shellTask
-	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n\n" + tasks
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n" + tools + "\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
 		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +

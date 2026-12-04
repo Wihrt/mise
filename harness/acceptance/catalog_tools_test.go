@@ -19,14 +19,8 @@ func withStack(t *testing.T, dir, old, repl string) {
 	mutate(t, dir, func(dir string) { edit(t, dir, "stack.toml", old, repl) })
 }
 
-const goMiseTools = "go = \"1.22.0\"\ngotestsum = \"1.12.0\"\ngolangci-lint = \"2.0.0\"\ngremlins = \"0.5.0\"\n"
-
-const helmMiseTools = "helm = \"3.16.0\"\nkubeconform = \"0.6.7\"\ntrivy = \"0.58.0\"\n" +
-	"helm-mutation-test = \"0.1.0\"\nhelm-schema = \"0.10.0\"\nhelm-docs = \"1.14.2\"\n"
-
 func TestCAT001_ADetectedToolAbsentFromToolsFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "go")
-	withMiseTools(t, dir, goMiseTools)
 	mutate(t, dir, func(dir string) { write(t, dir+"/Dockerfile", "FROM scratch\n") })
 
 	code, out := tooling(t, dir)
@@ -76,7 +70,6 @@ func TestCAT004_AnUnknownIdentifierIsNamed(t *testing.T) {
 
 func TestCAT006_ACompleteGoRepoKeepsPassing(t *testing.T) {
 	dir := tooledRepo(t, "go")
-	withMiseTools(t, dir, goMiseTools)
 
 	code, out := tooling(t, dir)
 	ends(t, code, out, 0, "PASS")
@@ -101,7 +94,6 @@ func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 
 func TestCAT014_AChartRepoMustWireHelmHardening(t *testing.T) {
 	dir := tooledRepo(t, "chart")
-	withMiseTools(t, dir, helmMiseTools)
 	withStack(t, dir, "[tests.architecture]\ntask = \"test:architecture\"\n\n[tests.sast]\ntask = \"test:sast\"\n\n", "")
 
 	code, out := tooling(t, dir)
