@@ -205,7 +205,13 @@ type judged struct {
 // parentTools are the tools declared by the folders between the root and the service.
 func (a *Audit) parentTools(repo, service string) ([]tooling.Tool, error) {
 	var tools []tooling.Tool
-	for dir := path.Dir(service); dir != "."; dir = path.Dir(dir) {
+	parents := path.Dir(service)
+	if parents == "." {
+		return nil, nil
+	}
+	folders := strings.Split(parents, "/")
+	for i := range folders {
+		dir := strings.Join(folders[:i+1], "/")
 		tracked, err := a.tree.Tracked(path.Join(repo, dir))
 		if err != nil {
 			return nil, err
