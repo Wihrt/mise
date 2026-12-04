@@ -4,7 +4,7 @@
 # Each service keeps its own mise.toml (its [tools], its tasks, a `check`); the root aggregates them.
 # The root takes the [tools] and [env] of the mutation common part (a copy of templates/mutation/mise.toml), not the services.
 # Each service also pins prek in its [tools] and has its own .pre-commit-config.yaml (from pre-commit-config.service.yaml).
-# Each service keeps its [tasks.mutation] (from templates/mutation/mise.toml) and the check of templates/mise.toml (lint, test, mutation).
+# Each service keeps its [tasks.mutation] (from templates/mutation/mise.toml) and the check of templates/mise.toml (setup, lint, test, mutation).
 
 monorepo_root = true
 
@@ -29,5 +29,6 @@ depends = ["//...:mutation"]
 [tasks.check]
 description = "check of every service (CI entrypoint)"
 # Replaces the check of templates/mise.toml. Once the root has its lint task (templates/mise.toml), add it:
-# depends = ["lint", "//...:check"] (a missing task makes mise fail, so the fragment cannot name it).
+# depends = ["setup", "lint", "//...:check"] (a missing task makes mise fail, so the fragment cannot name it).
+# The audit judges setup at the root: the root check must reach it, so add it with the root setup task (templates/mise-tasks/setup).
 depends = ["//...:check"]
