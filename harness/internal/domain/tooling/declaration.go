@@ -14,7 +14,7 @@ import (
 // Need is a kind of test or check a repository can be required to have.
 type Need string
 
-// The known needs. Only the first four are ever required for now; the others are reserved.
+// The known needs. The catalogue requires unit, architecture, acceptance, mutation, vuln, secrets and sast; the others are reserved.
 const (
 	Unit         Need = "unit"
 	Architecture Need = "architecture"
