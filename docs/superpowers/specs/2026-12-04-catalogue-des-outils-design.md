@@ -120,7 +120,7 @@ sast = "raison"
 ### Audit `harness local tooling`
 
 - `Coherence` devient : pour chaque outil détecté (`catalog.Detected`) absent de `tools`, une ligne `MISSING tool <id>: detected by <règle>`.
-- `Required` devient l'union ordonnée des `Needs` des outils listés, dans l'ordre fixe actuel du rapport.
+- Les besoins exigés sont, pour chaque outil listé, ses `Needs`, jugés sous `[tests.<outil>.<besoin>]` (section « Besoins par outil ») ; le rapport garde l'ordre fixe des besoins, puis l'ordre de `tools`. `Required` disparaît.
 - Pour chaque outil listé, chaque dépendance non déclarée donne `MISSING dependency <name> (<source>, for <id>)`.
 - Le reste de l'audit (socle, monorepo, exceptions, `shell-guard`) ne change pas.
 
