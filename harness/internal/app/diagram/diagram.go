@@ -50,7 +50,7 @@ func (s Service) Actual(dir, base string) (string, error) {
 }
 
 func (s Service) read(dir string, spec diagram.Diagram, base string) (diagram.Extraction, diagram.Scope, error) {
-	extractor, err := s.extractor()
+	extractors, err := s.extractors()
 	if err != nil {
 		return diagram.Extraction{}, diagram.Scope{}, err
 	}
@@ -58,19 +58,27 @@ func (s Service) read(dir string, spec diagram.Diagram, base string) (diagram.Ex
 	if err != nil {
 		return diagram.Extraction{}, diagram.Scope{}, err
 	}
-	got, err := extractor.Extract(dir)
-	if err != nil {
-		return diagram.Extraction{}, diagram.Scope{}, err
+	got := diagram.Extraction{Diagram: diagram.New(), Files: map[string][]string{}}
+	for _, extractor := range extractors {
+		one, err := extractor.Extract(dir)
+		if err != nil {
+			return diagram.Extraction{}, diagram.Scope{}, err
+		}
+		got = got.Merge(one)
 	}
 	return got, diagram.ScopeOf(spec, got, changed), nil
 }
 
-func (s Service) extractor() (Extractor, error) {
+func (s Service) extractors() ([]Extractor, error) {
 	lines := layout.Detect(s.Has, ".")
+	var found []Extractor
 	for _, l := range lines {
 		if e, ok := s.Extractors[l.Stack]; ok {
-			return e, nil
+			found = append(found, e)
 		}
 	}
-	return nil, fmt.Errorf("no diagram extractor for the stack of the repository (%s)", lines[0].Stack)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("no diagram extractor for the stack of the repository (%s)", lines[0].Stack)
+	}
+	return found, nil
 }

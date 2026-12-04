@@ -89,3 +89,25 @@ func TestErrorsPropagate(t *testing.T) {
 		t.Errorf("spec err = %v", err)
 	}
 }
+
+func TestGoAndPythonExtractionsAreMerged(t *testing.T) {
+	py := diagram.New()
+	py.AddNode(diagram.Packages, "pkg/py")
+	s := Service{
+		Extractors: map[string]Extractor{
+			"stack-go-app": fakeExtractor{code()},
+			"stack-py-app": fakeExtractor{diagram.Extraction{Diagram: py, Files: map[string][]string{"pkg/py": {"pkg/py/m.py"}}}},
+		},
+		Changes: fakeChanges{files: []string{"internal/new/n.go", "pkg/py/m.py"}},
+		Has: func(rel string) bool {
+			return rel == "go.mod" || rel == "internal" || rel == "pyproject.toml" || rel == "src"
+		},
+	}
+	got, err := s.Actual(".", "base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `"internal/new"`) || !strings.Contains(got, `"pkg/py"`) {
+		t.Errorf("both stacks expected:\n%s", got)
+	}
+}
