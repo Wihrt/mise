@@ -46,8 +46,8 @@ func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 	})
 
 	code, out := tooling(t, dir)
-	if !hasLine(out, "MISSING", "go.mod", "languages") {
-		t.Errorf("no MISSING line names the go.mod / languages inconsistency:\n%s", out)
+	if !hasLine(out, "MISSING", "go.mod", "tools") {
+		t.Errorf("no MISSING line names the go.mod / tools inconsistency:\n%s", out)
 	}
 	ends(t, code, out, 1, "FAIL")
 }
