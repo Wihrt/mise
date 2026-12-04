@@ -74,7 +74,7 @@ La spec décrit la zone touchée, pas tout le dépôt. Le périmètre est : les 
 - **Règles d'arête de champ** :
   - Go : champs nommés et embarqués de `struct`, à travers pointeur, slice, array, map (clé et valeur) et paramètres de type générique ; les alias suivis ; les signatures de méthodes d'interface ne comptent pas.
   - Python : annotations de classe (dont dataclasses), à travers `Optional[B]`, `B | None`, `list[B]`, `dict[K, B]`, `"B"` (référence en chaîne). Les imports relatifs et sous `TYPE_CHECKING` comptent comme arêtes de la vue packages.
-- **Python** : script d'extraction embarqué dans le binaire (`go:embed`), passé sur l'entrée standard à `mise exec -- python -I -` lancé dans `--repo`. Python ou mise absent : exit 2. Le dépôt `~/.config/mise` déclare déjà Python (`config.toml:46`, `python = "3.14"`) : rien à ajouter pour DIA-003.
+- **Python** : script d'extraction embarqué dans le binaire (`go:embed`), passé sur l'entrée standard à `mise exec -- python -I -` lancé dans `--repo`. Python ou mise absent : exit 2. Le dépôt de test de DIA-003 déclare lui-même `python = "3.14"` dans son `mise.toml` : le harnais n'a besoin de Python que dans le dépôt jugé, jamais dans `~/.config/mise`.
 - **`--base`** : obligatoire (l'étape End connaît la base du stack). Absente, inconnue ou non ancêtre de `HEAD` : exit 2. Le périmètre lit `git diff --name-only <base>...HEAD` : changements commités seulement ; un package supprimé y figure (s'il est nommé par la spec, il ressort `MISSING`).
 - **DIA-007** : test d'acceptation dans `harness/acceptance`, assertion sur le contenu des deux fichiers ; le chemin `CRITERION-ISSUE` / `Ruling:` reste de la prose suivie par l'orchestrateur, non vérifiée par le harnais.
 
