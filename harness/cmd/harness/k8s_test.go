@@ -43,7 +43,7 @@ func TestRunK8sUnknownLevelAndMissingFile(t *testing.T) {
 
 func TestRunK8sDenyFromStdin(t *testing.T) {
 	code, out, _ := runPss(t, bareDeployment)
-	if code != 1 || !strings.HasPrefix(out, "DENY Deployment/web ") {
+	if code != 1 || !strings.HasPrefix(out, "DENY Deployment/web: ") {
 		t.Errorf("code = %d, out = %q", code, out)
 	}
 }

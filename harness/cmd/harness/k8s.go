@@ -37,7 +37,7 @@ func runK8s(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	for _, d := range denials {
-		_, _ = fmt.Fprintf(stdout, "DENY %s/%s %s\n", d.Kind, d.Name, d.Detail)
+		_, _ = fmt.Fprintf(stdout, "DENY %s/%s: %s\n", d.Kind, d.Name, d.Detail)
 	}
 	if len(denials) > 0 {
 		return 1
