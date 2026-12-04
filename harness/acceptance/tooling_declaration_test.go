@@ -6,7 +6,7 @@ const miseWithTest = "[tasks.\"test:go\"]\nrun = \"true\"\n[tasks.mutation]\nrun
 
 // goStack is a stack.toml for a Go project; entries is the [tests.*] part.
 func goStack(entries, extra string) string {
-	return "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\n\n" + entries + extra
+	return "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n" + entries + extra
 }
 
 const (
@@ -42,7 +42,7 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 	dir := gitRepo(t, files{
 		"go.mod":     "module x\n",
-		"stack.toml": "[project]\nlanguages = []\nlayout = \"single\"\n",
+		"stack.toml": "[project]\ntools = []\nlayout = \"single\"\n",
 	})
 
 	code, out := tooling(t, dir)
@@ -74,7 +74,7 @@ func TestOUT006_ExceptionIsVisibleAndOnlyForARequiredNeed(t *testing.T) {
 
 	t.Run("stale exception in a repo without code is an error", func(t *testing.T) {
 		dir := gitRepo(t, files{
-			"stack.toml": "[project]\nlanguages = []\nlayout = \"single\"\n" + exception,
+			"stack.toml": "[project]\ntools = []\nlayout = \"single\"\n" + exception,
 		})
 
 		code, out := tooling(t, dir)

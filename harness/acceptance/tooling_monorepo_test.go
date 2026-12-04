@@ -32,7 +32,7 @@ func TestOUT010_MonorepoIsJudgedFolderByFolder(t *testing.T) {
 func TestOUT012_AFolderOutsideConfigRootsIsReported(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing", "orders"}, nil)
 	mutate(t, dir, func(dir string) {
-		write(t, filepath.Join(dir, "extra", "stack.toml"), "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n")
+		write(t, filepath.Join(dir, "extra", "stack.toml"), "[project]\ntools = []\nlayout = \"single\"\n")
 	})
 
 	code, out := tooling(t, dir)
