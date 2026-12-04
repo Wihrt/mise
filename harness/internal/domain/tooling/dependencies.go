@@ -14,18 +14,16 @@ func MiseName(declared string) string {
 	if _, rest, ok := strings.Cut(declared, ":"); ok {
 		declared = rest
 	}
-	if i := strings.LastIndex(declared, "/"); i >= 0 {
-		declared = declared[i+1:]
-	}
-	return declared
+	return declared[strings.LastIndex(declared, "/")+1:]
 }
 
 // PackageName is the name of a dependency written as in a dependency group ("pytest>=8" gives pytest).
 func PackageName(spec string) string {
-	if i := strings.IndexAny(spec, "<>=!~[;@ "); i >= 0 {
-		spec = spec[:i]
+	name := spec
+	for _, sep := range "<>=!~[;@ " {
+		name, _, _ = strings.Cut(name, string(sep))
 	}
-	return spec
+	return name
 }
 
 // Dependencies is one MISSING line per requirement of the listed tools that its source does not
