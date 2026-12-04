@@ -8,7 +8,7 @@ require (
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/pod-security-admission v0.37.3
-	mvdan.cc/sh/v3 v3.14.1
+	mvdan.cc/sh/v3 v3.15.0
 	sigs.k8s.io/yaml v1.6.0
 )
 
