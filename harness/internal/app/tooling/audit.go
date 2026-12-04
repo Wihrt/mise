@@ -15,7 +15,6 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
-	"github.com/pelletier/go-toml/v2"
 )
 
 // Declarations reads the declaration of a repository; false when it has none.
@@ -33,6 +32,14 @@ type Tree interface {
 	MonorepoRoot(repo string) (bool, []string, error)
 	// Read is the content of a file at the root; false when it is absent.
 	Read(repo, rel string) (string, bool, error)
+}
+
+// Manifests reads the content of the project files of a folder.
+type Manifests interface {
+	// MiseTools are the names in the [tools] of a mise configuration, resolved or not.
+	MiseTools(body string) ([]string, error)
+	// GroupPackages are the dependencies in the [dependency-groups] of a pyproject.toml.
+	GroupPackages(body string) ([]string, error)
 }
 
 // Mise resolves the mise configuration of a folder.
@@ -53,6 +60,7 @@ type Audit struct {
 	tree         Tree
 	mise         Mise
 	prek         Prek
+	manifests    Manifests
 	out          io.Writer
 	timeout      time.Duration
 }
@@ -65,8 +73,8 @@ func (a *Audit) Bounded(timeout time.Duration) *Audit {
 }
 
 // New builds the audit.
-func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writer) *Audit {
-	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out, timeout: 20 * time.Second} // the whole audit of a repository, mise calls included
+func New(declarations Declarations, tree Tree, mise Mise, prek Prek, manifests Manifests, out io.Writer) *Audit {
+	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, manifests: manifests, out: out, timeout: 20 * time.Second} // the whole audit of a repository, mise calls included
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
@@ -292,13 +300,11 @@ func (a *Audit) declaredTools(repo string, tracked []string) ([]tooling.Tool, er
 		if err != nil {
 			return nil, err
 		}
-		var doc struct {
-			Tools map[string]any `toml:"tools"`
-		}
-		if err := toml.Unmarshal([]byte(body), &doc); err != nil {
+		names, err := a.manifests.MiseTools(body)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		for name := range doc.Tools {
+		for _, name := range names {
 			tools = append(tools, tooling.Tool{Name: name, Source: file})
 		}
 	}
@@ -314,24 +320,9 @@ func (a *Audit) pyprojectPackages(repo string, tracked []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	return GroupPackages(body)
-}
-
-// GroupPackages are the dependencies written in the [dependency-groups] of a pyproject.toml.
-func GroupPackages(pyproject string) ([]string, error) {
-	var doc struct {
-		Groups map[string][]any `toml:"dependency-groups"`
-	}
-	if err := toml.Unmarshal([]byte(pyproject), &doc); err != nil {
+	pkgs, err := a.manifests.GroupPackages(body)
+	if err != nil {
 		return nil, fmt.Errorf("pyproject.toml: %w", err)
-	}
-	var pkgs []string
-	for _, group := range doc.Groups {
-		for _, entry := range group {
-			if spec, ok := entry.(string); ok {
-				pkgs = append(pkgs, spec)
-			}
-		}
 	}
 	return pkgs, nil
 }

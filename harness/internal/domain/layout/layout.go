@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
@@ -67,10 +68,10 @@ func checkRoot(root string, before []string) error {
 // it has neither. has reports whether a path relative to the repository exists.
 func Detect(has func(rel string) bool, dir string) []Line {
 	in := catalog.InDir(dir, has, func(string, string) bool { return false })
-	docker, _ := catalog.Lookup("docker")
-	image := docker.Detect(in)
+	all := catalog.All()
+	image := slices.ContainsFunc(all, func(t catalog.Tool) bool { return t.Image && t.Detect(in) })
 	var lines []Line
-	for _, t := range catalog.All() {
+	for _, t := range all {
 		if t.Kind == catalog.Stack && t.Detect(in) {
 			lines = append(lines, Line{Dir: dir, Stack: t.Skill, Image: image})
 		}
