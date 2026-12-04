@@ -124,3 +124,15 @@ func TestEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestInDirJoinsTheFolderForHasAndNamed(t *testing.T) {
+	var gotRel, gotDir, gotName string
+	in := InDir("svc", func(rel string) bool { gotRel = rel; return true },
+		func(dir, name string) bool { gotDir, gotName = dir, name; return true })
+	if !in.Has("go.mod") || !in.Named("x.py") {
+		t.Fatal("Has and Named must answer from the given functions")
+	}
+	if gotRel != "svc/go.mod" || gotDir != "svc" || gotName != "x.py" {
+		t.Errorf("got %q, %q, %q", gotRel, gotDir, gotName)
+	}
+}

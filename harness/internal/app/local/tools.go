@@ -2,7 +2,6 @@ package local
 
 import (
 	"fmt"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -14,9 +13,9 @@ import (
 func Tools(has func(rel string) bool, named func(dir, name string) bool, roots []string, exposes []string, layout string) []string {
 	found := map[string]bool{}
 	for _, dir := range append([]string{"."}, roots...) {
-		at := func(name string) bool { return has(path.Join(dir, name)) }
-		below := func(name string) bool { return named(dir, name) }
-		for _, t := range catalog.Detected(catalog.Inputs{Has: at, Named: below, Exposes: exposes, Layout: layout}) {
+		in := catalog.InDir(dir, has, named)
+		in.Exposes, in.Layout = exposes, layout
+		for _, t := range catalog.Detected(in) {
 			found[t.ID] = true
 		}
 	}

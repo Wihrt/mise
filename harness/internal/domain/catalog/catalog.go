@@ -2,6 +2,18 @@
 // what it needs, what it requires and which skill describes it.
 package catalog
 
+import "path"
+
+// InDir builds the Inputs of dir from a has over paths relative to the
+// repository and a named over a folder and a file name, so that each command
+// keeps its own source of files and none rewrites the detection rules.
+func InDir(dir string, has func(rel string) bool, named func(dir, name string) bool) Inputs {
+	return Inputs{
+		Has:   func(name string) bool { return has(path.Join(dir, name)) },
+		Named: func(name string) bool { return named(dir, name) },
+	}
+}
+
 // Kind tells whether a tool is a language stack or applies across stacks.
 type Kind string
 
