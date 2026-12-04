@@ -94,3 +94,41 @@ func TestWorktreeHome(t *testing.T) {
 		t.Errorf("through a symlink: got %q, %v", h, bad)
 	}
 }
+
+func TestChangedFiles(t *testing.T) {
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	if err := os.MkdirAll(filepath.Join(repo, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"a.txt", "sub/b.txt"} {
+		if err := os.WriteFile(filepath.Join(repo, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, repo, "add", "a.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "base")
+	gitIn(t, repo, "tag", "base")
+	gitIn(t, repo, "add", "sub/b.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "change")
+	got, err := NewRepo().ChangedFiles(filepath.Join(repo, "sub"), "base")
+	if err != nil || len(got) != 1 || got[0] != "b.txt" {
+		t.Errorf("ChangedFiles = %v, %v; want [b.txt] relative to the directory", got, err)
+	}
+}
+
+func TestChangedFilesRejectsNonAncestor(t *testing.T) {
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	gitIn(t, repo, "checkout", "-q", "-b", "other")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "other")
+	gitIn(t, repo, "checkout", "-q", "main")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "main")
+	if _, err := NewRepo().ChangedFiles(repo, "other"); err == nil {
+		t.Error("want an error for a base that is not an ancestor")
+	}
+	if _, err := NewRepo().ChangedFiles(repo, "unknown"); err == nil {
+		t.Error("want an error for an unknown base")
+	}
+}

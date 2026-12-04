@@ -3,6 +3,7 @@ package git
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -98,4 +99,17 @@ func (r *Repo) WorktreeHome(dir string) (home, root string, misplaced bool) {
 	}
 	home = filepath.Join(mainRoot, ".claude", "worktrees")
 	return home, top, !strings.HasPrefix(top, home+string(filepath.Separator))
+}
+
+// ChangedFiles lists the files changed between base and HEAD, relative to dir. It fails when base is
+// not an ancestor of HEAD.
+func (r *Repo) ChangedFiles(dir, base string) ([]string, error) {
+	if _, ok := run(dir, "merge-base", "--is-ancestor", base, "HEAD"); !ok {
+		return nil, fmt.Errorf("%s is not an ancestor of HEAD", base)
+	}
+	out, ok := run(dir, "diff", "--name-only", "--relative", base+"...HEAD")
+	if !ok {
+		return nil, fmt.Errorf("git diff %s...HEAD failed", base)
+	}
+	return strings.Fields(out), nil
 }
