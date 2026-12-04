@@ -2,6 +2,7 @@
 package fsys
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,25 @@ func (*Files) IsFile(path string) bool {
 func (*Files) Exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// HasNamed reports a file called name at any depth below dir; .git is not searched.
+func (*Files) HasNamed(dir, name string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && d.Name() == name {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // Remove deletes a file; a missing file is fine.

@@ -11,11 +11,12 @@ import (
 
 // Tools lists the identifiers detected at the root and in each of roots,
 // once each, in catalogue order.
-func Tools(has func(rel string) bool, roots []string, exposes []string, layout string) []string {
+func Tools(has func(rel string) bool, named func(dir, name string) bool, roots []string, exposes []string, layout string) []string {
 	found := map[string]bool{}
 	for _, dir := range append([]string{"."}, roots...) {
 		at := func(name string) bool { return has(path.Join(dir, name)) }
-		for _, t := range catalog.Detected(catalog.Inputs{Has: at, Exposes: exposes, Layout: layout}) {
+		below := func(name string) bool { return named(dir, name) }
+		for _, t := range catalog.Detected(catalog.Inputs{Has: at, Named: below, Exposes: exposes, Layout: layout}) {
 			found[t.ID] = true
 		}
 	}
@@ -40,7 +41,8 @@ func (l *Local) Tools(repo string) (int, error) {
 			return 2, fmt.Errorf("config_roots entry %s is not a folder of the repository", root)
 		}
 	}
-	for _, id := range Tools(has, roots, nil, "") {
+	named := func(dir, name string) bool { return l.files.HasNamed(filepath.Join(repo, dir), name) }
+	for _, id := range Tools(has, named, roots, nil, "") {
 		_, _ = fmt.Fprintln(l.stdout, id)
 	}
 	return 0, nil

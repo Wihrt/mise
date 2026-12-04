@@ -18,6 +18,8 @@ type Remote interface {
 type Files interface {
 	Read(path string) (string, error)
 	Exists(path string) bool
+	// HasNamed reports a file called name at any depth below dir.
+	HasNamed(dir, name string) bool
 }
 
 var (

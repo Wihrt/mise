@@ -3,6 +3,7 @@ package local
 import (
 	"bytes"
 	"errors"
+	"path"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,16 @@ func (f files) Read(path string) (string, error) {
 func (f files) Exists(path string) bool {
 	for name := range f {
 		if name == path || strings.HasPrefix(name, path+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// HasNamed is true for a file of that name below dir.
+func (f files) HasNamed(dir, name string) bool {
+	for file := range f {
+		if strings.HasPrefix(file, dir+"/") && path.Base(file) == name {
 			return true
 		}
 	}

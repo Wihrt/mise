@@ -12,7 +12,9 @@ const (
 
 // Inputs are the facts about the folder judged.
 type Inputs struct {
-	Has     func(rel string) bool
+	Has func(rel string) bool
+	// Named reports a file called name at any depth below the folder judged.
+	Named   func(name string) bool
 	Exposes []string
 	Layout  string
 }
@@ -96,7 +98,7 @@ var tools = []Tool{
 	},
 	{
 		ID: "helm", Kind: Transverse, Rule: "Chart.yaml",
-		Detect: func(in Inputs) bool { return in.Has("Chart.yaml") },
+		Detect: func(in Inputs) bool { return in.Named("Chart.yaml") },
 		Needs:  []string{"unit", "mutation", "architecture", "sast"},
 		Requires: join(mise("helm", "kubeconform", "trivy", "helm-mutation-test", "helm-schema", "helm-docs"),
 			[]Requirement{{Source: Setup, Name: "helm-unittest", Install: "helm-unittest"}}),

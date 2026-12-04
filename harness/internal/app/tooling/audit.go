@@ -219,14 +219,12 @@ func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) 
 		return nil, err
 	}
 	has := func(rel string) bool {
-		return slices.ContainsFunc(tracked, func(f string) bool {
-			if rel == "Chart.yaml" { // a chart lives in a folder of its own
-				return path.Base(f) == rel
-			}
-			return f == rel || strings.HasPrefix(f, rel+"/")
-		})
+		return slices.ContainsFunc(tracked, func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") })
 	}
-	detected := catalog.Detected(catalog.Inputs{Has: has, Exposes: d.Exposes, Layout: d.Layout})
+	named := func(name string) bool {
+		return slices.ContainsFunc(tracked, func(f string) bool { return path.Base(f) == name })
+	}
+	detected := catalog.Detected(catalog.Inputs{Has: has, Named: named, Exposes: d.Exposes, Layout: d.Layout})
 	findings := tooling.Coherence(d, detected, monorepo)
 	if len(findings) == 0 {
 		return []tooling.Line{{Kind: tooling.OK, Requirement: "declaration"}}, nil

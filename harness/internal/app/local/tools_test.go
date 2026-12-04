@@ -8,9 +8,10 @@ import (
 
 func TestToolsUnionOverRoots(t *testing.T) {
 	has := func(rel string) bool {
-		return map[string]bool{"svc/go.mod": true, "svc/cmd": true, "Dockerfile": true, "api/Chart.yaml": true}[rel]
+		return map[string]bool{"svc/go.mod": true, "svc/cmd": true, "Dockerfile": true}[rel]
 	}
-	got := strings.Join(Tools(has, []string{"svc", "api"}, nil, ""), ",")
+	named := func(dir, name string) bool { return dir == "api" && name == "Chart.yaml" }
+	got := strings.Join(Tools(has, named, []string{"svc", "api"}, nil, ""), ",")
 	if got != "go,docker,helm" {
 		t.Errorf("Tools = %q, want go,docker,helm", got)
 	}
@@ -23,7 +24,7 @@ func TestToolsCommand(t *testing.T) {
 		code  int
 		err   string
 	}{
-		"detected":     {files{"/r": "", "/r/go.mod": "", "/r/internal": "", "/r/Dockerfile": ""}, "go\ndocker\n", 0, ""},
+		"detected":     {files{"/r": "", "/r/go.mod": "", "/r/internal": "", "/r/Dockerfile": "", "/r/charts/app/Chart.yaml": ""}, "go\ndocker\nhelm\n", 0, ""},
 		"missing root": {files{"/r": "", "/r/mise.toml": "monorepo_root = true\n[monorepo]\nconfig_roots = [\"x\"]\n"}, "", 2, "config_roots entry x"},
 	}
 	for name, tc := range tests {
