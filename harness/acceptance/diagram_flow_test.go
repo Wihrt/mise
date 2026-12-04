@@ -13,11 +13,19 @@ func TestDIA007_FlowRequiresAndConsumesDiagram(t *testing.T) {
 		t.Fatal("CLAUDE.md has no ## Development section")
 	}
 	dev, _, _ := strings.Cut(after, "\n## ")
-	if !strings.Contains(dev, "## Diagramme") {
-		t.Errorf("Development section does not require a `## Diagramme` section")
+	var bullet string
+	for _, line := range strings.Split(dev, "\n") {
+		if strings.Contains(line, "## Diagramme") {
+			bullet = line
+		}
 	}
-	if !strings.Contains(dev, "Go") && !strings.Contains(dev, "Python") && !strings.Contains(dev, "repo-stack") {
-		t.Errorf("Development section does not tie `## Diagramme` to Go/Python or repo-stack")
+	if bullet == "" {
+		t.Fatal("Development section does not require a `## Diagramme` section")
+	}
+	for _, tok := range []string{"Go", "Python"} {
+		if !strings.Contains(bullet, tok) {
+			t.Errorf("the `## Diagramme` bullet does not mention %q", tok)
+		}
 	}
 
 	skill := read(t, "../../claude/skills/stacked-tdd-mr/SKILL.md")
@@ -30,16 +38,15 @@ func TestDIA007_FlowRequiresAndConsumesDiagram(t *testing.T) {
 	if step == "" {
 		t.Fatal("SKILL.md has no step 8 line `8. **End.**`")
 	}
-	low := strings.ToLower(step)
-	for _, tok := range []string{"harness diagram", "--spec"} {
-		if !strings.Contains(step, tok) {
-			t.Errorf("step 8 does not contain %q", tok)
+	_, span, ok := strings.Cut(step, "harness diagram")
+	if !ok {
+		t.Fatal("step 8 does not contain \"harness diagram\"")
+	}
+	span, _, _ = strings.Cut(span, "Then watch CI")
+	span = "harness diagram" + span
+	for _, tok := range []string{"--spec", "--base", "top of the stack", "status report", "final review brief", "before"} {
+		if !strings.Contains(span, tok) {
+			t.Errorf("step 8 diagram span does not contain %q", tok)
 		}
-	}
-	if !strings.Contains(low, "status report") {
-		t.Errorf("step 8 does not mention the status report")
-	}
-	if !strings.Contains(low, "final review") {
-		t.Errorf("step 8 does not mention the final review")
 	}
 }
