@@ -328,10 +328,14 @@ func (a *Audit) pyprojectPackages(repo string, tracked []string) ([]string, erro
 }
 
 func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
-	monorepo, _, err := a.tree.MonorepoRoot(repo)
+	monorepo, configRoots, err := a.tree.MonorepoRoot(repo)
 	if err != nil {
 		return nil, err
 	}
+	// The detection of a folder ignores the services it contains: each is judged on its own.
+	tracked = slices.DeleteFunc(slices.Clone(tracked), func(f string) bool {
+		return slices.ContainsFunc(configRoots, func(r string) bool { return strings.HasPrefix(f, path.Clean(r)+"/") })
+	})
 	has := func(rel string) bool {
 		return slices.ContainsFunc(tracked, func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") })
 	}

@@ -674,3 +674,26 @@ func (fakeManifests) GroupPackages(body string) ([]string, error) {
 	}
 	return pkgs, broken(body)
 }
+
+func TestCoherenceIgnoresTheServicesOfAMonorepo(t *testing.T) {
+	tree := fakeTree{monorepo: true, roots: []string{"svc", "./deep/svc"}}
+	decl := tooling.Declaration{Layout: "monorepo"}
+	for name, want := range map[string]string{
+		"svc/charts/x/Chart.yaml":      "",
+		"deep/svc/charts/x/Chart.yaml": "",
+		"svcx/Chart.yaml":              "tool helm detected by",
+		"charts/x/Chart.yaml":          "tool helm detected by",
+	} {
+		lines, err := (&Audit{tree: tree}).coherence("r", decl, []string{name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(lines) > 0 {
+			got = lines[0].String()
+		}
+		if want == "" && got != "OK declaration" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
