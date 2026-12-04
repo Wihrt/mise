@@ -12,19 +12,17 @@ A repository declares what it is in `stack.toml`; `harness local tooling` comput
 
 ## Explore, then write `stack.toml`
 Look before writing; a wrong declaration is a false green or a false red.
-- Languages: code of the application. The audit takes a tracked `go.mod` at the root of the folder as Go (alone: unlike `harness local stack`, which also wants `cmd/` or `internal/`) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no application code has `languages = []`.
+- Tools: the catalogue detects them. Run `~/.local/bin/harness local tools --repo .` and copy its list into `tools`; add by hand a tool the detection cannot see. The audit takes a tracked `go.mod` at the root of the folder as Go (alone: unlike `harness local stack`, which also wants `cmd/` or `internal/`) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no tool has `tools = []`. The old keys `languages` and `packages` are an ERROR, which prints the translation.
 - Layout: `single`, or `monorepo` when the root `mise.toml` has `monorepo_root = true` and `[monorepo] config_roots`.
 - What it runs: `exposes` = `api`, `ui`, `worker` (a background process that serves nothing). Empty for a library or infrastructure.
-- What it ships: `packages` = `docker` (a Dockerfile), `helm` (a `Chart.yaml`).
 - Existing runners and their targets (`Makefile`, `Taskfile.yml`, `justfile`): they go to `[legacy] tasks` until moved into `mise.toml`.
 - Existing tests and the tool of each one: they stay (see below).
 
 ```toml
 [project]
-languages = ["go"]              # go, python ; empty = no application code
+tools     = ["go", "docker", "helm"]  # ids of the catalogue (`harness local tools`)
 layout    = "single"            # single | monorepo
 exposes   = ["api"]             # api, ui, worker ; empty = library, infrastructure
-packages  = ["docker", "helm"]  # empty = ships nothing
 
 [legacy]
 tasks = ["Makefile: build, test, lint"]   # runners still to move into mise.toml
@@ -40,8 +38,8 @@ task = "test:container"
 task = "mutation"
 ```
 
-- Closed values: `languages` go, python; `layout` single, monorepo; `exposes` api, ui, worker; `packages` docker, helm. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, and the reserved `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln`, `secrets`. An unknown value or key is an error of the audit.
-- Required needs: `languages` not empty gives `unit`, `architecture`, `acceptance`, `mutation`; no language with `helm` in `packages` gives `unit`, `mutation`. A reserved need is never required, but an entry written for it must name an existing task.
+- Closed values: `tools` ids of the catalogue (`harness local tools`); `layout` single, monorepo; `exposes` api, ui, worker. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, and the reserved `api`, `ui`, `load`, `sast`, `dast`, `deadcode`, `vuln`, `secrets`. An unknown value or key is an error of the audit.
+- Required needs: each tool of `tools` gives the needs of its catalogue entry (`go`, `python`: `unit`, `architecture`, `acceptance`, `mutation`; `docker`: `vuln`, `secrets`, `acceptance`; `helm`: `unit`, `mutation`, `architecture`, `sast`), and its dependencies (`MISSING dependency: <name> (<source>, for <id>)`). A detected tool absent from `tools` is `MISSING declaration: tool <id> detected by <Rule>`. A need is required when the catalogue entry of a listed tool requires it (`sast` by `helm`, `vuln` and `secrets` by `docker`); the other known needs (`api`, `ui`, `load`, `dast`, `deadcode`) are never required, but an entry written for one must name an existing task.
 - Name a need by its role, never by a tool. A need already served by a tool of the project keeps that tool (`tool = "gotestsum"`); the audit ignores `tool`. Any mise task can fill a need: `[tests.architecture] task = "lint:go"` is fine when lint rules hold the layers.
 - The task has to exist in the folder's resolved mise configuration (includes and bricks count), and, for a required need, `check` or a local prek hook (`mise run <task>`) has to reach it through `depends` or the task entries of `run`. A task named only inside a script (`mise run x` in a `.sh`, a string `run`) is not reached.
 - `[exceptions]` dispenses a required need, with its reason. Only the user decides one. Never write an exception on your own: list the need as missing and say what would satisfy it. An exception for a need that is not required is an error (stale).

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Install the git hooks"
+#MISE description="Install the git hooks and every dependency outside mise"
 set -euo pipefail
 prek install "$@"
+# One idempotent line per dependency outside mise (see the skill of the tool), e.g.:
+#   helm plugin list | grep -q unittest || helm plugin install <url> --version <v>
