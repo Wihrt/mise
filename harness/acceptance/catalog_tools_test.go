@@ -94,7 +94,7 @@ func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 
 func TestCAT014_AChartRepoMustWireHelmHardening(t *testing.T) {
 	dir := tooledRepo(t, "chart")
-	withStack(t, dir, "[tests.architecture]\ntask = \"test:architecture\"\n\n[tests.sast]\ntask = \"test:sast\"\n\n", "")
+	withStack(t, dir, "[tests.helm.architecture]\ntask = \"test:architecture\"\n\n[tests.helm.sast]\ntask = \"test:sast\"\n\n", "")
 
 	code, out := tooling(t, dir)
 	if code != 1 {
