@@ -26,3 +26,22 @@ func TestGroupPackages(t *testing.T) {
 		t.Error("a broken file is an error")
 	}
 }
+
+func TestCICommands(t *testing.T) {
+	github := "name: ci\non: [push]\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run check\n      - run: |\n          echo a\n          mise run lint\n"
+	got, err := New().CICommands(".github/workflows/ci.yml", github)
+	if err != nil || !slices.Equal(got, []string{"", "mise run check", "echo a\nmise run lint\n"}) {
+		t.Errorf("github CICommands = %q, %v", got, err)
+	}
+	gitlab := "stages: [a]\nvariables:\n  X: y\ninclude:\n  - local: a.yml\nlint:\n  script: mise run lint\ncheck:\n  script:\n    - mise setup\n    - mise run check\n    - 3\nnoscript:\n  stage: a\n"
+	got, err = New().CICommands(".gitlab-ci.yml", gitlab)
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, []string{"mise run check", "mise run lint", "mise setup"}) {
+		t.Errorf("gitlab CICommands = %q, %v", got, err)
+	}
+	for _, file := range []string{".github/workflows/ci.yml", ".gitlab-ci.yml"} {
+		if _, err := New().CICommands(file, "a: [b"); err == nil {
+			t.Errorf("a broken %s is an error", file)
+		}
+	}
+}

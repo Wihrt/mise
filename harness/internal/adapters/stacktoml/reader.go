@@ -13,6 +13,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
@@ -38,8 +39,34 @@ type file struct {
 	Legacy struct {
 		Tasks []string `toml:"tasks"`
 	} `toml:"legacy"`
-	Tests      map[string]entry  `toml:"tests"`
-	Exceptions map[string]string `toml:"exceptions"`
+	Tests      map[string]map[string]entry  `toml:"tests"`
+	Exceptions map[string]map[string]string `toml:"exceptions"`
+}
+
+// oldFormat finds the tables of the format that predates the per-tool needs: a [tests.<need>]
+// whose keys are not tables, an [exceptions] whose values are not tables.
+type oldFormat struct {
+	Project struct {
+		Tools []string `toml:"tools"`
+	} `toml:"project"`
+	Tests      map[string]map[string]any `toml:"tests"`
+	Exceptions map[string]any            `toml:"exceptions"`
+}
+
+func (o oldFormat) found() bool {
+	for _, table := range o.Tests {
+		for _, v := range table {
+			if _, isTable := v.(map[string]any); !isTable {
+				return true
+			}
+		}
+	}
+	for _, v := range o.Exceptions {
+		if _, isTable := v.(map[string]any); !isTable {
+			return true
+		}
+	}
+	return false
 }
 
 // Read returns the declaration, and false when the repository has no stack.toml.
@@ -51,6 +78,11 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 	}
 	if err != nil {
 		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: %w", err)
+	}
+	var probe oldFormat
+	_ = toml.Unmarshal(data, &probe) // a file that does not decode is refused by the strict decode below
+	if probe.found() {
+		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: needs are declared under the tool that requires them: write %s", needsTranslation(probe.Project.Tools))
 	}
 	var raw file
 	dec := toml.NewDecoder(bytes.NewReader(data))
@@ -66,14 +98,20 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 		Layout:      raw.Project.Layout,
 		Exposes:     raw.Project.Exposes,
 		LegacyTasks: raw.Legacy.Tasks,
-		Tests:       map[tooling.Need]tooling.Entry{},
-		Exceptions:  map[tooling.Need]string{},
+		Tests:       map[string]map[tooling.Need]tooling.Entry{},
+		Exceptions:  map[string]map[tooling.Need]string{},
 	}
-	for need, e := range raw.Tests {
-		d.Tests[tooling.Need(need)] = tooling.Entry{Task: e.Task, Tool: e.Tool}
+	for id, needs := range raw.Tests {
+		d.Tests[id] = map[tooling.Need]tooling.Entry{}
+		for need, e := range needs {
+			d.Tests[id][tooling.Need(need)] = tooling.Entry{Task: e.Task, Tool: e.Tool}
+		}
 	}
-	for need, reason := range raw.Exceptions {
-		d.Exceptions[tooling.Need(need)] = reason
+	for id, needs := range raw.Exceptions {
+		d.Exceptions[id] = map[tooling.Need]string{}
+		for need, reason := range needs {
+			d.Exceptions[id][tooling.Need(need)] = reason
+		}
 	}
 	return d, true, nil
 }
@@ -91,4 +129,17 @@ func translation(languages, packages *[]string) string {
 		quoted[i] = strconv.Quote(id)
 	}
 	return "tools = [" + strings.Join(quoted, ", ") + "]"
+}
+
+// needsTranslation are the tables that replace the old per-need ones: for each listed tool, in
+// order, one [tests.<tool>.<need>] per need the tool requires.
+func needsTranslation(tools []string) string {
+	var tables []string
+	for _, id := range tools {
+		tool, _ := catalog.Lookup(id)
+		for _, need := range tool.Needs {
+			tables = append(tables, "[tests."+id+"."+need+"]")
+		}
+	}
+	return strings.Join(tables, ", ")
 }

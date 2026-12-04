@@ -8,28 +8,14 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
-// Required are the needs the listed tools impose, in the fixed order of the report.
-func Required(d Declaration) []Need {
-	var out []Need
-	for _, need := range knownNeeds {
-		for _, id := range d.Tools {
-			if tool, _ := catalog.Lookup(id); slices.Contains(tool.Needs, string(need)) {
-				out = append(out, need)
-				break
-			}
-		}
-	}
-	return out
-}
-
 // needLine judges a need that no exception dispenses. A required need must be
 // reached by `check` or a hook; an optional one, present in the declaration, only
 // has to name an existing task.
-func needLine(d Declaration, need Need, tasks map[string]Task, reached map[string]bool, required bool) Line {
-	name := string(need)
-	task := strings.TrimSpace(d.Tests[need].Task)
+func needLine(d Declaration, id string, need Need, tasks map[string]Task, reached map[string]bool, required bool) Line {
+	name := id + "/" + string(need)
+	task := strings.TrimSpace(d.Tests[id][need].Task)
 	if task == "" {
-		return Line{Kind: Missing, Requirement: name, Detail: "no [tests." + name + "] entry naming a task"}
+		return Line{Kind: Missing, Requirement: name, Detail: "no [tests." + id + "." + string(need) + "] entry naming a task"}
 	}
 	if _, exists := tasks[task]; !exists {
 		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " does not exist"}
@@ -40,23 +26,29 @@ func needLine(d Declaration, need Need, tasks map[string]Task, reached map[strin
 	return Line{Kind: OK, Requirement: name}
 }
 
-// Needs is one line per required need: accepted by an exception; MISSING when
-// its entry names no task, a task mise does not know, or a task neither `check`
-// nor a hook reaches; OK otherwise. reached is the result of Reached. Then one
-// line per need that is not required but has an entry: it must name an existing task.
+// Needs is one line per need of each listed tool, in the fixed order of the needs: accepted by
+// an exception; MISSING when its entry names no task, a task mise does not know, or a task
+// neither `check` nor a hook reaches; OK otherwise. reached is the result of Reached. Then one
+// line per entry under a tool that does not require it: it must name an existing task.
 func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line {
 	var lines []Line
-	required := Required(d)
-	for _, need := range required {
-		if reason, ok := d.Exceptions[need]; ok {
-			lines = append(lines, Line{Kind: Accepted, Requirement: string(need), Detail: reason})
-			continue
-		}
-		lines = append(lines, needLine(d, need, tasks, reached, true))
-	}
 	for _, need := range knownNeeds {
-		if _, present := d.Tests[need]; present && !slices.Contains(required, need) {
-			lines = append(lines, needLine(d, need, tasks, reached, false))
+		for _, id := range d.Tools {
+			if !requires(id, need) {
+				continue
+			}
+			if reason, ok := d.Exceptions[id][need]; ok {
+				lines = append(lines, Line{Kind: Accepted, Requirement: id + "/" + string(need), Detail: reason})
+				continue
+			}
+			lines = append(lines, needLine(d, id, need, tasks, reached, true))
+		}
+	}
+	for _, id := range d.Tools {
+		for _, need := range knownNeeds {
+			if _, present := d.Tests[id][need]; present && !requires(id, need) {
+				lines = append(lines, needLine(d, id, need, tasks, reached, false))
+			}
 		}
 	}
 	return lines
