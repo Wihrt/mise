@@ -41,9 +41,9 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 
 func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 	dir := gitRepo(t, files{
-		"go.mod":     "module x\n",
+		"go.mod":        "module x\n",
 		"internal/a.go": "package a\n",
-		"stack.toml": "[project]\ntools = []\nlayout = \"single\"\n",
+		"stack.toml":    "[project]\ntools = []\nlayout = \"single\"\n",
 	})
 
 	code, out := tooling(t, dir)
