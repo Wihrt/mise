@@ -27,10 +27,13 @@ Un dépôt qui contient des rôles ou des playbooks Ansible doit être outillé 
   - la CI a besoin d'un démon Docker (runner GitHub standard ; docker-in-docker sur GitLab) ;
   - la ligne d'installation idempotente de `setup`.
 
-## Choix de l'orchestrateur (à corriger si besoin)
+## Questions ouvertes (reprise prévue le lundi 2026-12-07 ou plus tard)
 
-- **Le pilote Docker de Molecule n'est pas vérifié par l'audit.** Il s'installe dans l'environnement de `molecule` (paquet `molecule-plugins[docker]`, injecté par mise) et n'est donc pas une entrée de `[tools]` que l'audit sait lire. Le skill donne la ligne mise ; s'il manque, le premier `molecule test` échoue en le nommant. Coût si c'est faux : une erreur à la première exécution, visible tout de suite.
-- **Aucun dépôt à migrer.** Aucun dépôt sous `~/Documents/Projects` ne contient `ansible.cfg` ni `roles/*/tasks/main.yml` (recherche du 2026-12-04). L'étape 6 de `add-harness-tool` est donc vide.
+Relu par l'utilisateur le 2026-12-04 : spec et plan sauvegardés, exécution reportée.
+
+1. **Le pilote Docker de Molecule doit être vérifié par l'audit** (décision de l'utilisateur : « Il faut qu'on le vérifie »). Fait trouvé dans homelab : les outils Ansible y sont des dépendances du `pyproject.toml` (`ansible-core>=2.22.0`, `ansible-lint>=26.6.0`, `molecule>=26.12.0`, `molecule-plugins[docker]>=26.11.0`, installés par uv), pas des outils mise. La source `Pyproject` du catalogue sait déjà vérifier un paquet : décider si les `Requires` d'Ansible passent en `Pyproject` (ce qui vérifie `molecule-plugins`), ou acceptent l'une ou l'autre source, et écrire le critère du pilote Docker.
+2. **homelab est le dépôt à migrer** (étape 6). Il a 4 rôles sous `ansible/roles/` (`bootstrap`, `k0sctl`, `prerequisites`, `quadlet`), pas d'`ansible.cfg` (la configuration est dans `[env]` de `mise.toml`), `ansible/requirements.yml`, et des scénarios Molecule pour `prerequisites` et `quadlet` (images `geerlingguy/docker-rockylinux10-ansible`, `privileged`, `cgroupns_mode: host`). La détection par rôle le trouve.
+3. **Molecule hors de `check` dans homelab** : `mise.toml` dit « test:molecule stays local (not reached by test, check or CI) ». Le besoin `acceptance` exige une tâche nommée ; décider si elle doit être atteinte par `check` et la CI (démon Docker, conteneurs `privileged`) ou faire l'objet d'une exception raisonnée.
 
 ## Critères d'acceptation
 
