@@ -32,3 +32,8 @@ Nous déclarons les outils du harnais dans un seul catalogue écrit en Go, dans 
 - Le harnais embarque une dépendance Go de plus (`k8s.io/pod-security-admission`) à tenir à jour avec Kubernetes.
 - La politique `pss-restricted.rego` devient inutile pour ce contrôle.
 - À revoir si Kyverno rétablit une sous-règle `podSecurity` fidèle à PSA, ou si le catalogue dépasse ce qu'un fichier Go se lit sans effort.
+
+## Complément du 2026-12-04 (essai sur neon-drifters)
+
+- Les besoins se déclarent par outil, `[tests.<outil>.<besoin>]`, et non plus par besoin partagé : un `vuln` partagé laissait `govulncheck` remplir le scan d'image exigé par `docker`. Écarté : des besoins renommés par outil (`image-vuln`), moins extensible.
+- L'audit exige qu'une étape de CI lance `mise run check` ; `check` dépend de `setup`, rendu bon marché par le cache de la CI. Écarté : une CI qui lance `setup` puis `check` sans lien entre eux, que l'audit aurait dû déduire de deux étapes.

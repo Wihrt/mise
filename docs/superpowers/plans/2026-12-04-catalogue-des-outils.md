@@ -181,3 +181,13 @@
 - `fix` : gabarit `repo-tooling/templates/monorepo.toml` — `check` de la racine dépend de `setup` ; lignes 7 du gabarit et 304 de `repo-tooling/SKILL.md`.
 - `docs` : `declaration.go:17` (commentaire), `repo-init/SKILL.md` lignes 15, 41, 62, `docker-build-strategies` (dépendances `hadolint` et `trivy`), `k8s-restricted` (sortie `PASS`).
 - `refactor` : lecture de `[tools]` mise et de `[dependency-groups]` pyproject déplacée de `app/tooling/audit.go` vers un adaptateur ; `Tool.Image` lu par `layout.Detect` (ou retiré du catalogue et du skill `add-harness-tool`).
+
+### Task 9: Besoins par outil et CI qui lance `check`
+
+**Criteria:** CAT-020, CAT-021, CAT-022, CAT-023 (spec). Slug `catalog-needs`, branche `feat/catalog-needs` sur `feat/catalog-fixes`.
+
+**Files (indicatifs):** `harness/internal/adapters/stacktoml/reader.go` (`[tests.<outil>.<besoin>]`, `[exceptions.<outil>]`, ancien format → ERROR traduit) ; `harness/internal/domain/tooling/declaration.go` (`Tests map[string]map[Need]Entry`, `Exceptions map[string]map[Need]string`) ; `requirements.go` (`Needs` par outil, ligne `MISSING <outil>/<besoin>`) ; nouvel adaptateur de lecture des fichiers de CI (YAML) derrière un port, règle pure dans le domaine ; `app/tooling/audit.go` (ligne `ci` à la racine).
+
+- Fixtures d'acceptation existantes : `Criterion change` de format seul (`[tests.<besoin>]` → `[tests.<outil>.<besoin>]`, `[exceptions]` → `[exceptions.<outil>]`) ; les dépôts « outillés » des helpers gagnent un workflow qui lance `mise run check`. Commit d'acceptation séparé, avant les nouveaux tests.
+- Skills : `repo-init` (format des besoins), `repo-tooling` (CI lance `check`, `check` dépend de `setup`, cache), `add-harness-tool`, skills Docker et Helm (clés `[tests.docker.*]`, `[tests.helm.*]`). Commit `docs`.
+- Ce dépôt : sa migration (après fusion) écrit `[tests.go.*]` ; sa CI lance déjà `mise run check` (`.github/workflows/ci.yml:47`).
