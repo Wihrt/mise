@@ -38,28 +38,28 @@ var chart = catalog.Tool{ID: "helm", Requires: []catalog.Requirement{
 }}
 
 func TestDependenciesAllProvided(t *testing.T) {
-	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "aqua:x/helm"}}, []string{"pytest>=8"}, []string{"a", "helm plugin install helm-unittest"})
+	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "aqua:x/helm"}}, []string{"pytest>=8"}, []string{"a", "helm plugin install helm-unittest"}, nil)
 	if len(lines) != 1 || lines[0].String() != "OK dependencies" {
 		t.Errorf("lines = %v", lines)
 	}
 }
 
 func TestMiseDependencyMissing(t *testing.T) {
-	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "other"}}, []string{"pytest"}, []string{"helm-unittest"})
+	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "other"}}, []string{"pytest"}, []string{"helm-unittest"}, nil)
 	if len(lines) != 1 || lines[0].String() != "MISSING dependency: helm (mise, for helm)" {
 		t.Errorf("lines = %v", lines)
 	}
 }
 
 func TestPyprojectDependencyMissing(t *testing.T) {
-	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "helm"}}, []string{"pytest-gremlins"}, []string{"helm-unittest"})
+	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "helm"}}, []string{"pytest-gremlins"}, []string{"helm-unittest"}, nil)
 	if len(lines) != 1 || lines[0].String() != "MISSING dependency: pytest (pyproject, for helm)" {
 		t.Errorf("lines = %v", lines)
 	}
 }
 
 func TestSetupDependencyMissing(t *testing.T) {
-	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "helm"}}, []string{"pytest"}, []string{"echo"})
+	lines := Dependencies([]catalog.Tool{chart}, []Tool{{Name: "helm"}}, []string{"pytest"}, []string{"echo"}, nil)
 	if len(lines) != 1 || lines[0].String() != "MISSING dependency: helm-unittest (setup, for helm)" {
 		t.Errorf("lines = %v", lines)
 	}
@@ -91,5 +91,16 @@ func TestSetupNotReachedByCheck(t *testing.T) {
 		if got := SetupReached(tt.tasks, tt.reached).String(); got != tt.want {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
 		}
+	}
+}
+
+func TestDependenciesTrackedFile(t *testing.T) {
+	lock := catalog.Tool{ID: "python", Requires: []catalog.Requirement{{Source: catalog.Tracked, Name: "uv.lock"}}}
+	if lines := Dependencies([]catalog.Tool{lock}, nil, nil, nil, []string{"uv.lock"}); lines[0].String() != "OK dependencies" {
+		t.Errorf("tracked lock: %v", lines)
+	}
+	lines := Dependencies([]catalog.Tool{lock}, nil, nil, nil, []string{"other"})
+	if len(lines) != 1 || lines[0].Kind != Missing || !strings.Contains(lines[0].String(), "uv.lock") {
+		t.Errorf("untracked lock: %v", lines)
 	}
 }

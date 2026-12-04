@@ -15,7 +15,6 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
-	"github.com/pelletier/go-toml/v2"
 )
 
 // Declarations reads the declaration of a repository; false when it has none.
@@ -33,6 +32,14 @@ type Tree interface {
 	MonorepoRoot(repo string) (bool, []string, error)
 	// Read is the content of a file at the root; false when it is absent.
 	Read(repo, rel string) (string, bool, error)
+}
+
+// Manifests reads the content of the project files of a folder.
+type Manifests interface {
+	// MiseTools are the names in the [tools] of a mise configuration, resolved or not.
+	MiseTools(body string) ([]string, error)
+	// GroupPackages are the dependencies in the [dependency-groups] of a pyproject.toml.
+	GroupPackages(body string) ([]string, error)
 }
 
 // Mise resolves the mise configuration of a folder.
@@ -53,6 +60,7 @@ type Audit struct {
 	tree         Tree
 	mise         Mise
 	prek         Prek
+	manifests    Manifests
 	out          io.Writer
 	timeout      time.Duration
 }
@@ -65,8 +73,8 @@ func (a *Audit) Bounded(timeout time.Duration) *Audit {
 }
 
 // New builds the audit.
-func New(declarations Declarations, tree Tree, mise Mise, prek Prek, out io.Writer) *Audit {
-	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, out: out, timeout: 20 * time.Second} // the whole audit of a repository, mise calls included
+func New(declarations Declarations, tree Tree, mise Mise, prek Prek, manifests Manifests, out io.Writer) *Audit {
+	return &Audit{declarations: declarations, tree: tree, mise: mise, prek: prek, manifests: manifests, out: out, timeout: 20 * time.Second} // the whole audit of a repository, mise calls included
 }
 
 // Run prints the report of the repository and returns 0 (PASS), 1 (FAIL) or 2 (error).
@@ -105,11 +113,12 @@ func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 }
 
 func (a *Audit) judge(ctx context.Context, repo string) ([]tooling.Line, error) {
-	lines, d, err := a.folder(ctx, repo, false)
+	root, err := a.folder(ctx, repo, nil)
 	if err != nil {
 		return nil, err
 	}
-	if d == nil || d.Layout != "monorepo" {
+	lines := root.lines
+	if root.decl == nil || root.decl.Layout != "monorepo" {
 		return lines, nil
 	}
 	services, err := a.services(repo)
@@ -117,11 +126,18 @@ func (a *Audit) judge(ctx context.Context, repo string) ([]tooling.Line, error) 
 		return nil, err
 	}
 	for _, service := range services {
-		more, _, err := a.folder(ctx, path.Join(repo, service), true)
+		parents, err := a.parentTools(repo, service)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", service, err)
 		}
-		lines = append(lines, tooling.InFolder(service, more)...)
+		more, err := a.folder(ctx, path.Join(repo, service), &inherited{
+			tools:   slices.Concat(root.tools, parents),
+			scripts: root.scripts,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", service, err)
+		}
+		lines = append(lines, tooling.InFolder(service, more.lines)...)
 	}
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
@@ -170,60 +186,104 @@ func (a *Audit) services(repo string) ([]string, error) {
 	return roots, nil
 }
 
-// folder judges one folder against its stack.toml: the declaration, the socle,
-// the needs. It returns the declaration, nil when the folder has none.
-func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]tooling.Line, *tooling.Declaration, error) {
+// inherited is what a service takes from the folders above it: mise inherits their [tools],
+// and the setup of the root installs for the whole repository.
+type inherited struct {
+	tools   []tooling.Tool
+	scripts []string
+}
+
+// judged is the outcome of one folder: its lines, its declaration (nil when it has none),
+// and what the folders below inherit from it.
+type judged struct {
+	lines   []tooling.Line
+	decl    *tooling.Declaration
+	tools   []tooling.Tool
+	scripts []string
+}
+
+// parentTools are the tools declared by the folders between the root and the service.
+func (a *Audit) parentTools(repo, service string) ([]tooling.Tool, error) {
+	var tools []tooling.Tool
+	parents := path.Dir(service)
+	if parents == "." {
+		return nil, nil
+	}
+	folders := strings.Split(parents, "/")
+	for i := range folders {
+		dir := strings.Join(folders[:i+1], "/")
+		tracked, err := a.tree.Tracked(path.Join(repo, dir))
+		if err != nil {
+			return nil, err
+		}
+		declared, err := a.declaredTools(path.Join(repo, dir), tracked)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, declared...)
+	}
+	return tools, nil
+}
+
+// folder judges one folder against its stack.toml: the declaration, the socle, the needs and
+// the dependencies. A nil parent is the root, judged on its own and on the setup row too.
+func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (judged, error) {
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	if !slices.Contains(tracked, "stack.toml") {
 		detail := "lancer repo-init"
 		if a.tree.Exists(repo, "stack.toml") {
 			detail = "stack.toml is not tracked by git"
 		}
-		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: detail}}, nil, nil
+		return judged{lines: []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: detail}}}, nil
 	}
 	d, found, err := a.declarations.Read(repo)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	if !found {
-		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}, nil, nil
+		return judged{lines: []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}}, nil
 	}
 	if err := d.Validate(); err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	coherence, err := a.coherence(repo, d, tracked)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	socle, err := a.socleFacts(ctx, repo, tracked)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	lines := []tooling.Line{{Kind: tooling.OK, Requirement: "stack.toml"}}
 	lines = append(lines, coherence...)
-	if service {
+	if parent != nil {
 		lines = append(lines, tooling.ServiceSocle(socle)...)
 	} else {
 		lines = append(lines, tooling.Socle(d, socle)...)
 	}
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
-	if !service {
-		declared, err := a.declaredTools(repo, tracked)
-		if err != nil {
-			return nil, nil, err
-		}
-		pkgs, err := a.pyprojectPackages(repo, tracked)
-		if err != nil {
-			return nil, nil, err
-		}
-		lines = append(lines, tooling.Dependencies(listed(d), declared, pkgs, tooling.SetupScripts(socle.Mise.Tasks))...)
+	declared, err := a.declaredTools(repo, tracked)
+	if err != nil {
+		return judged{}, err
+	}
+	pkgs, err := a.pyprojectPackages(repo, tracked)
+	if err != nil {
+		return judged{}, err
+	}
+	scripts := tooling.SetupScripts(socle.Mise.Tasks)
+	visible, installed := declared, scripts
+	if parent != nil {
+		visible, installed = slices.Concat(declared, parent.tools), slices.Concat(scripts, parent.scripts)
+	}
+	lines = append(lines, tooling.Dependencies(listed(d), visible, pkgs, installed, tracked)...)
+	if parent == nil {
 		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Reached("check", socle.Mise.Tasks, nil)))
 	}
-	return lines, &d, nil
+	return judged{lines: lines, decl: &d, tools: declared, scripts: scripts}, nil
 }
 
 // listed are the catalogue entries of the tools the declaration lists.
@@ -246,13 +306,11 @@ func (a *Audit) declaredTools(repo string, tracked []string) ([]tooling.Tool, er
 		if err != nil {
 			return nil, err
 		}
-		var doc struct {
-			Tools map[string]any `toml:"tools"`
-		}
-		if err := toml.Unmarshal([]byte(body), &doc); err != nil {
+		names, err := a.manifests.MiseTools(body)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		for name := range doc.Tools {
+		for _, name := range names {
 			tools = append(tools, tooling.Tool{Name: name, Source: file})
 		}
 	}
@@ -268,33 +326,22 @@ func (a *Audit) pyprojectPackages(repo string, tracked []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	return GroupPackages(body)
-}
-
-// GroupPackages are the dependencies written in the [dependency-groups] of a pyproject.toml.
-func GroupPackages(pyproject string) ([]string, error) {
-	var doc struct {
-		Groups map[string][]any `toml:"dependency-groups"`
-	}
-	if err := toml.Unmarshal([]byte(pyproject), &doc); err != nil {
+	pkgs, err := a.manifests.GroupPackages(body)
+	if err != nil {
 		return nil, fmt.Errorf("pyproject.toml: %w", err)
-	}
-	var pkgs []string
-	for _, group := range doc.Groups {
-		for _, entry := range group {
-			if spec, ok := entry.(string); ok {
-				pkgs = append(pkgs, spec)
-			}
-		}
 	}
 	return pkgs, nil
 }
 
 func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
-	monorepo, _, err := a.tree.MonorepoRoot(repo)
+	monorepo, configRoots, err := a.tree.MonorepoRoot(repo)
 	if err != nil {
 		return nil, err
 	}
+	// The detection of a folder ignores the services it contains: each is judged on its own.
+	tracked = slices.DeleteFunc(slices.Clone(tracked), func(f string) bool {
+		return slices.ContainsFunc(configRoots, func(r string) bool { return strings.HasPrefix(f, path.Clean(r)+"/") })
+	})
 	has := func(rel string) bool {
 		return slices.ContainsFunc(tracked, func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") })
 	}

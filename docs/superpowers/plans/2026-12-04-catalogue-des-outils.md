@@ -164,3 +164,20 @@
 - [ ] **Step 1:** rédiger ; `harness local catalog --repo .` → `PASS` cité.
 - [ ] **Step 2:** `mise run test:go` PASS (CAT-009) ; `mise run check` vert.
 - [ ] **Step 3:** commit `feat(catalog): skill add-harness-tool et skills alignés sur le catalogue`.
+
+### Task 8: Corrections de la revue finale
+
+**Criteria:** CAT-016, CAT-017, CAT-018, CAT-019 (ci-dessous). Slug `catalog-fixes`, branche `feat/catalog-fixes` sur `feat/catalog-skills`.
+
+#### Critères d'acceptation
+
+- **CAT-016 — Un service de monorepo sans ses dépendances échoue.** Étant donné un monorepo (racine `tools = []`, `config_roots` avec un service Go `tools = ["go"]` câblé comme les dépôts outillés), dont ni le service ni la racine ne déclarent `gremlins` dans `[tools]` ; quand on lance `harness local tooling --repo <racine>` ; alors la sortie contient une ligne `MISSING` qui nomme `gremlins` et `go`, et le verdict est `FAIL` (exit 1). Le même monorepo, `gremlins` déclaré à la racine, ne donne pas cette ligne.
+- **CAT-017 — `harness k8s pss` dit PASS.** Étant donné un manifeste dont tous les objets sont admis au niveau `restricted` ; quand on lance `harness k8s pss --level restricted <fichier>` ; alors la dernière ligne est `PASS` et l'exit vaut 0.
+- **CAT-018 — `uv.lock` non suivi.** Étant donné un dépôt Python outillé dont `uv.lock` n'est pas suivi par git ; quand on lance l'audit ; alors une ligne `MISSING` nomme `uv.lock` et le verdict est `FAIL`.
+
+- **CAT-019 — La racine d'un monorepo ignore les outils de ses services.** Étant donné un monorepo dont un service (`config_roots`) contient `charts/<nom>/Chart.yaml` et liste `tools = ["helm"]`, la racine listant `tools = []` ; quand on lance `harness local tooling --repo <racine>` ; alors aucune ligne `MISSING` ne demande `helm` pour la racine.
+
+**Hors critère (sans changement de comportement, même branche, commits séparés) :**
+- `fix` : gabarit `repo-tooling/templates/monorepo.toml` — `check` de la racine dépend de `setup` ; lignes 7 du gabarit et 304 de `repo-tooling/SKILL.md`.
+- `docs` : `declaration.go:17` (commentaire), `repo-init/SKILL.md` lignes 15, 41, 62, `docker-build-strategies` (dépendances `hadolint` et `trivy`), `k8s-restricted` (sortie `PASS`).
+- `refactor` : lecture de `[tools]` mise et de `[dependency-groups]` pyproject déplacée de `app/tooling/audit.go` vers un adaptateur ; `Tool.Image` lu par `layout.Detect` (ou retiré du catalogue et du skill `add-harness-tool`).

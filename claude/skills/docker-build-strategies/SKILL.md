@@ -174,4 +174,4 @@ The catalogue entry `docker` (detected by a `Dockerfile`) requires these needs i
 | `secrets` | `trivy image --scanners secret --exit-code 1 <image>` and `trivy config --exit-code 1 <Dockerfile>` | a secret is in the image, or the Dockerfile has a configuration error |
 | `acceptance` | `test:container`, which runs the built image | the process runs as root, or the container does not start and answer with a read-only root filesystem (rules of `dockerfile-restricted`) |
 
-Dependencies: trivy in `[tools]`, pinned. Adding or changing the entry follows `add-harness-tool`.
+Dependencies: `hadolint` and `trivy` in `[tools]`, pinned. Adding or changing the entry follows `add-harness-tool`.

@@ -38,6 +38,7 @@ const (
 	Mise      Source = "mise"
 	Pyproject Source = "pyproject"
 	Setup     Source = "setup"
+	Tracked   Source = "tracked"
 )
 
 // Requirement is a dependency of a tool. Install is the word the setup task
@@ -97,6 +98,7 @@ var tools = []Tool{
 			[]Requirement{
 				{Source: Pyproject, Name: "pytest"},
 				{Source: Pyproject, Name: "pytest-gremlins"},
+				{Source: Tracked, Name: "uv.lock"},
 				{Source: Setup, Name: "project packages", Install: "uv sync"},
 			}),
 		Skill: "stack-py-app", Diagram: true,

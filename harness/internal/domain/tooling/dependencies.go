@@ -27,13 +27,13 @@ func PackageName(spec string) string {
 }
 
 // Dependencies is one MISSING line per requirement of the listed tools that its source does not
-// provide: the tools mise installs, the packages of the project manifest, the scripts of setup.
+// provide: the tools mise installs, the packages of the project manifest, the scripts of setup, the files git tracks.
 // It is one OK line when none is missing.
-func Dependencies(listed []catalog.Tool, mise []Tool, pyprojectPkgs []string, setupScripts []string) []Line {
+func Dependencies(listed []catalog.Tool, mise []Tool, pyprojectPkgs []string, setupScripts []string, tracked []string) []Line {
 	var lines []Line
 	for _, tool := range listed {
 		for _, r := range tool.Requires {
-			if !provided(r, mise, pyprojectPkgs, setupScripts) {
+			if !provided(r, mise, pyprojectPkgs, setupScripts, tracked) {
 				lines = append(lines, Line{Kind: Missing, Requirement: "dependency", Detail: fmt.Sprintf("%s (%s, for %s)", r.Name, r.Source, tool.ID)})
 			}
 		}
@@ -44,12 +44,14 @@ func Dependencies(listed []catalog.Tool, mise []Tool, pyprojectPkgs []string, se
 	return lines
 }
 
-func provided(r catalog.Requirement, mise []Tool, pkgs, scripts []string) bool {
+func provided(r catalog.Requirement, mise []Tool, pkgs, scripts, tracked []string) bool {
 	switch r.Source {
 	case catalog.Mise:
 		return slices.ContainsFunc(mise, func(t Tool) bool { return MiseName(t.Name) == r.Name })
 	case catalog.Pyproject:
 		return slices.ContainsFunc(pkgs, func(p string) bool { return PackageName(p) == r.Name })
+	case catalog.Tracked:
+		return slices.Contains(tracked, r.Name)
 	default:
 		return slices.ContainsFunc(scripts, func(s string) bool { return strings.Contains(s, r.Install) })
 	}

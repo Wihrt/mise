@@ -56,7 +56,7 @@ func TestRunK8sFileAndAllow(t *testing.T) {
 	if code, out, _ := runPss(t, "", file); code != 1 || !strings.Contains(out, "DENY Deployment/web") {
 		t.Errorf("file: code = %d, out = %q", code, out)
 	}
-	if code, out, _ := runPss(t, bareDeployment, "--level", "privileged"); code != 0 || out != "" {
+	if code, out, _ := runPss(t, bareDeployment, "--level", "privileged"); code != 0 || out != "PASS\n" {
 		t.Errorf("privileged: code = %d, out = %q", code, out)
 	}
 }

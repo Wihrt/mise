@@ -109,7 +109,7 @@ func TestEntries(t *testing.T) {
 		"go": {Stack, "go.mod and cmd/ or internal/", []string{"unit", "architecture", "acceptance", "mutation"}, "stack-go-app", true, false,
 			[]Requirement{{Mise, "go", ""}, {Mise, "gotestsum", ""}, {Mise, "golangci-lint", ""}, {Mise, "gremlins", ""}}},
 		"python": {Stack, "pyproject.toml and src/", []string{"unit", "architecture", "acceptance", "mutation"}, "stack-py-app", true, false,
-			[]Requirement{{Mise, "uv", ""}, {Mise, "ruff", ""}, {Mise, "ty", ""}, {Pyproject, "pytest", ""}, {Pyproject, "pytest-gremlins", ""}, {Setup, "project packages", "uv sync"}}},
+			[]Requirement{{Mise, "uv", ""}, {Mise, "ruff", ""}, {Mise, "ty", ""}, {Pyproject, "pytest", ""}, {Pyproject, "pytest-gremlins", ""}, {Tracked, "uv.lock", ""}, {Setup, "project packages", "uv sync"}}},
 		"docker": {Transverse, "Dockerfile", []string{"vuln", "secrets", "acceptance"}, "docker-build-strategies", false, true,
 			[]Requirement{{Mise, "hadolint", ""}, {Mise, "trivy", ""}}},
 		"helm": {Transverse, "Chart.yaml", []string{"unit", "mutation", "architecture", "sast"}, "helm-chart-authoring", false, false,
