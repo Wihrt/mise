@@ -142,3 +142,19 @@
 - [ ] **Step 2:** `stacked-tdd-mr`, étape 8, avant la revue finale : sur le sommet du stack, `~/.local/bin/harness diagram --repo <dossier de pile> --spec <spec> --base <base du stack>` ; sortie entière dans le rapport d'état (voulu, réel, écarts) et dans le brief de la revue finale ; `DIFF` : chaque écart est expliqué par la revue (code et ligne de spec cités, l'utilisateur tranche dans le rapport) ou devient un `CRITERION-ISSUE` ; `ERROR` : bloquant, ledgeré `Ruling:`.
 - [ ] **Step 3:** `mise run test:go` → PASS (acceptance DIA-007) ; `mise run check` vert.
 - [ ] **Step 4:** Commit `feat(diagram): le flux exige et consomme le diagramme de changement`.
+
+### Task 6 (fix, issue de la revue finale): un dossier Go et Python est comparé sur les deux extractions
+
+**Branche :** `feat/diagram-py` (la faute apparaît quand l'extracteur Python est enregistré), puis rebase de `feat/diagram-flow`.
+
+## Critères d'acceptation
+
+### DIA-008 — Dossier Go et Python : les deux extractions sont réunies
+- **Étant donné** un dépôt de test dont le dossier a `go.mod` avec un package `internal/domain/order` (type `Order`) et `pyproject.toml` + `src/app/domain/invoice.py` (classe `Invoice`), tous ajoutés après la base, et une spec dont la section `## Diagramme` ne nomme que le package Go et `Order`
+- **Quand** `harness diagram --repo <dépôt> --spec <spec> --base <base>` est lancé
+- **Alors**
+  - le code de sortie est 1 et la sortie contient `DIFF`
+  - une ligne d'écart `EXTRA` nomme `app.domain.invoice`
+  - une ligne d'écart `EXTRA` nomme `app.domain.invoice.Invoice`
+- **Frontière** : binaire `harness`
+- Cas réel : reproduit par la revue finale (spec, Précisions : « Un dossier Go et Python : les deux extractions sont fusionnées » ; `harness/internal/app/diagram/diagram.go:68-76` rend le premier extracteur seulement, sortie `IDENTICAL` exit 0)
