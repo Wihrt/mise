@@ -64,3 +64,11 @@ func TestCILine(t *testing.T) {
 		})
 	}
 }
+
+func TestCIFilesOfARealRepository(t *testing.T) {
+	tracked := []string{".github/workflows/ci.yml", ".github/workflows/README.md", ".github/dependabot.yml", ".gitlab-ci.yml", "go.mod"}
+	want := []string{".github/workflows/ci.yml", ".gitlab-ci.yml"}
+	if got := CIFiles(tracked); !reflect.DeepEqual(got, want) {
+		t.Errorf("CIFiles = %v, want %v", got, want)
+	}
+}
