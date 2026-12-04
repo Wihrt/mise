@@ -21,3 +21,6 @@ Complements the public skill `docker/skills@docker-build-strategies` (multi-stag
 - `lint:docker`: `hadolint Dockerfile` (reads `.hadolint.yaml`, or `-c <file>`; set `failure-threshold: warning`), then the digest and numeric-USER greps. Suppress a rule only with a `# hadolint ignore=DLxxxx` line and a reason.
 - CI, after the build: `trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed <image>` (the gate); list exceptions in `.trivyignore` with a reason.
 - SBOM: `docker buildx build --sbom=true ...` (attestation) or `syft scan <image> -o spdx-json=sbom.spdx.json`; publish it with the image.
+
+## Catalogue needs
+These rules are what the `docker` need `acceptance` checks: `test:container` runs the built image and fails when the process runs as root, or when the container does not start and answer with a read-only root filesystem. The needs `vuln` (`trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed`) and `secrets` (`trivy image --scanners secret --exit-code 1`, `trivy config --exit-code 1 <Dockerfile>`) are described in `docker-build-strategies`.

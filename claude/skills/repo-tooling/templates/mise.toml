@@ -23,5 +23,6 @@ depends = ["test:*"]
 # Needs [tasks.mutation]: copy the mutation/ part first. A repo with no Go, Python or Helm code (OpenTofu, Ansible)
 # drops { task = "mutation" } from the list.
 [tasks.check]
-description = "lint, test and mutation (CI entrypoint)"
+description = "setup, lint, test and mutation (CI entrypoint)"
+depends = ["setup"]
 run = [{ tasks = ["lint", "test"] }, { task = "mutation" }]
