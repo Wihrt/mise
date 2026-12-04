@@ -76,7 +76,7 @@ var usage = strings.Join([]string{
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
-	"       harness diagram --spec <spec> --base <revision> [--repo <dir>]",
+	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       harness cleanup",
 }, "\n")
 
