@@ -1,6 +1,10 @@
 package acceptance
 
-import "testing"
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 const gremlinsDecl = "\"github:go-gremlins/gremlins\" = \"0.5.0\"\n"
 
@@ -45,5 +49,27 @@ func TestCAT018_AnUntrackedUvLockFailsTheAudit(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 	if !hasLine(out, "MISSING", "uv.lock") {
 		t.Errorf("no MISSING line names uv.lock:\n%s", out)
+	}
+}
+
+func TestCAT019_AMonorepoRootIgnoresTheToolsOfItsServices(t *testing.T) {
+	dir := monorepoTooled(t, []string{"billing"}, nil)
+	mutate(t, dir, func(dir string) {
+		run1(t, dir, "git", "rm", "-rq", "billing")
+		for name, content := range tooledFiles(t, "chart") {
+			name = strings.Replace(name, "chart/Chart.yaml", "charts/x/Chart.yaml", 1)
+			write(t, filepath.Join(dir, "billing", name), content)
+		}
+		regenDocs(t, filepath.Join(dir, "billing"))
+	})
+
+	_, out := tooling(t, dir)
+	if !exists(filepath.Join(dir, "billing", "charts", "x", "Chart.yaml")) {
+		t.Fatalf("the service holds no chart")
+	}
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, "MISSING") && strings.Contains(strings.ToLower(l), "helm") && !strings.Contains(l, "billing") {
+			t.Errorf("MISSING line asks for helm at the root: %s", l)
+		}
 	}
 }
