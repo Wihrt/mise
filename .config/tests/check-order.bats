@@ -16,6 +16,7 @@ setup() {
   mkdir -p "$P/.config" "$P/mise-tasks/lint" "$P/mise-tasks/test" "$P/mise-tasks/mutation"
   # Only the task definitions of the repository, not its tools or env.
   awk '/^\[tasks\./{p=1} p' "$REPO/.config/mise.toml" >"$P/.config/mise.toml"
+  stub "$P/mise-tasks/setup" setup 0.1
   stub "$P/mise-tasks/lint/_default" lint 2
   stub "$P/mise-tasks/test/one" test:one 0.2
   stub "$P/mise-tasks/test/two" test:two 0.2

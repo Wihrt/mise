@@ -10,6 +10,8 @@ setup() {
   export MISE_CONFIG_DIR=$REPO
   export MISE_DATA_DIR=$BATS_TEST_TMPDIR/data MISE_CACHE_DIR=$BATS_TEST_TMPDIR/cache MISE_STATE_DIR=$BATS_TEST_TMPDIR/state
   mkdir -p "$HOME"
+  # Outside the repository, so that only MISE_CONFIG_DIR decides the config (no parent-directory discovery of another checkout).
+  cd "$BATS_TEST_TMPDIR"
   mise trust -q "$REPO/config.toml"
 }
 

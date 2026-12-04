@@ -6,11 +6,11 @@ Build the harness binary the hook tests run
 
 ## `check`
 
-- Depends: lint
+- Depends: setup, lint
 
 - **Usage:** `check`
 
-lint, test and mutation (CI entrypoint)
+setup, lint, test and mutation (CI entrypoint)
 
 ## `docs:mise`
 
