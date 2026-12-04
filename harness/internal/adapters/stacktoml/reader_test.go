@@ -18,12 +18,18 @@ exposes = ["api"]
 [legacy]
 tasks = ["Makefile: build"]
 
-[tests.unit]
+[tests.go.unit]
 task = "test:go"
 tool = "gotestsum"
 
-[exceptions]
+[tests.docker.vuln]
+task = "test:image"
+
+[exceptions.go]
 architecture = "why"
+
+[exceptions.ci]
+check = "included pipeline"
 `
 
 func write(t *testing.T, content string) string {
@@ -43,8 +49,11 @@ func TestReadFull(t *testing.T) {
 	want := tooling.Declaration{
 		Tools: []string{"go", "docker"}, Layout: "monorepo", Exposes: []string{"api"},
 		LegacyTasks: []string{"Makefile: build"},
-		Tests:       map[tooling.Need]tooling.Entry{"unit": {Task: "test:go", Tool: "gotestsum"}},
-		Exceptions:  map[tooling.Need]string{"architecture": "why"},
+		Tests: map[string]map[tooling.Need]tooling.Entry{
+			"go":     {"unit": {Task: "test:go", Tool: "gotestsum"}},
+			"docker": {"vuln": {Task: "test:image"}},
+		},
+		Exceptions: map[string]map[tooling.Need]string{"go": {"architecture": "why"}, "ci": {"check": "included pipeline"}},
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("got %+v, want %+v", d, want)
@@ -73,10 +82,10 @@ func TestReadErrors(t *testing.T) {
 		"invalid toml":         "[project\n",
 		"unknown project key":  "[project]\nlangs = []\n",
 		"unknown top table":    "[extra]\na = 1\n",
-		"unknown entry key":    "[tests.unit]\ntask = \"x\"\nrunner = \"y\"\n",
+		"unknown entry key":    "[tests.go.unit]\ntask = \"x\"\nrunner = \"y\"\n",
 		"wrong type tools":     "[project]\ntools = \"go\"\n",
-		"wrong type task":      "[tests.unit]\ntask = 3\n",
-		"wrong type exception": "[exceptions]\narchitecture = 3\n",
+		"wrong type task":      "[tests.go.unit]\ntask = 3\n",
+		"wrong type exception": "[exceptions.go]\narchitecture = 3\n",
 		"unknown legacy key":   "[legacy]\nfoo = []\n",
 	}
 	for name, content := range tests {
@@ -105,11 +114,25 @@ func TestReaderEmptyLegacyKeyIsError(t *testing.T) {
 }
 
 func TestReadKeepsUnknownNeedForValidation(t *testing.T) {
-	d, _, err := New().Read(write(t, "[project]\nlayout = \"single\"\n[tests.fuzz]\ntask = \"x\"\n"))
+	d, _, err := New().Read(write(t, "[project]\nlayout = \"single\"\n[tests.go.fuzz]\ntask = \"x\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := d.Tests["fuzz"]; !ok {
+	if _, ok := d.Tests["go"]["fuzz"]; !ok {
 		t.Error("unknown need dropped before Validate could refuse it")
+	}
+}
+
+func TestReaderOldFormatIsTranslated(t *testing.T) {
+	head := "[project]\ntools = [\"docker\", \"go\", \"cobol\"]\nlayout = \"single\"\n"
+	const want = "[tests.docker.vuln], [tests.docker.secrets], [tests.docker.acceptance], [tests.go.unit], [tests.go.architecture], [tests.go.acceptance], [tests.go.mutation]"
+	for name, body := range map[string]string{
+		"tests":      "[tests.unit]\ntask = \"x\"\n",
+		"exceptions": "[exceptions]\narchitecture = \"why\"\n",
+	} {
+		_, _, err := New().Read(write(t, head+body))
+		if err == nil || !strings.Contains(err.Error(), "write "+want) {
+			t.Errorf("%s: err = %v, want the translation %q", name, err, want)
+		}
 	}
 }

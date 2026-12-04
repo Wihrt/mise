@@ -166,7 +166,7 @@ Always configure the final image to run as a non-root user.
 - `checks/verification.md` — Detailed verification runbook for manual review.
 
 ## Catalogue needs (`docker`)
-The catalogue entry `docker` (detected by a `Dockerfile`) requires these needs in `stack.toml`; each names the mise task that fills it.
+The catalogue entry `docker` (detected by a `Dockerfile`) requires these needs in `stack.toml`, under `[tests.docker.<need>]`; each names the mise task that fills it.
 
 | Need | Filled by | Fails when |
 |---|---|---|

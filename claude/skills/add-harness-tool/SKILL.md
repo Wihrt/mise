@@ -11,7 +11,7 @@ Follow the steps in this order.
 2. **Catalogue entry.** In `harness/internal/domain/catalog`, one `Tool`:
    - `ID`, `Kind` (`Stack` or `Transverse`);
    - `Rule` (its text, shown in the audit) and `Detect(Inputs)`: files present, plus `exposes` and `layout` of the declaration;
-   - `Needs`: the `[tests.*]` needs it requires (a need new to the closed list is added to it);
+   - `Needs`: the needs it requires, each declared by repositories under `[tests.<tool>.<need>]` (a need new to the closed list is added to it);
    - `Requires`: its runtime and test dependencies, each with its source: `Mise` (a pinned tool in `[tools]`), `Pyproject` (a package of the project manifest) or `Setup` (installed by the `setup` task, `Install` names the word searched in its script);
    - `Skill` (the skill of the tool), `Diagram` and `Image` when they apply.
 3. **Skill of the tool.** `claude/skills/<skill>/SKILL.md`, saying which mise tasks and tests fill each need and when each fails, and the idempotent install line of every `Setup` dependency. Model: `docker-build-strategies`, `helm-chart-authoring`.

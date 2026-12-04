@@ -77,22 +77,22 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 			write(t, dir+"/Makefile", "all:\n\ttrue\n")
 		}, "legacy", []string{"Makefile"}},
 		{"legacy tasks are declared", func(t *testing.T, dir string) {
-			edit(t, dir, "stack.toml", "[tests.unit]", "[legacy]\ntasks = [\"Makefile: build, test, lint\"]\n\n[tests.unit]")
+			edit(t, dir, "stack.toml", "[tests.go.unit]", "[legacy]\ntasks = [\"Makefile: build, test, lint\"]\n\n[tests.go.unit]")
 		}, "legacy", []string{"legacy"}},
 		{"a need names a task that does not exist", func(t *testing.T, dir string) {
 			edit(t, dir, "stack.toml", "task = \"mutation\"", "task = \"mutation:nowhere\"")
-		}, "mutation", []string{"mutation"}},
+		}, "go/mutation", []string{"mutation"}},
 		{"a need names a task that check does not reach", func(t *testing.T, dir string) {
 			write(t, dir+"/mise-tasks/test/e2e", fileTask("End to end tests", ""))
 			regenDocs(t, dir)
 			edit(t, dir, "stack.toml", "task = \"test:acceptance\"", "task = \"test:e2e\"")
-		}, "acceptance", []string{"acceptance"}},
+		}, "go/acceptance", []string{"acceptance"}},
 		{"a task is called only by a script that check launches", func(t *testing.T, dir string) {
 			write(t, dir+"/mise-tasks/gate", "#!/usr/bin/env bash\n#MISE description=\"Chain the steps\"\nbash scripts/all.sh\n")
 			regenDocs(t, dir)
 			editMise(t, dir, `{ tasks = ["mutation", "test:acceptance"] }`, `{ tasks = ["gate", "test:acceptance"] }`)
 			write(t, dir+"/scripts/all.sh", "#!/bin/sh\nmise run mutation\n")
-		}, "mutation", []string{"mutation"}},
+		}, "go/mutation", []string{"mutation"}},
 		{"an unknown key in stack.toml", func(t *testing.T, dir string) {
 			edit(t, dir, "stack.toml", "layout = \"single\"\n", "layout = \"single\"\nflavour = \"x\"\n")
 		}, "ERROR", nil},
@@ -133,8 +133,8 @@ func TestOUT006_PASS_ExceptionOfARequiredNeedIsAcceptedWithItsReason(t *testing.
 	const reason = "bibliotheque a paquets racine"
 	dir := tooledRepo(t, "go")
 	mutate(t, dir, func(dir string) {
-		edit(t, dir, "stack.toml", "[tests.architecture]\ntask = \"lint:go\"\n\n", "")
-		edit(t, dir, "stack.toml", "[tests.mutation]\ntask = \"mutation\"\n", "[tests.mutation]\ntask = \"mutation\"\n\n[exceptions]\narchitecture = \""+reason+"\"\n")
+		edit(t, dir, "stack.toml", "[tests.go.architecture]\ntask = \"lint:go\"\n\n", "")
+		edit(t, dir, "stack.toml", "[tests.go.mutation]\ntask = \"mutation\"\n", "[tests.go.mutation]\ntask = \"mutation\"\n\n[exceptions.go]\narchitecture = \""+reason+"\"\n")
 	})
 
 	code, out := tooling(t, dir)

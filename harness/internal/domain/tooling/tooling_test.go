@@ -13,7 +13,12 @@ func goDecl() Declaration {
 }
 
 func TestValidate(t *testing.T) {
-	with := func(f func(*Declaration)) Declaration { d := goDecl(); f(&d); return d }
+	with := func(f func(*Declaration)) Declaration {
+		d := goDecl()
+		d.Tools = []string{"go", "docker"}
+		f(&d)
+		return d
+	}
 	tests := []struct {
 		name string
 		d    Declaration
@@ -28,17 +33,43 @@ func TestValidate(t *testing.T) {
 		{"unknown layout", with(func(d *Declaration) { d.Layout = "mono" }), "layout"},
 		{"empty layout", with(func(d *Declaration) { d.Layout = "" }), "layout"},
 		{"unknown exposes", with(func(d *Declaration) { d.Exposes = []string{"cli"} }), "exposes"},
-		{"unknown need", with(func(d *Declaration) { d.Tests = map[Need]Entry{"fuzz": {Task: "x"}} }), "[tests.fuzz]"},
-		{"unknown exception key", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r"} }), "fuzz"},
-		{"stale exception", Declaration{Layout: "single", Exceptions: map[Need]string{Architecture: "r"}}, "stale exception"},
-		{"reserved need exception is stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{Load: "r"} }), "stale exception"},
-		{"empty reason", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: ""} }), "a reason is required"},
-		{"blank reason", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: " \t"} }), "a reason is required"},
-		{"several unknown tests, first by name", with(func(d *Declaration) { d.Tests = map[Need]Entry{"zzz": {}, "bbb": {}, "ccc": {}} }), "[tests.bbb]"},
-		{"several unknown exceptions, first by name", with(func(d *Declaration) { d.Exceptions = map[Need]string{"zzz": "r", "bbb": "r", "ccc": "r"} }), "bbb"},
-		{"unknown exception reported before stale", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r", Load: "r"} }), "fuzz"},
-		{"stale exception first by name", with(func(d *Declaration) { d.Exceptions = map[Need]string{Vuln: "r", Load: ""} }), "load"},
-		{"required exception", with(func(d *Declaration) { d.Exceptions = map[Need]string{Architecture: "r"} }), ""},
+		{"unknown need", with(func(d *Declaration) { d.Tests = tests("go", Need("fuzz")) }), "[tests.go.fuzz]"},
+		{"tests of a tool that is not listed", with(func(d *Declaration) { d.Tests = tests("helm", Unit) }), "[tests.helm]: helm is not in tools"},
+		{"several unknown tests, first by name", with(func(d *Declaration) { d.Tests = tests("go", "zzz", "bbb", "ccc") }), "[tests.go.bbb]"},
+		{"tests checked tool by tool in name order", with(func(d *Declaration) {
+			d.Tests = tests("go", "fuzz")
+			d.Tests["docker"] = tests("docker", "bar")["docker"]
+		}), "[tests.docker.bar]"},
+		{"unknown exception need", with(func(d *Declaration) { d.Exceptions = exceptions("go", "fuzz") }), "[exceptions.go]: fuzz: unknown need"},
+		{"exception of a tool that is not listed", with(func(d *Declaration) { d.Exceptions = exceptions("helm", Unit) }), "[exceptions.helm.unit]: helm is not in tools"},
+		{"stale exception", with(func(d *Declaration) { d.Exceptions = exceptions("go", Vuln) }), "stale exception: go does not require vuln"},
+		{"reserved need exception is stale", with(func(d *Declaration) { d.Exceptions = exceptions("go", Load) }), "stale exception"},
+		{"a need another tool requires is stale for this one", with(func(d *Declaration) { d.Exceptions = exceptions("docker", Unit) }), "stale exception: docker does not require unit"},
+		{"empty reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions("go", Architecture)
+			d.Exceptions["go"][Architecture] = ""
+		}), "[exceptions.go]: architecture: a reason is required"},
+		{"blank reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions("go", Architecture)
+			d.Exceptions["go"][Architecture] = " \t"
+		}), "a reason is required"},
+		{"several unknown exceptions, first by name", with(func(d *Declaration) { d.Exceptions = exceptions("go", "zzz", "bbb", "ccc") }), "bbb"},
+		{"unknown exception reported before stale", with(func(d *Declaration) { d.Exceptions = exceptions("go", "fuzz", Load) }), "fuzz"},
+		{"stale before empty reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions("go", Vuln, Load)
+			d.Exceptions["go"][Load] = ""
+		}), "stale exception: go does not require load"},
+		{"tools checked in name order", with(func(d *Declaration) {
+			d.Exceptions = exceptions("go", Vuln)
+			d.Exceptions["docker"] = exceptions("docker", Unit)["docker"]
+		}), "stale exception: docker does not require unit"},
+		{"required exception", with(func(d *Declaration) { d.Exceptions = exceptions("go", Architecture) }), ""},
+		{"ci exception", with(func(d *Declaration) { d.Exceptions = exceptions(CI, CheckException) }), ""},
+		{"ci exception for another need", with(func(d *Declaration) { d.Exceptions = exceptions(CI, Unit) }), "[exceptions.ci]: unit: unknown need"},
+		{"ci exception without reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions(CI, CheckException)
+			d.Exceptions[CI][CheckException] = ""
+		}), "[exceptions.ci]: check: a reason is required"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,11 +84,29 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// tests is a [tests.<tool>] table with an entry naming task "t" for each need.
+func tests(tool string, needs ...Need) map[string]map[Need]Entry {
+	table := map[Need]Entry{}
+	for _, need := range needs {
+		table[need] = Entry{Task: "t"}
+	}
+	return map[string]map[Need]Entry{tool: table}
+}
+
+// exceptions is an [exceptions.<tool>] table giving the reason "r" for each need.
+func exceptions(tool string, needs ...Need) map[string]map[Need]string {
+	table := map[Need]string{}
+	for _, need := range needs {
+		table[need] = "r"
+	}
+	return map[string]map[Need]string{tool: table}
+}
+
 func TestValidateAcceptsEveryKnownNeedEntry(t *testing.T) {
 	for _, need := range knownNeeds {
 		t.Run(string(need), func(t *testing.T) {
 			d := goDecl()
-			d.Tests = map[Need]Entry{need: {Task: "x"}}
+			d.Tests = tests("go", need)
 			if err := d.Validate(); err != nil {
 				t.Errorf("%v", err)
 			}
@@ -65,43 +114,20 @@ func TestValidateAcceptsEveryKnownNeedEntry(t *testing.T) {
 	}
 }
 
-func TestRequired(t *testing.T) {
-	tests := []struct {
-		name string
-		d    Declaration
-		want []Need
-	}{
-		{"go unchanged", Declaration{Tools: []string{"go"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
-		{"helm hardened", Declaration{Tools: []string{"helm"}}, []Need{Unit, Architecture, Mutation, SAST}},
-		{"docker hardened", Declaration{Tools: []string{"docker"}}, []Need{Acceptance, Vuln, Secrets}},
-		{"union in the fixed order", Declaration{Tools: []string{"helm", "docker", "python"}},
-			[]Need{Unit, Architecture, Acceptance, Mutation, SAST, Vuln, Secrets}},
-		{"nothing", Declaration{}, nil},
-		{"exposes alone", Declaration{Exposes: []string{"api"}}, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := Required(tt.d); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("Required = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestNeeds(t *testing.T) {
 	d := goDecl()
-	d.Tests = map[Need]Entry{
+	d.Tests = map[string]map[Need]Entry{"go": {
 		Unit:         {Task: "t", Tool: "x"},
 		Architecture: {Tool: "only a tool"},
 		Mutation:     {Task: " \t"},
-	}
-	d.Exceptions = map[Need]string{Acceptance: "why"}
+	}}
+	d.Exceptions = exceptions("go", Acceptance)
 	tasks := map[string]Task{"t": {}}
 	want := []Line{
-		{OK, "unit", ""},
-		{Missing, "architecture", "no [tests.architecture] entry naming a task"},
-		{Accepted, "acceptance", "why"},
-		{Missing, "mutation", "no [tests.mutation] entry naming a task"},
+		{OK, "go/unit", ""},
+		{Missing, "go/architecture", "no [tests.go.architecture] entry naming a task"},
+		{Accepted, "go/acceptance", "r"},
+		{Missing, "go/mutation", "no [tests.go.mutation] entry naming a task"},
 	}
 	if got := Needs(d, tasks, map[string]bool{"t": true}); !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs = %v, want %v", got, want)
@@ -112,7 +138,10 @@ func TestNeeds(t *testing.T) {
 }
 
 func TestNeedsWiring(t *testing.T) {
-	d := Declaration{Tools: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}}}
+	d := Declaration{Tools: []string{"go", "helm"}, Tests: map[string]map[Need]Entry{
+		"go":   {Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"}},
+		"helm": {Unit: {Task: "t"}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}},
+	}}
 	tasks := map[string]Task{"t": {}, "m": {}}
 	tests := []struct {
 		name    string
@@ -120,14 +149,21 @@ func TestNeedsWiring(t *testing.T) {
 		reached map[string]bool
 		want    []Line
 	}{
-		{"all reached", tasks, map[string]bool{"t": true, "m": true}, []Line{{OK, "unit", ""}, {OK, "architecture", ""}, {OK, "mutation", ""}, {OK, "sast", ""}}},
+		{"all reached, in the order of the needs then of the tools", tasks, map[string]bool{"t": true, "m": true}, []Line{
+			{OK, "go/unit", ""}, {OK, "helm/unit", ""}, {OK, "go/architecture", ""}, {OK, "helm/architecture", ""},
+			{OK, "go/acceptance", ""}, {OK, "go/mutation", ""}, {OK, "helm/mutation", ""}, {OK, "helm/sast", ""}}},
 		{"one does not exist", map[string]Task{"t": {}}, map[string]bool{"t": true, "m": true}, []Line{
-			{OK, "unit", ""}, {OK, "architecture", ""}, {Missing, "mutation", "task m does not exist"}, {Missing, "sast", "task m does not exist"}}},
+			{OK, "go/unit", ""}, {OK, "helm/unit", ""}, {OK, "go/architecture", ""}, {OK, "helm/architecture", ""},
+			{OK, "go/acceptance", ""}, {Missing, "go/mutation", "task m does not exist"}, {Missing, "helm/mutation", "task m does not exist"}, {Missing, "helm/sast", "task m does not exist"}}},
 		{"one not reached", tasks, map[string]bool{"t": true}, []Line{
-			{OK, "unit", ""}, {OK, "architecture", ""}, {Missing, "mutation", "task m is not reached by check or a hook"}, {Missing, "sast", "task m is not reached by check or a hook"}}},
+			{OK, "go/unit", ""}, {OK, "helm/unit", ""}, {OK, "go/architecture", ""}, {OK, "helm/architecture", ""},
+			{OK, "go/acceptance", ""}, {Missing, "go/mutation", "task m is not reached by check or a hook"},
+			{Missing, "helm/mutation", "task m is not reached by check or a hook"}, {Missing, "helm/sast", "task m is not reached by check or a hook"}}},
 		{"existence is judged before reach", map[string]Task{}, map[string]bool{"t": true}, []Line{
-			{Missing, "unit", "task t does not exist"}, {Missing, "architecture", "task t does not exist"},
-			{Missing, "mutation", "task m does not exist"}, {Missing, "sast", "task m does not exist"}}},
+			{Missing, "go/unit", "task t does not exist"}, {Missing, "helm/unit", "task t does not exist"},
+			{Missing, "go/architecture", "task t does not exist"}, {Missing, "helm/architecture", "task t does not exist"},
+			{Missing, "go/acceptance", "task t does not exist"}, {Missing, "go/mutation", "task m does not exist"},
+			{Missing, "helm/mutation", "task m does not exist"}, {Missing, "helm/sast", "task m does not exist"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,30 +173,47 @@ func TestNeedsWiring(t *testing.T) {
 		})
 	}
 	padded := d
-	padded.Tests = map[Need]Entry{Unit: {Task: " t "}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}}
+	padded.Tests = map[string]map[Need]Entry{
+		"go":   {Unit: {Task: " t "}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"}},
+		"helm": {Unit: {Task: "t"}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}},
+	}
 	if got := Needs(padded, tasks, map[string]bool{"t": true, "m": true}); !Verdict(got) {
 		t.Errorf("a task name padded with blanks is not found: %v", got)
 	}
 }
 
+func TestNeedsAreDeclaredUnderEachTool(t *testing.T) {
+	d := Declaration{Tools: []string{"go", "helm"}, Tests: map[string]map[Need]Entry{
+		"go": {Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "t"}},
+	}}
+	got := Needs(d, map[string]Task{"t": {}}, map[string]bool{"t": true})
+	if got[1] != (Line{Missing, "helm/unit", "no [tests.helm.unit] entry naming a task"}) {
+		t.Errorf("the unit of go does not fill the unit of helm: %v", got)
+	}
+}
+
 func TestNeedsOptionalEntries(t *testing.T) {
 	tasks := map[string]Task{"t": {}, "m": {}}
-	d := Declaration{Tools: []string{"go"}, Tests: map[Need]Entry{
-		Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"},
-		Load: {Task: "m"}, API: {Tool: "bruno"}, SAST: {Task: "gone"}, UI: {Task: " "},
+	d := Declaration{Tools: []string{"go", "docker"}, Tests: map[string]map[Need]Entry{
+		"go": {
+			Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"},
+			Load: {Task: "m"}, API: {Tool: "bruno"}, SAST: {Task: "gone"}, UI: {Task: " "},
+		},
+		"docker": {Vuln: {Task: "t"}, Secrets: {Task: "t"}, Acceptance: {Task: "t"}, DAST: {Task: "m"}},
 	}}
 	reached := map[string]bool{"t": true, "m": true}
 	want := []Line{
-		{OK, "unit", ""}, {OK, "architecture", ""}, {OK, "acceptance", ""}, {OK, "mutation", ""},
-		{Missing, "api", "no [tests.api] entry naming a task"}, {Missing, "ui", "no [tests.ui] entry naming a task"},
-		{OK, "load", ""}, {Missing, "sast", "task gone does not exist"},
+		{OK, "go/unit", ""}, {OK, "go/architecture", ""}, {OK, "go/acceptance", ""}, {OK, "docker/acceptance", ""}, {OK, "go/mutation", ""},
+		{OK, "docker/vuln", ""}, {OK, "docker/secrets", ""},
+		{Missing, "go/api", "no [tests.go.api] entry naming a task"}, {Missing, "go/ui", "no [tests.go.ui] entry naming a task"},
+		{OK, "go/load", ""}, {Missing, "go/sast", "task gone does not exist"}, {OK, "docker/dast", ""},
 	}
 	if got := Needs(d, tasks, reached); !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs = %v\nwant %v", got, want)
 	}
 	// An optional need is not required to be reached: only required ones are.
-	d.Tests = map[Need]Entry{Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}
-	notReached := Needs(d, tasks, map[string]bool{"t": true})
+	d.Tests = map[string]map[Need]Entry{"go": {Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}}
+	notReached := Needs(Declaration{Tools: []string{"go"}, Tests: d.Tests}, tasks, map[string]bool{"t": true})
 	if notReached[3].Kind != Missing || notReached[4].Kind != OK {
 		t.Errorf("required mutation is not reached, optional load needs no reach: %v", notReached)
 	}
@@ -171,8 +224,8 @@ func TestNeedsOptionalEntries(t *testing.T) {
 
 func TestNeedsIgnoresTool(t *testing.T) {
 	a, b := goDecl(), goDecl()
-	a.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "a"}}
-	b.Tests = map[Need]Entry{Unit: {Task: "t", Tool: "b"}}
+	a.Tests = map[string]map[Need]Entry{"go": {Unit: {Task: "t", Tool: "a"}}}
+	b.Tests = map[string]map[Need]Entry{"go": {Unit: {Task: "t", Tool: "b"}}}
 	tasks, reached := map[string]Task{"t": {}}, map[string]bool{"t": true}
 	if !reflect.DeepEqual(Needs(a, tasks, reached), Needs(b, tasks, reached)) {
 		t.Error("tool changed the result")

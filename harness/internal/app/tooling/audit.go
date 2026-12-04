@@ -40,6 +40,8 @@ type Manifests interface {
 	MiseTools(body string) ([]string, error)
 	// GroupPackages are the dependencies in the [dependency-groups] of a pyproject.toml.
 	GroupPackages(body string) ([]string, error)
+	// CICommands are the commands a CI file runs (a GitHub workflow or .gitlab-ci.yml).
+	CICommands(file, body string) ([]string, error)
 }
 
 // Mise resolves the mise configuration of a folder.
@@ -266,6 +268,13 @@ func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (jud
 	}
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
+	if parent == nil {
+		ci, err := a.ciLine(repo, d, tracked)
+		if err != nil {
+			return judged{}, err
+		}
+		lines = append(lines, ci)
+	}
 	declared, err := a.declaredTools(repo, tracked)
 	if err != nil {
 		return judged{}, err
@@ -284,6 +293,23 @@ func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (jud
 		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Reached("check", socle.Mise.Tasks, nil)))
 	}
 	return judged{lines: lines, decl: &d, tools: declared, scripts: scripts}, nil
+}
+
+// ciLine judges the CI files of the root: a step must run mise run check.
+func (a *Audit) ciLine(repo string, d tooling.Declaration, tracked []string) (tooling.Line, error) {
+	var commands []string
+	for _, file := range tooling.CIFiles(tracked) {
+		body, _, err := a.tree.Read(repo, file)
+		if err != nil {
+			return tooling.Line{}, err
+		}
+		found, err := a.manifests.CICommands(file, body)
+		if err != nil {
+			return tooling.Line{}, fmt.Errorf("%s: %w", file, err)
+		}
+		commands = append(commands, found...)
+	}
+	return tooling.CILine(d, commands), nil
 }
 
 // listed are the catalogue entries of the tools the declaration lists.

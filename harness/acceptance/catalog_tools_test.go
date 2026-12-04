@@ -39,7 +39,7 @@ func TestCAT002_AToolAddedByHandImposesItsNeeds(t *testing.T) {
 		t.Errorf("exit code = %d, want 1:\n%s", code, out)
 	}
 	for _, need := range []string{"unit", "mutation"} {
-		if !requirementLine(out, "MISSING "+need+":") {
+		if !requirementLine(out, "MISSING helm/"+need+":") {
 			t.Errorf("no MISSING line names the need %s:\n%s", need, out)
 		}
 	}
@@ -86,7 +86,7 @@ func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 		t.Errorf("exit code = %d, want 1:\n%s", code, out)
 	}
 	for _, need := range []string{"vuln", "secrets", "acceptance"} {
-		if !requirementLine(out, "MISSING "+need+":") {
+		if !requirementLine(out, "MISSING docker/"+need+":") {
 			t.Errorf("no MISSING line names the need %s:\n%s", need, out)
 		}
 	}
@@ -94,14 +94,14 @@ func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 
 func TestCAT014_AChartRepoMustWireHelmHardening(t *testing.T) {
 	dir := tooledRepo(t, "chart")
-	withStack(t, dir, "[tests.architecture]\ntask = \"test:architecture\"\n\n[tests.sast]\ntask = \"test:sast\"\n\n", "")
+	withStack(t, dir, "[tests.helm.architecture]\ntask = \"test:architecture\"\n\n[tests.helm.sast]\ntask = \"test:sast\"\n\n", "")
 
 	code, out := tooling(t, dir)
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1:\n%s", code, out)
 	}
 	for _, need := range []string{"architecture", "sast"} {
-		if !requirementLine(out, "MISSING "+need+":") {
+		if !requirementLine(out, "MISSING helm/"+need+":") {
 			t.Errorf("no MISSING line names the need %s:\n%s", need, out)
 		}
 	}

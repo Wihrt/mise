@@ -86,10 +86,41 @@ exposes = []
 - `tools` absent donne `MISSING tools` (FAIL), avec la liste détectée.
 - Un identifiant inconnu donne `ERROR` (exit 2), comme les autres valeurs fermées aujourd'hui.
 
+### Besoins par outil (décision de l'utilisateur, 2026-12-04, après essai sur neon-drifters)
+
+Un besoin partagé entre outils laissait le `vuln` de `docker` rempli par `govulncheck`, et le `unit` de `helm` par les tests Go (essai sur neon-drifters). Chaque besoin est donc déclaré sous l'outil qui l'exige :
+
+```toml
+[tests.go.unit]
+task = "test:go"
+tool = "gotestsum"
+
+[tests.docker.vuln]
+task = "test:image"
+
+[exceptions.helm]
+sast = "raison"
+```
+
+- Chaque outil listé doit avoir chacun de ses `Needs` sous `[tests.<outil>.<besoin>]`, avec la règle actuelle : la tâche existe et `check` (ou un hook) l'atteint. Une ligne d'audit nomme l'outil et le besoin : `MISSING <outil>/<besoin>: <détail>`.
+- Une même tâche peut remplir les besoins de deux outils ; elle est alors écrite sous chacun.
+- Les besoins facultatifs (`api`, `ui`, `load`, `dast`, `deadcode`, et tout besoin hors des `Needs` de l'outil) peuvent figurer sous n'importe quel outil listé ; ils doivent alors nommer une tâche existante.
+- `[tests.<outil>...]` pour un outil absent de `tools`, ou un besoin hors de la liste fermée, donne `ERROR`.
+- Les exceptions passent sous l'outil : `[exceptions.<outil>] <besoin> = "<raison>"` ; une raison vide donne `ERROR`, comme aujourd'hui.
+- L'ancien format, `[tests.<besoin>]` (une table de besoin directement sous `tests`) ou `[exceptions] <besoin> = ...`, donne `ERROR` avec la liste des clés à écrire : pour chaque outil listé, dans l'ordre de `tools`, `[tests.<outil>.<besoin>]` pour chacun de ses `Needs`.
+
+### La CI lance `check` (décision de l'utilisateur, 2026-12-04)
+
+`check` dépend de `setup` (le cache de la CI rend `setup` bon marché). Rien ne vérifiait que la CI lance `check` : neon-drifters lance `lint`, `test` et `build` séparément. Nouvelle exigence de l'audit, à la racine :
+
+- Un fichier suivi par git, `.github/workflows/*.yml` (ou `.yaml`) ou `.gitlab-ci.yml`, lu en YAML, a une étape qui lance `mise run check` : une ligne d'un `run:` (GitHub, `jobs.<job>.steps[].run`) ou d'un `script:` (GitLab, `<job>.script`, chaîne ou liste) dont la commande est `mise run check`, avec ou sans arguments après.
+- Sinon : `MISSING ci: no CI step runs mise run check` (FAIL).
+- Une CI faite d'`include:` seuls ne se lit pas : elle passe par une exception motivée, `[exceptions.ci] check = "<raison>"`.
+
 ### Audit `harness local tooling`
 
 - `Coherence` devient : pour chaque outil détecté (`catalog.Detected`) absent de `tools`, une ligne `MISSING tool <id>: detected by <règle>`.
-- `Required` devient l'union ordonnée des `Needs` des outils listés, dans l'ordre fixe actuel du rapport.
+- Les besoins exigés sont, pour chaque outil listé, ses `Needs`, jugés sous `[tests.<outil>.<besoin>]` (section « Besoins par outil ») ; le rapport garde l'ordre fixe des besoins, puis l'ordre de `tools`. `Required` disparaît.
 - Pour chaque outil listé, chaque dépendance non déclarée donne `MISSING dependency <name> (<source>, for <id>)`.
 - Le reste de l'audit (socle, monorepo, exceptions, `shell-guard`) ne change pas.
 
@@ -323,4 +354,42 @@ Le `stack.toml` de ce dépôt (`languages = ["go"]`) devient `tools = [...]`, te
   - aucune ligne `DENY` ne nomme `Deployment/ok`
 - **Et étant donné** le seul Deployment `ok`
 - **Alors** le code de sortie est 0
+- **Frontière** : binaire `harness`
+
+### CAT-020 — Un besoin est déclaré sous l'outil qui l'exige
+
+- **Étant donné** un dépôt Go outillé avec `tools = ["go", "docker"]`, dont `[tests.go.vuln]` nomme une tâche atteinte par `check`, sans `[tests.docker.vuln]`
+- **Quand** `harness local tooling` l'audite
+- **Alors**
+  - le code de sortie est 1, la dernière ligne `FAIL`
+  - une ligne `MISSING` nomme `docker` et `vuln`
+- **Frontière** : binaire `harness`
+
+### CAT-021 — L'ancien format des besoins est refusé avec sa traduction
+
+- **Étant donné** un dépôt avec `tools = ["go"]` et une table `[tests.unit]`
+- **Quand** `harness local tooling` l'audite
+- **Alors**
+  - le code de sortie est 2
+  - la sortie contient `[tests.go.unit]`
+- **Frontière** : binaire `harness`
+
+### CAT-022 — Un besoin sous un outil non listé est refusé
+
+- **Étant donné** un dépôt avec `tools = ["go"]` et une table `[tests.helm.unit]`
+- **Quand** `harness local tooling` l'audite
+- **Alors** le code de sortie est 2 et la sortie nomme `helm`
+- **Frontière** : binaire `harness`
+
+### CAT-023 — La CI doit lancer `mise run check`
+
+- **Étant donné** un dépôt Go outillé dont le seul workflow GitHub lance `mise run lint` et `mise run test`
+- **Quand** `harness local tooling` l'audite
+- **Alors**
+  - le code de sortie est 1, la dernière ligne `FAIL`
+  - une ligne `MISSING` nomme `ci`
+- **Et étant donné** le même dépôt dont un `run:` lance `mise run check`
+- **Alors** aucune ligne `MISSING` ne nomme `ci`
+- **Et étant donné** le même dépôt sans workflow GitHub mais avec un `.gitlab-ci.yml` dont un `script:` lance `mise run check`
+- **Alors** aucune ligne `MISSING` ne nomme `ci`
 - **Frontière** : binaire `harness`
