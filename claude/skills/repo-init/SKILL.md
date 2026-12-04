@@ -12,7 +12,7 @@ A repository declares what it is in `stack.toml`; `harness local tooling` comput
 
 ## Explore, then write `stack.toml`
 Look before writing; a wrong declaration is a false green or a false red.
-- Tools: the catalogue detects them. Run `~/.local/bin/harness local tools --repo .` and copy its list into `tools`; add by hand a tool the detection cannot see. The audit takes a tracked `go.mod` at the root of the folder with `cmd/` or `internal/` as Go (as `harness local stack` does) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no tool has `tools = []`. The old keys `languages` and `packages` are an ERROR, which prints the translation.
+- Tools: the catalogue detects them. Run `~/.local/bin/harness local tools --repo .` and copy its list into `tools`; add by hand a tool the detection cannot see. The audit takes a tracked `go.mod` at the root of the folder with `cmd/` or `internal/` as Go (as `harness local stack` does) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no tool has `tools = []`. The old keys `languages` and `packages` are an ERROR, which prints the translation; so are the old `[tests.<need>]` and `[exceptions]` tables (the error lists the `[tests.<tool>.<need>]` keys to write).
 - Layout: `single`, or `monorepo` when the root `mise.toml` has `monorepo_root = true` and `[monorepo] config_roots`.
 - What it runs: `exposes` = `api`, `ui`, `worker` (a background process that serves nothing). Empty for a library or infrastructure.
 - Existing runners and their targets (`Makefile`, `Taskfile.yml`, `justfile`): they go to `[legacy] tasks` until moved into `mise.toml`.
@@ -27,22 +27,30 @@ exposes   = ["api"]             # api, ui, worker ; empty = library, infrastruct
 [legacy]
 tasks = ["Makefile: build, test, lint"]   # runners still to move into mise.toml
 
-# One table per need. `task` is the mise task that fills it; `tool` is informative only.
-[tests.unit]
+# One table per need, under the tool that requires it. `task` is the mise task that fills it; `tool` is informative only.
+[tests.go.unit]
 task = "test:go"
-[tests.architecture]
+[tests.go.architecture]
 task = "lint:go"
-[tests.acceptance]
+[tests.go.acceptance]
 task = "test:container"
-[tests.mutation]
+[tests.go.mutation]
 task = "mutation"
+[tests.docker.vuln]
+task = "test:image"
+# a task that fills the need of two tools is written under each
+
+# only the user decides an exception: [exceptions.<tool>] <need> = "reason"
+# [exceptions.ci] check = "reason"   # CI made of include: only, which the audit cannot read
 ```
 
 - Closed values: `tools` ids of the catalogue (`harness local tools`); `layout` single, monorepo; `exposes` api, ui, worker. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, `sast`, `vuln`, `secrets`, and the reserved `api`, `ui`, `load`, `dast`, `deadcode`. An unknown value or key is an error of the audit.
 - Required needs: each tool of `tools` gives the needs of its catalogue entry (`go`, `python`: `unit`, `architecture`, `acceptance`, `mutation`; `docker`: `vuln`, `secrets`, `acceptance`; `helm`: `unit`, `mutation`, `architecture`, `sast`), and its dependencies (`MISSING dependency: <name> (<source>, for <id>)`). A detected tool absent from `tools` is `MISSING declaration: tool <id> detected by <Rule>`. A need is required when the catalogue entry of a listed tool requires it (`sast` by `helm`, `vuln` and `secrets` by `docker`); the other known needs (`api`, `ui`, `load`, `dast`, `deadcode`) are never required, but an entry written for one must name an existing task.
-- Name a need by its role, never by a tool. A need already served by a tool of the project keeps that tool (`tool = "gotestsum"`); the audit ignores `tool`. Any mise task can fill a need: `[tests.architecture] task = "lint:go"` is fine when lint rules hold the layers.
+- Name a need by its role, never by a tool. A need already served by a tool of the project keeps that tool (`tool = "gotestsum"`); the audit ignores `tool`. Any mise task can fill a need: `[tests.go.architecture] task = "lint:go"` is fine when lint rules hold the layers.
 - The task has to exist in the folder's resolved mise configuration (includes and bricks count), and, for a required need, `check` or a local prek hook (`mise run <task>`) has to reach it through `depends` or the task entries of `run`. A task named only inside a script (`mise run x` in a `.sh`, a string `run`) is not reached.
-- `[exceptions]` dispenses a required need, with its reason. Only the user decides one. Never write an exception on your own: list the need as missing and say what would satisfy it. An exception for a need that is not required is an error (stale).
+- Each need is declared under the tool that requires it, `[tests.<tool>.<need>]`; a table under a tool absent from `tools`, or an unknown need, is an ERROR. The audit line names both: `MISSING <tool>/<need>: <detail>`. A need outside the `Needs` of the tool (`api`, `ui`, `load`, ...) may sit under any listed tool and must name an existing task.
+- The CI is judged at the root: a tracked `.github/workflows/*.yml` (a `run:` line) or `.gitlab-ci.yml` (a `script:` line) must run `mise run check`, else `MISSING ci: no CI step runs mise run check`.
+- `[exceptions.<tool>]` dispenses a required need of that tool, with its reason. Only the user decides one. Never write an exception on your own: list the need as missing and say what would satisfy it. An exception for a need that is not required is an error (stale).
 - Monorepo: one `stack.toml` at the root (`layout = "monorepo"`) and one per folder of `config_roots`. A service is judged on `stack.toml`, the declaration, `mise.toml`, tools, task descriptions, arguments, task files, its own `shell` row (judged on the service's own prek configuration) and its needs; Renovate, prek, hooks, `docs/adr`, `docs/README.md`, `MISE.md` and legacy runners are judged at the root only. Any other tracked folder with a `stack.toml` or a mise config is reported (`MISSING <folder>/config_roots: folder not listed in config_roots of the root mise.toml`); a bare folder is not detected, so say which folders are services.
 
 ## Run the audit, hand over the list

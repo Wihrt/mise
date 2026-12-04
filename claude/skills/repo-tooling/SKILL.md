@@ -7,6 +7,7 @@ Every repo runs one tooling baseline. Commands live only in `mise.toml`; develop
 
 ## What the audit asks
 `~/.local/bin/harness local tooling --repo .` says what a repository still lacks (one line per requirement, `MISSING <requirement>: <what>`); `repo-init` writes the `stack.toml` it reads, and a repository without one starts there. This skill is how the lines are satisfied. Tasks, tools and descriptions are read from the configuration mise resolves, includes and bricks included.
+- The CI runs `mise run check`: a step of the workflow (`run:`) or a job of `.gitlab-ci.yml` (`script:`) has the line `mise run check`, with or without arguments, not `lint`, `test` and `build` one by one (`MISSING ci`). `check` depends on `setup`, which the CI cache makes cheap: cache the mise tools and the downloads (`jdx/mise-action` with `cache: true`, or the GitLab `cache:` on `~/.local/share/mise`). A CI made of `include:` alone cannot be read: it goes through `[exceptions.ci] check = "<reason>"`.
 - The entry task `check` is a list of tasks, mise does the chaining; a script does not chain the steps. A task that only a script calls (`mise run x` inside a `.sh` or a string `run`) is not reached for the audit.
 
 ```toml
