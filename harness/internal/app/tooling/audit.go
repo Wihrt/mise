@@ -15,6 +15,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // Declarations reads the declaration of a repository; false when it has none.
@@ -210,7 +211,83 @@ func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]toolin
 	}
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
+	if !service {
+		declared, err := a.declaredTools(repo, tracked)
+		if err != nil {
+			return nil, nil, err
+		}
+		pkgs, err := a.pyprojectPackages(repo, tracked)
+		if err != nil {
+			return nil, nil, err
+		}
+		lines = append(lines, tooling.Dependencies(listed(d), declared, pkgs, tooling.SetupScripts(socle.Mise.Tasks))...)
+		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Reached("check", socle.Mise.Tasks, nil)))
+	}
 	return lines, &d, nil
+}
+
+// listed are the catalogue entries of the tools the declaration lists.
+func listed(d tooling.Declaration) []catalog.Tool {
+	var tools []catalog.Tool
+	for _, id := range d.Tools {
+		if tool, ok := catalog.Lookup(id); ok {
+			tools = append(tools, tool)
+		}
+	}
+	return tools
+}
+
+// declaredTools are the tools the tracked mise configuration files of the folder declare in [tools],
+// whether or not mise resolves them.
+func (a *Audit) declaredTools(repo string, tracked []string) ([]tooling.Tool, error) {
+	var tools []tooling.Tool
+	for _, file := range inTracked(tooling.MiseFiles(), tracked) {
+		body, _, err := a.tree.Read(repo, file)
+		if err != nil {
+			return nil, err
+		}
+		var doc struct {
+			Tools map[string]any `toml:"tools"`
+		}
+		if err := toml.Unmarshal([]byte(body), &doc); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		for name := range doc.Tools {
+			tools = append(tools, tooling.Tool{Name: name, Source: file})
+		}
+	}
+	return tools, nil
+}
+
+// pyprojectPackages are the packages of the dependency groups of the pyproject.toml of the folder.
+func (a *Audit) pyprojectPackages(repo string, tracked []string) ([]string, error) {
+	if !slices.Contains(tracked, "pyproject.toml") {
+		return nil, nil
+	}
+	body, _, err := a.tree.Read(repo, "pyproject.toml")
+	if err != nil {
+		return nil, err
+	}
+	return GroupPackages(body)
+}
+
+// GroupPackages are the dependencies written in the [dependency-groups] of a pyproject.toml.
+func GroupPackages(pyproject string) ([]string, error) {
+	var doc struct {
+		Groups map[string][]any `toml:"dependency-groups"`
+	}
+	if err := toml.Unmarshal([]byte(pyproject), &doc); err != nil {
+		return nil, fmt.Errorf("pyproject.toml: %w", err)
+	}
+	var pkgs []string
+	for _, group := range doc.Groups {
+		for _, entry := range group {
+			if spec, ok := entry.(string); ok {
+				pkgs = append(pkgs, spec)
+			}
+		}
+	}
+	return pkgs, nil
 }
 
 func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
