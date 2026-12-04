@@ -42,5 +42,6 @@ func runK8s(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(denials) > 0 {
 		return 1
 	}
+	_, _ = fmt.Fprintln(stdout, "PASS")
 	return 0
 }

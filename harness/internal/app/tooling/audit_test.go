@@ -591,3 +591,48 @@ func TestDependencyReadErrorsAreErrors(t *testing.T) {
 		}
 	}
 }
+
+// dirTree gives each folder its own mise.toml.
+type dirTree struct {
+	fakeTree
+	mise map[string]string
+}
+
+func (d dirTree) Read(repo, rel string) (string, bool, error) {
+	if rel == "mise.toml" {
+		body, ok := d.mise[repo]
+		return body, ok, nil
+	}
+	return d.fakeTree.Read(repo, rel)
+}
+
+func serviceAudit(t *testing.T, service string, miseByFolder map[string]string) string {
+	t.Helper()
+	root := goDecl(allTests)
+	root.Layout = "monorepo"
+	tree, mise, prek := conforming()
+	tree.monorepo, tree.roots, tree.only = true, []string{service}, "r"
+	var out strings.Builder
+	New(folderDecls{"r": root, "r/" + service: goDecl(allTests)}, dirTree{tree, miseByFolder}, mise, prek, &out).Run("r")
+	return out.String()
+}
+
+func TestAServiceIsJudgedOnItsDependenciesWithTheToolsOfItsParents(t *testing.T) {
+	const bare = "[tools]\njq = \"1\"\n"
+	out := serviceAudit(t, "a", map[string]string{"r": bare, "r/a": bare})
+	if !strings.Contains(out, "MISSING a/dependency: gremlins (mise, for go)") || strings.Contains(out, "OK a/dependencies") {
+		t.Errorf("a service declaring nothing:\n%s", out)
+	}
+	out = serviceAudit(t, "a", map[string]string{"r": goTools, "r/a": bare})
+	if !strings.Contains(out, "OK a/dependencies") {
+		t.Errorf("the root declares the tools:\n%s", out)
+	}
+	out = serviceAudit(t, "x/a", map[string]string{"r": bare, "r/x": goTools, "r/x/a": bare})
+	if !strings.Contains(out, "OK x/a/dependencies") {
+		t.Errorf("an intermediate folder declares the tools:\n%s", out)
+	}
+	out = serviceAudit(t, "a", map[string]string{"r": bare, "r/a": goTools})
+	if !strings.Contains(out, "OK a/dependencies") || strings.Contains(out, "a/setup") {
+		t.Errorf("the service declares the tools, and has no setup row:\n%s", out)
+	}
+}

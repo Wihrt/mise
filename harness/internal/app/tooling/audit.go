@@ -105,11 +105,12 @@ func (a *Audit) Judge(repo string) ([]tooling.Line, error) {
 }
 
 func (a *Audit) judge(ctx context.Context, repo string) ([]tooling.Line, error) {
-	lines, d, err := a.folder(ctx, repo, false)
+	root, err := a.folder(ctx, repo, nil)
 	if err != nil {
 		return nil, err
 	}
-	if d == nil || d.Layout != "monorepo" {
+	lines := root.lines
+	if root.decl == nil || root.decl.Layout != "monorepo" {
 		return lines, nil
 	}
 	services, err := a.services(repo)
@@ -117,11 +118,18 @@ func (a *Audit) judge(ctx context.Context, repo string) ([]tooling.Line, error) 
 		return nil, err
 	}
 	for _, service := range services {
-		more, _, err := a.folder(ctx, path.Join(repo, service), true)
+		parents, err := a.parentTools(repo, service)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", service, err)
 		}
-		lines = append(lines, tooling.InFolder(service, more)...)
+		more, err := a.folder(ctx, path.Join(repo, service), &inherited{
+			tools:   slices.Concat(root.tools, parents),
+			scripts: root.scripts,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", service, err)
+		}
+		lines = append(lines, tooling.InFolder(service, more.lines)...)
 	}
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
@@ -170,60 +178,98 @@ func (a *Audit) services(repo string) ([]string, error) {
 	return roots, nil
 }
 
-// folder judges one folder against its stack.toml: the declaration, the socle,
-// the needs. It returns the declaration, nil when the folder has none.
-func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]tooling.Line, *tooling.Declaration, error) {
+// inherited is what a service takes from the folders above it: mise inherits their [tools],
+// and the setup of the root installs for the whole repository.
+type inherited struct {
+	tools   []tooling.Tool
+	scripts []string
+}
+
+// judged is the outcome of one folder: its lines, its declaration (nil when it has none),
+// and what the folders below inherit from it.
+type judged struct {
+	lines   []tooling.Line
+	decl    *tooling.Declaration
+	tools   []tooling.Tool
+	scripts []string
+}
+
+// parentTools are the tools declared by the folders between the root and the service.
+func (a *Audit) parentTools(repo, service string) ([]tooling.Tool, error) {
+	var tools []tooling.Tool
+	for dir := path.Dir(service); dir != "."; dir = path.Dir(dir) {
+		tracked, err := a.tree.Tracked(path.Join(repo, dir))
+		if err != nil {
+			return nil, err
+		}
+		declared, err := a.declaredTools(path.Join(repo, dir), tracked)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, declared...)
+	}
+	return tools, nil
+}
+
+// folder judges one folder against its stack.toml: the declaration, the socle, the needs and
+// the dependencies. A nil parent is the root, judged on its own and on the setup row too.
+func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (judged, error) {
 	tracked, err := a.tree.Tracked(repo)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	if !slices.Contains(tracked, "stack.toml") {
 		detail := "lancer repo-init"
 		if a.tree.Exists(repo, "stack.toml") {
 			detail = "stack.toml is not tracked by git"
 		}
-		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: detail}}, nil, nil
+		return judged{lines: []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: detail}}}, nil
 	}
 	d, found, err := a.declarations.Read(repo)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	if !found {
-		return []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}, nil, nil
+		return judged{lines: []tooling.Line{{Kind: tooling.Missing, Requirement: "stack.toml", Detail: "lancer repo-init"}}}, nil
 	}
 	if err := d.Validate(); err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	coherence, err := a.coherence(repo, d, tracked)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	socle, err := a.socleFacts(ctx, repo, tracked)
 	if err != nil {
-		return nil, nil, err
+		return judged{}, err
 	}
 	lines := []tooling.Line{{Kind: tooling.OK, Requirement: "stack.toml"}}
 	lines = append(lines, coherence...)
-	if service {
+	if parent != nil {
 		lines = append(lines, tooling.ServiceSocle(socle)...)
 	} else {
 		lines = append(lines, tooling.Socle(d, socle)...)
 	}
 	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
 	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
-	if !service {
-		declared, err := a.declaredTools(repo, tracked)
-		if err != nil {
-			return nil, nil, err
-		}
-		pkgs, err := a.pyprojectPackages(repo, tracked)
-		if err != nil {
-			return nil, nil, err
-		}
-		lines = append(lines, tooling.Dependencies(listed(d), declared, pkgs, tooling.SetupScripts(socle.Mise.Tasks))...)
+	declared, err := a.declaredTools(repo, tracked)
+	if err != nil {
+		return judged{}, err
+	}
+	pkgs, err := a.pyprojectPackages(repo, tracked)
+	if err != nil {
+		return judged{}, err
+	}
+	scripts := tooling.SetupScripts(socle.Mise.Tasks)
+	visible, installed := declared, scripts
+	if parent != nil {
+		visible, installed = slices.Concat(declared, parent.tools), slices.Concat(scripts, parent.scripts)
+	}
+	lines = append(lines, tooling.Dependencies(listed(d), visible, pkgs, installed, tracked)...)
+	if parent == nil {
 		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Reached("check", socle.Mise.Tasks, nil)))
 	}
-	return lines, &d, nil
+	return judged{lines: lines, decl: &d, tools: declared, scripts: scripts}, nil
 }
 
 // listed are the catalogue entries of the tools the declaration lists.
