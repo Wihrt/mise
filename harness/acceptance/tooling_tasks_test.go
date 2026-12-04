@@ -37,7 +37,7 @@ func TestOUT016_TheTemplatesFollowTheTaskFileRule(t *testing.T) {
 	r.write(".pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.yaml"))
 	r.write("renovate.json", monoTemplate(t, "renovate.json"))
 	r.write("go.mod", goMod)
-	r.write("stack.toml", "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n"+
+	r.write("stack.toml", "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n"+
 		"[tests.unit]\ntask = \"test:go\"\n\n[tests.architecture]\ntask = \"test:go\"\n\n"+
 		"[tests.acceptance]\ntask = \"test:go\"\n\n[tests.mutation]\ntask = \"mutation\"\n")
 	r.write(".adr-dir", "docs/adr\n")

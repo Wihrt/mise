@@ -1,19 +1,25 @@
 package tooling
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
-// Required are the needs the declaration imposes, in the fixed order of the report.
+// Required are the needs the listed tools impose, in the fixed order of the report.
 func Required(d Declaration) []Need {
-	if len(d.Languages) > 0 {
-		return []Need{Unit, Architecture, Acceptance, Mutation}
+	var out []Need
+	for _, need := range knownNeeds {
+		for _, id := range d.Tools {
+			if tool, _ := catalog.Lookup(id); slices.Contains(tool.Needs, string(need)) {
+				out = append(out, need)
+				break
+			}
+		}
 	}
-	if slices.Contains(d.Packages, "helm") {
-		return []Need{Unit, Mutation}
-	}
-	return nil
+	return out
 }
 
 // needLine judges a need that no exception dispenses. A required need must be
@@ -56,42 +62,27 @@ func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line
 	return lines
 }
 
-// Facts are what the repository holds, as seen from the judged folder.
-type Facts struct {
-	GoMod            bool
-	PyprojectWithSrc bool
-	Dockerfile       bool
-	Chart            bool
-	MonorepoRoot     bool
-}
-
 // Finding is one way the declaration contradicts the repository.
 type Finding struct {
-	Detail string
+	Requirement string
+	Detail      string
 }
 
-// Coherence compares the declaration with the facts. A file present imposes the
-// declaration; a declaration without its file is fine, except for the layout,
-// which must match monorepo_root both ways.
-func Coherence(d Declaration, f Facts) []Finding {
+// Coherence compares the declaration with the repository. A tool detected
+// imposes its entry in tools; a tool listed but not detected is fine, except
+// for the layout, which must match monorepo_root both ways.
+func Coherence(d Declaration, detected []catalog.Tool, monorepoRoot bool) []Finding {
 	var out []Finding
-	add := func(detail string) { out = append(out, Finding{Detail: detail}) }
-	if f.GoMod && !slices.Contains(d.Languages, "go") {
-		add(`go.mod present: add "go" to languages`)
+	for _, tool := range detected {
+		if !slices.Contains(d.Tools, tool.ID) {
+			out = append(out, Finding{Requirement: "declaration", Detail: fmt.Sprintf("tool %s detected by %s: add %q to tools", tool.ID, tool.Rule, tool.ID)})
+		}
 	}
-	if f.PyprojectWithSrc && !slices.Contains(d.Languages, "python") {
-		add(`pyproject.toml with src/ present: add "python" to languages`)
-	}
-	if f.Dockerfile && !slices.Contains(d.Packages, "docker") {
-		add(`Dockerfile present: add "docker" to packages`)
-	}
-	if f.Chart && !slices.Contains(d.Packages, "helm") {
-		add(`Chart.yaml present: add "helm" to packages`)
-	}
-	if f.MonorepoRoot && d.Layout != "monorepo" {
+	add := func(detail string) { out = append(out, Finding{Requirement: "declaration", Detail: detail}) }
+	if monorepoRoot && d.Layout != "monorepo" {
 		add(`monorepo_root = true in mise config: layout must be "monorepo"`)
 	}
-	if !f.MonorepoRoot && d.Layout == "monorepo" {
+	if !monorepoRoot && d.Layout == "monorepo" {
 		add(`layout = "monorepo" without monorepo_root = true in mise config`)
 	}
 	return out

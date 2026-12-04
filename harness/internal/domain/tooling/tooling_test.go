@@ -4,10 +4,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 func goDecl() Declaration {
-	return Declaration{Languages: []string{"go"}, Layout: "single"}
+	return Declaration{Tools: []string{"go"}, Layout: "single"}
 }
 
 func TestValidate(t *testing.T) {
@@ -18,14 +20,14 @@ func TestValidate(t *testing.T) {
 		want string // substring of the error, "" for none
 	}{
 		{"valid", goDecl(), ""},
-		{"valid full", Declaration{Languages: []string{"go", "python"}, Layout: "monorepo", Exposes: []string{"api", "ui", "worker"}, Packages: []string{"docker", "helm"}}, ""},
-		{"empty languages", Declaration{Layout: "single"}, ""},
-		{"unknown language", with(func(d *Declaration) { d.Languages = []string{"rust"} }), "languages"},
-		{"unknown language after a known one", with(func(d *Declaration) { d.Languages = []string{"go", "rust"} }), "languages"},
+		{"valid full", Declaration{Tools: []string{"go", "python", "docker", "helm"}, Layout: "monorepo", Exposes: []string{"api", "ui", "worker"}}, ""},
+		{"empty tools", Declaration{Layout: "single", Tools: []string{}}, ""},
+		{"unknown tool", with(func(d *Declaration) { d.Tools = []string{"cobol"} }), `tools: "cobol" unknown`},
+		{"unknown tool after a known one", with(func(d *Declaration) { d.Tools = []string{"go", "cobol"} }), `"cobol"`},
+		{"duplicate tool", with(func(d *Declaration) { d.Tools = []string{"go", "docker", "go"} }), `tools: "go" listed twice`},
 		{"unknown layout", with(func(d *Declaration) { d.Layout = "mono" }), "layout"},
 		{"empty layout", with(func(d *Declaration) { d.Layout = "" }), "layout"},
 		{"unknown exposes", with(func(d *Declaration) { d.Exposes = []string{"cli"} }), "exposes"},
-		{"unknown package", with(func(d *Declaration) { d.Packages = []string{"deb"} }), "packages"},
 		{"unknown need", with(func(d *Declaration) { d.Tests = map[Need]Entry{"fuzz": {Task: "x"}} }), "[tests.fuzz]"},
 		{"unknown exception key", with(func(d *Declaration) { d.Exceptions = map[Need]string{"fuzz": "r"} }), "fuzz"},
 		{"stale exception", Declaration{Layout: "single", Exceptions: map[Need]string{Architecture: "r"}}, "stale exception"},
@@ -69,10 +71,11 @@ func TestRequired(t *testing.T) {
 		d    Declaration
 		want []Need
 	}{
-		{"go", Declaration{Languages: []string{"go"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
-		{"python and helm", Declaration{Languages: []string{"python"}, Packages: []string{"helm"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
-		{"chart only", Declaration{Packages: []string{"helm"}}, []Need{Unit, Mutation}},
-		{"docker only", Declaration{Packages: []string{"docker"}}, nil},
+		{"go unchanged", Declaration{Tools: []string{"go"}}, []Need{Unit, Architecture, Acceptance, Mutation}},
+		{"helm hardened", Declaration{Tools: []string{"helm"}}, []Need{Unit, Architecture, Mutation, SAST}},
+		{"docker hardened", Declaration{Tools: []string{"docker"}}, []Need{Acceptance, Vuln, Secrets}},
+		{"union in the fixed order", Declaration{Tools: []string{"helm", "docker", "python"}},
+			[]Need{Unit, Architecture, Acceptance, Mutation, SAST, Vuln, Secrets}},
 		{"nothing", Declaration{}, nil},
 		{"exposes alone", Declaration{Exposes: []string{"api"}}, nil},
 	}
@@ -109,7 +112,7 @@ func TestNeeds(t *testing.T) {
 }
 
 func TestNeedsWiring(t *testing.T) {
-	d := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}}}
+	d := Declaration{Tools: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}}}
 	tasks := map[string]Task{"t": {}, "m": {}}
 	tests := []struct {
 		name    string
@@ -117,13 +120,14 @@ func TestNeedsWiring(t *testing.T) {
 		reached map[string]bool
 		want    []Line
 	}{
-		{"both reached", tasks, map[string]bool{"t": true, "m": true}, []Line{{OK, "unit", ""}, {OK, "mutation", ""}}},
+		{"all reached", tasks, map[string]bool{"t": true, "m": true}, []Line{{OK, "unit", ""}, {OK, "architecture", ""}, {OK, "mutation", ""}, {OK, "sast", ""}}},
 		{"one does not exist", map[string]Task{"t": {}}, map[string]bool{"t": true, "m": true}, []Line{
-			{OK, "unit", ""}, {Missing, "mutation", "task m does not exist"}}},
+			{OK, "unit", ""}, {OK, "architecture", ""}, {Missing, "mutation", "task m does not exist"}, {Missing, "sast", "task m does not exist"}}},
 		{"one not reached", tasks, map[string]bool{"t": true}, []Line{
-			{OK, "unit", ""}, {Missing, "mutation", "task m is not reached by check or a hook"}}},
+			{OK, "unit", ""}, {OK, "architecture", ""}, {Missing, "mutation", "task m is not reached by check or a hook"}, {Missing, "sast", "task m is not reached by check or a hook"}}},
 		{"existence is judged before reach", map[string]Task{}, map[string]bool{"t": true}, []Line{
-			{Missing, "unit", "task t does not exist"}, {Missing, "mutation", "task m does not exist"}}},
+			{Missing, "unit", "task t does not exist"}, {Missing, "architecture", "task t does not exist"},
+			{Missing, "mutation", "task m does not exist"}, {Missing, "sast", "task m does not exist"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,7 +136,8 @@ func TestNeedsWiring(t *testing.T) {
 			}
 		})
 	}
-	padded := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: " t "}, Mutation: {Task: "m"}}}
+	padded := d
+	padded.Tests = map[Need]Entry{Unit: {Task: " t "}, Architecture: {Task: "t"}, Mutation: {Task: "m"}, SAST: {Task: "m"}}
 	if got := Needs(padded, tasks, map[string]bool{"t": true, "m": true}); !Verdict(got) {
 		t.Errorf("a task name padded with blanks is not found: %v", got)
 	}
@@ -140,29 +145,26 @@ func TestNeedsWiring(t *testing.T) {
 
 func TestNeedsOptionalEntries(t *testing.T) {
 	tasks := map[string]Task{"t": {}, "m": {}}
-	d := Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{
-		Unit: {Task: "t"}, Mutation: {Task: "m"},
-		Load: {Task: "m"}, Architecture: {Task: "t"}, API: {Tool: "bruno"}, SAST: {Task: "gone"}, UI: {Task: " "},
+	d := Declaration{Tools: []string{"go"}, Tests: map[Need]Entry{
+		Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"},
+		Load: {Task: "m"}, API: {Tool: "bruno"}, SAST: {Task: "gone"}, UI: {Task: " "},
 	}}
 	reached := map[string]bool{"t": true, "m": true}
 	want := []Line{
-		{OK, "unit", ""}, {OK, "mutation", ""},
-		{OK, "architecture", ""}, {Missing, "api", "no [tests.api] entry naming a task"}, {Missing, "ui", "no [tests.ui] entry naming a task"},
+		{OK, "unit", ""}, {OK, "architecture", ""}, {OK, "acceptance", ""}, {OK, "mutation", ""},
+		{Missing, "api", "no [tests.api] entry naming a task"}, {Missing, "ui", "no [tests.ui] entry naming a task"},
 		{OK, "load", ""}, {Missing, "sast", "task gone does not exist"},
 	}
 	if got := Needs(d, tasks, reached); !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs = %v\nwant %v", got, want)
 	}
 	// An optional need is not required to be reached: only required ones are.
-	if got := Needs(d, tasks, map[string]bool{"t": true, "m": true})[2]; got.Kind != OK {
-		t.Errorf("architecture = %v", got)
-	}
-	notReached := Needs(Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}},
-		tasks, map[string]bool{"t": true})
-	if notReached[1].Kind != Missing || notReached[2].Kind != OK {
+	d.Tests = map[Need]Entry{Unit: {Task: "t"}, Architecture: {Task: "t"}, Acceptance: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}
+	notReached := Needs(d, tasks, map[string]bool{"t": true})
+	if notReached[3].Kind != Missing || notReached[4].Kind != OK {
 		t.Errorf("required mutation is not reached, optional load needs no reach: %v", notReached)
 	}
-	if got := Needs(Declaration{Languages: []string{"go"}}, tasks, nil); len(got) != 4 {
+	if got := Needs(Declaration{Tools: []string{"go"}}, tasks, nil); len(got) != 4 {
 		t.Errorf("a need without entry that is not required prints no line, a required one does: %v", got)
 	}
 }
@@ -178,40 +180,31 @@ func TestNeedsIgnoresTool(t *testing.T) {
 }
 
 func TestCoherence(t *testing.T) {
+	goTool, _ := catalog.Lookup("go")
+	docker, _ := catalog.Lookup("docker")
 	tests := []struct {
-		name  string
-		d     Declaration
-		facts Facts
-		want  []string // substrings, one per finding
+		name     string
+		d        Declaration
+		detected []catalog.Tool
+		monorepo bool
+		want     []Finding
 	}{
-		{"nothing present", Declaration{Layout: "single"}, Facts{}, nil},
-		{"go.mod without go", Declaration{Layout: "single"}, Facts{GoMod: true}, []string{"go.mod"}},
-		{"go.mod with go", goDecl(), Facts{GoMod: true}, nil},
-		{"go declared without go.mod", goDecl(), Facts{}, nil},
-		{"pyproject with src without python", Declaration{Layout: "single"}, Facts{PyprojectWithSrc: true}, []string{"pyproject.toml"}},
-		{"pyproject with python", Declaration{Languages: []string{"python"}, Layout: "single"}, Facts{PyprojectWithSrc: true}, nil},
-		{"python declared without pyproject", Declaration{Languages: []string{"python"}, Layout: "single"}, Facts{}, nil},
-		{"Dockerfile without docker", Declaration{Layout: "single"}, Facts{Dockerfile: true}, []string{"Dockerfile"}},
-		{"Dockerfile with docker", Declaration{Layout: "single", Packages: []string{"docker"}}, Facts{Dockerfile: true}, nil},
-		{"docker declared without Dockerfile", Declaration{Layout: "single", Packages: []string{"docker"}}, Facts{}, nil},
-		{"chart without helm", Declaration{Layout: "single"}, Facts{Chart: true}, []string{"Chart.yaml"}},
-		{"chart with helm", Declaration{Layout: "single", Packages: []string{"helm"}}, Facts{Chart: true}, nil},
-		{"helm declared without chart", Declaration{Layout: "single", Packages: []string{"helm"}}, Facts{}, nil},
-		{"monorepo root with single", Declaration{Layout: "single"}, Facts{MonorepoRoot: true}, []string{"monorepo_root"}},
-		{"monorepo root with monorepo", Declaration{Layout: "monorepo"}, Facts{MonorepoRoot: true}, nil},
-		{"monorepo layout without root", Declaration{Layout: "monorepo"}, Facts{}, []string{"monorepo"}},
-		{"several", Declaration{Layout: "single"}, Facts{GoMod: true, Dockerfile: true}, []string{"go.mod", "Dockerfile"}},
+		{"nothing detected", Declaration{Layout: "single"}, nil, false, nil},
+		{"detected and listed", Declaration{Tools: []string{"go"}, Layout: "single"}, []catalog.Tool{goTool}, false, nil},
+		{"listed and not detected", Declaration{Tools: []string{"go"}, Layout: "single"}, nil, false, nil},
+		{"detected and absent", Declaration{Layout: "single"}, []catalog.Tool{goTool}, false,
+			[]Finding{{"declaration", `tool go detected by go.mod and cmd/ or internal/: add "go" to tools`}}},
+		{"several absent", Declaration{Tools: []string{"go"}, Layout: "single"}, []catalog.Tool{goTool, docker}, false,
+			[]Finding{{"declaration", `tool docker detected by Dockerfile: add "docker" to tools`}}},
+		{"monorepo root with single", Declaration{Layout: "single"}, nil, true, []Finding{{"declaration", `monorepo_root = true in mise config: layout must be "monorepo"`}}},
+		{"monorepo root with monorepo", Declaration{Layout: "monorepo"}, nil, true, nil},
+		{"monorepo layout without root", Declaration{Layout: "monorepo"}, nil, false,
+			[]Finding{{"declaration", `layout = "monorepo" without monorepo_root = true in mise config`}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Coherence(tt.d, tt.facts)
-			if len(got) != len(tt.want) {
-				t.Fatalf("findings = %v, want %d", got, len(tt.want))
-			}
-			for i, w := range tt.want {
-				if !strings.Contains(got[i].Detail, w) {
-					t.Errorf("finding %d = %q, want %q in it", i, got[i].Detail, w)
-				}
+			if got := Coherence(tt.d, tt.detected, tt.monorepo); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Coherence = %v, want %v", got, tt.want)
 			}
 		})
 	}

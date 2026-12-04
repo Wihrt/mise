@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 // Need is a kind of test or check a repository can be required to have.
@@ -32,10 +34,8 @@ var knownNeeds = []Need{Unit, Architecture, Acceptance, Mutation, API, UI, Load,
 
 // Closed values of the [project] keys.
 var (
-	languages = []string{"go", "python"}
-	layouts   = []string{"single", "monorepo"}
-	exposes   = []string{"api", "ui", "worker"}
-	packages  = []string{"docker", "helm"}
+	layouts = []string{"single", "monorepo"}
+	exposes = []string{"api", "ui", "worker"}
 )
 
 // Entry is a [tests.<need>] table: the mise task that fills the need, and the
@@ -47,10 +47,9 @@ type Entry struct {
 
 // Declaration is the content of a stack.toml.
 type Declaration struct {
-	Languages   []string
+	Tools       []string
 	Layout      string
 	Exposes     []string
-	Packages    []string
 	LegacyTasks []string
 	Tests       map[Need]Entry
 	Exceptions  map[Need]string
@@ -58,16 +57,13 @@ type Declaration struct {
 
 // Validate refuses an unknown value or key, and an exception for a need that is not required.
 func (d Declaration) Validate() error {
-	if err := oneOf("languages", d.Languages, languages); err != nil {
+	if err := d.validateTools(); err != nil {
 		return err
 	}
 	if !slices.Contains(layouts, d.Layout) {
 		return fmt.Errorf("layout %q unknown, want one of %v", d.Layout, layouts)
 	}
 	if err := oneOf("exposes", d.Exposes, exposes); err != nil {
-		return err
-	}
-	if err := oneOf("packages", d.Packages, packages); err != nil {
 		return err
 	}
 	for _, need := range slices.Sorted(maps.Keys(d.Tests)) {
@@ -96,6 +92,18 @@ func oneOf(key string, values, closed []string) error {
 	for _, v := range values {
 		if !slices.Contains(closed, v) {
 			return fmt.Errorf("%s: %q unknown, want one of %v", key, v, closed)
+		}
+	}
+	return nil
+}
+
+func (d Declaration) validateTools() error {
+	for i, id := range d.Tools {
+		if _, ok := catalog.Lookup(id); !ok {
+			return fmt.Errorf("tools: %q unknown", id)
+		}
+		if slices.Contains(d.Tools[:i], id) {
+			return fmt.Errorf("tools: %q listed twice", id)
 		}
 	}
 	return nil

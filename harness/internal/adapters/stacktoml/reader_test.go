@@ -4,16 +4,16 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
 const full = `[project]
-languages = ["go"]
+tools = ["go", "docker"]
 layout = "monorepo"
 exposes = ["api"]
-packages = ["docker"]
 
 [legacy]
 tasks = ["Makefile: build"]
@@ -41,7 +41,7 @@ func TestReadFull(t *testing.T) {
 		t.Fatalf("found=%v err=%v", found, err)
 	}
 	want := tooling.Declaration{
-		Languages: []string{"go"}, Layout: "monorepo", Exposes: []string{"api"}, Packages: []string{"docker"},
+		Tools: []string{"go", "docker"}, Layout: "monorepo", Exposes: []string{"api"},
 		LegacyTasks: []string{"Makefile: build"},
 		Tests:       map[tooling.Need]tooling.Entry{"unit": {Task: "test:go", Tool: "gotestsum"}},
 		Exceptions:  map[tooling.Need]string{"architecture": "why"},
@@ -74,7 +74,7 @@ func TestReadErrors(t *testing.T) {
 		"unknown project key":  "[project]\nlangs = []\n",
 		"unknown top table":    "[extra]\na = 1\n",
 		"unknown entry key":    "[tests.unit]\ntask = \"x\"\nrunner = \"y\"\n",
-		"wrong type languages": "[project]\nlanguages = \"go\"\n",
+		"wrong type tools":     "[project]\ntools = \"go\"\n",
 		"wrong type task":      "[tests.unit]\ntask = 3\n",
 		"wrong type exception": "[exceptions]\narchitecture = 3\n",
 		"unknown legacy key":   "[legacy]\nfoo = []\n",
@@ -85,6 +85,22 @@ func TestReadErrors(t *testing.T) {
 				t.Error("want an error")
 			}
 		})
+	}
+}
+
+func TestReaderLegacyKeysTranslated(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = [\"docker\"]\n"))
+	if err == nil || !strings.Contains(err.Error(), `tools = ["go", "docker"]`) {
+		t.Errorf("err = %v, want the translation", err)
+	}
+}
+
+func TestReaderEmptyLegacyKeyIsError(t *testing.T) {
+	for key, want := range map[string]string{"languages": `tools = []`, "packages": `tools = []`} {
+		_, _, err := New().Read(write(t, "[project]\n"+key+" = []\n"))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s = []: err = %v, want %q", key, err, want)
+		}
 	}
 }
 

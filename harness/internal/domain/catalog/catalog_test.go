@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"path"
 	"reflect"
 	"testing"
 )
@@ -38,6 +39,17 @@ func TestAllReturnsACopy(t *testing.T) {
 	}
 }
 
+func named(files ...string) func(string) bool {
+	return func(name string) bool {
+		for _, f := range files {
+			if path.Base(f) == name {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func TestLookup(t *testing.T) {
 	tool, ok := Lookup("helm")
 	if !ok || tool.ID != "helm" {
@@ -63,15 +75,24 @@ func TestDetect(t *testing.T) {
 		{"src alone", []string{"src"}, nil},
 		{"docker", []string{"Dockerfile"}, []string{"docker"}},
 		{"helm", []string{"Chart.yaml"}, []string{"helm"}},
+		{"helm nested chart", []string{"charts/app/Chart.yaml"}, []string{"helm"}},
+		{"not a chart", []string{"NotChart.yaml", "Chart.yaml.bak"}, nil},
 		{"all", []string{"go.mod", "cmd", "pyproject.toml", "src", "Dockerfile", "Chart.yaml"}, []string{"go", "python", "docker", "helm"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := ids(Detected(Inputs{Has: has(c.files...)}))
+			got := ids(Detected(Inputs{Has: has(c.files...), Named: named(c.files...)}))
 			if !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestDetectHelmNestedChart(t *testing.T) {
+	in := Inputs{Has: has("deploy/Chart.yaml"), Named: named("deploy/Chart.yaml")}
+	if got := ids(Detected(in)); !reflect.DeepEqual(got, []string{"helm"}) {
+		t.Errorf("got %v", got)
 	}
 }
 

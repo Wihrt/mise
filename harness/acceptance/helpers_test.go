@@ -355,10 +355,10 @@ func miseTask(name, description, body string) string {
 
 // tooledRepo builds a throwaway git repository that satisfies every row of the
 // socle table and every need its profile requires, everything committed:
-//   - "go": languages = ["go"], needs unit, architecture, acceptance, mutation.
+//   - "go": tools = ["go"], needs unit, architecture, acceptance, mutation.
 //     The architecture need is served by a task that only a prek local hook runs;
 //     the others are reached from `check`; one task takes an argument.
-//   - "chart": languages = [], packages = ["helm"], needs unit and mutation.
+//   - "chart": tools = ["helm"], needs unit, architecture, sast and mutation.
 //   - "none": no code, no package, socle only.
 //
 // Every task that runs a command is an executable file under mise-tasks/; mise.toml holds
@@ -403,7 +403,7 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
 			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
-		stack = "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n" +
+		stack = "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
 			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint:go"
@@ -413,17 +413,20 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
 		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
-		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
+		f["mise-tasks/test/architecture"] = fileTask("Chart architecture checks", "")
+		f["mise-tasks/test/sast"] = fileTask("Chart static security analysis", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }, { task = "test:architecture" }, { task = "test:sast" }]`) +
 			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
-		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n\n" +
-			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+		stack = "[project]\ntools = [\"helm\"]\nlayout = \"single\"\n\n" +
+			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"test:architecture\"\n\n" +
+			"[tests.sast]\ntask = \"test:sast\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint"
 	case "none":
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/test"] = fileTask("Run the tests", "")
 		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
-		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
+		stack = "[project]\ntools = []\nlayout = \"single\"\n"
 		hook = "lint"
 	default:
 		t.Fatalf("unknown profile %q", profile)

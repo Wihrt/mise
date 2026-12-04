@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -27,10 +29,11 @@ type entry struct {
 
 type file struct {
 	Project struct {
-		Languages []string `toml:"languages"`
-		Layout    string   `toml:"layout"`
-		Exposes   []string `toml:"exposes"`
-		Packages  []string `toml:"packages"`
+		Tools     []string  `toml:"tools"`
+		Layout    string    `toml:"layout"`
+		Exposes   []string  `toml:"exposes"`
+		Languages *[]string `toml:"languages"`
+		Packages  *[]string `toml:"packages"`
 	} `toml:"project"`
 	Legacy struct {
 		Tasks []string `toml:"tasks"`
@@ -55,11 +58,13 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 	if err := dec.Decode(&raw); err != nil {
 		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: %w", err)
 	}
+	if raw.Project.Languages != nil || raw.Project.Packages != nil {
+		return tooling.Declaration{}, false, fmt.Errorf("stack.toml: languages and packages are replaced by tools: write %s", translation(raw.Project.Languages, raw.Project.Packages))
+	}
 	d := tooling.Declaration{
-		Languages:   raw.Project.Languages,
+		Tools:       raw.Project.Tools,
 		Layout:      raw.Project.Layout,
 		Exposes:     raw.Project.Exposes,
-		Packages:    raw.Project.Packages,
 		LegacyTasks: raw.Legacy.Tasks,
 		Tests:       map[tooling.Need]tooling.Entry{},
 		Exceptions:  map[tooling.Need]string{},
@@ -71,4 +76,19 @@ func (*Reader) Read(repo string) (tooling.Declaration, bool, error) {
 		d.Exceptions[tooling.Need(need)] = reason
 	}
 	return d, true, nil
+}
+
+// translation is the tools line that replaces the old languages and packages keys.
+func translation(languages, packages *[]string) string {
+	var ids []string
+	for _, list := range []*[]string{languages, packages} {
+		if list != nil {
+			ids = append(ids, *list...)
+		}
+	}
+	quoted := make([]string, len(ids))
+	for i, id := range ids {
+		quoted[i] = strconv.Quote(id)
+	}
+	return "tools = [" + strings.Join(quoted, ", ") + "]"
 }

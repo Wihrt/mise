@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 	"github.com/Wihrt/mise/harness/internal/domain/layout"
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
@@ -213,38 +214,26 @@ func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]toolin
 }
 
 func (a *Audit) coherence(repo string, d tooling.Declaration, tracked []string) ([]tooling.Line, error) {
-	facts, err := a.facts(repo, tracked)
+	monorepo, _, err := a.tree.MonorepoRoot(repo)
 	if err != nil {
 		return nil, err
 	}
-	findings := tooling.Coherence(d, facts)
+	has := func(rel string) bool {
+		return slices.ContainsFunc(tracked, func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") })
+	}
+	named := func(name string) bool {
+		return slices.ContainsFunc(tracked, func(f string) bool { return path.Base(f) == name })
+	}
+	detected := catalog.Detected(catalog.Inputs{Has: has, Named: named, Exposes: d.Exposes, Layout: d.Layout})
+	findings := tooling.Coherence(d, detected, monorepo)
 	if len(findings) == 0 {
 		return []tooling.Line{{Kind: tooling.OK, Requirement: "declaration"}}, nil
 	}
 	var lines []tooling.Line
 	for _, f := range findings {
-		lines = append(lines, tooling.Line{Kind: tooling.Missing, Requirement: "declaration", Detail: f.Detail})
+		lines = append(lines, tooling.Line{Kind: tooling.Missing, Requirement: f.Requirement, Detail: f.Detail})
 	}
 	return lines, nil
-}
-
-func (a *Audit) facts(repo string, tracked []string) (tooling.Facts, error) {
-	monorepo, _, err := a.tree.MonorepoRoot(repo)
-	if err != nil {
-		return tooling.Facts{}, err
-	}
-	facts := tooling.Facts{
-		GoMod:            slices.Contains(tracked, "go.mod"),
-		PyprojectWithSrc: slices.Contains(tracked, "pyproject.toml") && slices.ContainsFunc(tracked, func(f string) bool { return strings.HasPrefix(f, "src/") }),
-		Dockerfile:       slices.Contains(tracked, "Dockerfile"),
-		MonorepoRoot:     monorepo,
-	}
-	for _, f := range tracked {
-		if path.Base(f) == "Chart.yaml" {
-			facts.Chart = true
-		}
-	}
-	return facts, nil
 }
 
 // socleFacts gathers what the rows of the socle judge: the files git tracks
