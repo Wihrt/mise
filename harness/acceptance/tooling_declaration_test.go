@@ -10,10 +10,10 @@ func goStack(entries, extra string) string {
 }
 
 const (
-	unitEntry         = "[tests.unit]\ntask = \"test:go\"\n"
-	architectureEntry = "[tests.architecture]\ntask = \"test:go\"\n"
-	acceptanceEntry   = "[tests.acceptance]\ntask = \"test:go\"\n"
-	mutationEntry     = "[tests.mutation]\ntask = \"mutation\"\n"
+	unitEntry         = "[tests.go.unit]\ntask = \"test:go\"\n"
+	architectureEntry = "[tests.go.architecture]\ntask = \"test:go\"\n"
+	acceptanceEntry   = "[tests.go.acceptance]\ntask = \"test:go\"\n"
+	mutationEntry     = "[tests.go.mutation]\ntask = \"mutation\"\n"
 )
 
 func TestOUT001_RepoWithoutDeclarationIsNotTooled(t *testing.T) {
@@ -34,7 +34,7 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 	})
 
 	_, out := tooling(t, dir)
-	if !requirementLine(out, "MISSING mutation:") {
+	if !requirementLine(out, "MISSING go/mutation:") {
 		t.Errorf("no MISSING line is about the requirement mutation:\n%s", out)
 	}
 }
@@ -55,7 +55,7 @@ func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 
 func TestOUT006_ExceptionIsVisibleAndOnlyForARequiredNeed(t *testing.T) {
 	const reason = "bibliotheque a paquets racine"
-	exception := "\n[exceptions]\narchitecture = \"" + reason + "\"\n"
+	exception := "\n[exceptions.go]\narchitecture = \"" + reason + "\"\n"
 
 	t.Run("required need is accepted with its reason", func(t *testing.T) {
 		dir := gitRepo(t, files{
@@ -93,7 +93,7 @@ func TestOUT007_NeedIsFilledByAnyTool(t *testing.T) {
 		dir := gitRepo(t, files{
 			"go.mod":    "module x\n",
 			"mise.toml": miseWithTest,
-			"stack.toml": goStack("[tests.unit]\ntool = \""+tool+"\"\ntask = \"test:go\"\n"+
+			"stack.toml": goStack("[tests.go.unit]\ntool = \""+tool+"\"\ntask = \"test:go\"\n"+
 				architectureEntry+acceptanceEntry+mutationEntry, ""),
 		})
 		return tooling(t, dir)

@@ -38,8 +38,8 @@ func TestOUT016_TheTemplatesFollowTheTaskFileRule(t *testing.T) {
 	r.write("renovate.json", monoTemplate(t, "renovate.json"))
 	r.write("go.mod", goMod)
 	r.write("stack.toml", "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n"+
-		"[tests.unit]\ntask = \"test:go\"\n\n[tests.architecture]\ntask = \"test:go\"\n\n"+
-		"[tests.acceptance]\ntask = \"test:go\"\n\n[tests.mutation]\ntask = \"mutation\"\n")
+		"[tests.go.unit]\ntask = \"test:go\"\n\n[tests.go.architecture]\ntask = \"test:go\"\n\n"+
+		"[tests.go.acceptance]\ntask = \"test:go\"\n\n[tests.go.mutation]\ntask = \"mutation\"\n")
 	r.write(".adr-dir", "docs/adr\n")
 	r.write("docs/adr/.adr-dir", "docs/adr\n")
 	r.write("docs/adr/0001-record-decisions.md", "# 1. Record architecture decisions\n")

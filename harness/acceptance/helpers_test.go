@@ -395,6 +395,9 @@ const helmMiseTools = "helm = \"3.16.0\"\nkubeconform = \"0.6.7\"\ntrivy = \"0.5
 const helmSetup = "#!/usr/bin/env bash\n#MISE description=\"Install the environment\"\nset -euo pipefail\n" +
 	"helm plugin list | grep -q helm-unittest || helm plugin install https://github.com/helm-unittest/helm-unittest\n"
 
+// ciWorkflow is a GitHub workflow with one step that runs the gate of a feature.
+const ciWorkflow = "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run check\n"
+
 // shellTask is the task file that runs shellcheck and shfmt on the task files.
 const shellTask = "#!/usr/bin/env bash\n#MISE description=\"Lint the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\nshfmt -d mise-tasks\n"
 
@@ -418,8 +421,8 @@ func tooledFiles(t *testing.T, profile string) files {
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
 			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
 		stack = "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n" +
-			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
-			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+			"[tests.go.unit]\ntask = \"test:unit\"\n\n[tests.go.architecture]\ntask = \"lint:go\"\n\n" +
+			"[tests.go.acceptance]\ntask = \"test:acceptance\"\n\n[tests.go.mutation]\ntask = \"mutation\"\n"
 		hook = "lint:go"
 		tools = goMiseTools
 	case "chart":
@@ -433,8 +436,8 @@ func tooledFiles(t *testing.T, profile string) files {
 		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }, { task = "test:architecture" }, { task = "test:sast" }]`) +
 			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
 		stack = "[project]\ntools = [\"helm\"]\nlayout = \"single\"\n\n" +
-			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"test:architecture\"\n\n" +
-			"[tests.sast]\ntask = \"test:sast\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
+			"[tests.helm.unit]\ntask = \"test:unit\"\n\n[tests.helm.architecture]\ntask = \"test:architecture\"\n\n" +
+			"[tests.helm.sast]\ntask = \"test:sast\"\n\n[tests.helm.mutation]\ntask = \"mutation\"\n"
 		hook = "lint"
 		tools = helmMiseTools
 		f["mise-tasks/setup"] = helmSetup
@@ -449,6 +452,7 @@ func tooledFiles(t *testing.T, profile string) files {
 		t.Fatalf("unknown profile %q", profile)
 	}
 	f["mise-tasks/lint/shell"] = shellTask
+	f[".github/workflows/ci.yml"] = ciWorkflow
 	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n" + tools + "\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
@@ -486,7 +490,7 @@ func monorepoTooled(t *testing.T, services []string, without map[string]string) 
 	for _, s := range services {
 		for name, content := range tooledFiles(t, "go") {
 			if name == "stack.toml" && without[s] != "" {
-				content = strings.Replace(content, "[tests."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
+				content = strings.Replace(content, "[tests.go."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
 			}
 			f[s+"/"+name] = content
 		}
