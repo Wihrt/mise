@@ -74,7 +74,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 		return tooling.Task{Name: name, Description: "d", Runs: runs}
 	}
 	tree := fakeTree{
-		tracked: []string{"stack.toml", "go.mod", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json"},
+		tracked: []string{"stack.toml", "go.mod", "internal/a.go", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json"},
 		exists:  map[string]bool{"stack.toml": true, "go.mod": true, "mise.toml": true, "docs/README.md": true},
 		files:   map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr\n"},
 	}
@@ -107,7 +107,7 @@ func (f fakeTree) MonorepoRoot(repo string) (bool, []string, error) {
 }
 
 func goDecl(tests map[tooling.Need]tooling.Entry) tooling.Declaration {
-	return tooling.Declaration{Languages: []string{"go"}, Layout: "single", Tests: tests}
+	return tooling.Declaration{Tools: []string{"go"}, Layout: "single", Tests: tests}
 }
 
 var allTests = map[tooling.Need]tooling.Entry{
@@ -154,8 +154,8 @@ func TestRun(t *testing.T) {
 		{"missing need", fakeDecls{found: true, d: goDecl(map[tooling.Need]tooling.Entry{"unit": {Task: "t"}})}, with(func(*world) {}), 1,
 			"OK stack.toml\nOK declaration\n" + socleOK + "OK unit\nMISSING architecture: no [tests.architecture] entry naming a task\nMISSING acceptance: no [tests.acceptance] entry naming a task\nMISSING mutation: no [tests.mutation] entry naming a task\nFAIL\n"},
 		{"incoherent", fakeDecls{found: true, d: tooling.Declaration{Layout: "single"}}, with(func(*world) {}), 1,
-			"OK stack.toml\nMISSING declaration: go.mod present: add \"go\" to languages\n" + socleOK + "FAIL\n"},
-		{"accepted", fakeDecls{found: true, d: tooling.Declaration{Languages: []string{"go"}, Layout: "single",
+			"OK stack.toml\nMISSING declaration: tool go detected by go.mod and cmd/ or internal/: add \"go\" to tools\n" + socleOK + "FAIL\n"},
+		{"accepted", fakeDecls{found: true, d: tooling.Declaration{Tools: []string{"go"}, Layout: "single",
 			Tests:      map[tooling.Need]tooling.Entry{"unit": {Task: "t"}, "acceptance": {Task: "t"}, "mutation": {Task: "mutation"}},
 			Exceptions: map[tooling.Need]string{"architecture": "why"}}}, with(func(*world) {}), 0,
 			"OK stack.toml\nOK declaration\n" + socleOK + "OK unit\nACCEPTED architecture: why\nOK acceptance\nOK mutation\nPASS\n"},
@@ -188,32 +188,46 @@ func TestRun(t *testing.T) {
 	}
 }
 
-func TestFacts(t *testing.T) {
+func TestCoherenceDetection(t *testing.T) {
 	tests := []struct {
-		name string
-		tree fakeTree
-		want tooling.Facts
+		name    string
+		tracked []string
+		want    string // the requirement of the MISSING line, "" for none
 	}{
-		{"pyproject without src", fakeTree{tracked: []string{"pyproject.toml"}}, tooling.Facts{}},
-		{"src without pyproject", fakeTree{tracked: []string{"src/a.py"}}, tooling.Facts{}},
-		{"pyproject with src", fakeTree{tracked: []string{"pyproject.toml", "src/a/b.py"}}, tooling.Facts{PyprojectWithSrc: true}},
-		{"src is a folder", fakeTree{tracked: []string{"pyproject.toml", "srcx/a.py", "a/src/b.py"}}, tooling.Facts{}},
-		{"dockerfile", fakeTree{tracked: []string{"Dockerfile"}}, tooling.Facts{Dockerfile: true}},
-		{"dockerfile on the disk only", fakeTree{exists: map[string]bool{"Dockerfile": true, "go.mod": true}}, tooling.Facts{}},
-		{"go.mod", fakeTree{tracked: []string{"go.mod"}}, tooling.Facts{GoMod: true}},
-		{"a go.mod in a folder", fakeTree{tracked: []string{"harness/go.mod"}}, tooling.Facts{}},
-		{"nested chart", fakeTree{tracked: []string{"a/b/Chart.yaml"}}, tooling.Facts{Chart: true}},
-		{"not a chart", fakeTree{tracked: []string{"a/NotChart.yaml", "Chart.yaml.bak"}}, tooling.Facts{}},
-		{"monorepo", fakeTree{monorepo: true}, tooling.Facts{MonorepoRoot: true}},
+		{"go.mod and internal", []string{"go.mod", "internal/a.go"}, "tool go detected by"},
+		{"go.mod and cmd", []string{"go.mod", "cmd/a/main.go"}, "tool go detected by"},
+		{"go.mod alone", []string{"go.mod"}, ""},
+		{"internal without go.mod", []string{"internal/a.go"}, ""},
+		{"a go.mod in a folder", []string{"harness/go.mod", "harness/internal/a.go"}, ""},
+		{"internalx is not internal", []string{"go.mod", "internalx/a.go"}, ""},
+		{"pyproject with src", []string{"pyproject.toml", "src/a/b.py"}, "tool python detected by"},
+		{"src is a folder", []string{"pyproject.toml", "srcx/a.py", "a/src/b.py"}, ""},
+		{"dockerfile", []string{"Dockerfile"}, "tool docker detected by"},
+		{"chart", []string{"Chart.yaml"}, "tool helm detected by"},
+		{"nested chart", []string{"a/b/Chart.yaml"}, "tool helm detected by"},
+		{"not a chart", []string{"a/NotChart.yaml", "Chart.yaml.bak"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := (&Audit{tree: tt.tree}).facts("r", tt.tree.tracked)
-			if err != nil || got != tt.want {
-				t.Errorf("facts = %+v, %v; want %+v", got, err, tt.want)
+			lines, err := (&Audit{tree: fakeTree{tracked: tt.tracked}}).coherence("r", tooling.Declaration{Layout: "single"}, tt.tracked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if lines[0].Kind == tooling.Missing {
+				got = lines[0].Detail
+			}
+			if tt.want == "" && got != "" || !strings.HasPrefix(got, tt.want) {
+				t.Errorf("lines = %v, want %q", lines, tt.want)
 			}
 		})
 	}
+	t.Run("monorepo root", func(t *testing.T) {
+		lines, err := (&Audit{tree: fakeTree{monorepo: true}}).coherence("r", tooling.Declaration{Layout: "single"}, nil)
+		if err != nil || len(lines) != 1 || lines[0].Requirement != "declaration" || lines[0].Kind != tooling.Missing {
+			t.Errorf("lines = %v, %v", lines, err)
+		}
+	})
 }
 
 func TestSocleFacts(t *testing.T) {
