@@ -76,6 +76,7 @@ var usage = strings.Join([]string{
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
+	"       harness diagram --spec <spec> --base <revision> [--repo <dir>]",
 	"       harness cleanup",
 }, "\n")
 
@@ -159,6 +160,9 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
 	if len(args) > 0 && args[0] == "gate" {
 		return runGate(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "diagram" {
+		return runDiagram(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "local" {
 		return runLocal(args[1:], stdout, stderr, getenv)
