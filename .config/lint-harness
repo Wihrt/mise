@@ -21,4 +21,14 @@ while IFS= read -r source; do
   fi
 done < <(sed -n 's/^"~[^"]*" = { source = "\([^"]*\)".*/\1/p' "$config")
 
+# shellcheck disable=SC2016
+unset_line='unset $(git rev-parse --local-env-vars)'
+for file in "$root"/mise-tasks/test/* "$root"/mise-tasks/mutation/*; do
+  [[ -f $file ]] || continue
+  if ! grep -qxF "$unset_line" "$file"; then
+    echo "lint:harness: test task without the git env unset: ${file#"$root"/}" >&2
+    status=1
+  fi
+done
+
 exit "$status"

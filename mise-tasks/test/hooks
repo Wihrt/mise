@@ -2,6 +2,9 @@
 #MISE description="Run the hook bats tests against the harness binary"
 #MISE depends=["build:harness"]
 set -euo pipefail
+# A git hook exports GIT_DIR; without this the fixtures would touch the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 mkdir -p .tdd
 export HARNESS="$PWD/.tdd/harness"
 rm -f .tdd/junit.xml .tdd/report.xml

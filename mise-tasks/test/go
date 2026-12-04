@@ -2,5 +2,8 @@
 #MISE description="Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)"
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
+# A git hook exports GIT_DIR; without this the fixtures would touch the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 mkdir -p ../.tdd
 gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@"
