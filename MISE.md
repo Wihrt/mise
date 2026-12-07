@@ -6,9 +6,14 @@ Build the harness binary the hook tests run
 
 ## `build:release`
 
-- **Usage:** `build:release`
-
 Build the release archives of harness into a folder
+
+
+- **Usage:** `build:release <version> <dir>`
+
+### Arguments
+- **`<version>`** — Release tag, v&lt;X.Y.Z>
+- **`<dir>`** — Output folder, emptied first
 
 ## `check`
 

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Build the release archives of harness into a folder"
+#USAGE arg "<version>" help="Release tag, v<X.Y.Z>"
+#USAGE arg "<dir>" help="Output folder, emptied first"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
