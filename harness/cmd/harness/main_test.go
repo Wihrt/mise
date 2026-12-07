@@ -135,3 +135,13 @@ func TestCleanupFailsWithoutACurrentDirectory(t *testing.T) {
 		t.Errorf("code %d, stderr %q", code, stderr.String())
 	}
 }
+
+func TestVersionPrintsDev(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"version"}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 0 {
+		t.Fatalf("exit %d, want 0", code)
+	}
+	if got := stdout.String(); got != "dev\n" {
+		t.Errorf("stdout = %q, want %q", got, "dev\n")
+	}
+}

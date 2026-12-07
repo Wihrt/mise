@@ -4,6 +4,12 @@
 
 Build the harness binary the hook tests run
 
+## `build:release`
+
+- **Usage:** `build:release`
+
+Build the release archives of harness into dist/
+
 ## `check`
 
 - Depends: setup, lint

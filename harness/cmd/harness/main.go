@@ -9,6 +9,7 @@
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
 //	harness cleanup
+//	harness version
 //
 // Configuration comes from the environment: HOME, KUBECONFIG,
 // CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_AGENTS_DIR (default <HOME>/.claude/agents),
@@ -91,7 +92,11 @@ var usage = strings.Join([]string{
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
 	"       harness cleanup",
+	"       harness version",
 }, "\n")
+
+// version is the release the binary was built from; the release build sets it with -ldflags.
+var version = "dev"
 
 // duration reads a Go duration from the environment, or returns the default.
 func duration(getenv func(string) string, name string, def time.Duration) time.Duration {
@@ -171,6 +176,10 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
+	if len(args) > 0 && args[0] == "version" {
+		_, _ = fmt.Fprintln(stdout, version)
+		return 0
+	}
 	if len(args) > 0 && args[0] == "gate" {
 		return runGate(args[1:], stdout, stderr)
 	}
