@@ -134,6 +134,8 @@ Run every test:* task
 
 ## `test:dotfiles`
 
+- Depends: build:harness
+
 - **Usage:** `test:dotfiles`
 
 Deploy the harness in a throwaway HOME and check the links
