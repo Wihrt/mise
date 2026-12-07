@@ -5,6 +5,7 @@
 //
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
+//	harness lint <claude|unicode> [--root <dir>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
 //	harness cleanup
@@ -75,10 +76,17 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	return nil
 }
 
+// hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
+var hookNames = []string{
+	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
+	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
+}
+
 var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
+	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
@@ -171,6 +179,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if len(args) > 0 && args[0] == "k8s" {
 		return runK8s(args[1:], stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "lint" {
+		return runLint(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "local" {
 		return runLocal(args[1:], stdout, stderr, getenv)

@@ -44,11 +44,11 @@ setup() {
   printf '#!/usr/bin/env bash\nset -euo pipefail\necho run\n' >"$copy/mise-tasks/test/bare"
   chmod +x "$copy/mise-tasks/test/bare"
 
-  run "$REPO/.config/lint-harness" "$copy"
+  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$copy"
   [ "$status" -ne 0 ]
   [[ $output == *"mise-tasks/test/bare"* ]]
 
   printf '#!/usr/bin/env bash\nset -euo pipefail\nunset $(git rev-parse --local-env-vars)\necho run\n' >"$copy/mise-tasks/test/bare"
-  run "$REPO/.config/lint-harness" "$copy"
+  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$copy"
   [[ $output != *"mise-tasks/test/bare"* ]]
 }

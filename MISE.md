@@ -76,6 +76,8 @@ Lint the harness (layers included) and check go.mod is tidy
 
 ## `lint:harness`
 
+- Depends: build:harness
+
 - **Usage:** `lint:harness`
 
 Check that every skill is deployed by [dotfiles] and every source exists
@@ -133,6 +135,8 @@ Install the git hooks
 Run every test:* task
 
 ## `test:dotfiles`
+
+- Depends: build:harness
 
 - **Usage:** `test:dotfiles`
 

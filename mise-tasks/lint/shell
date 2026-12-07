@@ -2,4 +2,4 @@
 #MISE description="Shellcheck the mise task files, their libraries and the other shell scripts (the shellcheck git hook)"
 set -euo pipefail
 # The templates of repo-tooling carry task files too; the one named <chart> is not shell until its placeholders are filled.
-git ls-files -z 'mise-tasks/*' 'tasks/*' '.config/lint-harness' 'claude/hooks/*.sh' 'claude/skills/**/mise-tasks/*' ':(exclude)*<chart>' | xargs -0 shellcheck -x --source-path=. "$@"
+git ls-files -z 'mise-tasks/*' 'tasks/*' 'claude/hooks/*.sh' 'claude/skills/**/mise-tasks/*' ':(exclude)*<chart>' | xargs -0 shellcheck -x --source-path=. "$@"
