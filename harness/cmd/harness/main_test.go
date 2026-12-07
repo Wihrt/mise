@@ -45,6 +45,7 @@ func TestRun(t *testing.T) {
 		{"shell-guard lets a script run", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"bash script.sh"}}`, 0, ""},
 		{"git-bypass-guard refuses --no-verify", []string{"hook", "git-bypass-guard"}, `{"tool_name":"Bash","tool_input":{"command":"git commit --no-verify"}}`, 0, `"permissionDecision":"deny"`},
 		{"git-bypass-guard lets a commit run", []string{"hook", "git-bypass-guard"}, `{"tool_name":"Bash","tool_input":{"command":"git commit -m x"}}`, 0, ""},
+		{"config-guard asks for a lint configuration", []string{"hook", "config-guard"}, `{"tool_name":"Write","tool_input":{"file_path":"mise.toml"}}`, 0, `"permissionDecision":"ask"`},
 		{"role argument", []string{"hook", "agent-guard", "implementer"}, `{"tool_name":"Bash","tool_input":{"command":"git push"}}`, 0, "implementer must not push"},
 	}
 	for _, tt := range tests {

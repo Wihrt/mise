@@ -50,6 +50,15 @@
         ]
       },
       {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook config-guard"
+          }
+        ]
+      },
+      {
         "matcher": "Bash|Read",
         "hooks": [
           {
