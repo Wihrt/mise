@@ -104,3 +104,13 @@ func TestDependenciesTrackedFile(t *testing.T) {
 		t.Errorf("untracked lock: %v", lines)
 	}
 }
+
+func TestMiseKeyIsExact(t *testing.T) {
+	req := catalog.Tool{ID: "helm", Requires: []catalog.Requirement{{Source: catalog.MiseKey, Name: "github:Wihrt/mise"}}}
+	if got := Dependencies([]catalog.Tool{req}, []Tool{{Name: "aqua:someone/mise"}}, nil, nil, nil); len(got) != 1 || got[0].String() == "OK dependencies" {
+		t.Errorf("another mise tool provides the key: %v", got)
+	}
+	if got := Dependencies([]catalog.Tool{req}, []Tool{{Name: "github:Wihrt/mise"}}, nil, nil, nil); len(got) != 1 || got[0].String() != "OK dependencies" {
+		t.Errorf("declared key does not provide it: %v", got)
+	}
+}

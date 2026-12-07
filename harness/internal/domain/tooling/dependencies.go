@@ -48,6 +48,8 @@ func provided(r catalog.Requirement, mise []Tool, pkgs, scripts, tracked []strin
 	switch r.Source {
 	case catalog.Mise:
 		return slices.ContainsFunc(mise, func(t Tool) bool { return MiseName(t.Name) == r.Name })
+	case catalog.MiseKey:
+		return slices.ContainsFunc(mise, func(t Tool) bool { return t.Name == r.Name })
 	case catalog.Pyproject:
 		return slices.ContainsFunc(pkgs, func(p string) bool { return PackageName(p) == r.Name })
 	case catalog.Tracked:
