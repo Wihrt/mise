@@ -25,6 +25,16 @@
       "Bash(rtk tree *)",
       "Bash(rtk tree)",
       "Bash(rtk wc *)"
+    ],
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Edit(~/.aws/**)",
+      "Read(~/.config/fnox/age.txt)",
+      "Edit(~/.config/fnox/age.txt)",
+      "Read(~/.config/fnox/bw_session)",
+      "Edit(~/.config/fnox/bw_session)"
     ]
   },
   "model": "opus",
