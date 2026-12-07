@@ -52,7 +52,7 @@ Choix de l'utilisateur : 1, plafond de la passe 2 fixé à « tout le dépôt, p
 
 ### Skill `refactor-pass` (`claude/skills/refactor-pass/SKILL.md`)
 
-- **Mode `task`** : appelé par `stacked-tdd-mr` après le `DONE` de l'implementer, avant `mise run check`. Périmètre : `git diff --name-only <branche N-1>..HEAD`, plus les appelants, appelés et tests unitaires directs de ces fichiers. Pas de plafond (le périmètre borne déjà).
+- **Mode `task`** : appelé par `stacked-tdd-mr` après le `DONE` de l'implementer (et son éventuel commit `refactor`), avant `mise run check`. Périmètre : `git diff --name-only <branche N-1>..HEAD`, plus les appelants, appelés et tests unitaires directs de ces fichiers. Pas de plafond (le périmètre borne déjà).
 - **Mode `stack`** : dernière tâche de toute stack, ajoutée par l'orchestrateur sans passer par le plan (aucun critère d'acceptation, c'est un « Work without a test » non comportemental). Sa propre branche `refactor/<stack>` au sommet, sa propre MR, avant la revue finale Opus, qui la relit avec le reste. Périmètre `repo`, plafond 10.
 - **Mode `standalone`** : quand je demande une passe de refactor sur un dépôt. Worktree, branche `refactor/<date>` depuis la branche par défaut, périmètre `repo`, plafond 10, MR, CI verte, puis arrêt avec le lien. Pas de spec ni de plan : la procédure du skill tient lieu de plan, approuvée par cette spec.
 - Dans les trois modes, l'orchestrateur, après la réponse :
@@ -95,7 +95,7 @@ Choix de l'utilisateur : 1, plafond de la passe 2 fixé à « tout le dépôt, p
 ### Changements de workflow
 
 - `stacked-tdd-mr` : ordre par tâche = acceptance-writer, implementer, `refactor-pass` mode `task`, `mise run check`, couverture, `harness gate deadcode` ; la dernière tâche de toute stack est `refactor-pass` mode `stack`, avant l'étape 8.
-- `implementer.md` : la règle « Refactor (optional) » est retirée ; la réponse redevient `DONE <feat sha>` seul. Le refactor passe tout entier au `refactorer`.
+- `implementer.md` : la règle « Refactor (optional) » reste (40 commits `refactor(<slug>)` dans l'historique, son refactor structurel sert). Le `refactorer` passe après, sur le résultat : `<base>` de `harness gate refactor` = le dernier sha rendu par l'implementer (`feat` ou `refactor`).
 - ADR : `docs/adr/0009-une-passe-de-refactor-par-un-agent-dedie-a-chaque-stack.md`.
 
 ## Diagramme
