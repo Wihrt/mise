@@ -22,8 +22,8 @@
 ## Review Focus
 
 1. `build:release` lancé sans argument, ou avec une version sans `v` : refus explicite (code ≠ 0, message d'usage), jamais d'archives `harness__linux_amd64`. → Task 1, cas ajouté au test bats/Go de la tâche (`build:release` sans argument → exit ≠ 0).
-2. `build:release` relancé alors que `dist/` contient d'anciennes archives : `dist/` est vidé d'abord, sinon `checksums.txt` et la release embarqueraient des restes. → Task 1, l'acceptation REL-001 (« exactement ») le couvre si le test crée un fichier parasite avant ; l'implémenteur vide `dist/`.
-3. Push sur `main` sans commit qui fait monter la version (`docs`, `chore` sous `harness/`) : le workflow finit en succès sans release. → Task 2, étape `if` sur la sortie de cog, vérifiée par REL-003 (lecture du workflow).
+2. `build:release` relancé alors que `dist/` contient d'anciennes archives : `dist/` est vidé d'abord, sinon `checksums.txt` et la release embarqueraient des restes. → Task 1, l'implémenteur vide le dossier de sortie (REL-001 retiré).
+3. Push sur `main` sans commit qui fait monter la version (`docs`, `chore` sous `harness/`) : le workflow finit en succès sans release. → Task 2, étape `if` sur la sortie de cog, vérifiée par la relecture (REL-003 retiré).
 4. Déclaration `github:Wihrt/mise` sous forme de table (`{ version = "0.1.0" }`) : reconnue. → Task 4, `TestMiseKeyMatchesTableForm` si le lecteur de `mise.toml` expose ces clés de la même façon (sinon `UNTESTED` à justifier).
 5. Un dépôt qui déclare `aqua:quelquun/mise` (autre outil nommé `mise`) ne satisfait pas l'exigence. → Task 4, `TestMiseKeyIsExact`.
 
@@ -31,7 +31,7 @@
 
 ### Task 1: `harness version` et `build:release`
 
-**Slug** `release-build`, préfixe `REL`, branche `feat/release-build` (renommer `feat/harness-release`, qui porte l'ADR et la spec ; cette MR les livre). **Criteria:** REL-001, REL-002. **Frontière** : tâche `build:release`, binaire `harness`.
+**Slug** `release-build`, préfixe `REL`, branche `feat/release-build` (renommer `feat/harness-release`, qui porte l'ADR et la spec ; cette MR les livre). **Criteria:** REL-002 (REL-001 retiré : la construction est prouvée par le job `release-build` de `ci.yml`). **Frontière** : tâche `build:release`, binaire `harness`.
 
 **Files:**
 - Modify: `harness/cmd/harness/main.go` — `var version = "dev"` ; `case "version"` dans `run` (ligne ~173) qui écrit `version` + `\n` sur stdout, exit 0 ; ligne d'usage `harness version`.
@@ -48,7 +48,7 @@
 
 ### Task 2: workflow de release
 
-**Slug** `release-workflow`, préfixe `REL`, branche `feat/release-workflow` (sur Task 1). **Criteria:** REL-003. **Frontière** : `.github/workflows/release.yml`.
+**Slug** `release-workflow`, préfixe `REL`, branche `feat/release-workflow` (sur Task 1). **Criteria:** aucun (REL-003 retiré : `lint:ci` et le job `verify` prouvent le workflow). **Frontière** : `.github/workflows/release.yml`.
 
 **Files:**
 - Create: `.github/workflows/release.yml`
@@ -63,7 +63,7 @@
 
 ### Task 3: skills
 
-**Slug** `release-skills`, préfixe `REL`, branche `feat/release-skills` (sur Task 2). **Criteria:** REL-004. **Frontière** : fichiers de skill.
+**Slug** `release-skills`, préfixe `REL`, branche `feat/release-skills` (sur Task 2). **Criteria:** aucun (REL-004 retiré : texte de skills). **Frontière** : fichiers de skill.
 
 **Files:**
 - Modify: `claude/skills/k8s-restricted/SKILL.md` (près de la l. 34-36) : déclaration `"github:Wihrt/mise" = "0.1.0"` dans `[tools]` du dépôt, version suivie par Renovate, en CI `MISE_GITHUB_TOKEN` (ou `GITHUB_TOKEN`) fourni.

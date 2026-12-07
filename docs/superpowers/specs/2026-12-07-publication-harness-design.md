@@ -69,7 +69,7 @@ Compilation : `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=
 
 - Déclaration dans le `mise.toml` d'un dépôt de charts : `"github:Wihrt/mise" = "X.Y.Z"`.
 - Skills `k8s-restricted` et `helm-chart-authoring` : la ligne ci-dessus, la mention qu'en CI `MISE_GITHUB_TOKEN` (ou `GITHUB_TOKEN`) doit être fourni, et que la version suit Renovate.
-- Gabarit `claude/skills/repo-tooling/templates/helm/` : la déclaration figure dans le `mise.toml` du gabarit Helm, s'il en porte un ; sinon dans `templates/mise.toml` commenté pour Helm.
+- Gabarit `claude/skills/repo-tooling/templates/helm/mise.toml` : la déclaration y est ajoutée par une MR qui suit la publication de `v0.1.0`. Avant, `TestMUT007_FullModeHelm`, qui installe ce gabarit, échouerait (`No versions found for github:Wihrt/mise`). D'ici là, un dépôt de charts créé depuis le gabarit échoue à l'audit (`MISSING github:Wihrt/mise`) tant qu'il n'ajoute pas la ligne.
 - mise (documentation du backend `github`, 2026-12-07) : la version est le tag sans `v` ; l'archive est choisie selon l'OS et l'architecture de son nom ; elle est extraite et `harness` est trouvé à la racine de l'installation. Aucune option `exe` n'existe : la déclaration est la forme simple. Jeton lu : `MISE_GITHUB_TOKEN`, puis `GITHUB_API_TOKEN`, puis `GITHUB_TOKEN` ; une release publique n'en exige pas, mais la limite de débit de l'API le rend nécessaire en CI.
 - Renovate : son gestionnaire `mise` suit le backend `github` (liste des backends de https://docs.renovatebot.com/modules/manager/mise/) ; rien à ajouter.
 
@@ -79,7 +79,7 @@ L'entrée `helm` du catalogue (`harness/internal/domain/catalog/catalog.go:114-1
 
 ### Ordre des MR
 
-1. `harness version` et `build:release` ; 2. workflow de release ; 3. skills ; 4. audit, en dernier : à la fusion de la pile, la release `v0.1.0` est produite par le merge de la MR 2, avant que l'audit réclame la déclaration aux dépôts de charts.
+1. `harness version` et `build:release` ; 2. workflow de release ; 3. skills ; 4. audit, en dernier : à la fusion de la pile, la release `v0.1.0` est produite par le merge de la MR 4, la première de la pile dont le merge touche `harness/` alors que `release.yml` est sur `main`, avant que l'audit réclame la déclaration aux dépôts de charts.
 
 ### Précisions (choix de l'orchestrateur, issus de la relecture du constructeur)
 
