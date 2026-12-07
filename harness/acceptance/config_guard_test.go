@@ -38,6 +38,7 @@ func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 		"mise-tasks/lint/shellcheck",
 		"mise-tasks/test/go",
 		"mise-tasks/mutation",
+		"mise-tasks/mutation/go",
 		".github/workflows/ci.yml",
 		".gitlab-ci.yml",
 		".gitlab/ci/build.yml",
@@ -47,6 +48,7 @@ func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 		"stack.toml",
 		"svc/api/pyproject.toml",
 		".claude/worktrees/x/mise-tasks/test/go",
+		".claude/worktrees/x/mise-tasks/mutation/go",
 	}
 	for _, tool := range []string{"Edit", "Write", "NotebookEdit"} {
 		for _, f := range files {
