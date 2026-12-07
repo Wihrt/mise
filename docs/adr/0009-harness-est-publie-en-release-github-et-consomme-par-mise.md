@@ -22,7 +22,7 @@ Options considérées :
 
 ## Décision
 
-Nous publierons `harness` en release GitHub de `Wihrt/mise` : à chaque merge sur `main` qui touche `harness/`, la CI calcule la version depuis les commits conventionnels (`cog bump --auto --dry-run`), pose le tag `vX.Y.Z` sans commit de version, et attache à la release une archive par plateforme (linux et darwin, amd64 et arm64) et un fichier de sommes. Un dépôt consommateur déclare `"github:Wihrt/mise" = { version = "X.Y.Z", exe = "harness" }` dans son `mise.toml`, et l'audit du harnais exige cette déclaration là où le contrôle PSS s'applique.
+Nous publierons `harness` en release GitHub de `Wihrt/mise` : à chaque merge sur `main` qui touche `harness/`, la CI calcule la version depuis les commits conventionnels (`cog bump --auto --dry-run`), pose le tag `vX.Y.Z` sans commit de version, et attache à la release une archive par plateforme (linux et darwin, amd64 et arm64) et un fichier de sommes. Un dépôt consommateur déclare `"github:Wihrt/mise" = "X.Y.Z"` dans son `mise.toml`, et l'audit du harnais exige cette déclaration là où le contrôle PSS s'applique.
 
 ## Conséquences
 
