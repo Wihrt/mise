@@ -65,6 +65,7 @@ func TestGitBypassAllows(t *testing.T) {
 		{"git", "push", "-n"},
 		{"git", "config", "--get", "core.hooksPath"},
 		{"git", "config", "-l"},
+		{"git", "config"},
 		{"git", "-c", "user.name=x", "commit", "-m", "x"},
 		{"git", "log", "--no-verify-signatures"},
 		{"grep", "--", "--no-verify", "file"},

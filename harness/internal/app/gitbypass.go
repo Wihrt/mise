@@ -66,15 +66,16 @@ func bypass(raw domain.Invocation) string {
 			}
 		}
 		sub, rest := gitSubAndRest(inv)
-		switch {
-		case sub == "config" && !slices.ContainsFunc(rest, func(a string) bool { return slices.Contains(configReads, a) }):
+		if sub == "config" && !slices.ContainsFunc(rest, func(a string) bool { return slices.Contains(configReads, a) }) {
 			ops := domain.Invocation{Words: append([]string{"git"}, rest...)}.Operands()
 			if len(ops) > 0 {
 				return configBypass(ops[0], strings.Join(ops[1:], " "))
 			}
-		case slices.Contains(hookSubs, sub) && slices.Contains(rest, "--no-verify"):
+		}
+		if slices.Contains(hookSubs, sub) && slices.Contains(rest, "--no-verify") {
 			return "--no-verify"
-		case sub == "commit" && shortNoVerify(rest):
+		}
+		if sub == "commit" && shortNoVerify(rest) {
 			return "-n"
 		}
 	}
@@ -98,11 +99,13 @@ func gitSubAndRest(inv domain.Invocation) (string, []string) {
 // configBypass names the form of a configuration entry that disables hooks.
 func configBypass(key, value string) string {
 	lower := strings.ToLower(key)
-	switch {
-	case lower == "core.hookspath":
+	if lower == "core.hookspath" {
 		return "core.hooksPath"
-	case lower == "include.path":
+	}
+	if lower == "include.path" {
 		return "include.path"
+	}
+	switch {
 	case strings.HasPrefix(lower, "includeif.") && strings.HasSuffix(lower, ".path"):
 		return "includeIf"
 	case strings.HasPrefix(lower, "alias.") && (strings.Contains(value, "--no-verify") || strings.HasPrefix(value, "commit") && strings.Contains(value, " -n")):
