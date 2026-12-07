@@ -49,7 +49,7 @@ Les dépôts de charts Helm doivent valider PSS restricted sur chaque rendu (`he
 
 ### Construction
 
-Une tâche `mise-tasks/build/release` (bash : elle enchaîne des commandes, ne décide rien) prend la version en argument et écrit dans `dist/` :
+Une tâche `mise-tasks/build/release` (bash : elle enchaîne des commandes, ne décide rien) prend la version et le dossier de sortie en arguments (le workflow passe `dist`) ; elle vide ce dossier puis y écrit :
 - `harness_<version sans v>_<os>_<arch>.tar.gz` pour `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, chaque archive contenant un seul fichier `harness` ;
 - `checksums.txt` au format de `sha256sum` (lisible par `sha256sum -c`).
 Compilation : `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<version>"`. `dist/` est ignoré par git.
@@ -60,7 +60,7 @@ Compilation : `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=
 1. checkout avec l'historique complet et les tags ;
 2. `mise install` (outils déclarés par le dépôt) ;
 3. version par `cog bump --auto --dry-run` ; aucune : fin, succès ;
-4. `mise run build:release <version>` ;
+4. `mise run build:release v<version> dist` ;
 5. `gh release create v<version> dist/* --target <sha> --generate-notes` ;
 6. vérification de consommation, dans un job suivant, sur une installation de mise sans la configuration du dépôt : `mise exec github:Wihrt/mise@<version> -- harness version` affiche `v<version>`.
 `concurrency` : un groupe unique `release`, sans annulation, pour que deux merges rapprochés ne calculent pas la même version. Permissions : `contents: write` pour ce workflow seul (le défaut du dépôt est `read`). Jeton : `GITHUB_TOKEN` du workflow ; aucun ruleset ne vise les tags (`gh api repos/Wihrt/mise/rulesets` : seul `main`, cible `branch`, 2026-12-07).
@@ -94,11 +94,11 @@ L'entrée `helm` du catalogue (`harness/internal/domain/catalog/catalog.go:114-1
 ## Critères d'acceptation
 
 ### REL-001 — La construction produit une archive par plateforme et leurs sommes
-- **Étant donné** ce dépôt
-- **Quand** `mise run build:release v9.9.9` est lancé
+- **Étant donné** ce dépôt et un dossier de sortie hors du dépôt, contenant déjà un fichier étranger
+- **Quand** `mise run build:release v9.9.9 <dossier>` est lancé
 - **Alors**
-  - `dist/` contient exactement `harness_9.9.9_linux_amd64.tar.gz`, `harness_9.9.9_linux_arm64.tar.gz`, `harness_9.9.9_darwin_amd64.tar.gz`, `harness_9.9.9_darwin_arm64.tar.gz` et `checksums.txt`
-  - `sha256sum -c checksums.txt`, lancé dans `dist/`, réussit pour les quatre archives
+  - le dossier contient exactement `harness_9.9.9_linux_amd64.tar.gz`, `harness_9.9.9_linux_arm64.tar.gz`, `harness_9.9.9_darwin_amd64.tar.gz`, `harness_9.9.9_darwin_arm64.tar.gz` et `checksums.txt`
+  - `sha256sum -c checksums.txt`, lancé dans le dossier, réussit pour les quatre archives
   - chaque archive contient un seul fichier, `harness`
   - le `harness` de l'archive linux/amd64, lancé avec `version`, affiche `v9.9.9`
 - **Frontière** : tâche mise `build:release`
