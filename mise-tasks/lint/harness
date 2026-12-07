@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Check that every skill is deployed by [dotfiles] and every source exists"
+#MISE dir="{{config_root}}"
 set -euo pipefail
-.config/lint-harness "$@"
+go run -C harness ./cmd/harness lint claude --root "$PWD" "$@"
