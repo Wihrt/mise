@@ -88,7 +88,7 @@ Sinon : `allow` (laisser passer, les autres hooks décident). Le message nomme l
 
 Sortie : une ligne `lint:claude: <fichier>: <problème>` par défaut, code 1 s'il y en a, 0 sinon. Contrôles :
 
-1. reprise de `.config/lint-harness` : chaque `claude/skills/<s>/` a son entrée `[dotfiles]` dans `config.toml`, chaque source `[dotfiles]` existe ;
+1. reprise de `.config/lint-harness`, messages gardés mot pour mot après le préfixe : chaque `claude/skills/<s>/` a son entrée `[dotfiles]` dans `config.toml` (`skill without a [dotfiles] entry: <s>`), chaque source `[dotfiles]` existe (`[dotfiles] source does not exist: <source>`), chaque fichier de `mise-tasks/test/` et `mise-tasks/mutation/` contient la ligne exacte `unset $(git rev-parse --local-env-vars)` (`test task without the git env unset: <chemin relatif>`) ;
 2. chaque `claude/skills/*/SKILL.md` a un frontmatter YAML avec `name` égal au nom du dossier et `description` non vide ;
 3. chaque `claude/agents/*.md` a un frontmatter avec `name` égal au nom du fichier, `description` non vide, et `model` s'il est présent parmi `sonnet`, `haiku` ;
 4. chaque lien Markdown relatif (`[x](chemin)`) d'un `SKILL.md` ou d'un agent pointe vers un fichier existant ;
@@ -142,6 +142,7 @@ classDiagram
 - **A3, correspondance** : les entrées « nom de fichier » valent à toute profondeur ; les entrées « dossier » (`mise-tasks/lint/`, `.github/workflows/`, `.gitlab/ci/`) correspondent quand le chemin absolu contient ce segment de dossier. Les hooks ne voient que des chemins absolus, et les worktrees vivent sous `<dépôt>/.claude/worktrees/`.
 - **A3, effet sur le travail en pile** : une tâche qui modifie `mise.toml`, une tâche lint ou prek déclenche une confirmation à chaque écriture. C'est le comportement voulu (choix `ask`). Le hook n'est actif qu'une fois le binaire et `settings.json` déployés, donc pas pendant la construction de cette pile.
 - **B4, contrôle 1** : `config.toml` est lu par go-toml (déjà dépendance) ; chaque skill a une entrée de clé `~/.claude/skills/<s>` dont `source` vaut `claude/skills/<s>`. Les agents sont déployés comme un dossier, sans entrée par agent. `.config/lint-harness`, ses deux tests dans `.config/tests/dotfiles.bats` (l. 46 et 52) et sa mention dans `mise-tasks/lint/shell` sont retirés ; `check-order.bats` et le reste de `dotfiles.bats` restent.
+- **B4, critères existants** : HAR-004 (`.config/tests/dotfiles.bats:45`) et HOOK-002 (`claude/hooks/tests/hook-env.bats:37`) appellent `.config/lint-harness <racine>`. Leur texte ne change pas ; leur test appelle désormais `harness lint claude --root <racine>`. La MR B4 les liste en `Critères modifiés` (frontière seule).
 - **B5, emojis** : U+200D (ZWJ) est permis quand il suit un pictogramme (U+2600–U+27BF, U+1F000–U+1FAFF) ; ailleurs, refusé. U+200C est refusé (le dépôt n'a pas de texte persan ou indien). U+FE0F n'est pas dans la liste.
 - **B5, fichiers lus** : sans chemins, parcours du système de fichiers sous `<root>/claude` et `<root>/docs`, en sautant `.git` ; avec des chemins (prek), seuls ceux-là sont lus, sans filtre. Les dossiers de test sont de simples dossiers. Le hook prek limite lui-même les fichiers par `files: ^(claude|docs)/`.
 
