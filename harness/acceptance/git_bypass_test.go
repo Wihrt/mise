@@ -8,29 +8,30 @@ import (
 
 func TestBYP001_GitHookBypassFormsAreRefused(t *testing.T) {
 	dir := t.TempDir()
-	refused := []string{
-		`git commit --no-verify -m x`,
-		`git commit -nm x`,
-		`git push --no-verify`,
-		`git -c core.hooksPath=/dev/null commit -m x`,
-		`git -c CORE.HOOKSPATH=x push`,
-		`git -c include.path=x commit`,
-		`git -c includeIf.gitdir:x.path=y commit`,
-		`git config core.hooksPath /tmp`,
-		`git config --global core.hooksPath x`,
-		`GIT_CONFIG_COUNT=1 git commit -m x`,
-		`env GIT_CONFIG_PARAMETERS=x git push`,
-		`cd x && git commit --no-verify`,
-		`sudo git push --no-verify`,
-		`git merge --no-verify x`,
-		`git rebase --no-verify main`,
-		`SKIP=lint-go git commit -m x`,
-		`HUSKY=0 git push`,
-		`git config alias.ci "commit --no-verify"`,
-		`git -c alias.ci="commit -n" ci -m x`,
-		`prek uninstall`,
+	refused := []struct{ command, form string }{
+		{`git commit --no-verify -m x`, `--no-verify`},
+		{`git commit -nm x`, `-n`},
+		{`git push --no-verify`, `--no-verify`},
+		{`git -c core.hooksPath=/dev/null commit -m x`, `core.hooksPath`},
+		{`git -c CORE.HOOKSPATH=x push`, `core.hooksPath`},
+		{`git -c include.path=x commit`, `include.path`},
+		{`git -c includeIf.gitdir:x.path=y commit`, `includeIf`},
+		{`git config core.hooksPath /tmp`, `core.hooksPath`},
+		{`git config --global core.hooksPath x`, `core.hooksPath`},
+		{`GIT_CONFIG_COUNT=1 git commit -m x`, `GIT_CONFIG_COUNT`},
+		{`env GIT_CONFIG_PARAMETERS=x git push`, `GIT_CONFIG_PARAMETERS`},
+		{`cd x && git commit --no-verify`, `--no-verify`},
+		{`sudo git push --no-verify`, `--no-verify`},
+		{`git merge --no-verify x`, `--no-verify`},
+		{`git rebase --no-verify main`, `--no-verify`},
+		{`SKIP=lint-go git commit -m x`, `SKIP`},
+		{`HUSKY=0 git push`, `HUSKY`},
+		{`git config alias.ci "commit --no-verify"`, `alias`},
+		{`git -c alias.ci="commit -n" ci -m x`, `alias`},
+		{`prek uninstall`, `prek uninstall`},
 	}
-	for _, command := range refused {
+	for _, tc := range refused {
+		command, form := tc.command, tc.form
 		t.Run("refused: "+command, func(t *testing.T) {
 			code, out, errOut := hookRun(t, dir, "git-bypass-guard", bashInput(t, dir, command))
 			all := out + errOut
@@ -47,6 +48,9 @@ func TestBYP001_GitHookBypassFormsAreRefused(t *testing.T) {
 			}
 			if err := json.Unmarshal([]byte(out), &parsed); err != nil || strings.TrimSpace(parsed.HookSpecificOutput.Reason) == "" {
 				t.Errorf("no refusal reason in output (err %v):\n%s", err, all)
+			}
+			if !strings.Contains(strings.ToLower(parsed.HookSpecificOutput.Reason), strings.ToLower(form)) {
+				t.Errorf("reason does not name %q:\n%s", form, parsed.HookSpecificOutput.Reason)
 			}
 		})
 	}
