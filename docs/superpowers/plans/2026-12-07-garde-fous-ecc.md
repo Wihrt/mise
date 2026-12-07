@@ -154,7 +154,7 @@ Contrôles et textes exacts (spec B4) :
 - Produces : `func Unicode(repo fs.FS, paths []string) []domain.Problem` — `paths` vides : parcours (`fs.WalkDir`) de `claude` et `docs` sans `.git` ; sinon ces fichiers seuls. Fichier binaire (octet nul dans les 8 premiers Ko) ignoré.
 - Produces : `func forbidden(prev, r rune, offset int) (name string, bad bool)`. Interdits : U+200B–U+200F (U+200D permis si `prev` ∈ U+2600–U+27BF ∪ U+1F000–U+1FAFF), U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF si `offset > 0`, U+E0000–U+E007F. Texte : `U+%04X <nom>` avec noms courts `ZERO WIDTH SPACE`, `ZWNJ`, `ZWJ`, `LRM`, `RLM`, `BIDI EMBEDDING/OVERRIDE`, `WORD JOINER/INVISIBLE`, `BIDI ISOLATE`, `BOM`, `TAG`.
 
-- [ ] **Step 1: tests** — `TestForbiddenTable` (chaque plage, bornes incluses et voisins exclus) ; `TestZWJAfterPictograph` ; `TestUnicodeColumnsAreRunes` (ligne `é​x‮` → deux `Problem`, colonnes 2 et 4) ; `TestUnicodeSkipsBinaryAndGit` ; `TestUnicodeExplicitPaths`.
+- [ ] **Step 1: tests** — `TestForbiddenTable` (chaque plage, bornes incluses et voisins exclus) ; `TestZWJAfterPictograph` ; `TestUnicodeColumnsAreRunes` (ligne `é` + U+200B + `x` + U+202E → deux `Problem`, colonnes 2 et 4) ; `TestUnicodeSkipsBinaryAndGit` ; `TestUnicodeExplicitPaths`.
 - [ ] **Step 2:** `go test ./internal/app/lint/` → FAIL.
 - [ ] **Step 3:** implémenter ; `go test ./...` → PASS.
 - [ ] **Step 4:** tâche + prek ; `mise run lint:unicode` sur ce dépôt → 0 (sinon corriger les fichiers, commit séparé).
