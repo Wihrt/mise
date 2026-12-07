@@ -10,9 +10,9 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
-// runLint runs `harness lint <claude> [--root <dir>]`: one line per problem, exit 1 when there is one.
+// runLint runs `harness lint <claude|unicode> [--root <dir>]`: one line per problem, exit 1 when there is one.
 func runLint(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "claude" {
+	if len(args) == 0 || args[0] != "claude" && args[0] != "unicode" {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -23,7 +23,11 @@ func runLint(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	return report(args[0], lint.Claude(os.DirFS(*root), hookNames), stdout)
+	repo := os.DirFS(*root)
+	if args[0] == "unicode" {
+		return report(args[0], lint.Unicode(repo, flags.Args()), stdout)
+	}
+	return report(args[0], lint.Claude(repo, hookNames), stdout)
 }
 
 // report prints the problems of a lint and returns its exit code.

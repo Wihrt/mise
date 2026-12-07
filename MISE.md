@@ -106,6 +106,14 @@ Shellcheck the mise task files, their libraries and the other shell scripts (the
 
 Spell-check the tree
 
+## `lint:unicode`
+
+- Depends: build:harness
+
+- **Usage:** `lint:unicode`
+
+Refuse invisible Unicode characters in claude/ and docs/
+
 ## `mutation`
 
 - Depends: mutation:*

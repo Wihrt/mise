@@ -40,6 +40,7 @@ func TestRunLintExitCodes(t *testing.T) {
 		"config.toml":          "[dotfiles]\n\"~/x\" = { source = \"ghost\" }\n",
 		"claude/settings.json": `{"hooks":{"PreToolUse":[{"hooks":[{"command":"~/.local/bin/harness hook nope"}]}]}}`,
 	})
+	zwsp := lintRoot(t, map[string]string{"docs/a.md": "a\u200bb\n", "docs/b.md": "ok\n"})
 	cases := []struct {
 		name       string
 		args       []string
@@ -51,6 +52,9 @@ func TestRunLintExitCodes(t *testing.T) {
 		{"clean", []string{"claude", "--root", clean}, 0, "", "", nil},
 		{"problems", []string{"claude", "--root", broken}, 1, "", "",
 			[]string{"lint:claude: config.toml: [dotfiles] source does not exist: ghost", "lint:claude: claude/settings.json: unknown hook: nope"}},
+		{"unicode problem", []string{"unicode", "--root", zwsp}, 1, "", "",
+			[]string{"lint:unicode: docs/a.md:1:2: U+200B ZERO WIDTH SPACE"}},
+		{"unicode explicit clean path", []string{"unicode", "--root", zwsp, "docs/b.md"}, 0, "", "", nil},
 		{"unknown subcommand", []string{"nope"}, 2, "", "usage:", nil},
 		{"no subcommand", nil, 2, "", "usage:", nil},
 		{"bad flag", []string{"claude", "--bogus"}, 2, "", "usage:", nil},
