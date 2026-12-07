@@ -77,4 +77,6 @@ The catalogue entry `helm` (detected by a `Chart.yaml`) requires these needs; ea
 | `architecture` | `lint:k8s` on every render: `helm lint --strict`, `kubeconform -strict`, `harness k8s pss --level restricted` (skill `k8s-restricted`) | a manifest leaves the Kubernetes schema, or a pod violates the `restricted` level |
 | `sast` | `trivy config` on the chart render | a Kubernetes configuration error known to trivy |
 
+`harness` is declared in the chart repo's `[tools]` as `"github:Wihrt/mise" = "0.1.0"` (published release; CI needs `MISE_GITHUB_TOKEN`, see `k8s-restricted`).
+
 `helm-schema` and `helm-docs` regenerate `values.schema.json` and the chart doc; their output is committed (`helm-render-diff-check`). The helm-unittest plugin is installed by `setup`, idempotently (see `k8s-restricted`).
