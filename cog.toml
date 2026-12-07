@@ -1,3 +1,4 @@
 # cocogitto: conventional commits. `cog verify` / `cog check` need no other setting.
+tag_prefix = "v"
 from_latest_tag = false
 ignore_merge_commits = true
