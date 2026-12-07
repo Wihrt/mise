@@ -17,6 +17,7 @@ func TestFrontmatter(t *testing.T) {
 		{"colon in value", "---\ndescription: writes `feat(x)`: more\n---\n", map[string]string{"description": "writes `feat(x)`: more"}, true},
 		{"double quotes", "---\ndescription: \"Prevent: x\"\n---\n", map[string]string{"description": "Prevent: x"}, true},
 		{"single quotes", "---\ndescription: 'x'\n---\n", map[string]string{"description": "x"}, true},
+		{"empty quotes", "---\ndescription: \"\"\n---\n", map[string]string{"description": ""}, true},
 		{"nested keys are not top level", "---\nhooks:\n  name: z\n---\n", map[string]string{"hooks": ""}, true},
 		{"no block", "# s\n", nil, false},
 		{"unclosed block", "---\nname: s\n", nil, false},
