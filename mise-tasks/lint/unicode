@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Refuse invisible Unicode characters in claude/ and docs/"
+#MISE depends=["build:harness"]
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/harness lint unicode --root . "$@"
