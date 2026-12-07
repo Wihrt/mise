@@ -113,7 +113,7 @@ func TestEntries(t *testing.T) {
 		"docker": {Transverse, "Dockerfile", []string{"vuln", "secrets", "acceptance"}, "docker-build-strategies", false, true,
 			[]Requirement{{Mise, "hadolint", ""}, {Mise, "trivy", ""}}},
 		"helm": {Transverse, "Chart.yaml", []string{"unit", "mutation", "architecture", "sast"}, "helm-chart-authoring", false, false,
-			[]Requirement{{Mise, "helm", ""}, {Mise, "kubeconform", ""}, {Mise, "trivy", ""}, {Mise, "helm-mutation-test", ""}, {Mise, "helm-schema", ""}, {Mise, "helm-docs", ""}, {Setup, "helm-unittest", "helm-unittest"}}},
+			[]Requirement{{Mise, "helm", ""}, {Mise, "kubeconform", ""}, {Mise, "trivy", ""}, {Mise, "helm-mutation-test", ""}, {Mise, "helm-schema", ""}, {Mise, "helm-docs", ""}, {MiseKey, "github:Wihrt/mise", ""}, {Setup, "helm-unittest", "helm-unittest"}}},
 	}
 	for _, tool := range All() {
 		w := want[tool.ID]

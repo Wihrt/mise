@@ -36,6 +36,7 @@ type Source string
 
 const (
 	Mise      Source = "mise"
+	MiseKey   Source = "mise-key"
 	Pyproject Source = "pyproject"
 	Setup     Source = "setup"
 	Tracked   Source = "tracked"
@@ -115,7 +116,7 @@ var tools = []Tool{
 		Detect: func(in Inputs) bool { return in.Named("Chart.yaml") },
 		Needs:  []string{"unit", "mutation", "architecture", "sast"},
 		Requires: join(mise("helm", "kubeconform", "trivy", "helm-mutation-test", "helm-schema", "helm-docs"),
-			[]Requirement{{Source: Setup, Name: "helm-unittest", Install: "helm-unittest"}}),
+			[]Requirement{{Source: MiseKey, Name: "github:Wihrt/mise"}, {Source: Setup, Name: "helm-unittest", Install: "helm-unittest"}}),
 		Skill: "helm-chart-authoring",
 	},
 }
