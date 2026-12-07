@@ -19,7 +19,7 @@ for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
   arch="${platform#*/}"
   rm -f "$tmp/harness"
   GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -C harness -trimpath \
-    -ldflags "-X main.version=${version}" -o "$tmp/harness" ./cmd/harness
+    -ldflags "-s -w -X main.version=${version}" -o "$tmp/harness" ./cmd/harness
   tar -czf "dist/harness_${version#v}_${os}_${arch}.tar.gz" -C "$tmp" harness
 done
 
