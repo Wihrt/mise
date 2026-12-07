@@ -25,7 +25,7 @@ Idée reprise d'Everything Claude Code (`affaan-m/ecc`, agents `refactor-cleaner
 
 ## Anti-objectifs
 
-- Une passe qui change un comportement. Les tests d'acceptation sont la garantie : une passe qui les modifie ne prouve plus rien.
+- Une passe qui change un comportement. Les tests d'acceptation sont la garantie : une passe qui les modifie elle-même ne prouve plus rien. Les contester est permis (voir « Contester un test d'acceptation ») ; les réécrire en douce, non.
 - Une MR de refactor illisible parce que trop grosse.
 - Un refactor mêlé au commit `feat` d'une tâche, qui brouille la relecture.
 - Une passe qui « améliore » un cas hypothétique (règle existante « Pas de cas aux limites hypothétiques »).
@@ -45,10 +45,20 @@ Choix de l'utilisateur : 1, plafond de la passe 2 fixé à « tout le dépôt, p
 - `model: sonnet` ; outils `Read, Grep, Glob, Edit, Write, Bash`.
 - Brief reçu : le mode (`task`, `stack`, `standalone`), le périmètre (liste de fichiers, ou `repo`), le plafond (aucun en mode `task`, 10 sinon), la sortie de `harness gate deadcode`.
 - Ce qu'il cherche, dans cet ordre de priorité : code mort signalé par la porte ; doublons (code et tests unitaires) ; simplifications (fonction trop longue, imbrication, nommage, couche franchie — il suit le skill hexagonal du langage) ; tests unitaires (doublons, helpers communs, lisibilité).
-- Il ne change aucun comportement, ne touche à aucun test d'acceptation ni à aucun fichier `COVERAGE.md`/`DEADCODE.md`, ne crée aucune fonctionnalité.
+- Il ne change aucun comportement, ne modifie aucun test d'acceptation ni aucun fichier `COVERAGE.md`/`DEADCODE.md`, ne crée aucune fonctionnalité.
+- Il peut contester un test d'acceptation ou son critère (voir ci-dessous) : test redondant avec un autre, critère trop couplé à l'implémentation, critère qu'un critère plus simple couvre, `Alors` qui vérifie plus que sa promesse.
 - Il travaille par lots : un lot = un constat, `mise run check` vert avant et après ; un lot qui ne passe plus est annulé (`git checkout`), noté `SKIPPED`.
 - Il committe `refactor(<slug>)` (mode `task`) ou `refactor: <résumé>` (modes `stack`, `standalone`), un commit par lot.
-- Réponse : `REFACTORED <sha du dernier commit>` ou `NOTHING`, puis une ligne par constat : `DONE <type> <fichier>: <ce qui a changé>`, `SKIPPED <type> <fichier>: <pourquoi>`, `DEFERRED <type> <fichier>: <constat au-delà du plafond>`. Les `DEFERRED` alimentent la passe suivante.
+- Réponse : `REFACTORED <sha du dernier commit>` ou `NOTHING`, puis une ligne par constat : `DONE <type> <fichier>: <ce qui a changé>`, `SKIPPED <type> <fichier>: <pourquoi>`, `DEFERRED <type> <fichier>: <constat au-delà du plafond>`, et `CRITERION-ISSUE <ID>: <raison> — proposé : <nouveau critère en Étant donné/Quand/Alors, ou « retrait »>`. Les `DEFERRED` alimentent la passe suivante. Une contestation compte dans le plafond.
+
+### Contester un test d'acceptation
+
+- Le `refactorer` ne touche jamais au fichier : il rend `CRITERION-ISSUE <ID>: <raison> — proposé : <critère>`, avec l'ID du critère que le test vérifie et la spec qui le porte (trouvée par l'ID).
+- L'orchestrateur tranche selon l'étape 5 existante de `stacked-tdd-mr` : refus (`Ruling:`), ou changement de critère (`Criterion change: <ID> <ancien> → <nouveau> — <pourquoi>`, commit `docs(spec)` de la spec qui porte le critère, puis l'acceptance-writer ajoute un NOUVEAU commit `test(<slug>): acceptance`). Un retrait de critère suit le même chemin (`<nouveau>` = « retiré »).
+- Le changement n'est accepté que s'il simplifie sans perdre de promesse : chaque clause `Alors` retirée doit être couverte par un autre critère cité, sinon refus.
+- Ces commits `docs(spec)` et `test(...)` sont hors de la plage vérifiée par `harness gate refactor` (ils suivent la passe), puis `mise run check` et les portes tournent comme pour une tâche.
+- En mode `standalone`, la MR porte alors aussi ces commits ; son corps liste les `Critères modifiés` comme une MR de tâche.
+- Chaque contestation, acceptée ou refusée, figure dans le rapport d'état final.
 
 ### Skill `refactor-pass` (`claude/skills/refactor-pass/SKILL.md`)
 
