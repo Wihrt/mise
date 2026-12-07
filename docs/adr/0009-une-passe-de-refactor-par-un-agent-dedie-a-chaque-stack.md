@@ -20,7 +20,7 @@ Options considérées :
 
 ## Décision
 
-Option 1. Toute tâche d'une stack passe par le `refactorer` (Sonnet) sur le code qu'elle touche ; toute stack se termine par une MR `refactor` sur tout le dépôt, plafonnée à 10 constats ; la même passe se lance seule hors stack. Le code mort est jugé par `deadcode` (Go) et `vulture` (Python), lus par le harnais, avec des exceptions justifiées sur le modèle de `COVERAGE.md`. `harness gate refactor` refuse toute passe qui contient un commit autre que `refactor`, touche un test d'acceptation ou un fichier d'exceptions. L'implementer garde son refactor structurel facultatif ; le `refactorer` passe après lui.
+Option 1. Toute tâche d'une stack passe par le `refactorer` (Sonnet) sur le code qu'elle touche ; toute stack se termine par une MR `refactor` sur tout le dépôt, plafonnée à 10 constats ; la même passe se lance seule hors stack. Le code mort est jugé par `deadcode` (Go) et `vulture` (Python), lus par le harnais, avec des exceptions justifiées sur le modèle de `COVERAGE.md`. `harness gate refactor` refuse toute passe qui contient un commit autre que `refactor`, touche un test d'acceptation ou un fichier d'exceptions. Le `refactorer` peut en revanche contester un test d'acceptation par `CRITERION-ISSUE` avec un critère proposé ; l'orchestrateur tranche et l'acceptance-writer réécrit, comme pour toute contestation. L'implementer garde son refactor structurel facultatif ; le `refactorer` passe après lui.
 
 ## Conséquences
 
