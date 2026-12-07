@@ -51,20 +51,15 @@ func archiveEntries(t *testing.T, path string) []string {
 
 func TestREL001_BuildProducesArchivesAndChecksums(t *testing.T) {
 	root := repoRoot(t)
-	dist := filepath.Join(root, "dist")
-	_ = os.RemoveAll(dist)
-	t.Cleanup(func() { _ = os.RemoveAll(dist) })
-	if err := os.MkdirAll(dist, 0o750); err != nil {
-		t.Fatal(err)
-	}
+	dist := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dist, "stray.txt"), []byte("stray"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(context.Background(), "mise", "run", "build:release", "v9.9.9")
+	cmd := exec.CommandContext(context.Background(), "mise", "run", "build:release", "v9.9.9", dist) //nolint:gosec // dist is a t.TempDir()
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("mise run build:release v9.9.9: %v\n%s", err, out)
+		t.Fatalf("mise run build:release v9.9.9 <dossier>: %v\n%s", err, out)
 	}
 
 	archives := []string{
@@ -85,7 +80,7 @@ func TestREL001_BuildProducesArchivesAndChecksums(t *testing.T) {
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Fatalf("dist/ = %v, want exactly %v", got, want)
+		t.Fatalf("dossier = %v, want exactly %v", got, want)
 	}
 
 	sum := exec.CommandContext(context.Background(), "sha256sum", "-c", "checksums.txt")
