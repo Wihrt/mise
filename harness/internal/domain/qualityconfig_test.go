@@ -8,7 +8,7 @@ func TestQualityConfigMatches(t *testing.T) {
 		".pre-commit-config.yaml", "mise.toml", ".mise.toml", ".gitlab-ci.yml", "renovate.json",
 		"renovate.json5", ".coveragerc", ".gremlins.yaml", "stack.toml", "mise.local.toml", ".renovaterc",
 		".renovaterc.json", "mise-tasks/lint/shellcheck", "mise-tasks/test/go", "mise-tasks/mutation",
-		"mise-tasks/mutation-go", ".github/workflows/ci.yml", ".gitlab/ci/build.yml",
+		"mise-tasks/mutation-go", "mise-tasks/mutation/go", ".github/workflows/ci.yml", ".gitlab/ci/build.yml",
 	} {
 		for _, p := range []string{f, "/home/u/repo/" + f, "/home/u/repo/.claude/worktrees/x/" + f, "svc/api/" + f} {
 			if !QualityConfig(p) {

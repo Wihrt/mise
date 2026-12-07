@@ -15,7 +15,7 @@ var (
 		"renovate.json", "renovate.json5", ".coveragerc", ".gremlins.yaml", "stack.toml",
 	}
 	// qualityDirs are the directories whose every file is a quality configuration.
-	qualityDirs = []string{"mise-tasks/lint/", "mise-tasks/test/", ".github/workflows/", ".gitlab/ci/"}
+	qualityDirs = []string{"mise-tasks/lint/", "mise-tasks/test/", "mise-tasks/mutation/", ".github/workflows/", ".gitlab/ci/"}
 )
 
 // QualityConfig reports whether a path is a lint, test, mutation, CI or Renovate configuration.
