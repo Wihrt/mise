@@ -116,6 +116,7 @@ L'entrée `helm` du catalogue (`harness/internal/domain/catalog/catalog.go:114-1
 - **Alors**
   - il se déclenche sur `push` vers `main` limité à `harness/**`
   - il calcule la version par `cog bump --auto --dry-run`, lance `mise run build:release` avec elle, pose un tag et crée la release avec `dist/*`
+  - quand cog ne donne aucune version, il ne construit ni ne publie, et finit en succès
   - il ne pousse aucun commit et ne pose aucun tag hors de `gh release create … --target`
   - sa permission `contents` est `write` et il porte un groupe `concurrency`
   - un job vérifie, après la release, que `mise exec github:Wihrt/mise@<version> -- harness version` affiche la version
