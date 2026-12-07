@@ -49,11 +49,19 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
+		var env []string
+		for _, a := range call.Assigns {
+			value := ""
+			if a.Value != nil {
+				value = text(printer, a.Value)
+			}
+			env = append(env, a.Name.Value+"="+value)
+		}
 		words := make([]string, 0, len(call.Args))
 		for _, w := range call.Args {
 			words = append(words, text(printer, w))
 		}
-		invs = append(invs, domain.Invocation{Words: words, Scope: strings.Join(scopes, "."), Stdin: fed[call]})
+		invs = append(invs, domain.Invocation{Words: words, Env: env, Scope: strings.Join(scopes, "."), Stdin: fed[call]})
 		return true
 	})
 	return invs

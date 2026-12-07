@@ -18,6 +18,9 @@ type Invocation struct {
 	// Via names the wrapper that made up the shell the words start with (`sudo -s`, `flock -c`) or that
 	// feeds them (`xargs`), after Unwrap; the reason of a refusal depends on it.
 	Via string
+	// Env are the NAME=value words that precede the program in the shell line itself
+	// (`SKIP=x git commit`); the parser reads them apart from Words.
+	Env []string
 }
 
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
@@ -28,6 +31,19 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 func (i Invocation) Unwrap() Invocation {
 	words, fed, via := peelFed(i.Words)
 	return Invocation{Words: words, Scope: i.Scope, Stdin: i.Stdin || fed, Via: via}
+}
+
+// Assignments are the NAME=value words that precede the program, those given to
+// `env` included, in order.
+func (i Invocation) Assignments() []string {
+	unwrapped := i.Unwrap().Words
+	found := slices.Clone(i.Env)
+	for _, w := range i.Words[:max(0, len(i.Words)-len(unwrapped))] {
+		if assignment.MatchString(w) {
+			found = append(found, w)
+		}
+	}
+	return found
 }
 
 // Name is the base name of the program (`/usr/bin/git` is `git`), or "" for an empty invocation.

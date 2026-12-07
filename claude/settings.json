@@ -89,6 +89,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "~/.local/bin/harness hook git-bypass-guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
             "command": "~/.local/bin/harness hook tooling-guard",
             "timeout": 60
           }

@@ -87,3 +87,25 @@ func TestFlagValuesLongNameTakesNoGluedForm(t *testing.T) {
 		t.Errorf("FlagValues = %q, want nil", got)
 	}
 }
+
+func TestAssignments(t *testing.T) {
+	tests := []struct {
+		name string
+		inv  Invocation
+		want []string
+	}{
+		{"before the program", words("FOO=1", "git", "x"), []string{"FOO=1"}},
+		{"given to env", words("env", "A=1", "B=2", "git"), []string{"A=1", "B=2"}},
+		{"given to sudo", words("sudo", "SKIP=x", "git"), []string{"SKIP=x"}},
+		{"from the shell line", Invocation{Words: []string{"env", "B=2", "git"}, Env: []string{"A=1"}}, []string{"A=1", "B=2"}},
+		{"none", words("git", "x"), nil},
+		{"an argument is not one", words("git", "commit", "-m", "A=1"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.inv.Assignments(); !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

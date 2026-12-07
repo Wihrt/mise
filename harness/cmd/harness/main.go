@@ -55,6 +55,8 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewRequireWorktree(parser, repo, repo)
 	case "never-merge":
 		return app.NewNeverMerge(parser, repo)
+	case "git-bypass-guard":
+		return app.NewGitBypassGuard(parser)
 	case "guard-subagent-model":
 		return app.NewSubagentModel(agentfile.NewDir(agents), getenv("CLAUDE_CODE_SUBAGENT_MODEL"))
 	case "search-hint":
