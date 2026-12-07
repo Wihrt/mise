@@ -26,16 +26,18 @@ jobs:
       - name: Next version
         id: bump
         run: |
-          if version=$(cog bump --auto --dry-run); then
+          version=$(cog bump --auto --dry-run)
+          if [[ "${version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "version=${version}" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::no commit requires a version bump, no release"
+            echo "version=" >> "$GITHUB_OUTPUT"
           fi
       - name: Build
         if: steps.bump.outputs.version != ''
         env:
           VERSION: ${{ steps.bump.outputs.version }}
-        run: mise run build:release "v${VERSION}"
+        run: mise run build:release "${VERSION}" dist
       - name: Publish
         if: steps.bump.outputs.version != ''
         env:
@@ -43,7 +45,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.bump.outputs.version }}
           SHA: ${{ github.sha }}
-        run: gh release create "v${VERSION}" dist/* --target "${SHA}" --generate-notes
+        run: gh release create "${VERSION}" dist/* --target "${SHA}" --generate-notes
 
   verify:
     needs: release
@@ -60,5 +62,5 @@ jobs:
           MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          out=$(mise exec github:Wihrt/mise@"${VERSION}" -- harness version)
-          test "${out}" = "v${VERSION}"
+          out=$(mise exec github:Wihrt/mise@"${VERSION#v}" -- harness version)
+          test "${out}" = "${VERSION}"
