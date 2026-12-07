@@ -9,6 +9,7 @@ const harnessKey = "github:Wihrt/mise"
 
 func TestREL005_ChartRepoWithoutHarnessFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "chart")
+	mutate(t, dir, func(dir string) { editMise(t, dir, "\""+harnessKey+"\" = \"0.1.0\"\n", "") })
 
 	code, out := tooling(t, dir)
 	if !hasLine(out, "MISSING", harnessKey) {
@@ -19,7 +20,6 @@ func TestREL005_ChartRepoWithoutHarnessFailsTheAudit(t *testing.T) {
 
 func TestREL006_DeclaredHarnessIsNoLongerRequested(t *testing.T) {
 	dir := tooledRepo(t, "chart")
-	withMiseTools(t, dir, "\""+harnessKey+"\" = \"0.1.0\"\n")
 
 	_, out := tooling(t, dir)
 	for _, l := range lines(out) {

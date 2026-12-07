@@ -389,7 +389,8 @@ const goMiseTools = "go = \"1.22.0\"\ngotestsum = \"1.12.0\"\ngolangci-lint = \"
 
 // helmMiseTools are the mise tools the helm entry requires.
 const helmMiseTools = "helm = \"3.16.0\"\nkubeconform = \"0.6.7\"\ntrivy = \"0.58.0\"\n" +
-	"helm-mutation-test = \"0.1.0\"\nhelm-schema = \"0.10.0\"\nhelm-docs = \"1.14.2\"\n"
+	"helm-mutation-test = \"0.1.0\"\nhelm-schema = \"0.10.0\"\nhelm-docs = \"1.14.2\"\n" +
+	"\"github:Wihrt/mise\" = \"0.1.0\"\n"
 
 // helmSetup is the setup task of a chart repository: it installs the helm-unittest plugin, idempotently.
 const helmSetup = "#!/usr/bin/env bash\n#MISE description=\"Install the environment\"\nset -euo pipefail\n" +
