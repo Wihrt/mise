@@ -41,10 +41,10 @@ Les dépôts de charts Helm doivent valider PSS restricted sur chaque rendu (`he
 
 ### Version
 
-- `cog bump --auto --dry-run` écrit la prochaine version sans `v` (`0.1.0`) ; le tag est `v` + cette version. Sans tag précédent, cog part de 0.0.0 : la première release est `v0.1.0` ; en 0.y.z, `--auto` ne passe jamais seul à 1.0.0 (documentation cocogitto, guide « bump »).
-- Le tag est créé par `gh release create v<version> --target <sha du commit déclencheur>` : tag et release naissent ensemble, aucun tag sans archives, aucun commit de version.
+- `cog.toml` porte `tag_prefix = "v"` : sans lui, cog 7.0.0 ne reconnaît pas le tag `v0.1.0` et propose `0.1.0` à chaque release (essai du 2026-12-07 dans un dépôt jetable). Avec lui, `cog bump --auto --dry-run` écrit la prochaine version avec son `v` (`v0.1.1`), qui est le nom du tag. Sans tag précédent, cog part de 0.0.0 : la première release est `v0.1.0` (essai sur l'historique de ce dépôt) ; en 0.y.z, `--auto` ne passe jamais seul à 1.0.0.
+- Le tag est créé par `gh release create <version> --target <sha du commit déclencheur>` : tag et release naissent ensemble, aucun tag sans archives, aucun commit de version.
 - cog compte tous les commits depuis le dernier tag, y compris hors de `harness/` ; seul le déclenchement est limité à `harness/**`. Accepté : la taille du saut de version peut venir d'un commit hors `harness/`.
-- Si cog ne trouve aucun commit qui fait monter la version (`chore`, `docs`… seulement), aucune release n'est faite.
+- Si cog ne trouve aucun commit qui fait monter la version (`chore`, `docs`… seulement), il écrit un message sur sa sortie standard et sort en 0 (essai du 2026-12-07) : le workflow ne retient la sortie que si elle a la forme `vX.Y.Z`, sinon aucune release n'est faite.
 - La version est injectée à la compilation : `-ldflags "-X main.version=vX.Y.Z"` ; sans injection (compilation du poste), `harness version` affiche `dev`.
 
 ### Construction
@@ -60,9 +60,9 @@ Compilation : `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=
 1. checkout avec l'historique complet et les tags ;
 2. `mise install` (outils déclarés par le dépôt) ;
 3. version par `cog bump --auto --dry-run` ; aucune : fin, succès ;
-4. `mise run build:release v<version> dist` ;
-5. `gh release create v<version> dist/* --target <sha> --generate-notes` ;
-6. vérification de consommation, dans un job suivant, sur une installation de mise sans la configuration du dépôt : `mise exec github:Wihrt/mise@<version> -- harness version` affiche `v<version>`.
+4. `mise run build:release <version> dist` ;
+5. `gh release create <version> dist/* --target <sha> --generate-notes` ;
+6. vérification de consommation, dans un job suivant, sur une installation de mise sans la configuration du dépôt : `mise exec github:Wihrt/mise@<version sans v> -- harness version` affiche `<version>`.
 `concurrency` : un groupe unique `release`, sans annulation, pour que deux merges rapprochés ne calculent pas la même version. Permissions : `contents: write` pour ce workflow seul (le défaut du dépôt est `read`). Jeton : `GITHUB_TOKEN` du workflow ; aucun ruleset ne vise les tags (`gh api repos/Wihrt/mise/rulesets` : seul `main`, cible `branch`, 2026-12-07).
 
 ### Consommation
@@ -118,3 +118,17 @@ La construction, le workflow, la configuration de cog et le texte des skills rel
 - **Alors**
   - aucune ligne ne nomme `github:Wihrt/mise`
 - **Frontière** : binaire `harness`
+
+### REL-007 — cog reconnaît le tag de la dernière release
+- **Étant donné** un dépôt git jetable qui porte le `cog.toml` de ce dépôt, avec un commit `feat: a` tagué `v0.1.0` puis un commit `fix: c`
+- **Quand** `cog bump --auto --dry-run` y est lancé
+- **Alors**
+  - la sortie standard est `v0.1.1` et le code de sortie 0
+- **Frontière** : `cog` déclaré par le dépôt, avec le `cog.toml` du dépôt
+
+### REL-008 — Sans commit qui fait monter la version, cog ne donne aucune version
+- **Étant donné** le même dépôt jetable, avec un commit `feat: a` tagué `v0.1.0` puis un commit `docs: b`
+- **Quand** `cog bump --auto --dry-run` y est lancé
+- **Alors**
+  - aucune ligne de la sortie standard n'a la forme `vX.Y.Z`, et le code de sortie est 0
+- **Frontière** : `cog` déclaré par le dépôt, avec le `cog.toml` du dépôt
