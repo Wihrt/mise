@@ -8,7 +8,7 @@ Build the harness binary the hook tests run
 
 - **Usage:** `build:release`
 
-Build the release archives of harness into dist/
+Build the release archives of harness into a folder
 
 ## `check`
 
