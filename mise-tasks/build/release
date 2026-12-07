@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #MISE description="Build the release archives of harness into a folder"
-#USAGE arg "<version>" help="Release tag, v<X.Y.Z>"
-#USAGE arg "<dir>" help="Output folder, emptied first"
+#USAGE arg "<version>" env="RELEASE_VERSION" help="Release tag, v<X.Y.Z>"
+#USAGE arg "<dir>" env="RELEASE_DIR" help="Output folder, emptied first"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
-version="${1:-}"
-dir="${2:-}"
+# shellcheck disable=SC2154 # usage_version and usage_dir are set by mise from the #USAGE lines above
+version="${usage_version:-}"
+dir="${usage_dir:-}"
 if [[ "$version" != v* || -z "$dir" ]]; then
   echo "usage: mise run build:release v<X.Y.Z> <dir>" >&2
   exit 2

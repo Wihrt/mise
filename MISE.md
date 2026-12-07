@@ -13,7 +13,11 @@ Build the release archives of harness into a folder
 
 ### Arguments
 - **`<version>`** — Release tag, v&lt;X.Y.Z>
+
+  **Environment Variable:** `RELEASE_VERSION`
 - **`<dir>`** — Output folder, emptied first
+
+  **Environment Variable:** `RELEASE_DIR`
 
 ## `check`
 
