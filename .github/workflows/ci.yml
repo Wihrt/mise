@@ -66,3 +66,8 @@ jobs:
         run: mise run build:release v0.0.0 dist
       - name: Verify the checksums
         run: cd dist && sha256sum -c checksums.txt
+      - name: Verify the injected version
+        run: |
+          tmp="$(mktemp -d)"
+          tar -xzf dist/harness_0.0.0_linux_amd64.tar.gz -C "$tmp" harness
+          test "$("$tmp/harness" version)" = "v0.0.0"
