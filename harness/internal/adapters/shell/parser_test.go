@@ -96,3 +96,10 @@ func TestParseStdin(t *testing.T) {
 		})
 	}
 }
+
+func TestParseEnv(t *testing.T) {
+	got := NewParser().Parse(`SKIP=a HUSKY="0 1" X= git push`)
+	if len(got) != 1 || !slices.Equal(got[0].Env, []string{"SKIP=a", "HUSKY=0 1", "X="}) || !slices.Equal(got[0].Words, []string{"git", "push"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
