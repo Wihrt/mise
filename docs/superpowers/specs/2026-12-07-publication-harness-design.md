@@ -84,7 +84,11 @@ L'entrée `helm` du catalogue (`harness/internal/domain/catalog/catalog.go:114-1
 ### Précisions (choix de l'orchestrateur, issus de la relecture du constructeur)
 
 - Le binaire du poste (`tasks/bootstrap:91`) reste compilé sans version et affiche `dev`.
-- La construction est éprouvée à chaque merge request par le test d'acceptation de REL-001 (`mise run test`), pas seulement au premier merge.
+- La construction est éprouvée à chaque merge request par un job de `ci.yml` : `mise run build:release v0.0.0 dist` puis `sha256sum -c checksums.txt` dans `dist/`, sans rien publier.
+
+### Preuve de la publication (décision de l'utilisateur, 2026-12-07)
+
+La construction, le workflow, la configuration de cog et le texte des skills relèvent de la CI et du dépôt, pas du binaire : ils n'ont pas de critère d'acceptation. Leur preuve est la CI elle-même : le job de construction de chaque merge request, `lint:ci` (actionlint, zizmor) sur le workflow, et le job de vérification qui installe chaque release publiée par mise. Les critères ne portent que sur `harness`.
 
 ## Laissé au constructeur
 
@@ -93,42 +97,12 @@ L'entrée `helm` du catalogue (`harness/internal/domain/catalog/catalog.go:114-1
 
 ## Critères d'acceptation
 
-### REL-001 — La construction produit une archive par plateforme et leurs sommes
-- **Étant donné** ce dépôt et un dossier de sortie hors du dépôt, contenant déjà un fichier étranger
-- **Quand** `mise run build:release v9.9.9 <dossier>` est lancé
-- **Alors**
-  - le dossier contient exactement `harness_9.9.9_linux_amd64.tar.gz`, `harness_9.9.9_linux_arm64.tar.gz`, `harness_9.9.9_darwin_amd64.tar.gz`, `harness_9.9.9_darwin_arm64.tar.gz` et `checksums.txt`
-  - `sha256sum -c checksums.txt`, lancé dans le dossier, réussit pour les quatre archives
-  - chaque archive contient un seul fichier, `harness`
-  - le `harness` de l'archive linux/amd64, lancé avec `version`, affiche `v9.9.9`
-- **Frontière** : tâche mise `build:release`
-
 ### REL-002 — Un binaire compilé sans version se dit `dev`
 - **Étant donné** le binaire `harness` compilé sans `-X main.version`
 - **Quand** `harness version` est lancé
 - **Alors**
   - la sortie est `dev` et le code de sortie 0
 - **Frontière** : binaire `harness`
-
-### REL-003 — Le workflow de release est branché
-- **Étant donné** `.github/workflows/release.yml`
-- **Quand** on le lit
-- **Alors**
-  - il se déclenche sur `push` vers `main` limité à `harness/**`
-  - il calcule la version par `cog bump --auto --dry-run`, lance `mise run build:release` avec elle, pose un tag et crée la release avec `dist/*`
-  - quand cog ne donne aucune version, il ne construit ni ne publie, et finit en succès
-  - il ne pousse aucun commit et ne pose aucun tag hors de `gh release create … --target`
-  - sa permission `contents` est `write` et il porte un groupe `concurrency`
-  - un job vérifie, après la release, que `mise exec github:Wihrt/mise@<version> -- harness version` affiche la version
-- **Frontière** : fichier de workflow
-
-### REL-004 — Les skills disent comment déclarer harness
-- **Étant donné** `claude/skills/k8s-restricted/SKILL.md` et `claude/skills/helm-chart-authoring/SKILL.md`
-- **Quand** on les lit
-- **Alors**
-  - chacune contient la déclaration `"github:Wihrt/mise" = "X.Y.Z"` (version en exemple)
-  - `k8s-restricted` nomme `MISE_GITHUB_TOKEN` pour la CI
-- **Frontière** : fichiers de skill
 
 ### REL-005 — Un dépôt de charts sans harness déclaré échoue à l'audit
 - **Étant donné** un dépôt de test avec un `Chart.yaml` et un outillage complet hormis `harness`
