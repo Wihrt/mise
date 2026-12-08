@@ -7,10 +7,11 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
-// Auditor judges the tooling of a repository.
+// Auditor judges the tooling of the snapshot of a repository.
 type Auditor interface {
-	// Audit says whether the repository passes, and the MISSING lines when it does not.
-	Audit(repo string) (pass bool, missing []string, err error)
+	// Audit says whether the snapshot of the repository root, held in dir, passes, and the MISSING lines
+	// when it does not. The snapshot is trusted by mise if and only if root is.
+	Audit(root, dir string) (pass bool, missing []string, err error)
 }
 
 // Toplevel finds the repository a directory belongs to.
@@ -82,7 +83,7 @@ func (g *ToolingGuard) audit(root string) audit {
 		return audit{missing: []string{"ERROR: " + err.Error()}}
 	}
 	defer release()
-	pass, missing, err := g.auditor.Audit(dir)
+	pass, missing, err := g.auditor.Audit(root, dir)
 	if err != nil {
 		return audit{missing: []string{"ERROR: " + strings.ReplaceAll(err.Error(), dir, root)}}
 	}

@@ -17,7 +17,18 @@ import (
 
 // newAudit builds the tooling audit; its report goes to out.
 func newAudit(out io.Writer) *tooling.Audit {
-	return tooling.New(stacktoml.New(), repofiles.New(), mise.NewReader(), prek.New(), manifests.New(), out)
+	return newAuditOver(mise.NewReader(), out)
+}
+
+func newAuditOver(reader *mise.Reader, out io.Writer) *tooling.Audit {
+	return tooling.New(stacktoml.New(), repofiles.New(), reader, prek.New(), manifests.New(), out)
+}
+
+// snapshotAuditor audits the snapshot of a repository with a mise that trusts it if it trusts the repository.
+type snapshotAuditor struct{}
+
+func (snapshotAuditor) Audit(root, dir string) (bool, []string, error) {
+	return tooling.NewAuditor(newAuditOver(mise.NewReader().ForSnapshot(root, dir), nil)).Audit(dir)
 }
 
 // toolingStatus runs the SessionStart hook: the audit of the repository of the

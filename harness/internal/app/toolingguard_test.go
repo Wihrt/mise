@@ -34,12 +34,14 @@ type fakeAuditor struct {
 	pass    map[string]bool
 	missing []string
 	err     error
-	asked   []string
+	asked   []string // the snapshot directories audited
+	roots   []string // the repositories they are the snapshot of
 }
 
-func (f *fakeAuditor) Audit(repo string) (bool, []string, error) {
-	f.asked = append(f.asked, repo)
-	return f.pass[repo], f.missing, f.err
+func (f *fakeAuditor) Audit(root, dir string) (bool, []string, error) {
+	f.roots = append(f.roots, root)
+	f.asked = append(f.asked, dir)
+	return f.pass[dir], f.missing, f.err
 }
 
 // fakeIndex snapshots a repository to the directory snaps names, the repository itself by default.
@@ -323,6 +325,9 @@ func TestToolingGuardAuditsTheSnapshot(t *testing.T) {
 	}
 	if !reflect.DeepEqual(auditor.asked, []string{"/snap"}) {
 		t.Errorf("audited %v, want [/snap]", auditor.asked)
+	}
+	if !reflect.DeepEqual(auditor.roots, []string{"/repo"}) {
+		t.Errorf("snapshot of %v, want [/repo]", auditor.roots)
 	}
 }
 
