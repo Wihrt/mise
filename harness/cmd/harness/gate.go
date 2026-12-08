@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -154,18 +153,10 @@ func localDir(getenv func(string) string) string {
 	return getenv("HOME") + "/.claude/local"
 }
 
-// proofVerifier adapts the check verifier to the gate: the lines it prints, but its own
-// verdict and the proof line, are the reasons.
+// proofVerifier adapts the check verifier to the gate: its reasons, joined.
 type proofVerifier struct{}
 
 func (proofVerifier) Verify(repo string) (bool, string) {
-	var buf bytes.Buffer
-	code := check.NewVerifier(git.NewRunner(), fsys.New(), &buf).Verify(repo, "")
-	var reasons []string
-	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
-		if line != "PASS" && line != "FAIL" && !strings.HasPrefix(line, "check: ") {
-			reasons = append(reasons, line)
-		}
-	}
-	return code == 0, strings.Join(reasons, "; ")
+	r := check.NewVerifier(git.NewRunner(), fsys.New(), io.Discard).Judge(repo, "")
+	return r.OK(), strings.Join(r.Reasons, "; ")
 }

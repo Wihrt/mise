@@ -129,18 +129,27 @@ func NewVerifier(g Git, f Files, out io.Writer) *Verifier {
 	return &Verifier{git: g, files: f, out: out}
 }
 
-// Verify prints PASS (exit 0) or the reasons then FAIL (exit 1), or ERROR then FAIL (exit 2) for a proof
-// that cannot be read. An empty wantBase does not judge the mutation base.
-func (v *Verifier) Verify(repo, wantBase string) int {
+// Result is the verdict on a proof: Code is 0 when it holds, 1 when it does not, 2 when it cannot be read.
+// Line is the last line of the checked run, set once the proof was read.
+type Result struct {
+	Code    int
+	Reasons []string
+	Line    string
+	Read    bool
+}
+
+// OK says whether the proof holds.
+func (r Result) OK() bool { return r.Code == 0 }
+
+// Judge reads the proof of repo and judges it. An empty wantBase does not judge the mutation base.
+func (v *Verifier) Judge(repo, wantBase string) Result {
 	repo, err := toplevel(v.git, repo)
 	if err != nil {
-		_, _ = fmt.Fprintf(v.out, "ERROR: %v\nFAIL\n", err)
-		return 2
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %v", err)}}
 	}
 	path := filepath.Join(repo, proofFile)
 	if !v.files.IsFile(path) {
-		_, _ = fmt.Fprintf(v.out, "MISSING %s\nFAIL\n", proofFile)
-		return 1
+		return Result{Code: 1, Reasons: []string{"MISSING " + proofFile}}
 	}
 	text, err := v.files.Read(path)
 	var p proof.Proof
@@ -148,16 +157,28 @@ func (v *Verifier) Verify(repo, wantBase string) int {
 		p, err = proof.Parse(text)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(v.out, "ERROR: %s: %v\nFAIL\n", proofFile, err)
-		return 2
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %s: %v", proofFile, err)}}
 	}
 	head, dirty, _ := state(v.git, repo)
 	verdict := proof.Judge(p, head, dirty == 0, wantBase)
-	_, _ = fmt.Fprintf(v.out, "check: %s\n", p.LastLine)
-	if verdict.Pass() {
+	code := 0
+	if !verdict.Pass() {
+		code = 1
+	}
+	return Result{Code: code, Reasons: verdict.Reasons, Line: p.LastLine, Read: true}
+}
+
+// Verify prints PASS (exit 0) or the reasons then FAIL (exit 1), or ERROR then FAIL (exit 2) for a proof
+// that cannot be read. An empty wantBase does not judge the mutation base.
+func (v *Verifier) Verify(repo, wantBase string) int {
+	r := v.Judge(repo, wantBase)
+	if r.Read {
+		_, _ = fmt.Fprintf(v.out, "check: %s\n", r.Line)
+	}
+	if r.OK() {
 		_, _ = fmt.Fprintln(v.out, "PASS")
 		return 0
 	}
-	_, _ = fmt.Fprintf(v.out, "%s\nFAIL\n", strings.Join(verdict.Reasons, "\n"))
-	return 1
+	_, _ = fmt.Fprintf(v.out, "%s\nFAIL\n", strings.Join(r.Reasons, "\n"))
+	return r.Code
 }
