@@ -69,3 +69,25 @@ func TestRunLocalStack(t *testing.T) {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
 }
+
+func TestParseMutation(t *testing.T) {
+	o, err := parseMutation([]string{"--report", "r.json", "--base", "main", "--repo", "/r"})
+	if err != nil || o.Report != "r.json" || o.Base != "main" || o.Repo != "/r" {
+		t.Errorf("got %+v %v", o, err)
+	}
+	if o, _ := parseMutation([]string{"--report", "r.json"}); o.Repo != "." || o.Base != "" {
+		t.Errorf("defaults: %+v", o)
+	}
+	for _, args := range [][]string{{}, {"--report", "r", "extra"}, {"--bogus"}} {
+		if _, err := parseMutation(args); err == nil {
+			t.Errorf("%v: want an error", args)
+		}
+	}
+}
+
+func TestRunGateMutationUsageError(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runGate([]string{"mutation"}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "--report is required") {
+		t.Errorf("code %d, stderr %q", code, errOut.String())
+	}
+}
