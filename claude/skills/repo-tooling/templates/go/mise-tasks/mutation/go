@@ -4,11 +4,12 @@ set -euo pipefail
 # A Go module not at the repo root: add `#MISE dir="{{config_root}}/<module>"` above.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
 mkdir -p .tdd
+# gremlins exits 19 when no mutant was killed or lived (only timed out, errored or not viable): the report is written, harness gate mutation judges.
 if [ "${MUTATION_FULL:-}" = 1 ]; then
-  gremlins unleash --cross-package --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json
+  gremlins unleash --cross-package --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json || [ $? -eq 19 ]
 else
   [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
-  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
+  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$MUTATION_BASE" -o .tdd/mutation-go.json || [ $? -eq 19 ]
 fi
 if [ "${MUTATION_FULL:-}" = 1 ]; then
   harness gate mutation --report .tdd/mutation-go.json
