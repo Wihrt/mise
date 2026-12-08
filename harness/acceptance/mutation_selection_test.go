@@ -10,7 +10,7 @@ import (
 // Slug gremlins-080: GRM-004. Same fixture as PMU-005: a spy gremlins records its arguments
 // then runs the real one.
 
-func TestGRM004_TemplateCallsGremlinsWithTestSelection(t *testing.T) {
+func TestGRM004_TemplateCallsGremlinsCrossPackageWithoutTestSelection(t *testing.T) {
 	spy := t.TempDir()
 	argsFile := filepath.Join(spy, "args")
 	script := "#!/usr/bin/env bash\n" +
@@ -58,10 +58,11 @@ func TestGRM004_TemplateCallsGremlinsWithTestSelection(t *testing.T) {
 	if unleash == "" {
 		t.Fatalf("no gremlins unleash call in %q", got)
 	}
-	for _, flag := range []string{"--test-selection", "--cross-package"} {
-		if !strings.Contains(unleash, flag) {
-			t.Errorf("gremlins unleash arguments %q lack %s", unleash, flag)
-		}
+	if !strings.Contains(unleash, "--cross-package") {
+		t.Errorf("gremlins unleash arguments %q lack --cross-package", unleash)
+	}
+	if strings.Contains(unleash, "--test-selection") {
+		t.Errorf("gremlins unleash arguments %q contain --test-selection", unleash)
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	if last := strings.TrimSpace(lines[len(lines)-1]); last != "PASS" && last != "FAIL" {
