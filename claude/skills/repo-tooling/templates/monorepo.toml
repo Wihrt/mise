@@ -3,7 +3,7 @@
 # stay the files of templates/mise-tasks/.
 # Each service keeps its own mise.toml (its [tools], its tasks, a `check`); the root aggregates them.
 # The root takes the [tools] and [env] of the mutation common part (a copy of templates/mutation/mise.toml), not the services.
-# Each service also pins prek in its [tools] and has its own .pre-commit-config.yaml (from pre-commit-config.service.yaml).
+# The root pins prek too (its setup task installs the hooks); each service also pins prek in its [tools] and has its own .pre-commit-config.yaml (from pre-commit-config.service.yaml).
 # Each service keeps its [tasks.mutation] (from templates/mutation/mise.toml) and the check of templates/mise.toml (setup, lint, test, mutation).
 
 monorepo_root = true
@@ -13,6 +13,7 @@ config_roots = ["<service>"]
 
 [tools]
 jq = "1.8.2"
+prek = "0.6.1"
 
 [env]
 MUTATION_BASE = "{{ get_env(name='MUTATION_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
