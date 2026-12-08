@@ -7,13 +7,17 @@ import "fmt"
 // An ERRORED or TIMED OUT mutant is one on a changed line, and anywhere without a base.
 func Judge(r Report, changed map[string]map[int]bool, withBase bool) (findings []string, pass bool) {
 	for _, m := range r.Mutants {
-		if (m.Status == "ERRORED" || m.Status == "TIMED OUT") && (!withBase || changed[m.File][m.Line]) {
+		switch m.Status {
+		case "ERRORED", "TIMED OUT":
+			if !withBase || changed[m.File][m.Line] {
+				findings = append(findings, fmt.Sprintf("%s %s:%d %s", m.Status, m.File, m.Line, m.Type))
+			}
+		case "LIVED", "NOT COVERED":
 			findings = append(findings, fmt.Sprintf("%s %s:%d %s", m.Status, m.File, m.Line, m.Type))
-		}
-		if m.Status == "LIVED" || m.Status == "NOT COVERED" {
-			findings = append(findings, fmt.Sprintf("%s %s:%d %s", m.Status, m.File, m.Line, m.Type))
-		} else if m.Status == "SKIPPED" && withBase && changed[m.File][m.Line] {
-			findings = append(findings, fmt.Sprintf("SKIPPED ON CHANGED LINE %s:%d %s", m.File, m.Line, m.Type))
+		case "SKIPPED":
+			if withBase && changed[m.File][m.Line] {
+				findings = append(findings, fmt.Sprintf("SKIPPED ON CHANGED LINE %s:%d %s", m.File, m.Line, m.Type))
+			}
 		}
 	}
 	return findings, len(findings) == 0
