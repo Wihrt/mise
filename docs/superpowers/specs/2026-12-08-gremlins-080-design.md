@@ -71,12 +71,15 @@ C'est la cause prouvée du rouge de #180 (`TestMNR004_CheckedResultsSucceed`) : 
 
 ```mermaid
 flowchart LR
-  n1["internal/domain/mutation"]
+  n1["internal/app/gate"]
+  n2["internal/domain/mutation"]
+  n1 --> n2
 ```
-
 ```mermaid
 classDiagram
-  class n1["internal/domain/mutation.Report"]
+  class n1["internal/domain/mutation.Mutant"]
+  class n2["internal/domain/mutation.Report"]
+  n2 --> n1
 ```
 
 ## Critères d'acceptation
