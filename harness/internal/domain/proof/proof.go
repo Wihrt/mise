@@ -39,12 +39,7 @@ func Encode(p Proof) string {
 }
 
 // Short is the abbreviated form of a commit SHA.
-func Short(sha string) string {
-	if len(sha) < 7 {
-		return sha
-	}
-	return sha[:7]
-}
+func Short(sha string) string { return sha[:min(len(sha), 7)] }
 
 // Judge says whether the proof holds for the commit head and a tree that is clean or not.
 // An empty wantBase leaves the mutation base unjudged.
