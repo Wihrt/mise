@@ -28,7 +28,7 @@ func runMutation(g Git, files fakeFiles, o MutationOptions) (int, string) {
 
 func TestMutationReportsCountersAndFindings(t *testing.T) {
 	code, out := runMutation(&diffGit{}, fakeFiles{"r.json": livedReport}, MutationOptions{Report: "r.json"})
-	want := "LIVED a.go:3 T\nMUTANTS killed=4 lived=1 not_covered=0 timed_out=1 not_viable=2 skipped=1\nFAIL\n"
+	want := "LIVED a.go:3 T\nTIMED OUT a.go:6 T\nMUTANTS killed=4 lived=1 not_covered=0 timed_out=1 errored=0 not_viable=2 skipped=1\nFAIL\n"
 	if code != 1 || out != want {
 		t.Errorf("code %d out %q", code, out)
 	}
@@ -36,7 +36,7 @@ func TestMutationReportsCountersAndFindings(t *testing.T) {
 
 func TestMutationPassesOnCleanReport(t *testing.T) {
 	code, out := runMutation(&diffGit{}, fakeFiles{"r.json": `{"files":null}`}, MutationOptions{Report: "r.json"})
-	if code != 0 || out != "MUTANTS killed=0 lived=0 not_covered=0 timed_out=0 not_viable=0 skipped=0\nPASS\n" {
+	if code != 0 || out != "MUTANTS killed=0 lived=0 not_covered=0 timed_out=0 errored=0 not_viable=0 skipped=0\nPASS\n" {
 		t.Errorf("code %d out %q", code, out)
 	}
 }

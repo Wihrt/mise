@@ -57,15 +57,15 @@ func TestVerdictEmptyReport(t *testing.T) {
 
 func TestParseReport(t *testing.T) {
 	r, err := ParseReport([]byte(`{"files":[{"file_name":"a.go","mutations":[` +
-		`{"type":"T","status":"TIMED OUT","line":4,"column":1},{"type":"U","status":"SKIPPED","line":5,"column":1},` +
+		`{"type":"T","status":"TIMED OUT","line":4,"column":1},{"type":"E","status":"ERRORED","line":3,"column":1},{"type":"U","status":"SKIPPED","line":5,"column":1},` +
 		`{"type":"U","status":"SKIPPED","line":6,"column":1}]}],` +
 		`"mutants_killed":1,"mutants_lived":2,"mutants_not_covered":3,"mutants_not_viable":4}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Report{
-		Mutants: []Mutant{{"a.go", 4, "T", "TIMED OUT"}, {"a.go", 5, "U", "SKIPPED"}, {"a.go", 6, "U", "SKIPPED"}},
-		Killed:  1, Lived: 2, NotCovered: 3, NotViable: 4, TimedOut: 1, Skipped: 2,
+		Mutants: []Mutant{{"a.go", 4, "T", "TIMED OUT"}, {"a.go", 3, "E", "ERRORED"}, {"a.go", 5, "U", "SKIPPED"}, {"a.go", 6, "U", "SKIPPED"}},
+		Killed:  1, Lived: 2, NotCovered: 3, NotViable: 4, TimedOut: 1, Errored: 1, Skipped: 2,
 	}
 	if !reflect.DeepEqual(r, want) {
 		t.Errorf("got %+v want %+v", r, want)
@@ -105,5 +105,23 @@ func TestChangedLinesIgnoresTests(t *testing.T) {
 	got := ChangedLines(diff)
 	if _, ok := got["pkg/a_test.go"]; ok || !got["pkg/a.go"][4] {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestJudgeErroredAndTimedOut(t *testing.T) {
+	changed := map[string]map[int]bool{"pkg/a.go": {12: true}}
+	for _, status := range []string{"ERRORED", "TIMED OUT"} {
+		on := Report{Mutants: []Mutant{{File: "pkg/a.go", Line: 12, Type: "T", Status: status}}}
+		off := Report{Mutants: []Mutant{{File: "pkg/a.go", Line: 40, Type: "T", Status: status}}}
+		want := []string{status + " pkg/a.go:12 T"}
+		if f, pass := Judge(on, changed, true); pass || !reflect.DeepEqual(f, want) {
+			t.Errorf("%s changed with base: %v %v", status, f, pass)
+		}
+		if f, pass := Judge(off, changed, true); !pass || len(f) != 0 {
+			t.Errorf("%s unchanged with base: %v %v", status, f, pass)
+		}
+		if f, pass := Judge(off, nil, false); pass || !reflect.DeepEqual(f, []string{status + " pkg/a.go:40 T"}) {
+			t.Errorf("%s without base: %v %v", status, f, pass)
+		}
 	}
 }
