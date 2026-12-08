@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
@@ -345,5 +346,23 @@ func TestMergeStackFailsWhenTheDefaultBranchIsUnknown(t *testing.T) {
 	out, ok, cleaner := runStackCleaning(forge, history, MergeOptions{Top: "c"}, &fakeCleaner{})
 	if ok || len(cleaner.asked) != 0 || !strings.HasSuffix(out, "FAIL stack merged, cleanup incomplete: no forge\n") {
 		t.Fatalf("ok=%v asked=%v\n%s", ok, cleaner.asked, out)
+	}
+}
+
+func TestMergeStackOnAMergedStackMergesNothing(t *testing.T) {
+	forge, history := threeHigh()
+	forge.prs[3].MergedAt = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	out, ok := runStack(forge, history, MergeOptions{Top: "c"})
+	if !ok {
+		t.Fatalf("want a pass:\n%s", out)
+	}
+	if !strings.Contains(out, "ALREADY MERGED #3") {
+		t.Errorf("want ALREADY MERGED #3:\n%s", out)
+	}
+	if !strings.HasSuffix(out, "PASS nothing to merge\n") {
+		t.Errorf("want to end on PASS nothing to merge:\n%s", out)
+	}
+	if strings.Contains(out, "STACK") {
+		t.Errorf("want no stack described:\n%s", out)
 	}
 }
