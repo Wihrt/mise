@@ -149,7 +149,7 @@ func (v *Verifier) Judge(repo, wantBase string) Result {
 	}
 	path := filepath.Join(repo, proofFile)
 	if !v.files.IsFile(path) {
-		return Result{Code: 1, Reasons: []string{"MISSING " + proofFile}}
+		return Result{Code: 1, Reasons: []string{fmt.Sprintf("MISSING %s", proofFile)}}
 	}
 	text, err := v.files.Read(path)
 	var p proof.Proof
