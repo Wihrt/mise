@@ -32,3 +32,40 @@ func TestFindingsIgnoreUntrackedFiles(t *testing.T) {
 		t.Errorf("output %q: want the tracked file judged, the untracked one ignored", got)
 	}
 }
+
+type stubVerifier struct {
+	ok      bool
+	reasons string
+}
+
+func (v stubVerifier) Verify(string) (bool, string) { return v.ok, v.reasons }
+
+type neverTask struct{ t *testing.T }
+
+func (n neverTask) Run(string, string, int) (TaskResult, error) {
+	n.t.Error("the task ran")
+	return TaskResult{}, nil
+}
+
+func TestReuseCheckReadsTheExistingReportWithoutRunningTheTask(t *testing.T) {
+	files := fakeFiles{"/r/app/a.py": "x = 1\n", "/r/py.lcov": "SF:app/a.py\nDA:1,0\nend_of_record\n"}
+	var out bytes.Buffer
+	code := New(trackedGit{listed: "app/a.py\n"}, files, neverTask{t}, &out).WithVerifier(stubVerifier{ok: true}).
+		Run(Options{Task: "test", Repo: "/r", Coverage: []string{"py.lcov"}, ReuseCheck: true})
+	got := out.String()
+	if code != 1 || !strings.Contains(got, "UNCOVERED app/a.py:1-1") {
+		t.Errorf("exit %d, output %q: want the existing report judged", code, got)
+	}
+	if !files.IsFile("/r/py.lcov") {
+		t.Error("the existing report was removed")
+	}
+}
+
+func TestReuseCheckRefusesAnInvalidProof(t *testing.T) {
+	var out bytes.Buffer
+	code := New(trackedGit{}, fakeFiles{}, neverTask{t}, &out).WithVerifier(stubVerifier{reasons: "stale"}).
+		Run(Options{Task: "test", Repo: "/r", Coverage: []string{"py.lcov"}, ReuseCheck: true})
+	if want := "ERROR: no valid check proof: stale\nFAIL\n"; code != 2 || out.String() != want {
+		t.Errorf("exit %d, output %q, want 2 and %q", code, out.String(), want)
+	}
+}

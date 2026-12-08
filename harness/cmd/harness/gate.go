@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/mise"
+	"github.com/Wihrt/mise/harness/internal/app/check"
 	"github.com/Wihrt/mise/harness/internal/app/gate"
 	"github.com/Wihrt/mise/harness/internal/app/local"
 )
@@ -17,7 +19,7 @@ import (
 var gateUsage = strings.Join([]string{
 	"usage:",
 	"  harness gate mutation --report REPORT [--base REV] [--repo DIR]",
-	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS]",
+	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
 
@@ -46,6 +48,7 @@ func parseGate(args []string) (gate.Options, error) {
 	fs.StringVar(&o.Repo, "repo", ".", "repository")
 	fs.IntVar(&o.Timeout, "timeout", 540, "seconds per mise run (below the 600 s Bash tool cap)")
 	fs.Var(list{&o.Coverage}, "coverage", "REPORT (repeatable)")
+	fs.BoolVar(&o.ReuseCheck, "reuse-check", false, "read the reports of the proven check run instead of running the task")
 	fs.BoolVar(&o.Baseline, "baseline", false, "write the findings to COVERAGE.md as initial debt")
 	if err := fs.Parse(args[1:]); err != nil {
 		return o, err
@@ -93,7 +96,9 @@ func runGate(args []string, stdout, stderr io.Writer) int {
 	} else {
 		var o gate.Options
 		o, err = parseGate(args)
-		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Run(o) }
+		run = func() int {
+			return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).WithVerifier(proofVerifier{}).Run(o)
+		}
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = fmt.Fprintln(stdout, gateUsage)
@@ -147,4 +152,20 @@ func localDir(getenv func(string) string) string {
 		return dir
 	}
 	return getenv("HOME") + "/.claude/local"
+}
+
+// proofVerifier adapts the check verifier to the gate: the lines it prints, but its own
+// verdict and the proof line, are the reasons.
+type proofVerifier struct{}
+
+func (proofVerifier) Verify(repo string) (bool, string) {
+	var buf bytes.Buffer
+	code := check.NewVerifier(git.NewRunner(), fsys.New(), &buf).Verify(repo, "")
+	var reasons []string
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		if line != "PASS" && line != "FAIL" && !strings.HasPrefix(line, "check: ") {
+			reasons = append(reasons, line)
+		}
+	}
+	return code == 0, strings.Join(reasons, "; ")
 }

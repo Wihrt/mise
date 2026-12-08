@@ -91,3 +91,17 @@ func TestRunGateMutationUsageError(t *testing.T) {
 		t.Errorf("code %d, stderr %q", code, errOut.String())
 	}
 }
+
+func TestParseGateReuseCheck(t *testing.T) {
+	o, err := parseGate([]string{"coverage", "--reuse-check", "--task", "t", "--coverage", "a"})
+	if err != nil || !o.ReuseCheck {
+		t.Errorf("options = %+v, err = %v", o, err)
+	}
+}
+
+func TestProofVerifierGivesTheReasonsOfARefusal(t *testing.T) {
+	ok, reasons := proofVerifier{}.Verify(t.TempDir())
+	if ok || !strings.HasPrefix(reasons, "MISSING ") || strings.Contains(reasons, "FAIL") {
+		t.Errorf("ok = %v, reasons = %q", ok, reasons)
+	}
+}
