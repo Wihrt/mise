@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -79,6 +80,12 @@ func (m *MergeStack) say(format string, args ...any) {
 // Run reports whether the stack was merged and proven; it stops at the first doubt.
 func (m *MergeStack) Run(opt MergeOptions) bool {
 	target, stack, err := m.resolve(opt.Top)
+	var merged alreadyMerged
+	if errors.As(err, &merged) {
+		m.say("ALREADY MERGED #%d", merged.number)
+		m.say("PASS nothing to merge")
+		return true
+	}
 	if err != nil {
 		m.say("FAIL %v", err)
 		return false
@@ -121,10 +128,18 @@ func (m *MergeStack) Run(opt MergeOptions) bool {
 }
 
 // resolve walks down from the top request to the branch the stack lands on, refusing one that is, or was, the head of a request.
+// alreadyMerged is the answer to a top request the forge has already merged.
+type alreadyMerged struct{ number int }
+
+func (alreadyMerged) Error() string { return "already merged" }
+
 func (m *MergeStack) resolve(top string) (string, domain.Stack, error) {
 	pr, err := m.forge.Get(top)
 	if err != nil {
 		return "", nil, fmt.Errorf("merge request %s: %w", top, err)
+	}
+	if !pr.MergedAt.IsZero() {
+		return "", nil, alreadyMerged{pr.Number}
 	}
 	stack := domain.Stack{pr}
 	seen := map[string]bool{pr.Head: true}
