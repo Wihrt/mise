@@ -54,3 +54,29 @@ func TestCHK007_ReuseRefusesAProofThatDoesNotHoldForHead(t *testing.T) {
 		t.Errorf("exit %d, want 2:\n%s", code, out)
 	}
 }
+
+func TestCHK009_ServiceGateFindsTheProofOfTheRepositoryRoot(t *testing.T) {
+	r := newRepo(t)
+	r.wiring = files{}
+	marker := filepath.Join(r.parent, "marker")
+	toml := fmt.Sprintf("[tasks.check]\nrun = \"mkdir -p services/a/.tdd/cover; cp services/a/report.txt services/a/%s\"\n", covReport)
+	svc := files{"report.txt": profile(false, hit, miss, hit)}
+	for p, c := range covFiles(false) {
+		svc[p] = c
+	}
+	all := files{"mise.toml": toml, ".gitignore": ".tdd/\n"}
+	for p, c := range svc {
+		all["services/a/"+p] = c
+	}
+	// the service's own test task, which the gate must not run
+	all["services/a/mise.toml"] = fmt.Sprintf("[tasks.test]\nrun = \"touch %s\"\n", marker)
+	r.commit(all, "fixture")
+	if code, out := checkCmd(t, r, nil, "run"); code != 0 {
+		t.Fatalf("check run: exit %d\n%s", code, out)
+	}
+	code, out, errOut := runBoth(t, r.dir, nil, harness, "gate", "coverage", "--reuse-check", "--task", "test", "--coverage", covReport, "--repo", filepath.Join(r.dir, "services", "a"))
+	out += errOut
+	without(t, out, "no valid check proof")
+	with(t, out, "UNCOVERED internal/app/app.go:6-7")
+	ends(t, code, out, 1, "FAIL")
+}
