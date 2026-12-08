@@ -84,3 +84,12 @@ func TestCHK005_ProofOfAnotherMutationBaseIsRefused(t *testing.T) {
 	with(t, out, "BASE")
 	ends(t, code, out, 1, "FAIL")
 }
+
+func TestCHK008_DirectoryOutsideGitGivesAnErrorNotAPanic(t *testing.T) {
+	dir := t.TempDir()
+	code, out, errOut := runBoth(t, dir, nil, harness, "check", "run", "--repo", dir)
+	out += errOut
+	with(t, out, "ERROR:")
+	without(t, out, "panic")
+	ends(t, code, out, 2, "FAIL")
+}
