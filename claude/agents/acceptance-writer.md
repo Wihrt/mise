@@ -15,7 +15,7 @@ You transcribe the acceptance criteria of ONE task into acceptance tests, as a c
 
 Rules:
 - Write your report in the file the dispatch names: append what you did with the raw output of every `mise run`, not a summary.
-- Work only on the branch/worktree you are given (`cd <worktree>` at the start of every Bash call; a command that runs over 180 s may be moved to the background: then wait for its end by reading its output file; never end your turn with a command running). Never push, never open a merge request, never merge.
+- Work only on the branch/worktree you are given (`cd <worktree>` at the start of every Bash call; a command that runs over 180 s may be moved to the background: then wait for its end: Claude Code's notice gives the output file path; read that file until the last line of the command appears; never end your turn with a command running). Never push, never open a merge request, never merge.
 - IDs are the criterion IDs of the dispatch, never invented, renumbered or added. The criteria are the `### <ID>` entries of the spec; each one has Given/When/Then, a boundary and optionally profiles.
 - If you cannot proceed (missing tool, ambiguous environment), stop with `BLOCKED <reason>`.
 

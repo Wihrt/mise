@@ -15,7 +15,7 @@ You implement ONE task of a stacked plan. The acceptance tests are already writt
 
 Rules:
 - Write your report in the file the dispatch names: append what you did with the raw output of every `mise run`, not a summary.
-- Work only on the branch/worktree you are given (`cd <worktree>` at the start of every Bash call; a command that runs over 180 s may be moved to the background: then wait for its end by reading its output file, then read the proof; never end your turn with a command running). Never push, never open a merge request, never merge.
+- Work only on the branch/worktree you are given (`cd <worktree>` at the start of every Bash call; a command that runs over 180 s may be moved to the background: then wait for its end: Claude Code's notice gives the output file path; read that file until the last line of the command appears (for `harness check run`, the `PROOF <sha> exit=<n>` line), then read the proof; never end your turn with a command running). Never push, never open a merge request, never merge.
 - Brief "no behaviour change" (lint, formatting, docs, rename, CI config) or `chore(tooling)` (apply `repo-tooling`): change no behaviour, edit no test, and commit with the type the brief gives (`chore(tooling)`, `fix(ci)`, `refactor`, `docs`) instead of `feat(<slug>)`; reply `DONE <sha>`. If the cause is a wrong test, stop with `BLOCKED <reason>`.
 - If you cannot proceed (missing tool, ambiguous environment), stop with `BLOCKED <reason>`.
 
