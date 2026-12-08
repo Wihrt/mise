@@ -24,8 +24,8 @@ func (g *Gate) Mutation(o MutationOptions) int {
 	for _, f := range findings {
 		r.out(f)
 	}
-	r.outf("MUTANTS killed=%d lived=%d not_covered=%d timed_out=%d not_viable=%d skipped=%d",
-		rep.Killed, rep.Lived, rep.NotCovered, rep.TimedOut, rep.NotViable, rep.Skipped)
+	r.outf("MUTANTS killed=%d lived=%d not_covered=%d timed_out=%d errored=%d not_viable=%d skipped=%d",
+		rep.Killed, rep.Lived, rep.NotCovered, rep.TimedOut, rep.Errored, rep.NotViable, rep.Skipped)
 	if len(findings) == 0 {
 		r.out("PASS")
 		return 0

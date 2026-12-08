@@ -22,6 +22,7 @@ type Report struct {
 	NotCovered int
 	NotViable  int
 	TimedOut   int
+	Errored    int
 	Skipped    int
 }
 
@@ -51,6 +52,8 @@ func ParseReport(data []byte) (Report, error) {
 		for _, m := range f.Mutations {
 			r.Mutants = append(r.Mutants, Mutant{File: f.FileName, Line: m.Line, Type: m.Type, Status: m.Status})
 			switch m.Status {
+			case "ERRORED":
+				r.Errored++
 			case "TIMED OUT":
 				r.TimedOut++
 			case "SKIPPED":
