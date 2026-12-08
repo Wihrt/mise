@@ -100,7 +100,7 @@ func TestParseGateReuseCheck(t *testing.T) {
 }
 
 func TestProofVerifierGivesTheReasonsOfARefusal(t *testing.T) {
-	ok, reasons := proofVerifier{}.Verify(t.TempDir())
+	ok, reasons := proofVerifier{}.Verify(gitDir(t))
 	if ok || !strings.HasPrefix(reasons, "MISSING ") || strings.Contains(reasons, "FAIL") {
 		t.Errorf("ok = %v, reasons = %q", ok, reasons)
 	}

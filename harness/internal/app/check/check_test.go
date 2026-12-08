@@ -2,6 +2,7 @@ package check
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"io"
 	"strings"
@@ -18,9 +19,19 @@ type fakeGit struct {
 	head     string
 	statuses []string
 	calls    int
+	// top is the answer to --show-toplevel; empty means the directory asked.
+	top string
+	// notGit makes every command fail, as in a directory outside git.
+	notGit bool
 }
 
-func (g *fakeGit) Run(_ string, args ...string) (int, string) {
+func (g *fakeGit) Run(dir string, args ...string) (int, string) {
+	if g.notGit {
+		return 128, ""
+	}
+	if args[1] == "--show-toplevel" {
+		return 0, cmp.Or(g.top, dir) + "\n"
+	}
 	if args[0] == "rev-parse" {
 		return 0, g.head + "\n"
 	}
@@ -180,5 +191,29 @@ func TestVerifyUnreadableProof(t *testing.T) {
 	unreadable := &fakeFiles{files: map[string]string{"r/.tdd/check-proof.json": "{}"}, readErr: errors.New("denied")}
 	if code, out := verify(&fakeGit{head: sha, statuses: []string{""}}, unreadable, ""); code != 2 || out != "ERROR: .tdd/check-proof.json: denied\nFAIL\n" {
 		t.Errorf("unreadable: exit %d, out %q", code, out)
+	}
+}
+
+func TestRunOutsideGitIsAnErrorAndRunsNothing(t *testing.T) {
+	tasks, out := &fakeTasks{}, &bytes.Buffer{}
+	r := NewRunner(&fakeGit{notGit: true}, tasks, &fakeFiles{files: map[string]string{}}, out, env(nil), clock())
+	if code := r.Run(Options{Repo: "r"}); code != 2 || out.String() != "ERROR: r is not a git repository with a commit\nFAIL\n" || len(tasks.calls) != 0 {
+		t.Errorf("exit %d, out %q, calls %v", code, out, tasks.calls)
+	}
+}
+
+func TestVerifyOutsideGitIsAnError(t *testing.T) {
+	code, out := verify(&fakeGit{notGit: true}, &fakeFiles{files: map[string]string{}}, "")
+	if code != 2 || out != "ERROR: r is not in a git repository\nFAIL\n" {
+		t.Errorf("exit %d, out %q", code, out)
+	}
+}
+
+func TestVerifyReadsTheProofAtTheToplevel(t *testing.T) {
+	p := proof.Proof{SHA: sha, CleanBefore: true, CleanAfter: true, LastLine: "all green"}
+	files := &fakeFiles{files: map[string]string{"root/.tdd/check-proof.json": proof.Encode(p)}}
+	code, out := verify(&fakeGit{head: sha, statuses: []string{""}, top: "root"}, files, "")
+	if code != 0 || out != "check: all green\nPASS\n" {
+		t.Errorf("exit %d, out %q", code, out)
 	}
 }
