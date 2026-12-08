@@ -93,3 +93,13 @@ func TestCHK008_DirectoryOutsideGitGivesAnErrorNotAPanic(t *testing.T) {
 	without(t, out, "panic")
 	ends(t, code, out, 2, "FAIL")
 }
+
+func TestCHK010_ProofWithoutSHAGivesAnErrorNotAPanic(t *testing.T) {
+	r, _ := checkRepo(t, "exit 0")
+	r.write(".tdd/check-proof.json", "{}")
+	code, out := checkCmd(t, r, nil, "verify")
+	without(t, out, "panic")
+	if (code != 1 && code != 2) || last(out) != "FAIL" {
+		t.Errorf("exit %d, last line %q; want 1 or 2, FAIL:\n%s", code, last(out), out)
+	}
+}
