@@ -175,3 +175,13 @@ classDiagram
   - le code de sortie est 2
 - **Frontière** : binaire `harness`
 - **Cas réel** : session iam-core l. 3621 (« couverture calculée sur le rapport déjà produit »)
+
+### CHK-008 — Un dossier hors git donne une erreur, pas une panique
+- **Étant donné** un dossier qui n'est pas un dépôt git
+- **Quand** `harness check run --repo <dossier>` est lancé
+- **Alors**
+  - la sortie contient `ERROR:` et finit par `FAIL`
+  - le code de sortie est 2
+  - la sortie ne contient pas `panic`
+- **Frontière** : binaire `harness`
+- **Cas réel** : revue de la tâche 3 du 2026-12-08, `harness check run --repo <dossier hors git>` sortait sur une trace de panique (`proof.Short`, SHA vide)
