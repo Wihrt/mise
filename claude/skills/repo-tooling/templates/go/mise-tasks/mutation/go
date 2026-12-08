@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-#MISE description="Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
+#MISE description="Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation"
 set -euo pipefail
 # A Go module not at the repo root: add `#MISE dir="{{config_root}}/<module>"` above.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
 mkdir -p .tdd
 if [ "${MUTATION_FULL:-}" = 1 ]; then
-  gremlins unleash -o .tdd/mutation-go.json
+  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json
 else
   [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
-  gremlins unleash --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
+  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
 fi
-jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' .tdd/mutation-go.json
+if [ "${MUTATION_FULL:-}" = 1 ]; then
+  harness gate mutation --report .tdd/mutation-go.json
+else
+  harness gate mutation --report .tdd/mutation-go.json --base "$MUTATION_BASE"
+fi
