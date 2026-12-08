@@ -26,12 +26,9 @@ depends = ["//...:test"]
 description = "Run the mutation task of every service"
 depends = ["//...:mutation"]
 
-[tasks.setup]
-description = "Install the git hooks (only the root installs them: the setup of a service skips prek install)"
-run = "prek install"
-
 [tasks.check]
 description = "check of every service (CI entrypoint)"
+# The root setup task (templates/mise-tasks/setup) is mandatory in a monorepo: it is the only one that installs the hooks.
 # Replaces the check of templates/mise.toml. Once the root has its lint task (templates/mise.toml), add it:
 # depends = ["setup", "lint", "//...:check"] (a missing task makes mise fail, so the fragment cannot name it).
 depends = ["setup", "//...:check"]
