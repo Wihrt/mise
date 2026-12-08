@@ -106,3 +106,13 @@ func TestDefaultIsTheDefaultBranchOfTheProject(t *testing.T) {
 		t.Fatalf("got %q, err %v", got, err)
 	}
 }
+
+func TestByBaseListsTheOpenRequestsOfTheTargetBranch(t *testing.T) {
+	f, _ := glab(t, map[string]string{
+		"projects_:id_merge_requests_state=opened&target_branch=feat%2Fa": `[{"iid":8,"source_branch":"b","target_branch":"feat/a","state":"opened"},{"iid":9,"source_branch":"c","target_branch":"feat/a","state":"opened"}]`,
+	})
+	got, err := f.ByBase("feat/a")
+	if err != nil || len(got) != 2 || got[0].Number != 8 || got[1].Number != 9 || got[0].Base != "feat/a" {
+		t.Fatalf("got %+v, err %v", got, err)
+	}
+}

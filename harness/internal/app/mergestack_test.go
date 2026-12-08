@@ -49,6 +49,8 @@ func (f *fakeForge) ByHead(branch string) (domain.PullRequest, bool, error) {
 	return pr, err == nil && pr.Open, nil
 }
 
+func (f *fakeForge) ByBase(string) ([]domain.PullRequest, error) { return nil, nil }
+
 func (f *fakeForge) Retarget(number int, base string) error {
 	f.calls = append(f.calls, "retarget "+f.prs[number].Head)
 	f.prs[number].Base = base

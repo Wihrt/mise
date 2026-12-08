@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,20 @@ type cleanupForge struct {
 	prs        map[string]domain.PullRequest
 	defaultErr error
 	wasErr     error
+	based      map[string][]domain.PullRequest // open requests by base branch
+	retargetOn error
+	log        *workspace // gets "retarget <n> <base>" in its calls
+}
+
+func (f *cleanupForge) ByBase(branch string) ([]domain.PullRequest, error) {
+	return f.based[branch], nil
+}
+
+func (f *cleanupForge) Retarget(number int, base string) error {
+	if f.log != nil {
+		f.log.calls = append(f.log.calls, fmt.Sprintf("retarget %d %s", number, base))
+	}
+	return f.retargetOn
 }
 
 func (f *cleanupForge) WasHead(branch string) (domain.PullRequest, bool, error) {
@@ -284,5 +299,38 @@ func TestCleanupMergedWithoutDateIsLeftAlone(t *testing.T) {
 	ok, out := runCleanup(&cleanupForge{prs: map[string]domain.PullRequest{"a": open}}, w, nil)
 	if !ok || out != "PASS\n" || len(w.calls) != 0 {
 		t.Fatalf("ok=%v out=%q", ok, out)
+	}
+}
+
+func TestCleanupRetargetsRequestsBasedOnTheBranchBeforeDeletingIt(t *testing.T) {
+	w := &workspace{branches: []string{"feat/a"}, remotes: map[string]bool{"feat/a": true}}
+	f := &cleanupForge{
+		prs:   map[string]domain.PullRequest{"feat/a": merged},
+		based: map[string][]domain.PullRequest{"feat/a": {{Number: 8}, {Number: 9}}},
+		log:   w,
+	}
+	ok, out := runCleanup(f, w, nil)
+	if !strings.Contains(out, "RETARGETED #8 -> main\nRETARGETED #9 -> main\n") {
+		t.Fatalf("out %q", out)
+	}
+	want := "branch feat/a,retarget 8 main,retarget 9 main,remote feat/a"
+	if got := strings.Join(w.calls, ","); !ok || got != want {
+		t.Fatalf("ok=%v calls %q, want %q", ok, got, want)
+	}
+}
+
+func TestCleanupKeepsTheRemoteWhenARetargetFails(t *testing.T) {
+	w := &workspace{branches: []string{"feat/a"}, remotes: map[string]bool{"feat/a": true}}
+	f := &cleanupForge{
+		prs:        map[string]domain.PullRequest{"feat/a": merged},
+		based:      map[string][]domain.PullRequest{"feat/a": {{Number: 8}}},
+		retargetOn: errors.New("boom"),
+	}
+	ok, out := runCleanup(f, w, nil)
+	if !ok || !strings.Contains(out, "KEPT remote feat/a: !8 could not be retargeted to main: boom\n") || strings.Contains(out, "REMOVED remote") {
+		t.Fatalf("ok=%v out=%q", ok, out)
+	}
+	if got := strings.Join(w.calls, ","); got != "branch feat/a" {
+		t.Fatalf("calls %q", got)
 	}
 }

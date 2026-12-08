@@ -3,6 +3,7 @@ package github
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,5 +65,22 @@ func TestDefaultIsWhatGhSays(t *testing.T) {
 	got, err := NewForge(t.TempDir(), domain.Timing{}).Default()
 	if err != nil || got != "trunk" {
 		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestByBaseListsTheOpenRequestsOfTheBase(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho \"$*\" >" + dir + "/args\necho '[{\"number\":8,\"state\":\"OPEN\",\"baseRefName\":\"feat/a\"},{\"number\":9,\"state\":\"OPEN\",\"baseRefName\":\"feat/a\"}]'\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a test executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	got, err := NewForge(t.TempDir(), domain.Timing{}).ByBase("feat/a")
+	if err != nil || len(got) != 2 || got[0].Number != 8 || got[1].Number != 9 || !got[0].Open {
+		t.Fatalf("got %+v, err %v", got, err)
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "args")) //nolint:gosec // G304: path made by the test
+	if !strings.HasPrefix(string(args), "pr list --base feat/a --state open --json ") {
+		t.Errorf("args %q", args)
 	}
 }

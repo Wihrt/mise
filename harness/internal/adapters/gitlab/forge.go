@@ -182,6 +182,19 @@ func (f *Forge) WasHead(branch string) (domain.PullRequest, bool, error) {
 	return latest.domain(), true, nil
 }
 
+// ByBase implements app.Forge.
+func (f *Forge) ByBase(branch string) ([]domain.PullRequest, error) {
+	var mrs []mr
+	if err := f.get(&mrs, "projects/:id/merge_requests?state=opened&target_branch="+url.QueryEscape(branch)); err != nil {
+		return nil, err
+	}
+	res := make([]domain.PullRequest, len(mrs))
+	for i, m := range mrs {
+		res[i] = m.domain()
+	}
+	return res, nil
+}
+
 // Default implements app.CleanupForge.
 func (f *Forge) Default() (string, error) {
 	var project struct {
