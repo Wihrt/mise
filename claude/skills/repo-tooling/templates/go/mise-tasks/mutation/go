@@ -5,10 +5,10 @@ set -euo pipefail
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
 mkdir -p .tdd
 if [ "${MUTATION_FULL:-}" = 1 ]; then
-  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json
+  gremlins unleash --test-selection --cross-package --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json
 else
   [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
-  gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
+  gremlins unleash --test-selection --cross-package --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
 fi
 if [ "${MUTATION_FULL:-}" = 1 ]; then
   harness gate mutation --report .tdd/mutation-go.json
