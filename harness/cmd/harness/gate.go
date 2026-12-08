@@ -16,6 +16,7 @@ import (
 
 var gateUsage = strings.Join([]string{
 	"usage:",
+	"  harness gate mutation --report REPORT [--base REV] [--repo DIR]",
 	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
@@ -33,7 +34,7 @@ func (l list) Set(v string) error {
 // parseGate reads the command line of `harness gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
-		return gate.Options{}, errors.New("a mode is required: coverage")
+		return gate.Options{}, errors.New("a mode is required: coverage or mutation")
 	}
 	var o gate.Options
 	if args[0] != "coverage" {
@@ -62,8 +63,38 @@ func parseGate(args []string) (gate.Options, error) {
 	return o, nil
 }
 
+// parseMutation reads the command line of `harness gate mutation`.
+func parseMutation(args []string) (gate.MutationOptions, error) {
+	var o gate.MutationOptions
+	fs := flag.NewFlagSet("harness gate mutation", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.Report, "report", "", "gremlins JSON report")
+	fs.StringVar(&o.Base, "base", "", "git revision the changed lines are taken from")
+	fs.StringVar(&o.Repo, "repo", ".", "repository")
+	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if o.Report == "" {
+		return o, errors.New("--report is required")
+	}
+	return o, nil
+}
+
 func runGate(args []string, stdout, stderr io.Writer) int {
-	o, err := parseGate(args)
+	var run func() int
+	var err error
+	if len(args) > 0 && args[0] == "mutation" {
+		var o gate.MutationOptions
+		o, err = parseMutation(args[1:])
+		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o) }
+	} else {
+		var o gate.Options
+		o, err = parseGate(args)
+		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Run(o) }
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = fmt.Fprintln(stdout, gateUsage)
 		return 0
@@ -72,7 +103,7 @@ func runGate(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "%s\nharness gate: %v\n", gateUsage, err)
 		return 2
 	}
-	return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Run(o)
+	return run()
 }
 
 var localUsage = strings.Join([]string{
