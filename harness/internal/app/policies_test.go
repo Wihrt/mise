@@ -212,3 +212,43 @@ func TestRequireWorktreeMisplacedReason(t *testing.T) {
 		t.Errorf("main checkout reason = %q, want %q", got, want)
 	}
 }
+
+// dirRepo knows the main clone and the worktree by directory.
+type dirRepo struct{}
+
+func (dirRepo) Exists(string) bool                         { return true }
+func (dirRepo) InMainCheckout(dir string) bool             { return dir == "/repo" }
+func (dirRepo) Ignored(string, string) bool                { return false }
+func (dirRepo) WorktreeHome(string) (string, string, bool) { return "", "", false }
+
+func TestRequireWorktreeFollowsCd(t *testing.T) {
+	const worktree = "/repo/.claude/worktrees/w"
+	inv := func(scope string, words ...string) domain.Invocation {
+		return domain.Invocation{Words: words, Scope: scope}
+	}
+	commit := []string{"git", "commit", "-m", "x"}
+	tests := []struct {
+		name   string
+		parser CommandParser
+		cwd    string
+		want   domain.Verdict
+	}{
+		{"cd to worktree", scopedParser{inv("", "cd", worktree), inv("", commit...)}, "/repo", domain.Allow},
+		{"cd to clone", scopedParser{inv("", "cd", "/repo"), inv("", commit...)}, worktree, domain.Deny},
+		{"subshell", scopedParser{inv("1", "cd", worktree), inv("", commit...)}, "/repo", domain.Deny},
+		{"-C after cd", scopedParser{inv("", "cd", worktree), inv("", "git", "-C", "/repo", "commit", "-m", "x")}, worktree, domain.Deny},
+		{"computed cd", scopedParser{inv("", "cd", "$W"), inv("", commit...)}, "/repo", domain.Deny},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := NewRequireWorktree(tt.parser, dirRepo{}, dirRepo{})
+			got := p.Evaluate(domain.Request{Tool: "Bash", Command: "x", Cwd: tt.cwd})
+			if got.Verdict != tt.want {
+				t.Fatalf("verdict = %v, want %v (%s)", got.Verdict, tt.want, got.Reason)
+			}
+			if tt.want == domain.Deny && !strings.Contains(got.Reason, "/repo") {
+				t.Errorf("reason %q does not name /repo", got.Reason)
+			}
+		})
+	}
+}
