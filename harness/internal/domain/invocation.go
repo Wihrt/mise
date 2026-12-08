@@ -15,6 +15,8 @@ type Invocation struct {
 	// Stdin is true when the command reads what a pipe, a redirection or a
 	// here-document gives it.
 	Stdin bool
+	// Writes are the targets of the output redirections of the command (`> file`, `>> file`).
+	Writes []string
 	// Via names the wrapper that made up the shell the words start with (`sudo -s`, `flock -c`) or that
 	// feeds them (`xargs`), after Unwrap; the reason of a refusal depends on it.
 	Via string
