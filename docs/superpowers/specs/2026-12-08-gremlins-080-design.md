@@ -28,7 +28,7 @@ C'est la cause prouvée du rouge de #180 (`TestMNR004_CheckedResultsSucceed`) : 
 
 - `harness gate mutation` refuse un mutant `ERRORED` ou `TIMED OUT` sur une ligne changée, ou n'importe où sans `--base`.
 - La ligne `MUTANTS …` compte `errored=`.
-- Les tâches `mutation:go` (modèle Go et harnais) appellent gremlins avec `--cross-package`, sans `--test-selection`.
+- Les tâches `mutation:go` (modèle Go et harnais) n'utilisent jamais `--test-selection`. Elles n'ajoutent `--cross-package` qu'en exécution complète (`MUTATION_FULL=1`) : par tâche, la mutation reste au strict minimum, le code changé et ses propres tests, pour que le `check` d'une tâche tienne en 5 minutes environ (règle d'Arnaud, 2026-12-08).
 - gremlins est épinglé en 0.8.0 et prek en 0.6.1 dans le dépôt et dans les modèles.
 - En monorepo, seule la racine installe les hooks : les `setup` des services ne lancent plus `prek install`.
 - `stacked-tdd-mr`, ligne 28 : « `mise run check` vert » devient « `harness check run` vert » (point laissé ouvert par le lot précédent).
@@ -57,7 +57,7 @@ C'est la cause prouvée du rouge de #180 (`TestMNR004_CheckedResultsSucceed`) : 
     - partout sans `--base`.
   - Ligne d'information : `MUTANTS killed=… lived=… not_covered=… timed_out=… errored=… not_viable=… skipped=…`.
 - **Tâches `mutation:go`.**
-  - Elles ajoutent `--cross-package` aux deux appels `gremlins unleash`.
+  - L'appel complet (`MUTATION_FULL=1`) ajoute `--cross-package` ; l'appel sur diff ne l'ajoute pas.
   - Elles n'utilisent pas `--test-selection`. Mesure du 2026-12-08 sur le harnais (gremlins 0.8.0, même diff, rien en parallèle) : sans flag 83 s, `--cross-package` 92 s, `--test-selection` 365 s, dont 4 min 38 pour cartographier 572 tests, cache vide. Un diff de MR mute trop peu de code pour amortir cette carte, et aucun gain à chaud n'est mesuré.
   - `--timeout-coefficient` est inchangé.
 - **Épinglages.** Le `github:go-gremlins/gremlins` du dépôt (`.config/mise.toml`) et du modèle Go passent en 0.8.0 ; le `prek` des modèles (`templates/mise.toml`, et celui que les services épinglent) passe en 0.6.1.
@@ -109,13 +109,13 @@ classDiagram
   - sans `--base`, la sortie contient `ERRORED` et `TIMED OUT`, et la dernière ligne est `FAIL`
 - **Frontière** : binaire `harness`
 
-### GRM-004 — Le modèle Go appelle gremlins avec les tests des paquets dépendants
+### GRM-004 — Le modèle Go n'élargit les tests qu'en exécution complète
 - **Étant donné** un module construit depuis le modèle Go, un `gremlins` espion qui note ses arguments, et une ligne Go changée depuis `MUTATION_BASE`
-- **Quand** `mise run mutation:go` est lancé
+- **Quand** `mise run mutation:go` est lancé, puis `MUTATION_FULL=1 mise run mutation:go`
 - **Alors**
-  - les arguments de `gremlins unleash` contiennent `--cross-package`
-  - ils ne contiennent pas `--test-selection`
-  - la dernière ligne est celle de la porte
+  - au premier appel, les arguments de `gremlins unleash` ne contiennent ni `--cross-package` ni `--test-selection`
+  - au second appel, ils contiennent `--cross-package` et pas `--test-selection`
+  - la dernière ligne de chaque exécution est celle de la porte
 - **Frontière** : tâche `mutation:go` du modèle
 
 ### GRM-005 — Un monorepo à deux services passe son check avec prek 0.6.1
