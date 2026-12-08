@@ -69,7 +69,7 @@ func TestEveryGuardSeesThroughTheWrappers(t *testing.T) {
 		repos := fakeToplevel{"/repo": "/repo"}
 		for _, c := range append(wrapped("git commit -m feat:x"), "/usr/bin/git commit -m feat:x") {
 			auditor := &fakeAuditor{missing: []string{"MISSING m"}}
-			got := NewToolingGuard(fieldsParser{}, repos, auditor).Evaluate(bash(c))
+			got := NewToolingGuard(fieldsParser{}, repos, &fakeIndex{}, auditor).Evaluate(bash(c))
 			if got.Verdict != domain.Deny {
 				t.Errorf("%q: %v", c, got)
 			}

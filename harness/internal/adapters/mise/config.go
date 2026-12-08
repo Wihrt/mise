@@ -22,14 +22,13 @@ import (
 // Reader asks mise for the configuration it resolves for a folder. It only
 // uses read-only subcommands: nothing is installed, no task runs.
 type Reader struct {
-	environ   []string
 	timeout   time.Duration
 	waitDelay time.Duration // how long the pipes of a killed mise are waited for
 }
 
-// NewReader builds the adapter over the process environment.
+// NewReader builds the adapter. mise gets the process environment as it is when it runs.
 func NewReader() *Reader {
-	return &Reader{environ: os.Environ(), timeout: 2 * time.Minute, waitDelay: 2 * time.Second}
+	return &Reader{timeout: 2 * time.Minute, waitDelay: 2 * time.Second}
 }
 
 // Config is what mise resolves for dir: tools with the version asked for, tasks
@@ -41,7 +40,7 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	if err != nil {
 		return tooling.MiseConfig{}, fmt.Errorf("mise: %w", err)
 	}
-	env := withoutYes(r.environ)
+	env := withoutYes(os.Environ())
 	ctx, cancel := context.WithCancel(ctx) // an error ends the calls still running
 	defer cancel()
 	// The three listings do not depend on each other: they run side by side, and the
