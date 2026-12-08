@@ -127,7 +127,7 @@ classDiagram
 - **Alors**
   - il réussit
   - la sortie ne contient pas `prek-install.lock`
-  - le hook `pre-commit` est installé dans `.git/hooks`
+  - le hook `pre-commit` est installé : `git hook list pre-commit` le liste (git ≥ 2.54, où prek 0.6 déclare ses hooks dans la configuration git), sinon `.git/hooks/pre-commit` existe
 - **Frontière** : tâche `check` racine du modèle monorepo
 - **Cas réel** : MR #180, `TestMNR004_CheckedResultsSucceed` rouge sur `Failed to lock hook installation … File exists`
 
