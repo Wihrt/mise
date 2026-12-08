@@ -10,7 +10,7 @@ import (
 // Slug gremlins-080: GRM-004. Same fixture as PMU-005: a spy gremlins records its arguments
 // then runs the real one.
 
-func TestGRM004_TemplateCallsGremlinsCrossPackageWithoutTestSelection(t *testing.T) {
+func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 	spy := t.TempDir()
 	argsFile := filepath.Join(spy, "args")
 	script := "#!/usr/bin/env bash\n" +
@@ -42,30 +42,44 @@ func TestGRM004_TemplateCallsGremlinsCrossPackageWithoutTestSelection(t *testing
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
 
-	_, out, errOut := runBoth(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:go")
-	t.Logf("stderr:\n%s", errOut)
-
-	got, err := os.ReadFile(argsFile) //nolint:gosec // G304: fixture
-	if err != nil {
-		t.Fatalf("gremlins was never run: %v\n%s", err, out)
-	}
-	var unleash string
-	for _, l := range strings.Split(string(got), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(l), "unleash") {
-			unleash = l
+	unleashOf := func(env ...string) string {
+		t.Helper()
+		_ = os.Remove(argsFile)
+		_, out, errOut := runBoth(t, r.dir, env, "mise", "run", "mutation:go")
+		t.Logf("stderr:\n%s", errOut)
+		got, err := os.ReadFile(argsFile) //nolint:gosec // G304: fixture
+		if err != nil {
+			t.Fatalf("gremlins was never run: %v\n%s", err, out)
 		}
+		var unleash string
+		for _, l := range strings.Split(string(got), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "unleash") {
+				unleash = l
+			}
+		}
+		if unleash == "" {
+			t.Fatalf("no gremlins unleash call in %q", got)
+		}
+		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+		if last := strings.TrimSpace(lines[len(lines)-1]); last != "PASS" && last != "FAIL" {
+			t.Errorf("last line = %q, want the gate verdict PASS or FAIL\n%s", last, out)
+		}
+		return unleash
 	}
-	if unleash == "" {
-		t.Fatalf("no gremlins unleash call in %q", got)
+
+	diff := unleashOf("MUTATION_BASE=" + base)
+	if strings.Contains(diff, "--cross-package") {
+		t.Errorf("diff run: gremlins unleash arguments %q contain --cross-package", diff)
 	}
-	if !strings.Contains(unleash, "--cross-package") {
-		t.Errorf("gremlins unleash arguments %q lack --cross-package", unleash)
+	if strings.Contains(diff, "--test-selection") {
+		t.Errorf("diff run: gremlins unleash arguments %q contain --test-selection", diff)
 	}
-	if strings.Contains(unleash, "--test-selection") {
-		t.Errorf("gremlins unleash arguments %q contain --test-selection", unleash)
+
+	full := unleashOf("MUTATION_BASE="+base, "MUTATION_FULL=1")
+	if !strings.Contains(full, "--cross-package") {
+		t.Errorf("full run: gremlins unleash arguments %q lack --cross-package", full)
 	}
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if last := strings.TrimSpace(lines[len(lines)-1]); last != "PASS" && last != "FAIL" {
-		t.Errorf("last line = %q, want the gate verdict PASS or FAIL\n%s", last, out)
+	if strings.Contains(full, "--test-selection") {
+		t.Errorf("full run: gremlins unleash arguments %q contain --test-selection", full)
 	}
 }
