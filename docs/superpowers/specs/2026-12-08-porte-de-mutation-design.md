@@ -62,7 +62,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
 
 ## Critères d'acceptation
 
-### MUT-001 — Un mutant ignoré sur une ligne changée fait échouer la porte
+### PMU-001 — Un mutant ignoré sur une ligne changée fait échouer la porte
 - **Étant donné** un module Go dont le diff contre `<base>` modifie la ligne 12 de `pkg/a.go`, et un rapport gremlins où le mutant `CONDITIONALS_NEGATION` de `pkg/a.go:12` a le statut `SKIPPED`, aucun mutant n'étant `LIVED` ni `NOT COVERED`
 - **Quand** `harness gate mutation --report <rapport> --base <base> --repo <module>` est lancé
 - **Alors**
@@ -72,7 +72,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
 - **Frontière** : binaire `harness`
 - **Cas réel** : `iam-core/.claude/worktrees/audit/.tdd/mutation-go.json` (0 tué, 22 992 ignorés, verdict `true`)
 
-### MUT-002 — Un diff sans ligne mutable passe
+### PMU-002 — Un diff sans ligne mutable passe
 - **Étant donné** un module Go dont le diff contre `<base>` modifie seulement des lignes sur lesquelles le rapport ne place aucun mutant, et un rapport dont tous les mutants sont `SKIPPED` sur d'autres lignes
 - **Quand** la porte est lancée avec `--base <base>`
 - **Alors**
@@ -80,7 +80,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
   - le code de sortie est 0
 - **Frontière** : binaire `harness`
 
-### MUT-003 — Survivants et non couverts restent refusés et sont nommés
+### PMU-003 — Survivants et non couverts restent refusés et sont nommés
 - **Étant donné** un rapport avec un mutant `LIVED` en `pkg/a.go:7` et un mutant `NOT COVERED` en `pkg/b.go:3`
 - **Quand** la porte est lancée, avec ou sans `--base`
 - **Alors**
@@ -90,7 +90,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
   - le code de sortie est 1
 - **Frontière** : binaire `harness`
 
-### MUT-004 — Un rapport illisible est une erreur, pas un verdict
+### PMU-004 — Un rapport illisible est une erreur, pas un verdict
 - **Étant donné** un chemin de rapport qui n'existe pas
 - **Quand** la porte est lancée
 - **Alors**
@@ -99,7 +99,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
   - le code de sortie est 2
 - **Frontière** : binaire `harness`
 
-### MUT-005 — Le modèle Go passe par la porte et règle le délai
+### PMU-005 — Le modèle Go passe par la porte et règle le délai
 - **Étant donné** le modèle `claude/skills/repo-tooling/templates/go/mise-tasks/mutation/go` copié dans un module Go dont le diff contre `MUTATION_BASE` modifie une ligne conditionnelle couverte par un test qui la tue
 - **Quand** `mise run mutation:go` est lancé avec `MUTATION_BASE` et `MUTATION_TIMEOUT_COEFFICIENT=7`
 - **Alors**
@@ -108,7 +108,7 @@ Pas d'ADR : un deuxième mode de `harness gate` suit le modèle de `gate coverag
 - **Frontière** : tâche mise du modèle
 - **Cas réel** : iam-core `c127058` (`--timeout-coefficient 10` ajouté à la main)
 
-### MUT-006 — Le test d'architecture refuse un paquet nommé autrement que son dossier
+### PMU-006 — Le test d'architecture refuse un paquet nommé autrement que son dossier
 - **Étant donné** le modèle `hexagonal-go/templates/arch_test.go` dans un module dont le dossier `internal/adapters/http` déclare `package httpadapter`
 - **Quand** `go test` lance le test d'architecture
 - **Alors**

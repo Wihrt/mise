@@ -25,13 +25,13 @@
 2. Un fichier renommé avec modification (`R`) compte sous son nouveau nom. → Task 1, `TestChangedLinesRename`.
 3. Un fichier `_test.go` du diff n'apporte aucune ligne changée. → Task 1, `TestChangedLinesIgnoresTests`.
 4. Un rapport `files: null` ou vide passe, sauf survivant ou non couvert. → Task 1, `TestVerdictEmptyReport`.
-5. Le mode `MUTATION_FULL=1` du modèle n'appelle pas la porte avec `--base`. → Task 2, vérifié par MUT-005 et par la lecture du modèle en revue.
+5. Le mode `MUTATION_FULL=1` du modèle n'appelle pas la porte avec `--base`. → Task 2, vérifié par PMU-005 et par la lecture du modèle en revue.
 
 ---
 
 ### Task 1: `harness gate mutation`
 
-**Slug** `mutation-gate`, préfixe `MUT`, branche `feat/mutation-gate` (porte déjà le commit de spec). **Criteria:** MUT-001, MUT-002, MUT-003, MUT-004. **Frontière** : binaire `harness`.
+**Slug** `mutation-gate`, préfixe `PMU`, branche `feat/mutation-gate` (porte déjà le commit de spec). **Criteria:** PMU-001, PMU-002, PMU-003, PMU-004. **Frontière** : binaire `harness`.
 
 **Files:**
 - Create: `harness/internal/domain/mutation/report.go` (lecture du rapport), `harness/internal/domain/mutation/diff.go` (lignes changées), `harness/internal/domain/mutation/verdict.go`.
@@ -62,7 +62,7 @@
 
 ### Task 2: le modèle Go et la tâche du harnais passent par la porte
 
-**Slug** `mutation-template`, préfixe `MUT`, branche `feat/mutation-template` sur `feat/mutation-gate`. **Criteria:** MUT-005. **Frontière** : tâche mise du modèle.
+**Slug** `mutation-template`, préfixe `PMU`, branche `feat/mutation-template` sur `feat/mutation-gate`. **Criteria:** PMU-005. **Frontière** : tâche mise du modèle.
 
 **Files:**
 - Modify: `claude/skills/repo-tooling/templates/go/mise-tasks/mutation/go` : `--timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}"` sur les deux appels de gremlins ; le verdict `jq` est remplacé par `harness gate mutation --report .tdd/mutation-go.json`, avec `--base "$MUTATION_BASE"` hors de `MUTATION_FULL`.
@@ -82,7 +82,7 @@
 
 ### Task 3: le test d'architecture refuse un paquet nommé autrement que son dossier
 
-**Slug** `pkg-dir-name`, préfixe `MUT`, branche `feat/pkg-dir-name` sur `feat/mutation-template`. **Criteria:** MUT-006. **Frontière** : test d'architecture du modèle (`go test`).
+**Slug** `pkg-dir-name`, préfixe `PMU`, branche `feat/pkg-dir-name` sur `feat/mutation-template`. **Criteria:** PMU-006. **Frontière** : test d'architecture du modèle (`go test`).
 
 **Files:**
 - Modify: `claude/skills/hexagonal-go/templates/arch_test.go` : nouveau test `TestARC_PackageNameMatchesDirectory`, qui s'appuie sur la même liste de paquets que les tests ARC existants. Ce test exclut `main` et les paquets dont le nom se termine par `_test`. Le message d'échec nomme le dossier relatif au module et le nom du paquet.
