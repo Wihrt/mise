@@ -63,6 +63,7 @@ func monorepoCheckIn(t *testing.T, goUnit, pyUnitTest string) (string, int, stri
 
 	r := newRepo(t)
 	r.write("mise.toml", root)
+	r.write("mise-tasks/setup", monoTemplate(t, "mise-tasks/setup"))
 	r.write(".gitignore", pyIgnore)
 	monoGoService(t, filepath.Join(r.dir, "services", "a"))
 	r.write("services/a/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
