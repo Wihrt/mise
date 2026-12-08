@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"strconv"
 	"strings"
 
@@ -40,7 +39,7 @@ func NewToolingGuard(parser CommandParser, repos Toplevel, auditor Auditor) *Too
 // outside a git repository it passes. A repository is audited once per call.
 func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 	audits := map[string]audit{}
-	for _, c := range g.commits(req) {
+	for _, c := range commitsOf(g.parser, req) {
 		// A tooling or documentation commit passes whatever the audit says: do not audit for it.
 		if msg, readable := domain.CommitMessage(c.inv); readable && domain.ToolingOrDocs(msg) {
 			continue
@@ -59,62 +58,6 @@ func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 		}
 	}
 	return domain.Allowed()
-}
-
-// commit is a `git commit` of the call and the directory it works in.
-type commit struct {
-	inv domain.Invocation
-	dir string
-}
-
-// commits are the `git commit` of a Bash call, in order, each with the
-// directory it works in: the -C written before commit, from the directory the
-// `cd` that precede it lead to. A `cd` to what a shell computes (a variable, a
-// substitution) is not followed: the call's directory is judged.
-func (g *ToolingGuard) commits(req domain.Request) []commit {
-	if req.Tool != "Bash" {
-		return nil
-	}
-	dirs := map[string]string{"": req.Cwd} // the directory after the last cd of each scope
-	var found []commit
-	for _, inv := range g.parser.Parse(req.Command) {
-		inv = inv.Unwrap()
-		dir := currentDir(dirs, inv.Scope)
-		if inv.Name() == "cd" || inv.Name() == "pushd" {
-			dirs[inv.Scope] = cdTarget(dir, req.Cwd, inv.Operands())
-		}
-		if gitSub(inv, "commit") {
-			found = append(found, commit{inv: inv, dir: gitDir(inv, dir)})
-		}
-	}
-	return found
-}
-
-// currentDir is the directory of the innermost scope enclosing scope that has changed it:
-// a `cd` in a subshell is over when the subshell ends.
-func currentDir(dirs map[string]string, scope string) string {
-	for {
-		if dir, ok := dirs[scope]; ok {
-			return dir
-		}
-		cut := strings.LastIndex(scope, ".")
-		if cut == -1 {
-			return dirs[""]
-		}
-		scope = scope[:cut]
-	}
-}
-
-// cdTarget is the directory after `cd operands` from dir; a target a shell has
-// to compute, or no target, leaves the call's directory.
-func cdTarget(dir, callDir string, operands []string) string {
-	if len(operands) != 1 || strings.ContainsAny(operands[0], "$`~*?") {
-		return callDir
-	}
-	if strings.HasPrefix(operands[0], "/") {
-		return path.Clean(operands[0])
-	}
-	return path.Join(dir, operands[0])
 }
 
 // audit is the answer of the auditor for one repository: an audit that could

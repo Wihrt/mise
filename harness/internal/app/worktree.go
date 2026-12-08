@@ -37,8 +37,8 @@ func (p *RequireWorktree) Evaluate(req domain.Request) domain.Decision {
 	if req.EditsFile() {
 		return p.edit(req.Path)
 	}
-	for _, inv := range gitCalls(p.parser, req, "commit") {
-		dir := gitDir(inv, req.Cwd)
+	for _, c := range commitsOf(p.parser, req) {
+		dir := c.dir
 		if p.checkout.Exists(dir) && p.checkout.InMainCheckout(dir) {
 			return domain.Denied("Commits from the main checkout are blocked: " + dir +
 				". Create or enter a git worktree first, then commit there.")
