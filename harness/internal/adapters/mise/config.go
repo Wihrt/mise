@@ -427,3 +427,44 @@ func DecodeParams(data []byte) ([]tooling.Param, error) {
 	}
 	return params, nil
 }
+
+// trustedPaths is the variable mise reads for the configurations it holds as trusted.
+const trustedPaths = "MISE_TRUSTED_CONFIG_PATHS"
+
+// ForSnapshot is a reader that holds dir, the snapshot of the repository root, as trusted if mise
+// already holds root as trusted: for this reader only, the trust list of the user is never written.
+func (r *Reader) ForSnapshot(root, dir string) *Reader {
+	if !r.trusts(root) {
+		return r
+	}
+	snap := *r
+	snap.environ = withTrusted(r.environ, dir)
+	return &snap
+}
+
+// trusts reports whether mise holds the configuration of root as trusted. It only reads the trust list.
+func (r *Reader) trusts(root string) bool {
+	cmd := exec.CommandContext(context.Background(), "mise", "trust", "--show") //nolint:gosec // G204: fixed read-only subcommand
+	var out bytes.Buffer
+	cmd.Dir, cmd.Stdout, cmd.Env = root, &out, withoutYes(r.environ)
+	if cmd.Run() != nil {
+		return false
+	}
+	text := out.String()
+	return strings.Contains(text, ": trusted") && !strings.Contains(text, ": untrusted")
+}
+
+// withTrusted is the environment with dir added to the trusted paths, the value the user chose kept.
+func withTrusted(environ []string, dir string) []string {
+	out := slices.Clone(environ)
+	for i, kv := range out {
+		if previous, ok := strings.CutPrefix(kv, trustedPaths+"="); ok {
+			if previous != "" {
+				dir = previous + ":" + dir
+			}
+			out[i] = trustedPaths + "=" + dir
+			return out
+		}
+	}
+	return append(out, trustedPaths+"="+dir)
+}

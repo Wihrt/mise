@@ -36,7 +36,6 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/shell"
 	"github.com/Wihrt/mise/harness/internal/app"
 	"github.com/Wihrt/mise/harness/internal/app/local"
-	"github.com/Wihrt/mise/harness/internal/app/tooling"
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
@@ -66,7 +65,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
 	case "tooling-guard":
-		return app.NewToolingGuard(parser, repo, tooling.NewAuditor(newAudit(nil)))
+		return app.NewToolingGuard(parser, repo, git.NewIndexSnapshot(), snapshotAuditor{})
 	case "shell-guard":
 		return app.NewShellGuard(parser)
 	case "config-guard":

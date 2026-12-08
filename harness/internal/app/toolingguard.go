@@ -7,15 +7,22 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
-// Auditor judges the tooling of a repository.
+// Auditor judges the tooling of the snapshot of a repository.
 type Auditor interface {
-	// Audit says whether the repository passes, and the MISSING lines when it does not.
-	Audit(repo string) (pass bool, missing []string, err error)
+	// Audit says whether the snapshot of the repository root, held in dir, passes, and the MISSING lines
+	// when it does not. The snapshot is trusted by mise if and only if root is.
+	Audit(root, dir string) (pass bool, missing []string, err error)
 }
 
 // Toplevel finds the repository a directory belongs to.
 type Toplevel interface {
 	Toplevel(dir string) (string, bool)
+}
+
+// IndexSnapshot exports what the git index of a repository holds to a directory
+// the auditor can read; release removes it.
+type IndexSnapshot interface {
+	Snapshot(repo string) (dir string, release func(), err error)
 }
 
 // citedLines is how many MISSING lines a refusal quotes.
@@ -26,12 +33,13 @@ const citedLines = 3
 type ToolingGuard struct {
 	parser  CommandParser
 	repos   Toplevel
+	index   IndexSnapshot
 	auditor Auditor
 }
 
 // NewToolingGuard builds the policy.
-func NewToolingGuard(parser CommandParser, repos Toplevel, auditor Auditor) *ToolingGuard {
-	return &ToolingGuard{parser: parser, repos: repos, auditor: auditor}
+func NewToolingGuard(parser CommandParser, repos Toplevel, index IndexSnapshot, auditor Auditor) *ToolingGuard {
+	return &ToolingGuard{parser: parser, repos: repos, index: index, auditor: auditor}
 }
 
 // Evaluate implements Policy: every `git commit` of the call is judged on the
@@ -67,10 +75,17 @@ type audit struct {
 	missing []string
 }
 
+// It judges the index (what the commit would hold), not the worktree; an error
+// names the repository, never the directory of the snapshot.
 func (g *ToolingGuard) audit(root string) audit {
-	pass, missing, err := g.auditor.Audit(root)
+	dir, release, err := g.index.Snapshot(root)
 	if err != nil {
 		return audit{missing: []string{"ERROR: " + err.Error()}}
+	}
+	defer release()
+	pass, missing, err := g.auditor.Audit(root, dir)
+	if err != nil {
+		return audit{missing: []string{"ERROR: " + strings.ReplaceAll(err.Error(), dir, root)}}
 	}
 	return audit{pass: pass, missing: missing}
 }
