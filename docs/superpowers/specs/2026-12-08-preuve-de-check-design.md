@@ -185,3 +185,15 @@ classDiagram
   - la sortie ne contient pas `panic`
 - **Frontière** : binaire `harness`
 - **Cas réel** : revue de la tâche 3 du 2026-12-08, `harness check run --repo <dossier hors git>` sortait sur une trace de panique (`proof.Short`, SHA vide)
+
+### CHK-009 — Le gate d'un service de monorepo trouve la preuve de la racine
+- **Étant donné**
+  - un dépôt dont un service vit dans le dossier `services/a`
+  - une preuve valide écrite par `harness check run` à la racine du dépôt
+  - le rapport de couverture du service déjà écrit
+- **Quand** `harness gate coverage --reuse-check --repo <racine>/services/a --task test --coverage <rapport>` est lancé
+- **Alors**
+  - la sortie ne contient pas `no valid check proof`
+  - le verdict porte sur le rapport existant
+- **Frontière** : binaire `harness`
+- **Cas réel** : `stacked-tdd-mr`, étape 4c, lance le gate d'un monorepo dossier par dossier (`--repo <worktree>/<folder>`), alors que `check run` écrit la preuve à la racine du worktree
