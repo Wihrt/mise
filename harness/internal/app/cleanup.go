@@ -30,6 +30,9 @@ type Workspace interface {
 type CleanupForge interface {
 	// WasHead finds the latest request that came from a branch, in any state.
 	WasHead(branch string) (domain.PullRequest, bool, error)
+	// ByBase lists the open requests that target a branch.
+	ByBase(branch string) ([]domain.PullRequest, error)
+	Retarget(number int, base string) error
 	// Default is the default branch of the repository.
 	Default() (string, error)
 }
@@ -165,11 +168,32 @@ func (c *Cleanup) tidy(branch, def string, trees []Worktree) error {
 		c.kept("remote %s: commits after the merged head", branch)
 		return nil
 	}
+	retargeted, err := c.retarget(branch, def)
+	if err != nil || !retargeted {
+		return err
+	}
 	if err := c.ws.DeleteRemote(branch); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(c.out, "REMOVED remote %s\n", branch)
 	return nil
+}
+
+// retarget moves the open requests based on a branch about to go to the default branch;
+// false means one could not be moved, so the remote branch stays.
+func (c *Cleanup) retarget(branch, def string) (bool, error) {
+	open, err := c.forge.ByBase(branch)
+	if err != nil {
+		return false, err
+	}
+	for _, pr := range open {
+		if err := c.forge.Retarget(pr.Number, def); err != nil {
+			c.kept("remote %s: !%d could not be retargeted to %s: %v", branch, pr.Number, def, err)
+			return false, nil
+		}
+		_, _ = fmt.Fprintf(c.out, "RETARGETED #%d -> %s\n", pr.Number, def)
+	}
+	return true, nil
 }
 
 // tidyLocal removes the worktrees and the local branch; false means the branch is kept, so is its remote.

@@ -101,6 +101,23 @@ func (f *Forge) ByHead(branch string) (domain.PullRequest, bool, error) {
 	return prs[0].domain(), true, nil
 }
 
+// ByBase implements app.Forge.
+func (f *Forge) ByBase(branch string) ([]domain.PullRequest, error) {
+	out, err := f.gh("pr", "list", "--base", branch, "--state", "open", "--json", prFields)
+	if err != nil {
+		return nil, err
+	}
+	var prs []pr
+	if err := json.Unmarshal([]byte(out), &prs); err != nil {
+		return nil, fmt.Errorf("decode gh pr list: %w", err)
+	}
+	res := make([]domain.PullRequest, len(prs))
+	for i, p := range prs {
+		res[i] = p.domain()
+	}
+	return res, nil
+}
+
 // WasHead implements app.Forge: the latest request of this repository, in any state, never a fork's.
 func (f *Forge) WasHead(branch string) (domain.PullRequest, bool, error) {
 	out, err := f.gh("pr", "list", "--head", branch, "--state", "all", "--limit", "1000", "--json", prFields+",isCrossRepository")

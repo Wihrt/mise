@@ -14,6 +14,8 @@ type Forge interface {
 	Get(ref string) (domain.PullRequest, error)
 	// ByHead finds the open request that comes from a branch.
 	ByHead(branch string) (domain.PullRequest, bool, error)
+	// ByBase lists the open requests that target a branch.
+	ByBase(branch string) ([]domain.PullRequest, error)
 	// WasHead finds a request of the repository itself, in any state, that came from a branch.
 	WasHead(branch string) (domain.PullRequest, bool, error)
 	Retarget(number int, base string) error
