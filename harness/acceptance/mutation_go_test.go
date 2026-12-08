@@ -1,6 +1,9 @@
 package acceptance
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 // Slug mutation-go: MUT-002. A throwaway Go repository is assembled from the template tree of
 // claude/skills/repo-tooling/templates (parts mutation and go), where `mise run mutation:go` is run against MUTATION_BASE.
@@ -18,6 +21,8 @@ func goMise(t *testing.T, dir string) {
 	t.Helper()
 	fromTemplates(t, dir, "mutation", "go")
 	mergeMise(t, dir, goPin(t))
+	// the template task calls `harness`: the harness built for the tests comes first on the PATH of every task
+	write(t, filepath.Join(dir, "mise.local.toml"), "[env]\n_.path = [\""+filepath.Dir(harness)+"\"]\n")
 }
 
 // mutationGo builds a Go repository whose first commit is MUTATION_BASE, applies change in a second
