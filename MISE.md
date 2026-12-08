@@ -139,9 +139,11 @@ Run every mutation:* task
 
 ## `mutation:go`
 
+- Depends: build:harness
+
 - **Usage:** `mutation:go`
 
-Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report
+Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation
 
 ## `setup`
 
