@@ -616,6 +616,8 @@ func TestForSnapshotNeverLiftsTheTrustCheck(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("MISE_ENV_LOG", log)
 	t.Setenv("MISE_YES", "1")
+	t.Setenv(trustedPaths, "") // registers the restore of an inherited value
+	_ = os.Unsetenv(trustedPaths)
 	got, _ := trustedOf(NewReader().ForSnapshot(t.TempDir(), "/snap"))
 	if got != "/snap" {
 		t.Errorf("trusted paths %q, want /snap", got)
