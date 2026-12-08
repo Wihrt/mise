@@ -74,7 +74,7 @@ func isTestPath(path, cwd string) bool {
 
 const (
 	proofFile    = ".tdd/check-proof.json"
-	proofRefusal = "The check proof is written by `harness check run` only: run it instead of writing " + proofFile + "."
+	proofRefusal = "The check proof (.tdd/check-proof.json) is written by `harness check run` only: run it instead of writing it."
 )
 
 // isProof reports the path of the check proof.
