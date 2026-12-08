@@ -71,12 +71,15 @@ C'est la cause prouvée du rouge de #180 (`TestMNR004_CheckedResultsSucceed`) : 
 
 ```mermaid
 flowchart LR
-  n1["internal/domain/mutation"]
+  n1["internal/app/gate"]
+  n2["internal/domain/mutation"]
+  n1 --> n2
 ```
-
 ```mermaid
 classDiagram
-  class n1["internal/domain/mutation.Report"]
+  class n1["internal/domain/mutation.Mutant"]
+  class n2["internal/domain/mutation.Report"]
+  n2 --> n1
 ```
 
 ## Critères d'acceptation
@@ -124,6 +127,16 @@ classDiagram
 - **Alors**
   - il réussit
   - la sortie ne contient pas `prek-install.lock`
-  - le hook `pre-commit` est installé dans `.git/hooks`
+  - le hook `pre-commit` est installé : `git hook list pre-commit` le liste (git ≥ 2.54, où prek 0.6 déclare ses hooks dans la configuration git), sinon `.git/hooks/pre-commit` existe
 - **Frontière** : tâche `check` racine du modèle monorepo
 - **Cas réel** : MR #180, `TestMNR004_CheckedResultsSucceed` rouge sur `Failed to lock hook installation … File exists`
+
+### GRM-006 — Le code « sans verdict » de gremlins laisse juger la porte
+- **Étant donné** un module construit depuis le modèle Go et un `gremlins` qui écrit son rapport puis sort en code 19 (« sans verdict » de gremlins 0.8.0 : aucun mutant tué ni vivant, au moins un TIMED OUT, ERRORED ou NOT VIABLE)
+- **Quand** `mise run mutation:go` est lancé sur diff (`MUTATION_BASE`)
+- **Alors**
+  - si le rapport ne contient sur les lignes changées que des mutants NOT VIABLE, la tâche réussit et sa dernière ligne est le PASS de la porte
+  - si le rapport contient un mutant TIMED OUT sur une ligne changée, la tâche échoue et sa dernière ligne est le FAIL de la porte
+  - un autre code de sortie non nul de gremlins fait toujours échouer la tâche
+- **Frontière** : tâche `mutation:go` du modèle
+- **Cas réel** : gremlins 0.8.0 `internal/report/report.go:308` ; une modification de `harness/internal/app/gate/mutation.go:20` (concaténation de chaînes, mutant NOT VIABLE seul) arrêtait la tâche avant la porte (revue finale du lot)

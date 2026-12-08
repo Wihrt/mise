@@ -47,6 +47,13 @@ func monoPyService(t *testing.T, dir string) {
 // runs `mise run check` at the root.
 func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
 	t.Helper()
+	_, c, o := monorepoCheckIn(t, goUnit, pyUnitTest)
+	return c, o
+}
+
+// monorepoCheckIn is monorepoCheck that also returns the root directory of the monorepo.
+func monorepoCheckIn(t *testing.T, goUnit, pyUnitTest string) (string, int, string) {
+	t.Helper()
 	root := monoTemplate(t, "monorepo.toml")
 	roots := regexp.MustCompile(`(?m)^(\s*config_roots\s*=\s*)\[[^\]]*\]`)
 	if !roots.MatchString(root) {
@@ -56,6 +63,7 @@ func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
 
 	r := newRepo(t)
 	r.write("mise.toml", root)
+	r.write("mise-tasks/setup", monoTemplate(t, "mise-tasks/setup"))
 	r.write(".gitignore", pyIgnore)
 	monoGoService(t, filepath.Join(r.dir, "services", "a"))
 	r.write("services/a/.pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.service.yaml"))
@@ -78,7 +86,7 @@ func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
 	c, o, e := runBoth(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "check")
-	return c, o + e
+	return r.dir, c, o + e
 }
 
 func TestMNR004_CheckedResultsSucceed(t *testing.T) {
