@@ -58,14 +58,6 @@ flowchart TD
     gitlab --> domain
 ```
 
-```mermaid
-classDiagram
-    class MergeStack
-    class Forge
-    class PullRequest
-    MergeStack --> Forge
-    Forge --> PullRequest
-```
 
 ## Critères d'acceptation
 

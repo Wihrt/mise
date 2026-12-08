@@ -77,29 +77,37 @@ Pas d'ADR : c'est une sous-commande de `harness`, sur le modèle de `gate`, sans
 ## Diagramme
 
 ```mermaid
-flowchart TD
-    main["cmd/harness"]
-    app["internal/app/check"]
-    domain["internal/domain/proof"]
-    git["internal/adapters/git"]
-    mise["internal/adapters/mise"]
-    fsys["internal/adapters/fsys"]
-    main --> app
-    main --> git
-    main --> mise
-    main --> fsys
-    app --> domain
+flowchart LR
+  n1["cmd/harness"]
+  n2["internal/adapters/fsys"]
+  n3["internal/adapters/git"]
+  n4["internal/adapters/mise"]
+  n5["internal/adapters/shell"]
+  n6["internal/app"]
+  n7["internal/app/check"]
+  n8["internal/app/gate"]
+  n9["internal/domain"]
+  n10["internal/domain/proof"]
+  n1 --> n2
+  n1 --> n3
+  n1 --> n4
+  n1 --> n5
+  n1 --> n6
+  n1 --> n7
+  n1 --> n8
+  n1 --> n9
+  n3 --> n9
+  n4 --> n8
+  n5 --> n9
+  n6 --> n9
+  n7 --> n10
 ```
 
 ```mermaid
 classDiagram
-    class Runner
-    class Verifier
-    class Proof
-    class Verdict
-    Runner --> Proof
-    Verifier --> Proof
-    Verifier --> Verdict
+  class n1["internal/domain.Invocation"]
+  class n2["internal/domain/proof.Proof"]
+  class n3["internal/domain/proof.Verdict"]
 ```
 
 ### Laissé au constructeur
@@ -197,3 +205,13 @@ classDiagram
   - le verdict porte sur le rapport existant
 - **Frontière** : binaire `harness`
 - **Cas réel** : `stacked-tdd-mr`, étape 4c, lance le gate d'un monorepo dossier par dossier (`--repo <worktree>/<folder>`), alors que `check run` écrit la preuve à la racine du worktree
+
+### CHK-010 — Une preuve sans SHA donne une erreur, pas une panique
+- **Étant donné** un dépôt dont `.tdd/check-proof.json` vaut `{}`
+- **Quand** `harness check verify` est lancé
+- **Alors**
+  - la sortie finit par `FAIL`
+  - le code de sortie est 1 ou 2
+  - la sortie ne contient pas `panic`
+- **Frontière** : binaire `harness`
+- **Cas réel** : revue finale du 2026-12-08, `echo '{}' > .tdd/check-proof.json; harness check verify` sortait sur `panic: runtime error: slice bounds out of range [:7]`
