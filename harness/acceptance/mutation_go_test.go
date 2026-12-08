@@ -3,6 +3,8 @@ package acceptance
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 // Slug mutation-go: MUT-002. A throwaway Go repository is assembled from the template tree of
@@ -21,7 +23,17 @@ func goMise(t *testing.T, dir string) {
 	t.Helper()
 	fromTemplates(t, dir, "mutation", "go")
 	mergeMise(t, dir, goPin(t))
-	// the template task calls `harness`: the harness built for the tests comes first on the PATH of every task
+	// the fixtures run the harness built from source: the published one the template pins is not installed
+	var cfg map[string]any
+	if err := toml.Unmarshal([]byte(read(t, filepath.Join(dir, "mise.toml"))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	delete(cfg["tools"].(map[string]any), "github:Wihrt/mise")
+	out, err := toml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "mise.toml"), string(out))
 	write(t, filepath.Join(dir, "mise.local.toml"), "[env]\n_.path = [\""+filepath.Dir(harness)+"\"]\n")
 }
 
