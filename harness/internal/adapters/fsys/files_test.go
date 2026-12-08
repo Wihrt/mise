@@ -42,3 +42,16 @@ func TestHasNamed(t *testing.T) {
 		t.Error("a folder named .git is not searched")
 	}
 }
+
+func TestPutCreatesTheFolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a", "b", "f.txt")
+	if err := New().Put(path, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := New().Read(path); got != "x" {
+		t.Errorf("read %q", got)
+	}
+	if err := New().Put(filepath.Join(path, "g"), "y"); err == nil {
+		t.Error("a folder that cannot be created is an error")
+	}
+}

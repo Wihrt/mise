@@ -25,6 +25,14 @@ func (*Files) Write(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: COVERAGE.md is committed, not secret
 }
 
+// Put writes a file, creating its folder.
+func (*Files) Put(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: the proof is not secret
+}
+
 // IsFile reports a regular file.
 func (*Files) IsFile(path string) bool {
 	info, err := os.Stat(path)

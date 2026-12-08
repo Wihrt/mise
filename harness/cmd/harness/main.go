@@ -5,6 +5,7 @@
 //
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
+//	harness check <run|verify> ...
 //	harness lint <claude|unicode> [--root <dir>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
@@ -86,6 +87,7 @@ var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
+	"       harness check <run|verify> ...",
 	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
@@ -181,6 +183,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if len(args) > 0 && args[0] == "gate" {
 		return runGate(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "check" {
+		return runCheck(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "diagram" {
 		return runDiagram(args[1:], stdout, stderr)
