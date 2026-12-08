@@ -103,3 +103,28 @@ func TestParseEnv(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestParseWrites(t *testing.T) {
+	tests := []struct {
+		command string
+		want    []string
+	}{
+		{"echo x > a", []string{"a"}},
+		{"echo x >> a", []string{"a"}},
+		{"echo x >| a", []string{"a"}},
+		{"echo x &> a", []string{"a"}},
+		{"echo x &>> a", []string{"a"}},
+		{"echo x <> a", []string{"a"}},
+		{"echo x > a 2> b", []string{"a", "b"}},
+		{"cat < a", nil},
+		{"echo x", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			got := NewParser().Parse(tt.command)[0].Writes
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("writes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
