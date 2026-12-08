@@ -17,6 +17,6 @@ func TestGRM005_MonorepoCheckWithPrek(t *testing.T) {
 		t.Errorf("output mentions prek-install.lock:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git", "hooks", "pre-commit")); err != nil {
-		t.Errorf("pre-commit hook not installed: %v", err)
+		t.Errorf("pre-commit hook not installed: %v\n%s", err, out)
 	}
 }
