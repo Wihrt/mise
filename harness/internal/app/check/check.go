@@ -59,10 +59,22 @@ func NewRunner(g Git, t Tasks, f Files, out io.Writer, getenv func(string) strin
 }
 
 // state is the commit and the working tree of a repository.
-func state(g Git, repo string) (sha string, dirty int) {
-	_, head := g.Run(repo, "rev-parse", "HEAD")
+func state(g Git, repo string) (sha string, dirty int, err error) {
+	code, head := g.Run(repo, "rev-parse", "HEAD")
+	if code != 0 {
+		return "", 0, fmt.Errorf("%s is not a git repository with a commit", repo)
+	}
 	_, status := g.Run(repo, "status", "--porcelain")
-	return strings.TrimSpace(head), strings.Count(status, "\n")
+	return strings.TrimSpace(head), strings.Count(status, "\n"), nil
+}
+
+// toplevel is the root of the worktree holding repo, where the proof lives.
+func toplevel(g Git, repo string) (string, error) {
+	code, top := g.Run(repo, "rev-parse", "--show-toplevel")
+	if code != 0 {
+		return "", fmt.Errorf("%s is not in a git repository", repo)
+	}
+	return strings.TrimSpace(top), nil
 }
 
 // lastLine is the last line of a task output that holds something.
@@ -74,7 +86,11 @@ func lastLine(output string) string {
 // Run returns the exit code of the check task, or 1 when the tree is dirty and nothing ran, or 2 when
 // the proof cannot be written.
 func (r *Runner) Run(o Options) int {
-	sha, dirty := state(r.git, o.Repo)
+	sha, dirty, err := state(r.git, o.Repo)
+	if err != nil {
+		_, _ = fmt.Fprintf(r.out, "ERROR: %v\nFAIL\n", err)
+		return 2
+	}
 	if dirty > 0 {
 		_, _ = fmt.Fprintf(r.out, "DIRTY %d files\nFAIL\n", dirty)
 		return 1
@@ -83,7 +99,7 @@ func (r *Runner) Run(o Options) int {
 	started := r.now()
 	code := r.tasks.Stream(o.Repo, "check", o.Args, io.MultiWriter(r.out, &log))
 	finished := r.now()
-	_, after := state(r.git, o.Repo)
+	_, after, _ := state(r.git, o.Repo)
 	p := proof.Proof{
 		SHA: sha, CleanBefore: true, CleanAfter: after == 0, ExitCode: code,
 		StartedAt: started, FinishedAt: finished, LastLine: lastLine(log.String()),
@@ -113,13 +129,27 @@ func NewVerifier(g Git, f Files, out io.Writer) *Verifier {
 	return &Verifier{git: g, files: f, out: out}
 }
 
-// Verify prints PASS (exit 0) or the reasons then FAIL (exit 1), or ERROR then FAIL (exit 2) for a proof
-// that cannot be read. An empty wantBase does not judge the mutation base.
-func (v *Verifier) Verify(repo, wantBase string) int {
+// Result is the verdict on a proof: Code is 0 when it holds, 1 when it does not, 2 when it cannot be read.
+// Line is the last line of the checked run, set once the proof was read.
+type Result struct {
+	Code    int
+	Reasons []string
+	Line    string
+	Read    bool
+}
+
+// OK says whether the proof holds.
+func (r Result) OK() bool { return r.Code == 0 }
+
+// Judge reads the proof of repo and judges it. An empty wantBase does not judge the mutation base.
+func (v *Verifier) Judge(repo, wantBase string) Result {
+	repo, err := toplevel(v.git, repo)
+	if err != nil {
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %v", err)}}
+	}
 	path := filepath.Join(repo, proofFile)
 	if !v.files.IsFile(path) {
-		_, _ = fmt.Fprintf(v.out, "MISSING %s\nFAIL\n", proofFile)
-		return 1
+		return Result{Code: 1, Reasons: []string{fmt.Sprintf("MISSING %s", proofFile)}}
 	}
 	text, err := v.files.Read(path)
 	var p proof.Proof
@@ -127,16 +157,28 @@ func (v *Verifier) Verify(repo, wantBase string) int {
 		p, err = proof.Parse(text)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(v.out, "ERROR: %s: %v\nFAIL\n", proofFile, err)
-		return 2
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %s: %v", proofFile, err)}}
 	}
-	head, dirty := state(v.git, repo)
+	head, dirty, _ := state(v.git, repo)
 	verdict := proof.Judge(p, head, dirty == 0, wantBase)
-	_, _ = fmt.Fprintf(v.out, "check: %s\n", p.LastLine)
-	if verdict.Pass() {
+	code := 0
+	if !verdict.Pass() {
+		code = 1
+	}
+	return Result{Code: code, Reasons: verdict.Reasons, Line: p.LastLine, Read: true}
+}
+
+// Verify prints PASS (exit 0) or the reasons then FAIL (exit 1), or ERROR then FAIL (exit 2) for a proof
+// that cannot be read. An empty wantBase does not judge the mutation base.
+func (v *Verifier) Verify(repo, wantBase string) int {
+	r := v.Judge(repo, wantBase)
+	if r.Read {
+		_, _ = fmt.Fprintf(v.out, "check: %s\n", r.Line)
+	}
+	if r.OK() {
 		_, _ = fmt.Fprintln(v.out, "PASS")
 		return 0
 	}
-	_, _ = fmt.Fprintf(v.out, "%s\nFAIL\n", strings.Join(verdict.Reasons, "\n"))
-	return 1
+	_, _ = fmt.Fprintf(v.out, "%s\nFAIL\n", strings.Join(r.Reasons, "\n"))
+	return r.Code
 }

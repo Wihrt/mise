@@ -64,3 +64,11 @@ func TestParseRejectsInvalidJSON(t *testing.T) {
 		t.Error("invalid JSON must be an error")
 	}
 }
+
+func TestShort(t *testing.T) {
+	for in, want := range map[string]string{"": "", "abc": "abc", "abcdef": "abcdef", "abcdefg": "abcdefg", "abcdefgh": "abcdefg"} {
+		if got := Short(in); got != want {
+			t.Errorf("Short(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

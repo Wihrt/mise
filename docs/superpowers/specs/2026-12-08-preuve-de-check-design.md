@@ -77,29 +77,37 @@ Pas d'ADR : c'est une sous-commande de `harness`, sur le modèle de `gate`, sans
 ## Diagramme
 
 ```mermaid
-flowchart TD
-    main["cmd/harness"]
-    app["internal/app/check"]
-    domain["internal/domain/proof"]
-    git["internal/adapters/git"]
-    mise["internal/adapters/mise"]
-    fsys["internal/adapters/fsys"]
-    main --> app
-    main --> git
-    main --> mise
-    main --> fsys
-    app --> domain
+flowchart LR
+  n1["cmd/harness"]
+  n2["internal/adapters/fsys"]
+  n3["internal/adapters/git"]
+  n4["internal/adapters/mise"]
+  n5["internal/adapters/shell"]
+  n6["internal/app"]
+  n7["internal/app/check"]
+  n8["internal/app/gate"]
+  n9["internal/domain"]
+  n10["internal/domain/proof"]
+  n1 --> n2
+  n1 --> n3
+  n1 --> n4
+  n1 --> n5
+  n1 --> n6
+  n1 --> n7
+  n1 --> n8
+  n1 --> n9
+  n3 --> n9
+  n4 --> n8
+  n5 --> n9
+  n6 --> n9
+  n7 --> n10
 ```
 
 ```mermaid
 classDiagram
-    class Runner
-    class Verifier
-    class Proof
-    class Verdict
-    Runner --> Proof
-    Verifier --> Proof
-    Verifier --> Verdict
+  class n1["internal/domain.Invocation"]
+  class n2["internal/domain/proof.Proof"]
+  class n3["internal/domain/proof.Verdict"]
 ```
 
 ### Laissé au constructeur
@@ -175,3 +183,35 @@ classDiagram
   - le code de sortie est 2
 - **Frontière** : binaire `harness`
 - **Cas réel** : session iam-core l. 3621 (« couverture calculée sur le rapport déjà produit »)
+
+### CHK-008 — Un dossier hors git donne une erreur, pas une panique
+- **Étant donné** un dossier qui n'est pas un dépôt git
+- **Quand** `harness check run --repo <dossier>` est lancé
+- **Alors**
+  - la sortie contient `ERROR:` et finit par `FAIL`
+  - le code de sortie est 2
+  - la sortie ne contient pas `panic`
+- **Frontière** : binaire `harness`
+- **Cas réel** : revue de la tâche 3 du 2026-12-08, `harness check run --repo <dossier hors git>` sortait sur une trace de panique (`proof.Short`, SHA vide)
+
+### CHK-009 — Le gate d'un service de monorepo trouve la preuve de la racine
+- **Étant donné**
+  - un dépôt dont un service vit dans le dossier `services/a`
+  - une preuve valide écrite par `harness check run` à la racine du dépôt
+  - le rapport de couverture du service déjà écrit
+- **Quand** `harness gate coverage --reuse-check --repo <racine>/services/a --task test --coverage <rapport>` est lancé
+- **Alors**
+  - la sortie ne contient pas `no valid check proof`
+  - le verdict porte sur le rapport existant
+- **Frontière** : binaire `harness`
+- **Cas réel** : `stacked-tdd-mr`, étape 4c, lance le gate d'un monorepo dossier par dossier (`--repo <worktree>/<folder>`), alors que `check run` écrit la preuve à la racine du worktree
+
+### CHK-010 — Une preuve sans SHA donne une erreur, pas une panique
+- **Étant donné** un dépôt dont `.tdd/check-proof.json` vaut `{}`
+- **Quand** `harness check verify` est lancé
+- **Alors**
+  - la sortie finit par `FAIL`
+  - le code de sortie est 1 ou 2
+  - la sortie ne contient pas `panic`
+- **Frontière** : binaire `harness`
+- **Cas réel** : revue finale du 2026-12-08, `echo '{}' > .tdd/check-proof.json; harness check verify` sortait sur `panic: runtime error: slice bounds out of range [:7]`

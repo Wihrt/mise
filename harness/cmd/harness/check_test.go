@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -44,8 +46,18 @@ func TestRunCheckAnswersUsage(t *testing.T) {
 
 func TestRunCheckVerifyJudgesTheProofOfTheRepo(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := runCheck([]string{"verify", "--repo", t.TempDir()}, &out, &errOut, noEnv)
+	code := runCheck([]string{"verify", "--repo", gitDir(t)}, &out, &errOut, noEnv)
 	if code != 1 || out.String() != "MISSING .tdd/check-proof.json\nFAIL\n" {
 		t.Errorf("exit %d, stdout %q", code, out.String())
 	}
+}
+
+// gitDir is an empty git repository.
+func gitDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.CommandContext(context.Background(), "git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	return dir
 }

@@ -127,12 +127,12 @@ func (m *MergeStack) Run(opt MergeOptions) bool {
 	return true
 }
 
-// resolve walks down from the top request to the branch the stack lands on, refusing one that is, or was, the head of a request.
 // alreadyMerged is the answer to a top request the forge has already merged.
 type alreadyMerged struct{ number int }
 
 func (alreadyMerged) Error() string { return "already merged" }
 
+// resolve walks down from the top request to the branch the stack lands on, refusing one that is, or was, the head of a request.
 func (m *MergeStack) resolve(top string) (string, domain.Stack, error) {
 	pr, err := m.forge.Get(top)
 	if err != nil {
