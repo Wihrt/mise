@@ -4,8 +4,10 @@
 # Each service keeps its own mise.toml (its [tools], its tasks, a `check`); the root aggregates them.
 # The root takes the [tools] and [env] of the mutation common part (a copy of templates/mutation/mise.toml), not the services.
 # Each service also pins prek in its [tools] and has its own .pre-commit-config.yaml (from pre-commit-config.service.yaml).
-# The levels of mise-tasks/check are not wired for a monorepo yet (`mise run --affected` selects nothing under a monorepo root): a service
-# removes its mise-tasks/check and defines [tasks.check] = lint, test, mutation itself; the root `check` below aggregates them.
+# The levels of mise-tasks/check are not wired for a monorepo yet (`mise run --affected` selects nothing under a monorepo root): the root and
+# each service remove their mise-tasks/check, and a service defines [tasks.check] = lint, test, mutation itself; the root `check` below aggregates
+# them. Limitation: the audit does not judge the `check` and `check tasks` rows of a monorepo, and it covers a need when the `check` task
+# of its folder (or a pre-commit hook) reaches its task, as before the levels; CHECK_TASKS is not read.
 # Each service keeps its [tasks.mutation] (from templates/mutation/mise.toml).
 
 monorepo_root = true

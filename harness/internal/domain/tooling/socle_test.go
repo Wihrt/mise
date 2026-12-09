@@ -826,3 +826,33 @@ func TestAPrePushHookDoesNotCover(t *testing.T) {
 		t.Errorf("covered = %v", got)
 	}
 }
+
+func TestEntries(t *testing.T) {
+	suites := []string{"test:go"}
+	if got := Entries(Declaration{Layout: "single"}, false, suites); !slices.Equal(got, suites) {
+		t.Errorf("a single repo: %v", got)
+	}
+	if got := Entries(Declaration{Layout: "monorepo"}, false, suites); !slices.Equal(got, []string{"check"}) {
+		t.Errorf("a monorepo root: %v", got)
+	}
+	if got := Entries(Declaration{Layout: "single"}, true, suites); !slices.Equal(got, []string{"check"}) {
+		t.Errorf("a service: %v", got)
+	}
+}
+
+func TestAMonorepoRootHasNoCheckRows(t *testing.T) {
+	for _, l := range Socle(Declaration{Layout: "monorepo"}, SocleFacts{}) {
+		if l.Requirement == "check" || l.Requirement == "check tasks" {
+			t.Errorf("a monorepo root is judged on %s: %v", l.Requirement, l)
+		}
+	}
+	rows := 0
+	for _, l := range Socle(Declaration{Layout: "single"}, SocleFacts{}) {
+		if l.Requirement == "check" || l.Requirement == "check tasks" {
+			rows++
+		}
+	}
+	if rows != 2 {
+		t.Errorf("a single repo has %d check rows, want 2", rows)
+	}
+}

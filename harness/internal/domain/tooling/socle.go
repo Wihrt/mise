@@ -456,9 +456,11 @@ func Socle(d Declaration, in SocleFacts) []Line {
 	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked, in.PrekPresent); required {
 		lines = append(lines, shell)
 	}
+	// The levels are not wired for a monorepo yet: its `check` keeps the shape it had before them.
+	if d.Layout != "monorepo" {
+		lines = append(lines, Check(in.Mise.Tasks), CheckTasks(in.Mise.CheckTasks, in.Mise.Tasks))
+	}
 	return append(lines,
-		Check(in.Mise.Tasks),
-		CheckTasks(in.Mise.CheckTasks, in.Mise.Tasks),
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
 		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),
@@ -592,6 +594,15 @@ func Covered(entries []string, tasks map[string]Task, hooks []Hook) map[string]b
 		}
 	}
 	return reachFrom(queue, tasks)
+}
+
+// Entries are the tasks whose run covers the needs of a folder: the suites of CHECK_TASKS, or for a monorepo (its root and
+// its services, which the levels do not serve yet) the `check` task, which composes what a pass runs.
+func Entries(d Declaration, service bool, checkTasks []string) []string {
+	if service || d.Layout == "monorepo" {
+		return []string{"check"}
+	}
+	return checkTasks
 }
 
 // reachFrom are the tasks that run when the queued ones do, transitively.

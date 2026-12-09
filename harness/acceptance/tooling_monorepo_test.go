@@ -70,7 +70,7 @@ func withoutTaskFiles(t *testing.T, dir, service string) {
 	for _, name := range []string{"setup", "lint", "lint:go", "test:unit", "test:acceptance", "mutation"} {
 		tasks.WriteString(miseTask(name, "Hollow "+name, ""))
 	}
-	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n\n"+tasks.String()+
+	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n"+tasks.String()+
 		miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)+
 		miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]"))
 	regenDocs(t, filepath.Join(dir, service))
@@ -120,7 +120,9 @@ func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 		mutate(t, dir, func(dir string) {
 			withoutShell(t, dir, "")
 			run1(t, dir, "git", "rm", "-rq", "mise-tasks")
-			hollowRoot(t, dir)
+			for _, name := range []string{"setup", "lint"} {
+				editMise(t, dir, "[tasks.test]", "[tasks."+name+"]\ndescription = \"Compose "+name+"\"\n\n[tasks.test]")
+			}
 		})
 
 		code, out := tooling(t, dir)
@@ -141,4 +143,20 @@ func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 		}
 		ends(t, code, out, 0, "PASS")
 	})
+}
+
+func TestAMonorepoBuiltFromTheTemplatesPassesTheAudit(t *testing.T) {
+	dir := monorepoTooled(t, []string{"billing", "orders"}, nil)
+
+	code, out := tooling(t, dir)
+
+	if missingLine(out) {
+		t.Errorf("a MISSING line is printed:\n%s", out)
+	}
+	for _, row := range []string{"check", "check tasks", "billing/check", "orders/check tasks"} {
+		if requirementLine(out, "OK "+row) {
+			t.Errorf("a levels row %q is judged in a monorepo:\n%s", row, out)
+		}
+	}
+	ends(t, code, out, 0, "PASS")
 }

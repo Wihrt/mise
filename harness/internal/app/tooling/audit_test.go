@@ -76,6 +76,8 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 	}
 	check := described("check")
 	check.Params = []tooling.Param{{Kind: "arg", Name: "level", Env: "CHECK_LEVEL"}, {Kind: "flag", Name: "plan", Env: "CHECK_PLAN"}}
+	// A monorepo folder keeps the check of before the levels, which reaches its suites.
+	check.Runs = []string{"t", "mutation"}
 	tree := fakeTree{
 		tracked: []string{"stack.toml", "go.mod", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json"},
 		exists:  map[string]bool{"stack.toml": true, "go.mod": true, "mise.toml": true, "docs/README.md": true},

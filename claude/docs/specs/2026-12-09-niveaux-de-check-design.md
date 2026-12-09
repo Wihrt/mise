@@ -116,6 +116,10 @@ Conséquences : plus de hooks `manual` dans les dépôts, donc plus les exceptio
 - **Arrêt après un échec** : à vérifier sur une vraie pile avant de retirer le piège du pilote.
 - **Deux cibles pour une même suite** : dans le pilote, `test:api` vise la pile docker et `test:api:gate` la pile locale. Avec une tâche, la cible devient une variable.
 
+## Hors périmètre
+
+Les monorepos, jusqu'à un chantier propre : pour `layout = "monorepo"` (racine et services), l'audit n'a ni la ligne `check` ni la ligne `check tasks`, ne lit pas `CHECK_TASKS`, et un besoin est couvert quand la tâche `check` du dossier (par `depends`, `run`) ou un hook de l'étape pre-commit atteint sa tâche, comme avant ce chantier. Le gabarit `monorepo.toml` garde son `check` d'agrégat.
+
 ## Questions ouvertes
 
 1. Monorepo : le `check` de ce document ne vaut que pour un dépôt simple. Dans un service de monorepo il ne sélectionnerait rien et passerait sans jouer de suite : les services gardent leur `check` d'avant (`lint`, `test`, `mutation`) jusqu'à un chantier propre, qui partira de la sélection par projet que mise fait sous `monorepo_root`.

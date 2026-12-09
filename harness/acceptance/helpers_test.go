@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -456,10 +457,11 @@ func tooledFiles(t *testing.T, profile string) files {
 	})
 }
 
-// monorepoTooled builds a throwaway git repository holding a monorepo of the services: a root of the "none"
-// profile that declares them in config_roots, and each service a tooled "go" repository of its own, in its folder.
-// A service listed in without loses the stack.toml entry of that need (for instance "mutation").
-// It returns the repository directory.
+// monorepoTooled builds a throwaway git repository holding a monorepo of the services in the shape of the templates:
+// a root made of templates/monorepo.toml (its own `test`, `mutation` and `check`, no CHECK_TASKS) that declares them
+// in config_roots, and each service a tooled "go" repository of its own, in its folder, whose `check` composes
+// lint, test and mutation as it did before the levels. A service listed in without loses the stack.toml entry of
+// that need (for instance "mutation"). It returns the repository directory.
 func monorepoTooled(t *testing.T, services []string, without map[string]string) string {
 	t.Helper()
 	f := tooledFiles(t, "none")
@@ -467,11 +469,19 @@ func monorepoTooled(t *testing.T, services []string, without map[string]string) 
 	for i, s := range services {
 		roots[i] = strconv.Quote(s)
 	}
-	f["mise.toml"] = "monorepo_root = true\n\n[monorepo]\nconfig_roots = [" + strings.Join(roots, ", ") + "]\n\n" + f["mise.toml"]
+	root := strings.Replace(monoTemplate(t, "monorepo.toml"), `["<service>"]`, "["+strings.Join(roots, ", ")+"]", 1)
+	f["mise.toml"] = strings.Replace(root, "[tools]\njq = \"1.8.2\"\n", "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n", 1)
+	delete(f, "mise-tasks/check") // the root `check` and `test` are the tasks of monorepo.toml
+	delete(f, "mise-tasks/test")
 	f["stack.toml"] = strings.Replace(f["stack.toml"], `layout = "single"`, `layout = "monorepo"`, 1)
 	for _, s := range services {
 		for name, content := range tooledFiles(t, "go") {
-			if name == "stack.toml" && without[s] != "" {
+			switch {
+			case name == "mise-tasks/check":
+				continue
+			case name == "mise.toml":
+				content = serviceMise(content)
+			case name == "stack.toml" && without[s] != "":
 				content = strings.Replace(content, "[tests."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
 			}
 			f[s+"/"+name] = content
@@ -488,6 +498,13 @@ func monorepoTooled(t *testing.T, services []string, without map[string]string) 
 	regenDocs(t, r.dir)
 	r.commit(files{}, "tooled monorepo")
 	return r.dir
+}
+
+// serviceMise gives the mise.toml of a tooled repository the shape a monorepo service has: no CHECK_TASKS, and a
+// `check` that composes lint, test and mutation.
+func serviceMise(mise string) string {
+	mise = regexp.MustCompile(`(?m)^\[env\]\nCHECK_TASKS = .*\n\n`).ReplaceAllString(mise, "")
+	return mise + miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
 }
 
 // regenDocs writes MISE.md, the task documentation mise generates for the repository.
