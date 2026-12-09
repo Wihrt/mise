@@ -68,7 +68,7 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâch
 | `mise run check full` | `mise run lint` (prek sur tous les fichiers), qui arrête la passe s'il échoue ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter à la première suite qui échoue ; arrête ce qui a été démarré |
 | `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
-`CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal` : c'est ce que l'audit et la CI des dépôts existants appellent.
+`CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal`. La CI appelle `mise run check full` : sur un push de la branche par défaut, `CHECK_BASE` vaut HEAD, `normal` n'a aucun diff à juger, le dit et sort 0 sans jouer de suite. Un dépôt qui adopte les niveaux remplace `mise run check` par `mise run check full` dans sa CI.
 
 Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, arrêter) sont des fonctions de ce fichier, pas des tâches.
 
