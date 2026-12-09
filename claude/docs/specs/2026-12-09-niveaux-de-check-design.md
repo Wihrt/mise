@@ -1,110 +1,194 @@
-# Niveaux de check : `lite`, `normal`, `full`, choisis par le diff
+# Niveaux de check : `mise run check lite|normal|full`, le diff choisit
 
-Date : 2026-12-09. Statut : proposé. Chantier 2 de `2026-12-01-outillage-impose-design.md`. Pilote : neon-drifters, PR #171 (sélection par prek) ; ce document en garde les niveaux et change le moteur de sélection.
+Date : 2026-12-09. Statut : proposé. Chantier 2 de `2026-12-01-outillage-impose-design.md`. ADR : `docs/adr/0007-une-tache-check-a-trois-niveaux-et-le-diff-choisit-par-les-sources.md`. Pilote : neon-drifters, PR #171 (sélection par prek) ; ce document en garde les niveaux et change le moteur.
 
 ## Intention
 
 Une porte de livraison trop lente est contournée, et ne garantit alors plus rien. Le pilote a montré qu'on la rend utilisable en jouant « la plus petite suite qui valide le changement » : trois niveaux, du moins cher au plus sûr, et le diff choisit ce qui tourne.
 
-Le pilote a fait choisir prek, y compris pour les étapes lourdes. Cela a coûté : des hooks `stages: [manual]` que l'audit ne voit pas (neuf `[exceptions]`), un binaire qui lit la sortie texte d'un dry-run pour savoir s'il faut une base de données, et un trou accepté (prek ne passe aucun fichier supprimé à un filtre). `mise run --affected` fait la même sélection sur les `sources` des tâches, voit les suppressions, et répond en JSON.
+Le pilote a fait choisir prek, y compris pour les suites lourdes, et l'a payé :
+- des hooks `stages: [manual]` que l'audit ne voit pas, donc neuf `[exceptions]` ;
+- un binaire qui lit la sortie texte d'un dry-run pour savoir s'il faut une base de données ;
+- un trou accepté : prek ne passe aucun fichier supprimé à un filtre ;
+- quatorze tâches qui s'appellent entre elles (`check:tree`, `check:up`, `check:prek`, `check:pass`, `check:plan`, les variantes `*:gate`), dont plusieurs font deux lignes.
 
-On veut que le harnais impose ces niveaux dans chaque dépôt, par un gabarit que l'audit vérifie, comme il impose déjà mise et prek.
+`mise run --affected` fait la même sélection sur les `sources` des tâches, voit les suppressions et répond en JSON. On veut que le harnais impose ces niveaux dans chaque dépôt, par un gabarit que l'audit vérifie, comme il impose déjà mise et prek.
 
 ## Objectifs
 
-- Trois niveaux dans chaque dépôt, aux mêmes noms : `check:lite`, `check:normal`, `check:full`.
-- `check:normal` ne joue que les étapes que le diff depuis `CHECK_BASE` touche ; `check:full` les joue toutes, quel que soit le diff et quel que soit ce qui a déjà passé.
-- Une étape lourde est une tâche mise d'un espace de noms réservé, qui déclare ses `sources`.
-- L'audit vérifie les niveaux en interrogeant mise, sans lire la sélection dans la configuration de prek.
-- `check:lite` et `check:normal` ne font jamais d'appel payant.
+- Une seule tâche d'entrée, `check`, dont l'argument est le niveau : `lite`, `normal`, `full`.
+- `check normal` ne joue que les tâches que le diff depuis `CHECK_BASE` touche ; `check full` les joue toutes, quel que soit le diff et quel que soit ce qui a déjà passé.
+- Les suites sont les tâches `lint:*` et `test:*` que le dépôt a déjà : aucune tâche enveloppe, aucun préfixe réservé.
+- Une tâche qui a besoin d'une pile ou d'une base le déclare par une dépendance mise ; `check` ne calcule pas ce qu'il faut démarrer.
+- L'audit vérifie les niveaux en interrogeant mise.
+- `check lite` et `check normal` ne font jamais d'appel payant.
 
 ## Non-objectifs
 
-- Remplacer prek au commit : `lite` juge des fichiers (formatage, lint, secrets, tests des paquets touchés), prek leur passe la liste et ne juge que l'index.
-- Écrire les étapes d'un projet à sa place : le gabarit pose les niveaux, le dépôt possède ses étapes et leurs `sources`.
-- Décider quelles étapes d'un projet coûtent de l'argent : le projet les rend facultatives par une option, le gabarit n'en connaît aucune.
+- Remplacer prek au commit : `lite` juge des fichiers, prek leur passe la liste et ne juge que l'index.
+- Écrire les suites d'un projet à sa place : le gabarit pose `check`, le dépôt possède ses tâches et leurs `sources`.
+- Décider quelles suites d'un projet coûtent de l'argent : le projet les rend facultatives par une option, le gabarit n'en connaît aucune.
 - La release, les gabarits de CI.
 
 ## Anti-objectifs
 
-- Un vert parce qu'une étape a été sautée sans le dire : sans `sources`, par un cache, ou parce que la base du diff ne se résout pas.
-- Deux listes d'étapes à tenir alignées, une par niveau : il n'y en a qu'une.
+- Un vert parce qu'une suite a été sautée sans le dire : faute de `sources`, par un cache, ou parce que la base du diff ne se résout pas.
+- Deux listes de suites à tenir alignées, une par niveau.
 - Un niveau dont le contenu dépend de l'environnement de l'appelant (une variable qui rend la pile payante).
+- Des tâches qui n'existent que pour en appeler d'autres.
 
 ## Ce que les essais ont établi (mise 2026.11.10)
 
 Faits vérifiés dans des dépôts jetables, à ne pas redécouvrir :
 
-- `mise run --affected --affected-base REV <motif>` lance les tâches du motif dont une `source` a changé entre `REV` et HEAD. Un fichier supprimé compte. Les exclusions (`!**/*_test.go`) fonctionnent. Le fichier de la tâche lui-même compte comme source ; `mise.toml` sélectionne toutes les tâches qu'il définit.
+- `mise run --affected --affected-base REV a ::: b` lance, parmi les tâches nommées, celles dont une `source` a changé entre `REV` et HEAD. Un fichier supprimé compte. Les exclusions (`!**/*_test.go`) fonctionnent. Le fichier de la tâche lui-même compte ; `mise.toml` sélectionne toutes les tâches qu'il définit.
 - Une tâche sans `sources` est sélectionnée dès que le diff n'est pas vide. Un diff vide ne sélectionne rien.
 - Un fichier que la tâche lit sans le déclarer (une bibliothèque shell sourcée) ne la sélectionne pas.
 - `--affected-json` imprime les tâches et la raison de chacune sans rien lancer ; `--affected-explain` la donne en clair.
 - mise saute une tâche dont les `sources` n'ont pas changé depuis son dernier succès (« sources up-to-date, skipping »), avec ou sans `--affected`. `--force` la rejoue.
 - `--jobs 1` joue en série et s'arrête au premier échec ; `--continue-on-error` joue tout et rend un code d'échec.
-- `*` ne traverse pas un `:` (`gate:*` ne prend pas `gate:full:e2e`), `**` oui. Plusieurs motifs se donnent séparés par `:::`.
-- `--affected` sur une tâche qui en compose d'autres sélectionne la tâche entière, pas ses enfants : il faut un motif.
-- Une dépendance (`depends`) d'une tâche sélectionnée tourne même si le diff ne la touche pas.
-- mise n'a pas d'option pour écarter une tâche d'un motif.
+- `--affected` sur une tâche qui en compose d'autres sélectionne la tâche entière, pas ses enfants : il faut nommer les tâches.
+- Une dépendance (`depends`) d'une tâche sélectionnée tourne, et seulement dans ce cas.
+- mise n'a pas d'option pour écarter une tâche.
 
-Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une étape (le pilote a vu le contraire dans une autre forme de tâche et a gardé un piège d'arrêt).
+Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâche (le pilote a vu le contraire et a gardé un piège d'arrêt).
 
 ## Conception
 
-### Les étapes : une seule liste
+### Une tâche, trois niveaux
 
-Une étape lourde est une tâche `gate:<étape>`. Il n'y a qu'une liste, commune aux deux niveaux : ce qui diffère d'un niveau à l'autre est un comportement de la tâche, pas une autre tâche.
+`mise-tasks/check` prend le niveau en argument (doublé de `CHECK_LEVEL`) et l'option `--plan`.
 
-- Le niveau exporte `CHECK_LEVEL` (`normal` ou `full`). Une étape qui en dépend le lit : les tests d'IHM jouent les parcours sur un navigateur en `normal`, toute la suite sur tous les navigateurs en `full` ; le scan des secrets lit les commits du diff en `normal`, l'historique en `full`.
-- Une étape peut aussi prendre une option, doublée d'une variable d'environnement (l'audit exige déjà `env=` sur chaque argument) : c'est par là qu'un projet rend une étape payante facultative, et que sa CI l'écarte.
-- Une étape qui ne fait rien à un niveau le dit sur sa sortie et rend 0 : jamais un saut muet.
-
-Chaque tâche `gate:*` déclare des `sources` non vides. Une étape qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli. L'ordre vient de `depends` quand une étape en exige une autre, sinon de l'ordre des noms.
-
-### Les niveaux, posés par le gabarit
-
-| Tâche | Contenu |
+| Commande | Ce qu'elle fait |
 |---|---|
-| `check:lite` | `prek run`, sur l'index ou depuis `CHECK_BASE` |
-| `check:normal` | refuse un arbre non commité et une base qui ne se résout pas ; démarre ce que les étapes sélectionnées demandent ; `CHECK_LEVEL=normal mise run --jobs 1 --force --affected --affected-base $CHECK_BASE 'gate:*'` ; arrête ce qu'il a démarré |
-| `check:full` | `CHECK_LEVEL=full mise run --jobs 1 --force --continue-on-error 'gate:*'`, entre le même démarrage et le même arrêt |
-| `check:plan -- <niveau>` | `--affected-explain` du niveau, sans rien lancer |
-| `check` | `check:normal` (l'audit et la CI des dépôts existants l'appellent) |
+| `mise run check lite` | `prek run` sur l'index, ou depuis `CHECK_BASE` s'il est donné |
+| `mise run check normal` | refuse un arbre non commité et une base qui ne se résout pas ; `prek run --from-ref $CHECK_BASE` ; puis les tâches de `CHECK_TASKS` que le diff touche, en série, arrêt au premier échec ; arrête ce qui a été démarré |
+| `mise run check full` | `prek run --all-files` ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter au premier échec ; arrête ce qui a été démarré |
+| `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
-`CHECK_BASE` vaut `origin/main` par défaut. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. Le retirer de `normal` est une décision ultérieure, quand les `sources` auront fait leurs preuves.
+`CHECK_BASE` vaut `origin/main` par défaut. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal` : c'est ce que l'audit et la CI des dépôts existants appellent.
 
-### Ce qu'une étape demande
+Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, arrêter) sont des fonctions de ce fichier, pas des tâches.
 
-Aujourd'hui un binaire du pilote lit le plan de prek pour répondre `nothing`, `dependencies` ou `stack`. Ici le dépôt déclare, pour chaque étape qui en a besoin, ce qu'elle demande ; le niveau lit `--affected-json` et démarre le plus fort des besoins sélectionnés. Où cette déclaration vit (une clé de `stack.toml` à côté de `[tests.*]`, ou une convention de nom) est la première question du plan : elle dépend de ce que mise expose d'une tâche en JSON.
+### La liste des suites
 
-La pile d'une passe est toujours factice : le niveau fixe lui-même les variables qui choisissent un service payant, quoi qu'exporte l'appelant.
+`CHECK_TASKS`, dans `[env]` du `mise.toml` du dépôt, nomme les tâches que les niveaux jouent, dans l'ordre : `"vuln test:go test:api test:e2e test:mutation"`. Écrite une fois, lue par les deux niveaux et par l'audit.
+
+Chaque tâche de la liste déclare des `sources` non vides. Une tâche qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli.
+
+### Ce qui diffère d'un niveau à l'autre
+
+Ce qui diffère est un comportement de la tâche, pas une autre tâche. `check` exporte `CHECK_LEVEL` ; une tâche qui en dépend le lit : les tests d'IHM jouent les parcours sur un navigateur en `normal`, toute la suite sur tous les navigateurs en `full`. Une tâche qui ne fait rien à un niveau le dit sur sa sortie et rend 0.
+
+Une suite payante propre à un projet est une tâche de la liste que sa variable d'environnement écarte ; la CI la pose (le `SKIP=claude` du pilote).
+
+### Ce qu'une suite demande
+
+Une tâche déclare ce qu'elle demande par `depends` : `test:api` dépend de la tâche qui démarre la pile, `test:go` de celle qui démarre les dépendances. Ces tâches de démarrage sont idempotentes. mise ne les lance que si la suite est sélectionnée : `check` ne calcule rien, et `mise run test:api` seul démarre ce qu'il lui faut. Les variantes `*:gate`, qui n'existaient que pour exiger la pile, disparaissent.
+
+`check` arrête à la fin ce que les démarrages déclarent, que la passe ait réussi ou non. La pile d'une passe est toujours factice : `check` fixe lui-même les variables qui choisissent un service payant, quoi qu'exporte l'appelant.
 
 ### Ce que l'audit vérifie
 
-Nouvelles lignes de `harness local tooling`, lues par `mise tasks ls --json` comme les autres :
+Nouvelles lignes de `harness local tooling`, lues par la commande `mise` comme les autres :
 
-- `levels` : `check:lite`, `check:normal`, `check:full`, `check:plan` existent.
-- `steps` : il existe au moins une tâche `gate:*` ; chaque tâche `gate:*` déclare des `sources` non vides.
-- `needs` : la tâche d'un besoin requis de `[tests.*]` est une tâche `gate:*`, ou une tâche qu'un hook prek actif lance. La règle actuelle, « atteinte par `check` ou un hook », est remplacée : elle suivait les `run` et `depends`, que les niveaux n'utilisent plus.
+- `check` : la tâche `check` accepte les trois niveaux.
+- `check tasks` : `CHECK_TASKS` est défini et non vide ; chaque nom est une tâche qui existe et qui déclare des `sources` non vides.
+- `needs` : la tâche d'un besoin requis de `[tests.*]` figure dans `CHECK_TASKS`, ou est lancée par un hook prek actif. Cela remplace « atteinte par `check` ou un hook », qui suivait les `run` et `depends`.
 
-Conséquences : les hooks `manual` disparaissent des dépôts, donc les exceptions qu'ils imposaient aussi. Un dépôt d'avant ce chantier échoue à l'audit jusqu'à son commit `chore(tooling)`, comme pour toute règle ajoutée.
-
-### La CI et le payant
-
-La CI lance `mise run check:full`. Une étape payante propre à un projet (le vrai game master de neon-drifters) est une étape comme les autres, que sa variable d'environnement écarte : la CI la pose, comme le `SKIP=claude` du pilote, et le projet lui garde son propre job. Le gabarit ne connaît aucune étape payante.
+Conséquences : plus de hooks `manual` dans les dépôts, donc plus les exceptions qu'ils imposaient. Un dépôt d'avant ce chantier échoue à l'audit jusqu'à son commit `chore(tooling)`, comme pour toute règle ajoutée.
 
 ## Migration
 
-1. Ce dépôt : gabarits (`claude/skills/repo-tooling/templates/`), règles de l'audit, ADR, et ses propres niveaux, puisqu'il doit passer son audit.
-2. neon-drifters, après la fusion de la PR #171 : les hooks lourds deviennent des tâches `gate:*` avec les `sources` des filtres actuels ; `cmd/gate needs`, ses captures de test, les hooks `manual` et les neuf exceptions partent ; les tests CHK qui épinglent la sélection sur la sortie de prek sont réécrits sur `--affected-json`.
+1. Ce dépôt : gabarits (`claude/skills/repo-tooling/templates/`), règles de l'audit, ADR, et son propre `check`, puisqu'il doit passer son audit.
+2. neon-drifters, après la fusion de la PR #171 : les suites reçoivent les `sources` des filtres prek actuels ; les neuf tâches `check*`, les variantes `*:gate`, `cmd/gate needs` et ses captures, les hooks `manual` et les neuf exceptions partent ; les tests CHK qui épinglent la sélection sur la sortie de prek sont réécrits sur `--plan`.
 
 ## Risques
 
-- **`sources` incomplètes** : une étape ne tourne pas alors qu'un fichier qu'elle lit a changé. Même faiblesse que les filtres prek ; `check:full` en CI reste le filet, et un test du dépôt épingle la sélection sur des diffs types.
-- **Dépendance à une option récente de mise** : `--affected` impose une version minimale de mise, à épingler dans le gabarit.
-- **Arrêt de la pile après un échec** : à vérifier sur une vraie pile avant de retirer le piège du pilote.
+- **`sources` incomplètes** : une suite ne tourne pas alors qu'un fichier qu'elle lit a changé. Même faiblesse que les filtres prek ; `check full` en CI reste le filet.
+- **Dépendance à une option récente de mise** : `--affected` impose une version minimale, à épingler dans le gabarit.
+- **Arrêt après un échec** : à vérifier sur une vraie pile avant de retirer le piège du pilote.
+- **Deux cibles pour une même suite** : dans le pilote, `test:api` vise la pile docker et `test:api:gate` la pile locale. Avec une tâche, la cible devient une variable.
 
 ## Questions ouvertes
 
-1. Où une étape déclare ce qu'elle demande (rien, les dépendances, la pile).
-2. Le préfixe : `gate:` est proposé ; le dépôt a déjà `test:*` et `mutation:*`, qu'on ne peut pas réutiliser tels quels (ils contiennent des tâches qui ne sont pas des étapes de la porte).
-3. Monorepo : les niveaux à la racine, et `--affected` qui choisit les services touchés (mise le prévoit sous `monorepo_root`, non essayé).
+1. Monorepo : `check` à la racine, et `--affected` qui choisit les services touchés (mise le prévoit sous `monorepo_root`, non essayé).
+2. `--force` en `normal` : mis au départ ; le retirer quand les `sources` auront fait leurs preuves.
+
+## Critères d'acceptation
+
+### NIV-001 — `check normal` ne joue que les suites que le diff touche
+- **Étant donné** un dépôt jetable construit depuis les gabarits, avec deux suites dans `CHECK_TASKS` dont les `sources` ne se recouvrent pas, et un commit qui ne change qu'un fichier de la première
+- **Quand** on lance `mise run check normal` avec `CHECK_BASE` sur le commit d'avant
+- **Alors**
+  - la première suite tourne
+  - la seconde ne tourne pas
+  - un commit qui ne change qu'un fichier hors de toute `source` ne fait tourner aucune des deux
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### NIV-002 — Une suppression seule sélectionne la suite
+- **Étant donné** le même dépôt, et un commit qui ne fait que supprimer un fichier des `sources` d'une suite
+- **Quand** on lance `mise run check normal`
+- **Alors** cette suite tourne
+- **Frontière** : `mise run check` dans un dépôt git jetable
+- **Cas réel** : neon-drifters PR #171, « deletions-only » accepté comme trou de la sélection par prek
+
+### NIV-003 — `check full` joue tout, même ce qui vient de passer
+- **Étant donné** le même dépôt, sans aucun commit depuis `CHECK_BASE`, juste après un `check full` réussi
+- **Quand** on relance `mise run check full`
+- **Alors**
+  - chaque suite de `CHECK_TASKS` tourne de nouveau
+  - une suite qui échoue n'empêche pas les suivantes de tourner
+  - la commande sort en échec dès qu'une suite a échoué
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### NIV-004 — `check normal` refuse de juger ce qu'il ne peut pas voir
+- **Étant donné** le même dépôt
+- **Quand** on lance `mise run check normal`
+- **Alors**
+  - avec un fichier suivi modifié et non commité, la commande sort en échec sans lancer de suite
+  - avec un `CHECK_BASE` qui ne se résout pas, la commande sort en échec sans lancer de suite
+- **Frontière** : `mise run check` dans un dépôt git jetable
+- **Cas réel** : neon-drifters CHK-007 et CHK-017
+
+### NIV-005 — `--plan` annonce ce que la passe jouerait, sans rien lancer
+- **Étant donné** le dépôt de NIV-001 et son commit
+- **Quand** on lance `mise run check normal --plan`, puis `mise run check normal`
+- **Alors**
+  - le plan nomme exactement les suites que la passe lance ensuite
+  - le plan ne lance aucune suite ni aucun démarrage
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### NIV-006 — Ce qu'une suite demande ne démarre que si elle est choisie, et s'arrête toujours
+- **Étant donné** le dépôt de NIV-001, dont la seconde suite dépend d'une tâche de démarrage
+- **Quand** on lance `mise run check normal`
+- **Alors**
+  - sur un commit qui ne touche que la première suite, le démarrage ne tourne pas
+  - sur un commit qui touche la seconde, le démarrage tourne avant elle
+  - ce qui a été démarré est arrêté à la fin, que la suite ait réussi ou échoué
+- **Frontière** : `mise run check` dans un dépôt git jetable
+- **Cas réel** : neon-drifters `c030829`, une passe en échec laissait la pile tourner
+
+### NIV-007 — La pile d'une passe ne dépend pas de l'environnement de l'appelant
+- **Étant donné** un dépôt dont le démarrage lit une variable qui choisit un service payant
+- **Quand** on lance `mise run check normal` avec cette variable exportée sur la valeur payante
+- **Alors** le démarrage reçoit la valeur factice
+- **Frontière** : `mise run check` dans un dépôt git jetable
+- **Cas réel** : neon-drifters CHK-022 (`IMAGE_GENERATOR=gemini` traversait `check:up`)
+
+### NIV-008 — L'audit refuse un dépôt dont une suite échappe aux niveaux
+- **Étant donné** un dépôt construit depuis les gabarits, qui passe l'audit
+- **Quand** on lance `harness local tooling --repo .`
+- **Alors**
+  - l'audit échoue quand la tâche d'un besoin requis n'est ni dans `CHECK_TASKS` ni lancée par un hook actif
+  - l'audit échoue quand une tâche de `CHECK_TASKS` ne déclare aucune `source`
+  - l'audit échoue quand `CHECK_TASKS` nomme une tâche qui n'existe pas
+- **Frontière** : `harness local tooling` sur un dépôt git jetable
+
+### NIV-009 — Un dépôt construit depuis les gabarits passe l'audit sans exception
+- **Étant donné** un dépôt jetable construit depuis les gabarits de `repo-tooling`, sans tâche écrite à la main
+- **Quand** on lance `harness local tooling --repo .`
+- **Alors**
+  - l'audit sort en succès
+  - aucune ligne n'est `ACCEPTED`
+- **Frontière** : `harness local tooling` sur un dépôt git jetable
