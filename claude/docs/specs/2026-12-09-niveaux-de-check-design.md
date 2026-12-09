@@ -22,13 +22,13 @@ On veut que le harnais impose ces niveaux dans chaque dépôt, par un gabarit qu
 
 - Remplacer prek au commit : `lite` juge des fichiers (formatage, lint, secrets, tests des paquets touchés), prek leur passe la liste et ne juge que l'index.
 - Écrire les étapes d'un projet à sa place : le gabarit pose les niveaux, le dépôt possède ses étapes et leurs `sources`.
-- Les étapes propres à un projet qui coûtent de l'argent (le vrai game master de neon-drifters) : elles restent hors de l'espace réservé, le projet les ajoute lui-même.
+- Décider quelles étapes d'un projet coûtent de l'argent : le projet les rend facultatives par une option, le gabarit n'en connaît aucune.
 - La release, les gabarits de CI.
 
 ## Anti-objectifs
 
 - Un vert parce qu'une étape a été sautée sans le dire : sans `sources`, par un cache, ou parce que la base du diff ne se résout pas.
-- Deux listes d'étapes à tenir alignées, une par niveau.
+- Deux listes d'étapes à tenir alignées, une par niveau : il n'y en a qu'une.
 - Un niveau dont le contenu dépend de l'environnement de l'appelant (une variable qui rend la pile payante).
 
 ## Ce que les essais ont établi (mise 2026.11.10)
@@ -50,23 +50,23 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une étap
 
 ## Conception
 
-### L'espace de noms des étapes
+### Les étapes : une seule liste
 
-| Motif | Rôle |
-|---|---|
-| `gate:<étape>` | étape commune aux deux niveaux (tests unitaires, API, mutation du diff, vulnérabilités) |
-| `gate:normal:<étape>` | étape du seul niveau normal (un sous-ensemble : les parcours sur un navigateur) |
-| `gate:full:<étape>` | étape du seul niveau complet (la suite sur tous les navigateurs, le scan de l'historique) |
+Une étape lourde est une tâche `gate:<étape>`. Il n'y a qu'une liste, commune aux deux niveaux : ce qui diffère d'un niveau à l'autre est un comportement de la tâche, pas une autre tâche.
 
-Chaque tâche `gate:**` déclare des `sources` non vides. Une étape qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli. L'ordre vient de `depends` quand une étape en exige une autre, sinon de l'ordre des noms.
+- Le niveau exporte `CHECK_LEVEL` (`normal` ou `full`). Une étape qui en dépend le lit : les tests d'IHM jouent les parcours sur un navigateur en `normal`, toute la suite sur tous les navigateurs en `full` ; le scan des secrets lit les commits du diff en `normal`, l'historique en `full`.
+- Une étape peut aussi prendre une option, doublée d'une variable d'environnement (l'audit exige déjà `env=` sur chaque argument) : c'est par là qu'un projet rend une étape payante facultative, et que sa CI l'écarte.
+- Une étape qui ne fait rien à un niveau le dit sur sa sortie et rend 0 : jamais un saut muet.
+
+Chaque tâche `gate:*` déclare des `sources` non vides. Une étape qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli. L'ordre vient de `depends` quand une étape en exige une autre, sinon de l'ordre des noms.
 
 ### Les niveaux, posés par le gabarit
 
 | Tâche | Contenu |
 |---|---|
 | `check:lite` | `prek run`, sur l'index ou depuis `CHECK_BASE` |
-| `check:normal` | refuse un arbre non commité et une base qui ne se résout pas ; démarre ce que les étapes sélectionnées demandent ; `mise run --jobs 1 --force --affected --affected-base $CHECK_BASE 'gate:*' ::: 'gate:normal:*'` ; arrête ce qu'il a démarré |
-| `check:full` | `mise run --jobs 1 --force --continue-on-error 'gate:*' ::: 'gate:full:*'`, entre le même démarrage et le même arrêt |
+| `check:normal` | refuse un arbre non commité et une base qui ne se résout pas ; démarre ce que les étapes sélectionnées demandent ; `CHECK_LEVEL=normal mise run --jobs 1 --force --affected --affected-base $CHECK_BASE 'gate:*'` ; arrête ce qu'il a démarré |
+| `check:full` | `CHECK_LEVEL=full mise run --jobs 1 --force --continue-on-error 'gate:*'`, entre le même démarrage et le même arrêt |
 | `check:plan -- <niveau>` | `--affected-explain` du niveau, sans rien lancer |
 | `check` | `check:normal` (l'audit et la CI des dépôts existants l'appellent) |
 
@@ -83,19 +83,19 @@ La pile d'une passe est toujours factice : le niveau fixe lui-même les variable
 Nouvelles lignes de `harness local tooling`, lues par `mise tasks ls --json` comme les autres :
 
 - `levels` : `check:lite`, `check:normal`, `check:full`, `check:plan` existent.
-- `steps` : il existe au moins une tâche `gate:*` ; chaque tâche `gate:**` déclare des `sources` non vides.
-- `needs` : la tâche d'un besoin requis de `[tests.*]` est une tâche `gate:**`, ou une tâche qu'un hook prek actif lance. La règle actuelle, « atteinte par `check` ou un hook », est remplacée : elle suivait les `run` et `depends`, que les niveaux n'utilisent plus.
+- `steps` : il existe au moins une tâche `gate:*` ; chaque tâche `gate:*` déclare des `sources` non vides.
+- `needs` : la tâche d'un besoin requis de `[tests.*]` est une tâche `gate:*`, ou une tâche qu'un hook prek actif lance. La règle actuelle, « atteinte par `check` ou un hook », est remplacée : elle suivait les `run` et `depends`, que les niveaux n'utilisent plus.
 
 Conséquences : les hooks `manual` disparaissent des dépôts, donc les exceptions qu'ils imposaient aussi. Un dépôt d'avant ce chantier échoue à l'audit jusqu'à son commit `chore(tooling)`, comme pour toute règle ajoutée.
 
 ### La CI et le payant
 
-La CI lance `mise run check:full`. Une étape payante propre à un projet n'est pas une tâche `gate:**` : le gabarit et l'audit ne la connaissent pas, la CI ne la lance pas par `check:full`, et le projet lui garde son propre job. C'est l'équivalent du `SKIP=claude` du pilote, sans variable.
+La CI lance `mise run check:full`. Une étape payante propre à un projet (le vrai game master de neon-drifters) est une étape comme les autres, que sa variable d'environnement écarte : la CI la pose, comme le `SKIP=claude` du pilote, et le projet lui garde son propre job. Le gabarit ne connaît aucune étape payante.
 
 ## Migration
 
 1. Ce dépôt : gabarits (`claude/skills/repo-tooling/templates/`), règles de l'audit, ADR, et ses propres niveaux, puisqu'il doit passer son audit.
-2. neon-drifters, après la fusion de la PR #171 : les hooks lourds deviennent des tâches `gate:**` avec les `sources` des filtres actuels ; `cmd/gate needs`, ses captures de test, les hooks `manual` et les neuf exceptions partent ; les tests CHK qui épinglent la sélection sur la sortie de prek sont réécrits sur `--affected-json`.
+2. neon-drifters, après la fusion de la PR #171 : les hooks lourds deviennent des tâches `gate:*` avec les `sources` des filtres actuels ; `cmd/gate needs`, ses captures de test, les hooks `manual` et les neuf exceptions partent ; les tests CHK qui épinglent la sélection sur la sortie de prek sont réécrits sur `--affected-json`.
 
 ## Risques
 
