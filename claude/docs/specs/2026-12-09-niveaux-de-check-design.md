@@ -66,7 +66,7 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâch
 | `mise run check full` | `prek run --all-files` ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter au premier échec ; arrête ce qui a été démarré |
 | `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
-`CHECK_BASE` vaut `origin/main` par défaut. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal` : c'est ce que l'audit et la CI des dépôts existants appellent.
+`CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal` : c'est ce que l'audit et la CI des dépôts existants appellent.
 
 Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, arrêter) sont des fonctions de ce fichier, pas des tâches.
 
@@ -74,7 +74,7 @@ Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, 
 
 `CHECK_TASKS`, dans `[env]` du `mise.toml` du dépôt, nomme les tâches que les niveaux jouent, dans l'ordre : `"vuln test:go test:api test:e2e test:mutation"`. Écrite une fois, lue par les deux niveaux et par l'audit.
 
-Chaque tâche de la liste déclare des `sources` non vides. Une tâche qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli.
+Chaque nom est une tâche qui lance une commande, pas une tâche qui en compose d'autres (`test:go`, pas `test`) : `--affected` ne filtre pas les enfants d'une tâche composée. Chaque tâche de la liste déclare des `sources` non vides. Une tâche qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli.
 
 ### Ce qui diffère d'un niveau à l'autre
 
@@ -86,7 +86,10 @@ Une suite payante propre à un projet est une tâche de la liste que sa variable
 
 Une tâche déclare ce qu'elle demande par `depends` : `test:api` dépend de la tâche qui démarre la pile, `test:go` de celle qui démarre les dépendances. Ces tâches de démarrage sont idempotentes. mise ne les lance que si la suite est sélectionnée : `check` ne calcule rien, et `mise run test:api` seul démarre ce qu'il lui faut. Les variantes `*:gate`, qui n'existaient que pour exiger la pile, disparaissent.
 
-`check` arrête à la fin ce que les démarrages déclarent, que la passe ait réussi ou non. La pile d'une passe est toujours factice : `check` fixe lui-même les variables qui choisissent un service payant, quoi qu'exporte l'appelant.
+Deux variables facultatives de `[env]`, à côté de `CHECK_TASKS`, disent le reste :
+
+- `CHECK_DOWN` nomme la tâche qui arrête ce que les démarrages ont lancé. `check` la joue à la fin de `normal` et de `full`, que la passe ait réussi ou non.
+- `CHECK_ENV` liste des affectations `NOM=valeur` que `check` exporte avant de lancer quoi que ce soit, et qui l'emportent sur l'environnement de l'appelant. C'est là qu'un projet fixe sa pile factice (`GAME_MASTER=scripted IMAGE_GENERATOR=fake`).
 
 ### Ce que l'audit vérifie
 
