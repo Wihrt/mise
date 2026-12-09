@@ -668,10 +668,10 @@ func TestOwnSources(t *testing.T) {
 		t.Errorf("tasks = %v", tasks)
 	}
 	want := []string{
-		".mise.local.toml is a local configuration: its tools and tasks do not count",
-		"extra.toml is not tracked by git: its tools and tasks do not count",
-		"mise-tasks/c is not tracked by git: its tools and tasks do not count",
-		"mise.local.toml is a local configuration: its tools and tasks do not count",
+		".mise.local.toml is a local configuration: its tools, tasks and CHECK_TASKS do not count",
+		"extra.toml is not tracked by git: its tools, tasks and CHECK_TASKS do not count",
+		"mise-tasks/c is not tracked by git: its tools, tasks and CHECK_TASKS do not count",
+		"mise.local.toml is a local configuration: its tools, tasks and CHECK_TASKS do not count",
 	}
 	if !reflect.DeepEqual(dropped, want) {
 		t.Errorf("dropped = %v, want %v", dropped, want)
@@ -688,7 +688,7 @@ func TestADroppedSourceIsReportedOnTheMiseRow(t *testing.T) {
 	task := Task{Description: "d"}
 	facts := SocleFacts{
 		Mise:        MiseConfig{Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task}},
-		MisePresent: true, Dropped: []string{"mise.local.toml is a local configuration: its tools and tasks do not count"},
+		MisePresent: true, Dropped: []string{"mise.local.toml is a local configuration: its tools, tasks and CHECK_TASKS do not count"},
 	}
 	lineIs(t, Socle(Declaration{}, facts)[0], Missing, "mise.toml", "mise.local.toml is a local configuration")
 	lineIs(t, ServiceSocle(facts)[0], Missing, "mise.toml", "mise.local.toml is a local configuration")

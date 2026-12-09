@@ -27,8 +27,9 @@ suites=()
 
 # apply_env exports each NAME=value of CHECK_ENV, over the caller's environment.
 apply_env() {
-  local pair
-  for pair in ${CHECK_ENV:-}; do
+  local pair pairs
+  read -ra pairs <<<"${CHECK_ENV:-}"
+  for pair in ${pairs[@]+"${pairs[@]}"}; do
     case "$pair" in
     *=*)
       # shellcheck disable=SC2163 # export NAME=value is what is wanted

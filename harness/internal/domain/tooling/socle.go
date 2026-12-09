@@ -480,11 +480,11 @@ func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
 			return true // outside the folder: an include, judged by mise
 		}
 		if strings.Contains(path.Base(source), ".local.") {
-			dropped[source] = source + " is a local configuration: its tools and tasks do not count"
+			dropped[source] = source + " is a local configuration: its tools, tasks and CHECK_TASKS do not count"
 			return false
 		}
 		if !slices.Contains(tracked, source) {
-			dropped[source] = source + " is not tracked by git: its tools and tasks do not count"
+			dropped[source] = source + " is not tracked by git: its tools, tasks and CHECK_TASKS do not count"
 			return false
 		}
 		return true

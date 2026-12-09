@@ -449,7 +449,7 @@ func TestOnlyTrackedSourcesOfMiseCount(t *testing.T) {
 	New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, &out).Run("r")
 	got := out.String()
 	for _, w := range []string{
-		"MISSING mise.toml: mise-tasks/lint/go is not tracked by git: its tools and tasks do not count; mise.local.toml is a local configuration: its tools and tasks do not count",
+		"MISSING mise.toml: mise-tasks/lint/go is not tracked by git: its tools, tasks and CHECK_TASKS do not count; mise.local.toml is a local configuration: its tools, tasks and CHECK_TASKS do not count",
 		"MISSING prek: prek is not in [tools]",
 		"MISSING architecture: task lint:go does not exist",
 	} {
