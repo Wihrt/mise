@@ -7,12 +7,14 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
 // Need is a kind of test or check a repository can be required to have.
 type Need string
 
-// The known needs. Only the first four are ever required for now; the others are reserved.
+// The known needs. The catalogue requires unit, architecture, acceptance, mutation, vuln, secrets and sast; the others are reserved.
 const (
 	Unit         Need = "unit"
 	Architecture Need = "architecture"
@@ -32,33 +34,38 @@ var knownNeeds = []Need{Unit, Architecture, Acceptance, Mutation, API, UI, Load,
 
 // Closed values of the [project] keys.
 var (
-	languages = []string{"go", "python"}
-	layouts   = []string{"single", "monorepo"}
-	exposes   = []string{"api", "ui", "worker"}
-	packages  = []string{"docker", "helm"}
+	layouts = []string{"single", "monorepo"}
+	exposes = []string{"api", "ui", "worker"}
 )
 
-// Entry is a [tests.<need>] table: the mise task that fills the need, and the
+// Entry is a [tests.<tool>.<need>] table: the mise task that fills the need, and the
 // informative tool behind it. Tool never changes an audit result.
 type Entry struct {
 	Task string
 	Tool string
 }
 
-// Declaration is the content of a stack.toml.
+// CI is the name under which [exceptions.ci] dispenses the CI from running check.
+const CI = "ci"
+
+// CheckException is the key of the [exceptions.ci] table.
+const CheckException Need = "check"
+
+// Declaration is the content of a stack.toml. Tests and Exceptions are keyed by the
+// tool that requires the need, then by the need.
 type Declaration struct {
-	Languages   []string
+	Tools       []string
 	Layout      string
 	Exposes     []string
-	Packages    []string
 	LegacyTasks []string
-	Tests       map[Need]Entry
-	Exceptions  map[Need]string
+	Tests       map[string]map[Need]Entry
+	Exceptions  map[string]map[Need]string
 }
 
-// Validate refuses an unknown value or key, and an exception for a need that is not required.
+// Validate refuses an unknown value or key, a need declared under a tool that is not listed,
+// and an exception for a need that the tool does not require.
 func (d Declaration) Validate() error {
-	if err := oneOf("languages", d.Languages, languages); err != nil {
+	if err := d.validateTools(); err != nil {
 		return err
 	}
 	if !slices.Contains(layouts, d.Layout) {
@@ -67,35 +74,70 @@ func (d Declaration) Validate() error {
 	if err := oneOf("exposes", d.Exposes, exposes); err != nil {
 		return err
 	}
-	if err := oneOf("packages", d.Packages, packages); err != nil {
-		return err
-	}
-	for _, need := range slices.Sorted(maps.Keys(d.Tests)) {
-		if !slices.Contains(knownNeeds, need) {
-			return fmt.Errorf("[tests.%s]: unknown need", need)
+	for _, id := range slices.Sorted(maps.Keys(d.Tests)) {
+		if !slices.Contains(d.Tools, id) {
+			return fmt.Errorf("[tests.%s]: %s is not in tools", id, id)
+		}
+		for _, need := range slices.Sorted(maps.Keys(d.Tests[id])) {
+			if !slices.Contains(knownNeeds, need) {
+				return fmt.Errorf("[tests.%s.%s]: unknown need", id, need)
+			}
 		}
 	}
-	for _, need := range slices.Sorted(maps.Keys(d.Exceptions)) {
-		if !slices.Contains(knownNeeds, need) {
-			return fmt.Errorf("[exceptions]: %s: unknown need", need)
-		}
-	}
-	required := Required(d)
-	for _, need := range slices.Sorted(maps.Keys(d.Exceptions)) {
-		if !slices.Contains(required, need) {
-			return fmt.Errorf("stale exception: %s is not a required need", need)
-		}
-		if strings.TrimSpace(d.Exceptions[need]) == "" {
-			return fmt.Errorf("[exceptions]: %s: a reason is required", need)
+	for _, id := range slices.Sorted(maps.Keys(d.Exceptions)) {
+		for _, need := range slices.Sorted(maps.Keys(d.Exceptions[id])) {
+			if err := d.validateException(id, need); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func (d Declaration) validateException(id string, need Need) error {
+	if id == CI {
+		if need != CheckException {
+			return fmt.Errorf("[exceptions.ci]: %s: unknown need", need)
+		}
+	} else {
+		if !slices.Contains(d.Tools, id) {
+			return fmt.Errorf("[exceptions.%s.%s]: %s is not in tools", id, need, id)
+		}
+		if !slices.Contains(knownNeeds, need) {
+			return fmt.Errorf("[exceptions.%s]: %s: unknown need", id, need)
+		}
+		if !requires(id, need) {
+			return fmt.Errorf("stale exception: %s does not require %s", id, need)
+		}
+	}
+	if strings.TrimSpace(d.Exceptions[id][need]) == "" {
+		return fmt.Errorf("[exceptions.%s]: %s: a reason is required", id, need)
+	}
+	return nil
+}
+
+// requires tells whether the catalogue entry of the tool lists the need.
+func requires(id string, need Need) bool {
+	tool, _ := catalog.Lookup(id)
+	return slices.Contains(tool.Needs, string(need))
 }
 
 func oneOf(key string, values, closed []string) error {
 	for _, v := range values {
 		if !slices.Contains(closed, v) {
 			return fmt.Errorf("%s: %q unknown, want one of %v", key, v, closed)
+		}
+	}
+	return nil
+}
+
+func (d Declaration) validateTools() error {
+	for i, id := range d.Tools {
+		if _, ok := catalog.Lookup(id); !ok {
+			return fmt.Errorf("tools: %q unknown", id)
+		}
+		if slices.Contains(d.Tools[:i], id) {
+			return fmt.Errorf("tools: %q listed twice", id)
 		}
 	}
 	return nil

@@ -30,7 +30,8 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 	var nodes []syntax.Node
 	var scopes []string
 	count := 0
-	fed := map[*syntax.CallExpr]bool{} // the commands whose input is a pipe, a redirection or a here-document
+	fed := map[*syntax.CallExpr]bool{}         // the commands whose input is a pipe, a redirection or a here-document
+	written := map[*syntax.CallExpr][]string{} // the files each command's output redirections write
 	syntax.Walk(file, func(node syntax.Node) bool {
 		if node == nil { // the end of the node entered last
 			if isScope(nodes[len(nodes)-1]) {
@@ -41,6 +42,7 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 		}
 		nodes = append(nodes, node)
 		markFed(node, fed)
+		markWrites(printer, node, written)
 		if isScope(node) {
 			count++
 			scopes = append(scopes, strconv.Itoa(count))
@@ -49,11 +51,19 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
+		var env []string
+		for _, a := range call.Assigns {
+			value := ""
+			if a.Value != nil {
+				value = text(printer, a.Value)
+			}
+			env = append(env, a.Name.Value+"="+value)
+		}
 		words := make([]string, 0, len(call.Args))
 		for _, w := range call.Args {
 			words = append(words, text(printer, w))
 		}
-		invs = append(invs, domain.Invocation{Words: words, Scope: strings.Join(scopes, "."), Stdin: fed[call]})
+		invs = append(invs, domain.Invocation{Words: words, Env: env, Scope: strings.Join(scopes, "."), Stdin: fed[call], Writes: written[call]})
 		return true
 	})
 	return invs
@@ -74,6 +84,32 @@ func markFed(node syntax.Node, fed map[*syntax.CallExpr]bool) {
 			}
 		}
 	}
+}
+
+// markWrites records, for the command of a statement, the target of each redirection that writes a file.
+func markWrites(printer *syntax.Printer, node syntax.Node, written map[*syntax.CallExpr][]string) {
+	stmt, ok := node.(*syntax.Stmt)
+	if !ok {
+		return
+	}
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok {
+		return
+	}
+	for _, r := range stmt.Redirs {
+		if writesFile(r) {
+			written[call] = append(written[call], text(printer, r.Word))
+		}
+	}
+}
+
+// writesFile tells the redirections that write their target (`>`, `>>`, `>|`, `&>`, `&>>`, `<>`).
+func writesFile(r *syntax.Redirect) bool {
+	switch r.Op {
+	case syntax.RdrOut, syntax.AppOut, syntax.RdrClob, syntax.RdrAll, syntax.AppAll, syntax.RdrInOut:
+		return true
+	}
+	return false
 }
 
 // readsInput tells the redirections that feed the standard input of a command.

@@ -33,3 +33,9 @@ var ErrNoMise = errors.New("mise not found in PATH")
 type Tasks interface {
 	Run(dir, task string, timeoutSeconds int) (TaskResult, error)
 }
+
+// Verifier says whether the check proof of a repository holds for its HEAD; when it does not,
+// reasons says why.
+type Verifier interface {
+	Verify(repo string) (ok bool, reasons string)
+}

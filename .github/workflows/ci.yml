@@ -26,7 +26,7 @@ jobs:
       - name: Adopt as global config
         run: |
           mkdir -p ~/.config
-          cp -r "$GITHUB_WORKSPACE" ~/.config/mise
+          cp -R "$GITHUB_WORKSPACE" ~/.config/mise
       - name: Bootstrap dry run
         working-directory: ${{ runner.temp }}
         run: mise bootstrap --dry-run --yes
@@ -53,3 +53,21 @@ jobs:
           git fetch origin "$BASE_REF"
           b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
           [ -z "$b" ] || mise exec -- cog check "$b..HEAD"
+  release-build:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Build the release archives
+        run: mise run build:release v0.0.0 dist
+      - name: Verify the checksums
+        run: cd dist && sha256sum -c checksums.txt
+      - name: Verify the injected version
+        run: |
+          tmp="$(mktemp -d)"
+          tar -xzf dist/harness_0.0.0_linux_amd64.tar.gz -C "$tmp" harness
+          test "$("$tmp/harness" version)" = "v0.0.0"

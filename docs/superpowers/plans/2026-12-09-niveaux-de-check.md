@@ -8,7 +8,7 @@
 
 **Tech Stack:** bash (fichiers de tâche), mise 2026.11.10 (`--affected`), prek, Go (harnais), tests d'acceptation `harness/acceptance` (binaire et `mise` sur dépôt jetable), gremlins.
 
-**Spec:** `claude/docs/specs/2026-12-09-niveaux-de-check-design.md` (ADR 0007). Ses « faits établis » valent pour chaque tâche : ne pas les redécouvrir.
+**Spec:** `claude/docs/specs/2026-12-09-niveaux-de-check-design.md` (ADR 0010). Ses « faits établis » valent pour chaque tâche : ne pas les redécouvrir.
 
 ## Global Constraints
 

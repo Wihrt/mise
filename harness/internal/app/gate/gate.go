@@ -13,6 +13,8 @@ type Options struct {
 	Timeout  int
 	Coverage []string // coverage reports the task writes
 	Baseline bool     // write the findings as exceptions of reason "dette initiale"
+	// ReuseCheck reads the reports the proven check run wrote instead of running Task.
+	ReuseCheck bool
 }
 
 // Gate runs the gates.
@@ -21,11 +23,19 @@ type Gate struct {
 	files  Files
 	tasks  Tasks
 	stdout io.Writer
+	// verifier judges the check proof; it is only used with Options.ReuseCheck.
+	verifier Verifier
 }
 
 // New builds the gate over its ports.
 func New(git Git, files Files, tasks Tasks, stdout io.Writer) *Gate {
 	return &Gate{git: git, files: files, tasks: tasks, stdout: stdout}
+}
+
+// WithVerifier sets the verifier of the check proof.
+func (g *Gate) WithVerifier(v Verifier) *Gate {
+	g.verifier = v
+	return g
 }
 
 // failure is a usage or environment problem: the gate answers FAIL with exit code 2.

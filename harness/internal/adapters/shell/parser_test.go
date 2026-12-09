@@ -96,3 +96,35 @@ func TestParseStdin(t *testing.T) {
 		})
 	}
 }
+
+func TestParseEnv(t *testing.T) {
+	got := NewParser().Parse(`SKIP=a HUSKY="0 1" X= git push`)
+	if len(got) != 1 || !slices.Equal(got[0].Env, []string{"SKIP=a", "HUSKY=0 1", "X="}) || !slices.Equal(got[0].Words, []string{"git", "push"}) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestParseWrites(t *testing.T) {
+	tests := []struct {
+		command string
+		want    []string
+	}{
+		{"echo x > a", []string{"a"}},
+		{"echo x >> a", []string{"a"}},
+		{"echo x >| a", []string{"a"}},
+		{"echo x &> a", []string{"a"}},
+		{"echo x &>> a", []string{"a"}},
+		{"echo x <> a", []string{"a"}},
+		{"echo x > a 2> b", []string{"a", "b"}},
+		{"cat < a", nil},
+		{"echo x", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			got := NewParser().Parse(tt.command)[0].Writes
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("writes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

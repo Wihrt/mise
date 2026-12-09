@@ -5,8 +5,12 @@
 //
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
+//	harness check <run|verify> ...
+//	harness lint <claude|unicode> [--root <dir>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
+//	harness cleanup
+//	harness version
 //
 // Configuration comes from the environment: HOME, KUBECONFIG,
 // CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_AGENTS_DIR (default <HOME>/.claude/agents),
@@ -33,7 +37,6 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/shell"
 	"github.com/Wihrt/mise/harness/internal/app"
 	"github.com/Wihrt/mise/harness/internal/app/local"
-	"github.com/Wihrt/mise/harness/internal/app/tooling"
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
@@ -51,9 +54,11 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	parser, repo := shell.NewParser(), git.NewRepo()
 	switch name {
 	case "require-worktree":
-		return app.NewRequireWorktree(parser, repo)
+		return app.NewRequireWorktree(parser, repo, repo)
 	case "never-merge":
 		return app.NewNeverMerge(parser, repo)
+	case "git-bypass-guard":
+		return app.NewGitBypassGuard(parser)
 	case "guard-subagent-model":
 		return app.NewSubagentModel(agentfile.NewDir(agents), getenv("CLAUDE_CODE_SUBAGENT_MODEL"))
 	case "search-hint":
@@ -61,21 +66,38 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
 	case "tooling-guard":
-		return app.NewToolingGuard(parser, repo, tooling.NewAuditor(newAudit(nil)))
+		return app.NewToolingGuard(parser, repo, git.NewIndexSnapshot(), snapshotAuditor{})
 	case "shell-guard":
 		return app.NewShellGuard(parser)
+	case "config-guard":
+		return app.NewConfigGuard()
 	case "cluster-guard":
 		return app.NewClusterGuard(parser, kubeconfig.NewFile(getenv("KUBECONFIG"), home))
 	}
 	return nil
 }
 
+// hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
+var hookNames = []string{
+	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
+	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
+}
+
 var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
+	"       harness check <run|verify> ...",
+	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
+	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
+	"       harness k8s pss [--level <level>] [<manifests>]",
+	"       harness cleanup",
+	"       harness version",
 }, "\n")
+
+// version is the release the binary was built from; the release build sets it with -ldflags.
+var version = "dev"
 
 // duration reads a Go duration from the environment, or returns the default.
 func duration(getenv func(string) string, name string, def time.Duration) time.Duration {
@@ -85,8 +107,15 @@ func duration(getenv func(string) string, name string, def time.Duration) time.D
 	return def
 }
 
-// newForge builds the adapter of the forge tool that serves the clone.
-func newForge(tool, dir string, t domain.Timing) app.Forge {
+// repoForge is the forge as the merge and the cleanup use it.
+type repoForge interface {
+	app.Forge
+	app.CleanupForge
+}
+
+// newForge builds the adapter of the forge tool that serves the clone; a local-path origin has no
+// forge host, so no tool: gh.
+func newForge(tool, dir string, t domain.Timing) repoForge {
 	if tool == "glab" {
 		return gitlab.NewForge(dir, t)
 	}
@@ -119,24 +148,62 @@ func mergeStack(args []string, stdout, stderr io.Writer, getenv func(string) str
 		Grace:    duration(getenv, "HARNESS_CHECKS_GRACE", time.Minute),
 		Timeout:  duration(getenv, "HARNESS_CHECKS_TIMEOUT", 30*time.Minute),
 	}
-	// A local-path origin has no forge host, so no tool: gh.
 	forge := newForge(tool, dir, timing)
 	opt := app.MergeOptions{Top: flags.Arg(0), DryRun: *dryRun, Validate: *validate}
-	if app.NewMergeStack(forge, clone, clone, stdout).Run(opt) {
+	cleaner := app.NewCleanup(forge, git.NewWorkspace(dir), dir, stdout).WithoutVerdict()
+	if app.NewMergeStack(forge, clone, clone, cleaner, stdout).Run(opt) {
+		return 0
+	}
+	return 1
+}
+
+// cleanup runs the cleanup command in the current directory.
+func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	dir, err := os.Getwd()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
+		return 1
+	}
+	tool, _, err := local.New(localDir(getenv), git.NewRunner(), fsys.New(), stdout).Tool(dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdout, "FAIL %v\n", err)
+		return 1
+	}
+	timing := domain.Timing{Timeout: time.Minute}
+	if app.NewCleanup(newForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout).Run(args) {
 		return 0
 	}
 	return 1
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
+	if len(args) > 0 && args[0] == "version" {
+		_, _ = fmt.Fprintln(stdout, version)
+		return 0
+	}
 	if len(args) > 0 && args[0] == "gate" {
 		return runGate(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "check" {
+		return runCheck(args[1:], stdout, stderr, getenv)
+	}
+	if len(args) > 0 && args[0] == "diagram" {
+		return runDiagram(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "k8s" {
+		return runK8s(args[1:], stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "lint" {
+		return runLint(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "local" {
 		return runLocal(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "merge-stack" {
 		return mergeStack(args[1:], stdout, stderr, getenv)
+	}
+	if len(args) > 0 && args[0] == "cleanup" {
+		return cleanup(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) < 2 || args[0] != "hook" {
 		_, _ = fmt.Fprintln(stderr, usage)

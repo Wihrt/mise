@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 #MISE description="Deploy the harness in a throwaway HOME and check the links"
-#MISE sources=[".config/**", "tasks/**", "config.toml", "rtk/**", "claude/CLAUDE.md", "claude/RTK.md", "claude/settings.json", "claude/agents/**", "claude/skills/**", "mise-tasks/test/dotfiles"]
+#MISE sources=[".config/**", "tasks/**", "config.toml", "rtk/**", "claude/CLAUDE.md", "claude/RTK.md", "claude/settings.json", "claude/agents/**", "claude/skills/**", "mise-tasks/test/dotfiles", "mise-tasks/build/harness", "harness/**/*.go", "harness/go.mod", "harness/go.sum"]
+#MISE depends=["build:harness"]
 set -euo pipefail
+# A git hook exports GIT_DIR; without this the fixtures would touch the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 # Its own report directory: test:hooks writes .tdd/report.xml at the same time.
 mkdir -p .tdd/dotfiles
+export HARNESS="$PWD/.tdd/harness"
 bats --report-formatter junit --output .tdd/dotfiles .config/tests/ "$@"
 mv .tdd/dotfiles/report.xml .tdd/dotfiles.xml

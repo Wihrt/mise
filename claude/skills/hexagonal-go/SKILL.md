@@ -60,6 +60,8 @@ The architecture test is the guarantee; forbidigo is fast feedback at commit.
 - A package sitting in `internal/adapters` itself is an adapter like the others: only `cmd/` may import it, and it may import no other adapter (verified).
 - Custom build tags: `go list` reads the files of the default build only. List the module's tags in `buildTags` of the test file; the graph is then read once without them and once with them all (verified: a file under `//go:build extra` importing another adapter fails ARC-003 once `extra` is listed, and is not seen before).
 - ARC-001 and ARC-002 allow the whole standard library, `os/exec` and `database/sql` included: keeping those out of the domain and the use cases is forbidigo's job, below.
+- A Go package is named like its directory: `TestARC_PackageNameMatchesDirectory` fails otherwise (`main` and external `_test` packages excepted).
+- Reason: gremlins finds the test package of a file by matching the directory name to the Go package name; on a mismatch it tests the module root (real case: iam-core `internal/adapters/http` declaring `package httpadapter`).
 
 ### forbidigo
 golangci-lint v2 config (`version: "2"`); forbidigo keeps process execution out of the domain and applies only there:

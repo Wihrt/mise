@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Install the git hooks"
+#MISE description="Install the git hooks and every dependency outside mise"
 set -euo pipefail
-prek install "$@"
+# Only the root of the git repository installs the hooks: the services of a monorepo are set up concurrently and prek refuses concurrent installs.
+if [ "$PWD" = "$(git rev-parse --show-toplevel)" ]; then
+  prek install "$@"
+fi
+# One idempotent line per dependency outside mise (see the skill of the tool), e.g.:
+#   helm plugin list | grep -q unittest || helm plugin install <url> --version <v>

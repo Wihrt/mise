@@ -4,10 +4,27 @@
 
 Build the harness binary the hook tests run
 
+## `build:release`
+
+Build the release archives of harness into a folder
+
+
+- **Usage:** `build:release <version> <dir>`
+
+### Arguments
+- **`<version>`** — Release tag, v&lt;X.Y.Z>
+
+  **Environment Variable:** `RELEASE_VERSION`
+- **`<dir>`** — Output folder, emptied first
+
+  **Environment Variable:** `RELEASE_DIR`
+
 ## `check`
 
 Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)
 
+
+- Depends: setup
 
 - **Usage:** `check [--plan] [level]`
 
@@ -61,6 +78,14 @@ Check a commit message with cocogitto (commit-msg hook only)
 
 Run every prek hook on the whole tree
 
+## `lint:catalog`
+
+- Depends: build:harness
+
+- **Usage:** `lint:catalog`
+
+Check the tool catalogue against the skills (harness local catalog)
+
 ## `lint:ci`
 
 - **Usage:** `lint:ci`
@@ -80,6 +105,8 @@ Check files against .editorconfig
 Lint the harness (layers included) and check go.mod is tidy
 
 ## `lint:harness`
+
+- Depends: build:harness
 
 - **Usage:** `lint:harness`
 
@@ -109,6 +136,14 @@ Shellcheck the mise task files, their libraries and the other shell scripts (the
 
 Spell-check the tree
 
+## `lint:unicode`
+
+- Depends: build:harness
+
+- **Usage:** `lint:unicode`
+
+Refuse invisible Unicode characters in claude/ and docs/
+
 ## `mutation`
 
 - Depends: mutation:*
@@ -119,9 +154,11 @@ Run every mutation:* task
 
 ## `mutation:go`
 
+- Depends: build:harness
+
 - **Usage:** `mutation:go`
 
-Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report
+Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation
 
 ## `setup`
 
@@ -138,6 +175,8 @@ Install the git hooks
 Run every test:* task
 
 ## `test:dotfiles`
+
+- Depends: build:harness
 
 - **Usage:** `test:dotfiles`
 

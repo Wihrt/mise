@@ -3,6 +3,9 @@
 #MISE sources=["claude/hooks/**", "claude/settings.json", "harness/**/*.go", "harness/go.mod", "harness/go.sum", ".config/mise.toml", "mise-tasks/test/hooks", "mise-tasks/build/harness"]
 #MISE depends=["build:harness"]
 set -euo pipefail
+# A git hook exports GIT_DIR; without this the fixtures would touch the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 mkdir -p .tdd
 export HARNESS="$PWD/.tdd/harness"
 rm -f .tdd/junit.xml .tdd/report.xml

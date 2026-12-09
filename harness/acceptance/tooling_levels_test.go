@@ -18,12 +18,16 @@ func templateRepo(t *testing.T, checkTasks string) string {
 	r.wiring = files{}
 	fromTemplates(t, r.dir, "mutation", "go")
 	mergeMise(t, r.dir, "[env]\nCHECK_TASKS = \""+checkTasks+"\"\n")
+	// The tools of the go entry a user pins besides the parts, and the CI step that runs the gate.
+	mergeMise(t, r.dir, goPin(t))
+	mergeMise(t, r.dir, "[tools]\ngolangci-lint = \"2.0.0\"\n")
+	r.write(".github/workflows/ci.yml", ciWorkflow)
 	r.write(".pre-commit-config.yaml", monoTemplate(t, "pre-commit-config.yaml"))
 	r.write("renovate.json", monoTemplate(t, "renovate.json"))
 	r.write("go.mod", goMod)
-	r.write("stack.toml", "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n"+
-		"[tests.unit]\ntask = \"test:go\"\n\n[tests.architecture]\ntask = \"test:go\"\n\n"+
-		"[tests.acceptance]\ntask = \"test:go\"\n\n[tests.mutation]\ntask = \"mutation:go\"\n")
+	r.write("stack.toml", "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n"+
+		"[tests.go.unit]\ntask = \"test:go\"\n\n[tests.go.architecture]\ntask = \"test:go\"\n\n"+
+		"[tests.go.acceptance]\ntask = \"test:go\"\n\n[tests.go.mutation]\ntask = \"mutation:go\"\n")
 	r.write(".adr-dir", "docs/adr\n")
 	r.write("docs/adr/.adr-dir", "docs/adr\n")
 	r.write("docs/adr/0001-record-decisions.md", "# 1. Record architecture decisions\n")
@@ -75,7 +79,7 @@ func TestNIV008_TheAuditRefusesARepoWhoseSuiteEscapesTheLevels(t *testing.T) {
 		code, out := tooling(t, dir)
 
 		for _, need := range []string{"unit", "architecture", "acceptance"} {
-			if !hasLine(out, "MISSING "+need, "test:go", "CHECK_TASKS") {
+			if !hasLine(out, "MISSING go/"+need, "test:go", "CHECK_TASKS") {
 				t.Errorf("no MISSING %s line names test:go:\n%s", need, out)
 			}
 		}

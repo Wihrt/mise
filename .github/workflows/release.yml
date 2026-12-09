@@ -1,0 +1,66 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ['harness/**']
+
+permissions:
+  contents: write # zizmor: ignore[excessive-permissions] -- the only workflow that creates releases
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Next version
+        id: bump
+        run: |
+          version=$(cog bump --auto --dry-run)
+          if [[ "${version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version=${version}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no commit requires a version bump, no release"
+            echo "version=" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.bump.outputs.version != ''
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: mise run build:release "${VERSION}" dist
+      - name: Publish
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: gh release create "${VERSION}" dist/* --target "${SHA}" --generate-notes
+
+  verify:
+    needs: release
+    if: needs.release.outputs.version != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: false
+      - name: Consume the release
+        env:
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          out=$(mise exec github:Wihrt/mise@"${VERSION#v}" -- harness version)
+          test "${out}" = "${VERSION}"

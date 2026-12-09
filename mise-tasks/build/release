@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#MISE description="Build the release archives of harness into a folder"
+#USAGE arg "<version>" env="RELEASE_VERSION" help="Release tag, v<X.Y.Z>"
+#USAGE arg "<dir>" env="RELEASE_DIR" help="Output folder, emptied first"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck disable=SC2154 # usage_version and usage_dir are set by mise from the #USAGE lines above
+version="${usage_version:-}"
+dir="${usage_dir:-}"
+if [[ "$version" != v* || -z "$dir" ]]; then
+  echo "usage: mise run build:release v<X.Y.Z> <dir>" >&2
+  exit 2
+fi
+
+rm -rf "$dir"
+mkdir -p "$dir"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+  os="${platform%/*}"
+  arch="${platform#*/}"
+  rm -f "$tmp/harness"
+  GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -C harness -trimpath \
+    -ldflags "-s -w -X main.version=${version}" -o "$tmp/harness" ./cmd/harness
+  tar -czf "$dir/harness_${version#v}_${os}_${arch}.tar.gz" -C "$tmp" harness
+done
+
+(cd "$dir" && sha256sum -- *.tar.gz >checksums.txt)

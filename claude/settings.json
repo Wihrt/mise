@@ -25,6 +25,16 @@
       "Bash(rtk tree *)",
       "Bash(rtk tree)",
       "Bash(rtk wc *)"
+    ],
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Edit(~/.aws/**)",
+      "Read(~/.config/fnox/age.txt)",
+      "Edit(~/.config/fnox/age.txt)",
+      "Read(~/.config/fnox/bw_session)",
+      "Edit(~/.config/fnox/bw_session)"
     ]
   },
   "model": "opus",
@@ -36,6 +46,15 @@
           {
             "type": "command",
             "command": "~/.local/bin/harness hook require-worktree"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook config-guard"
           }
         ]
       },
@@ -81,6 +100,15 @@
           {
             "type": "command",
             "command": "~/.local/bin/harness hook shell-guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook git-bypass-guard"
           }
         ]
       },

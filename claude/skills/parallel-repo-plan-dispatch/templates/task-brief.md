@@ -7,7 +7,7 @@ Read first, and copy exact values as written:
 - SPEC_PATH: for the reason behind the change.
 
 Repositories live under ROOT_DIR. For each one, never edit the main checkout (a hook refuses it):
-  git fetch origin && git worktree add ../REPO_NAME-BRANCH -b BRANCH origin/BASE
+  git fetch origin && git worktree add ROOT_DIR/REPO_NAME/.claude/worktrees/BRANCH -b BRANCH origin/BASE
 
 Rules:
 - Commit with: git -c user.name="NAME" -c user.email="EMAIL" commit -m "...".

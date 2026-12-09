@@ -30,4 +30,4 @@ Whether the repository is equipped is not judged here: run `~/.local/bin/harness
 - `stack=none`: say so in one line and impose nothing. Infrastructure-as-code repos (charts, OpenTofu, Ansible) follow their own skills.
 - Limits: a service in a sub-directory (`service/go.mod`) is handled when its folder is listed in `config_roots`; otherwise, and for a Go library whose packages sit at the root, the command prints `stack=none`: ask the user which stack applies instead of guessing.
 
-A new stack is one line in the table, one stack skill, and one rule in `harness/internal/domain/layout` (`Detect`), which is the source of truth: the table mirrors it.
+The catalogue (`harness/internal/domain/catalog`) is the source of truth for detection: the table mirrors it, and `harness local catalog` checks it. A new stack is one line in the table, one stack skill, a catalogue entry and a diagram extractor: follow `add-harness-tool`.

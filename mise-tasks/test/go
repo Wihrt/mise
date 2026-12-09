@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 #MISE description="Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)"
-#MISE sources=["{{config_root}}/harness/**", "{{config_root}}/claude/skills/repo-tooling/templates/**", "{{config_root}}/.config/mise.toml", "{{config_root}}/mise-tasks/test/go"]
+#MISE sources=["{{config_root}}/harness/**", "{{config_root}}/claude/skills/**", "{{config_root}}/.config/mise.toml", "{{config_root}}/mise-tasks/test/go"]
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
+# A git hook exports GIT_DIR; without this the fixtures would touch the real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 mkdir -p ../.tdd
 gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@"

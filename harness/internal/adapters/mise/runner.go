@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -71,4 +72,24 @@ func (r *Runner) Run(dir, task string, timeoutSeconds int) (gate.TaskResult, err
 	default:
 		return gate.TaskResult{}, err
 	}
+}
+
+// Stream runs the task in dir with the arguments, the environment untouched, copying standard output
+// and error to out as they come. It returns the exit code, 127 when mise cannot be started.
+func (r *Runner) Stream(dir, task string, args []string, out io.Writer) int {
+	path, err := exec.LookPath("mise")
+	if err != nil {
+		return 127
+	}
+	cmd := exec.CommandContext(context.Background(), path, append([]string{"run", task}, args...)...) //nolint:gosec // G204: the task is the one the proof is asked for
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, r.environ, out, out
+	err = cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		return 127
+	}
+	return 0
 }

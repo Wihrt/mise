@@ -67,3 +67,45 @@ func TestFlagValue(t *testing.T) {
 		})
 	}
 }
+
+func TestFlagValuesCollectsEveryForm(t *testing.T) {
+	inv := words("gh", "api", "x", "-f", "a=1", "--field=b=2", "-Xput", "-F", "c=3")
+	if got, want := inv.FlagValues("-f", "--field", "-F"), []string{"a=1", "b=2", "c=3"}; !slices.Equal(got, want) {
+		t.Errorf("FlagValues(-f --field -F) = %q, want %q", got, want)
+	}
+	if got, want := inv.FlagValues("-X"), []string{"put"}; !slices.Equal(got, want) {
+		t.Errorf("FlagValues(-X) = %q, want %q", got, want)
+	}
+	if got := inv.FlagValues("--method"); got != nil {
+		t.Errorf("FlagValues(--method) = %q, want nil", got)
+	}
+}
+
+func TestFlagValuesLongNameTakesNoGluedForm(t *testing.T) {
+	inv := words("gh", "api", "--methodput", "-X")
+	if got := inv.FlagValues("--method", "-X"); got != nil {
+		t.Errorf("FlagValues = %q, want nil", got)
+	}
+}
+
+func TestAssignments(t *testing.T) {
+	tests := []struct {
+		name string
+		inv  Invocation
+		want []string
+	}{
+		{"before the program", words("FOO=1", "git", "x"), []string{"FOO=1"}},
+		{"given to env", words("env", "A=1", "B=2", "git"), []string{"A=1", "B=2"}},
+		{"given to sudo", words("sudo", "SKIP=x", "git"), []string{"SKIP=x"}},
+		{"from the shell line", Invocation{Words: []string{"env", "B=2", "git"}, Env: []string{"A=1"}}, []string{"A=1", "B=2"}},
+		{"none", words("git", "x"), nil},
+		{"an argument is not one", words("git", "commit", "-m", "A=1"), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.inv.Assignments(); !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

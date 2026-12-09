@@ -110,6 +110,8 @@ bash = true
 # avant les blocs d'activation.
 "~/.bash_profile/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
 "~/.bashrc/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
+# Les worktrees vivent sous .claude/worktrees/ : ignorés dans tout dépôt (spec WTL-005).
+"~/.config/git/ignore/claude-worktrees" = { line = ".claude/worktrees/" }
 # mise exec trouve fnox même si ce bloc précède l'activation de mise.
 "~/.bashrc/fnox" = { block = 'eval "$(mise exec fnox -- fnox activate bash)"' }
 
@@ -144,6 +146,7 @@ bash = true
 "~/.claude/skills/renovate-mr-review" = { source = "claude/skills/renovate-mr-review", mode = "symlink" }
 "~/.claude/skills/repo-init" = { source = "claude/skills/repo-init", mode = "symlink" }
 "~/.claude/skills/repo-stack" = { source = "claude/skills/repo-stack", mode = "symlink" }
+"~/.claude/skills/add-harness-tool" = { source = "claude/skills/add-harness-tool", mode = "symlink" }
 "~/.claude/skills/repo-tooling" = { source = "claude/skills/repo-tooling", mode = "symlink" }
 "~/.claude/skills/stack-go-app" = { source = "claude/skills/stack-go-app", mode = "symlink" }
 "~/.claude/skills/stack-py-app" = { source = "claude/skills/stack-py-app", mode = "symlink" }

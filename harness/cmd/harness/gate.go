@@ -10,13 +10,15 @@ import (
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/mise"
+	"github.com/Wihrt/mise/harness/internal/app/check"
 	"github.com/Wihrt/mise/harness/internal/app/gate"
 	"github.com/Wihrt/mise/harness/internal/app/local"
 )
 
 var gateUsage = strings.Join([]string{
 	"usage:",
-	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS]",
+	"  harness gate mutation --report REPORT [--base REV] [--repo DIR]",
+	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
 
@@ -33,7 +35,7 @@ func (l list) Set(v string) error {
 // parseGate reads the command line of `harness gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
-		return gate.Options{}, errors.New("a mode is required: coverage")
+		return gate.Options{}, errors.New("a mode is required: coverage or mutation")
 	}
 	var o gate.Options
 	if args[0] != "coverage" {
@@ -45,6 +47,7 @@ func parseGate(args []string) (gate.Options, error) {
 	fs.StringVar(&o.Repo, "repo", ".", "repository")
 	fs.IntVar(&o.Timeout, "timeout", 540, "seconds per mise run (below the 600 s Bash tool cap)")
 	fs.Var(list{&o.Coverage}, "coverage", "REPORT (repeatable)")
+	fs.BoolVar(&o.ReuseCheck, "reuse-check", false, "read the reports of the proven check run instead of running the task")
 	fs.BoolVar(&o.Baseline, "baseline", false, "write the findings to COVERAGE.md as initial debt")
 	if err := fs.Parse(args[1:]); err != nil {
 		return o, err
@@ -62,8 +65,40 @@ func parseGate(args []string) (gate.Options, error) {
 	return o, nil
 }
 
+// parseMutation reads the command line of `harness gate mutation`.
+func parseMutation(args []string) (gate.MutationOptions, error) {
+	var o gate.MutationOptions
+	fs := flag.NewFlagSet("harness gate mutation", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.Report, "report", "", "gremlins JSON report")
+	fs.StringVar(&o.Base, "base", "", "git revision the changed lines are taken from")
+	fs.StringVar(&o.Repo, "repo", ".", "repository")
+	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if o.Report == "" {
+		return o, errors.New("--report is required")
+	}
+	return o, nil
+}
+
 func runGate(args []string, stdout, stderr io.Writer) int {
-	o, err := parseGate(args)
+	var run func() int
+	var err error
+	if len(args) > 0 && args[0] == "mutation" {
+		var o gate.MutationOptions
+		o, err = parseMutation(args[1:])
+		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o) }
+	} else {
+		var o gate.Options
+		o, err = parseGate(args)
+		run = func() int {
+			return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).WithVerifier(proofVerifier{}).Run(o)
+		}
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = fmt.Fprintln(stdout, gateUsage)
 		return 0
@@ -72,7 +107,7 @@ func runGate(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "%s\nharness gate: %v\n", gateUsage, err)
 		return 2
 	}
-	return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Run(o)
+	return run()
 }
 
 var localUsage = strings.Join([]string{
@@ -81,6 +116,8 @@ var localUsage = strings.Join([]string{
 	"  harness local cas-reels ID       print the lines of cas-reels.md that name ID",
 	"  harness local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
 	"  harness local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
+	"  harness local tools --repo DIR   print the tools detected in DIR (and its config_roots), one per line",
+	"  harness local catalog --repo DIR check the catalogue against the skills of DIR (then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
 }, "\n")
 
@@ -90,11 +127,8 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	if len(args) > 0 {
 		command, rest = args[0], args[1:]
 	}
-	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack") && len(rest) <= 2 && repo != "" {
-		call := l.Forge
-		if command == "stack" {
-			call = l.Stack
-		}
+	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog") && len(rest) <= 2 && repo != "" {
+		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog}[command]
 		code, err := call(repo)
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "harness local: %v\n", err)
@@ -117,4 +151,12 @@ func localDir(getenv func(string) string) string {
 		return dir
 	}
 	return getenv("HOME") + "/.claude/local"
+}
+
+// proofVerifier adapts the check verifier to the gate: its reasons, joined.
+type proofVerifier struct{}
+
+func (proofVerifier) Verify(repo string) (bool, string) {
+	r := check.NewVerifier(git.NewRunner(), fsys.New(), io.Discard).Judge(repo, "")
+	return r.OK(), strings.Join(r.Reasons, "; ")
 }

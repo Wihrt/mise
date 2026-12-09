@@ -238,8 +238,9 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
       source_branch: $src, target_branch: $tgt, sha: $sha, state: "opened", draft: false, has_conflicts: false,
       detailed_merge_status: "mergeable", head_pipeline: {id: $n, sha: $sha, status: "success", source: "push"}, refuse: false};
     [mr(1; "feat/a"; "main"; $a), mr(2; "feat/b"; "feat/a"; $b)]' >"$GL_STATE/mrs.json"
+  b_tree=$(git rev-parse 'feat/b^{tree}')
   run harness merge-stack 2
   [ "$(state_of 1) $(state_of 2)" = "merged merged" ] || { echo "$output"; return 1; }
-  [ "$(origin_main '^{tree}')" = "$(git rev-parse 'feat/b^{tree}')" ]
+  [ "$(origin_main '^{tree}')" = "$b_tree" ]
   last_line "PASS"
 }

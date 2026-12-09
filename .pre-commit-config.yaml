@@ -44,6 +44,12 @@ repos:
         entry: mise run lint:typos
         language: system
         pass_filenames: false
+      - id: lint-unicode
+        name: lint:unicode
+        entry: mise run lint:unicode
+        language: system
+        files: ^(claude|docs)/
+        pass_filenames: false
       - id: lint-editorconfig
         name: lint:editorconfig
         entry: mise run lint:editorconfig
@@ -85,6 +91,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^harness/
+      - id: lint-catalog
+        name: lint:catalog
+        entry: mise run lint:catalog
+        language: system
+        pass_filenames: false
+        files: ^(harness/|claude/skills/)
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg

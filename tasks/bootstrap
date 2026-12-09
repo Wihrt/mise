@@ -94,7 +94,7 @@ install -d "$HOME/.local/bin"
 install -d "$HOME/.cache/opentofu/providers"
 
 # Docker sans sudo ; effectif à la prochaine connexion (ou `newgrp docker`).
-if getent group docker >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then
+if getent group docker >/dev/null && ! grep -qx docker <<<"$(id -nG "$USER" | tr ' ' '\n')"; then
   sudo usermod --append --groups docker "$USER"
 fi
 

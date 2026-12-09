@@ -132,6 +132,9 @@ Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hoo
 
 Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt.
 
+`permissions.deny` de `claude/settings.json` interdit à Claude de lire et de modifier `~/.ssh`, `~/.aws`, `~/.config/fnox/age.txt` et `~/.config/fnox/bw_session` avec ses outils `Read` et `Edit`.
+La limite : ces règles ne couvrent pas Bash (`grep -r`, un script qui ouvre le fichier), voir https://code.claude.com/docs/en/permissions.md.
+
 Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que
 la branche par défaut porte le code du haut de la pile et que son pipeline est

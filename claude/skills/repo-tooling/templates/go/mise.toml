@@ -3,4 +3,8 @@
 gotestsum = "1.13.0"
 
 [tools."github:go-gremlins/gremlins"]
-version = "0.6.0"
+version = "0.8.0"
+
+# harness: the verdict of the mutation gate
+[tools."github:Wihrt/mise"]
+version = "0.3.0"

@@ -4,26 +4,32 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
 )
 
 const full = `[project]
-languages = ["go"]
+tools = ["go", "docker"]
 layout = "monorepo"
 exposes = ["api"]
-packages = ["docker"]
 
 [legacy]
 tasks = ["Makefile: build"]
 
-[tests.unit]
+[tests.go.unit]
 task = "test:go"
 tool = "gotestsum"
 
-[exceptions]
+[tests.docker.vuln]
+task = "test:image"
+
+[exceptions.go]
 architecture = "why"
+
+[exceptions.ci]
+check = "included pipeline"
 `
 
 func write(t *testing.T, content string) string {
@@ -41,10 +47,13 @@ func TestReadFull(t *testing.T) {
 		t.Fatalf("found=%v err=%v", found, err)
 	}
 	want := tooling.Declaration{
-		Languages: []string{"go"}, Layout: "monorepo", Exposes: []string{"api"}, Packages: []string{"docker"},
+		Tools: []string{"go", "docker"}, Layout: "monorepo", Exposes: []string{"api"},
 		LegacyTasks: []string{"Makefile: build"},
-		Tests:       map[tooling.Need]tooling.Entry{"unit": {Task: "test:go", Tool: "gotestsum"}},
-		Exceptions:  map[tooling.Need]string{"architecture": "why"},
+		Tests: map[string]map[tooling.Need]tooling.Entry{
+			"go":     {"unit": {Task: "test:go", Tool: "gotestsum"}},
+			"docker": {"vuln": {Task: "test:image"}},
+		},
+		Exceptions: map[string]map[tooling.Need]string{"go": {"architecture": "why"}, "ci": {"check": "included pipeline"}},
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("got %+v, want %+v", d, want)
@@ -73,10 +82,10 @@ func TestReadErrors(t *testing.T) {
 		"invalid toml":         "[project\n",
 		"unknown project key":  "[project]\nlangs = []\n",
 		"unknown top table":    "[extra]\na = 1\n",
-		"unknown entry key":    "[tests.unit]\ntask = \"x\"\nrunner = \"y\"\n",
-		"wrong type languages": "[project]\nlanguages = \"go\"\n",
-		"wrong type task":      "[tests.unit]\ntask = 3\n",
-		"wrong type exception": "[exceptions]\narchitecture = 3\n",
+		"unknown entry key":    "[tests.go.unit]\ntask = \"x\"\nrunner = \"y\"\n",
+		"wrong type tools":     "[project]\ntools = \"go\"\n",
+		"wrong type task":      "[tests.go.unit]\ntask = 3\n",
+		"wrong type exception": "[exceptions.go]\narchitecture = 3\n",
 		"unknown legacy key":   "[legacy]\nfoo = []\n",
 	}
 	for name, content := range tests {
@@ -88,12 +97,71 @@ func TestReadErrors(t *testing.T) {
 	}
 }
 
+func TestReaderLegacyKeysTranslated(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = [\"docker\"]\n"))
+	if err == nil || !strings.Contains(err.Error(), `tools = ["go", "docker"]`) {
+		t.Errorf("err = %v, want the translation", err)
+	}
+}
+
+func TestReaderEmptyLegacyKeyIsError(t *testing.T) {
+	for key, want := range map[string]string{"languages": `tools = []`, "packages": `tools = []`} {
+		_, _, err := New().Read(write(t, "[project]\n"+key+" = []\n"))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s = []: err = %v, want %q", key, err, want)
+		}
+	}
+}
+
 func TestReadKeepsUnknownNeedForValidation(t *testing.T) {
-	d, _, err := New().Read(write(t, "[project]\nlayout = \"single\"\n[tests.fuzz]\ntask = \"x\"\n"))
+	d, _, err := New().Read(write(t, "[project]\nlayout = \"single\"\n[tests.go.fuzz]\ntask = \"x\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := d.Tests["fuzz"]; !ok {
+	if _, ok := d.Tests["go"]["fuzz"]; !ok {
 		t.Error("unknown need dropped before Validate could refuse it")
+	}
+}
+
+func TestReaderOldFormatIsTranslated(t *testing.T) {
+	head := "[project]\ntools = [\"docker\", \"go\", \"cobol\"]\nlayout = \"single\"\n"
+	const want = "[tests.docker.vuln], [tests.docker.secrets], [tests.docker.acceptance], [tests.go.unit], [tests.go.architecture], [tests.go.acceptance], [tests.go.mutation]"
+	for name, body := range map[string]string{
+		"tests":      "[tests.unit]\ntask = \"x\"\n",
+		"exceptions": "[exceptions]\narchitecture = \"why\"\n",
+	} {
+		_, _, err := New().Read(write(t, head+body))
+		if err == nil || !strings.Contains(err.Error(), "write "+want) {
+			t.Errorf("%s: err = %v, want the translation %q", name, err, want)
+		}
+	}
+}
+
+func TestReaderOldFormatWithLegacyKeysGivesBothTranslations(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\nlanguages = [\"go\"]\npackages = [\"docker\"]\n[tests.unit]\ntask = \"test:go\"\n"))
+	if err == nil {
+		t.Fatal("err = nil")
+	}
+	for _, want := range []string{`write tools = ["go", "docker"] and [tests.go.`, "[tests.docker."} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	}
+}
+
+func TestReaderOldFormatWithToolsKeepsOnlyTables(t *testing.T) {
+	_, _, err := New().Read(write(t, "[project]\ntools = [\"go\"]\nlanguages = [\"docker\"]\n[tests.unit]\ntask = \"x\"\n"))
+	if err == nil || strings.Contains(err.Error(), "tools = [") || strings.Contains(err.Error(), "[tests.docker.") {
+		t.Errorf("err = %v, want tables of go only", err)
+	}
+}
+
+func TestReaderOldFormatWithOneLegacyKeyGivesTheToolsLine(t *testing.T) {
+	for key, want := range map[string]string{"languages": `tools = ["go"]`, "packages": `tools = ["docker"]`} {
+		tool := map[string]string{"languages": "go", "packages": "docker"}[key]
+		_, _, err := New().Read(write(t, "[project]\n"+key+" = [\""+tool+"\"]\n[tests.unit]\ntask = \"x\"\n"))
+		if err == nil || !strings.Contains(err.Error(), "write "+want+" and [tests."+tool+".") {
+			t.Errorf("%s: err = %v, want %q", key, err, want)
+		}
 	}
 }

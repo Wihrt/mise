@@ -1,29 +1,21 @@
 package tooling
 
 import (
+	"fmt"
 	"slices"
 	"strings"
-)
 
-// Required are the needs the declaration imposes, in the fixed order of the report.
-func Required(d Declaration) []Need {
-	if len(d.Languages) > 0 {
-		return []Need{Unit, Architecture, Acceptance, Mutation}
-	}
-	if slices.Contains(d.Packages, "helm") {
-		return []Need{Unit, Mutation}
-	}
-	return nil
-}
+	"github.com/Wihrt/mise/harness/internal/domain/catalog"
+)
 
 // needLine judges a need that no exception dispenses. A required need must be
 // in CHECK_TASKS or run by a hook; an optional one, present in the declaration, only
 // has to name an existing task.
-func needLine(d Declaration, need Need, tasks map[string]Task, covered map[string]bool, required bool) Line {
-	name := string(need)
-	task := strings.TrimSpace(d.Tests[need].Task)
+func needLine(d Declaration, id string, need Need, tasks map[string]Task, covered map[string]bool, required bool) Line {
+	name := id + "/" + string(need)
+	task := strings.TrimSpace(d.Tests[id][need].Task)
 	if task == "" {
-		return Line{Kind: Missing, Requirement: name, Detail: "no [tests." + name + "] entry naming a task"}
+		return Line{Kind: Missing, Requirement: name, Detail: "no [tests." + id + "." + string(need) + "] entry naming a task"}
 	}
 	if _, exists := tasks[task]; !exists {
 		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " does not exist"}
@@ -34,64 +26,55 @@ func needLine(d Declaration, need Need, tasks map[string]Task, covered map[strin
 	return Line{Kind: OK, Requirement: name}
 }
 
-// Needs is one line per required need: accepted by an exception; MISSING when
-// its entry names no task, a task mise does not know, or a task that is neither
-// in CHECK_TASKS nor run by a hook; OK otherwise. covered is the result of Covered. Then one
-// line per need that is not required but has an entry: it must name an existing task.
+// Needs is one line per need of each listed tool, in the fixed order of the needs: accepted by
+// an exception; MISSING when its entry names no task, a task mise does not know, or a task that is
+// neither in CHECK_TASKS nor run by a hook; OK otherwise. covered is the result of Covered. Then one
+// line per entry under a tool that does not require it: it must name an existing task.
 func Needs(d Declaration, tasks map[string]Task, covered map[string]bool) []Line {
 	var lines []Line
-	required := Required(d)
-	for _, need := range required {
-		if reason, ok := d.Exceptions[need]; ok {
-			lines = append(lines, Line{Kind: Accepted, Requirement: string(need), Detail: reason})
-			continue
-		}
-		lines = append(lines, needLine(d, need, tasks, covered, true))
-	}
 	for _, need := range knownNeeds {
-		if _, present := d.Tests[need]; present && !slices.Contains(required, need) {
-			lines = append(lines, needLine(d, need, tasks, covered, false))
+		for _, id := range d.Tools {
+			if !requires(id, need) {
+				continue
+			}
+			if reason, ok := d.Exceptions[id][need]; ok {
+				lines = append(lines, Line{Kind: Accepted, Requirement: id + "/" + string(need), Detail: reason})
+				continue
+			}
+			lines = append(lines, needLine(d, id, need, tasks, covered, true))
+		}
+	}
+	for _, id := range d.Tools {
+		for _, need := range knownNeeds {
+			if _, present := d.Tests[id][need]; present && !requires(id, need) {
+				lines = append(lines, needLine(d, id, need, tasks, covered, false))
+			}
 		}
 	}
 	return lines
 }
 
-// Facts are what the repository holds, as seen from the judged folder.
-type Facts struct {
-	GoMod            bool
-	PyprojectWithSrc bool
-	Dockerfile       bool
-	Chart            bool
-	MonorepoRoot     bool
-}
-
 // Finding is one way the declaration contradicts the repository.
 type Finding struct {
-	Detail string
+	Requirement string
+	Detail      string
 }
 
-// Coherence compares the declaration with the facts. A file present imposes the
-// declaration; a declaration without its file is fine, except for the layout,
-// which must match monorepo_root both ways.
-func Coherence(d Declaration, f Facts) []Finding {
+// Coherence compares the declaration with the repository. A tool detected
+// imposes its entry in tools; a tool listed but not detected is fine, except
+// for the layout, which must match monorepo_root both ways.
+func Coherence(d Declaration, detected []catalog.Tool, monorepoRoot bool) []Finding {
 	var out []Finding
-	add := func(detail string) { out = append(out, Finding{Detail: detail}) }
-	if f.GoMod && !slices.Contains(d.Languages, "go") {
-		add(`go.mod present: add "go" to languages`)
+	for _, tool := range detected {
+		if !slices.Contains(d.Tools, tool.ID) {
+			out = append(out, Finding{Requirement: "declaration", Detail: fmt.Sprintf("tool %s detected by %s: add %q to tools", tool.ID, tool.Rule, tool.ID)})
+		}
 	}
-	if f.PyprojectWithSrc && !slices.Contains(d.Languages, "python") {
-		add(`pyproject.toml with src/ present: add "python" to languages`)
-	}
-	if f.Dockerfile && !slices.Contains(d.Packages, "docker") {
-		add(`Dockerfile present: add "docker" to packages`)
-	}
-	if f.Chart && !slices.Contains(d.Packages, "helm") {
-		add(`Chart.yaml present: add "helm" to packages`)
-	}
-	if f.MonorepoRoot && d.Layout != "monorepo" {
+	add := func(detail string) { out = append(out, Finding{Requirement: "declaration", Detail: detail}) }
+	if monorepoRoot && d.Layout != "monorepo" {
 		add(`monorepo_root = true in mise config: layout must be "monorepo"`)
 	}
-	if !f.MonorepoRoot && d.Layout == "monorepo" {
+	if !monorepoRoot && d.Layout == "monorepo" {
 		add(`layout = "monorepo" without monorepo_root = true in mise config`)
 	}
 	return out

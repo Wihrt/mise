@@ -26,16 +26,22 @@ func (r *run) coverage() (bool, error) {
 		}
 		return repo + "/" + p
 	}
-	for _, p := range r.o.Coverage {
-		r.g.files.Remove(abs(p))
-	}
-	rc, _, err := r.runMise(repo, r.o.Task)
-	if err != nil {
-		return false, err
-	}
-	if rc != 0 {
-		r.outf("TASK FAILED %s", r.o.Task)
-		return false, nil
+	if r.o.ReuseCheck {
+		if ok, reasons := r.g.verifier.Verify(repo); !ok {
+			return false, failf("no valid check proof: %s", reasons)
+		}
+	} else {
+		for _, p := range r.o.Coverage {
+			r.g.files.Remove(abs(p))
+		}
+		rc, _, err := r.runMise(repo, r.o.Task)
+		if err != nil {
+			return false, err
+		}
+		if rc != 0 {
+			r.outf("TASK FAILED %s", r.o.Task)
+			return false, nil
+		}
 	}
 	modules, err := r.goModules(repo, tracked)
 	if err != nil {

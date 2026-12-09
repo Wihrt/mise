@@ -14,3 +14,6 @@ claude/skills/*/.sidecar.json.lock
 
 # Caches Python des tests de la porte
 __pycache__/
+
+# Archives de release (mise run build:release)
+/dist/

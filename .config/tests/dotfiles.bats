@@ -10,6 +10,8 @@ setup() {
   export MISE_CONFIG_DIR=$REPO
   export MISE_DATA_DIR=$BATS_TEST_TMPDIR/data MISE_CACHE_DIR=$BATS_TEST_TMPDIR/cache MISE_STATE_DIR=$BATS_TEST_TMPDIR/state
   mkdir -p "$HOME"
+  # Outside the repository, so that only MISE_CONFIG_DIR decides the config (no parent-directory discovery of another checkout).
+  cd "$BATS_TEST_TMPDIR"
   mise trust -q "$REPO/config.toml"
 }
 
@@ -41,13 +43,13 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
 }
 
 @test "HAR-004 a skill without a deployment entry fails the check" {
-  run "$REPO/.config/lint-harness"
+  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$REPO"
   [ "$status" -eq 0 ]
 
   copy=$BATS_TEST_TMPDIR/copy
   mkdir -p "$copy/claude/skills/new-skill" "$copy/rtk"
   cp "$REPO/config.toml" "$copy/config.toml"
-  run "$REPO/.config/lint-harness" "$copy"
+  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$copy"
   [ "$status" -ne 0 ]
   [[ $output == *"skill without a [dotfiles] entry: new-skill"* ]]
   [[ $output == *"source does not exist: claude/CLAUDE.md"* ]]
@@ -59,4 +61,17 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [ ! -e "$HOME/.claude/agents/mutant-writer.md" ]
   [ -e "$HOME/.claude/agents/acceptance-writer.md" ]
   [ -e "$HOME/.claude/agents/implementer.md" ]
+}
+
+@test "[WTL-005] .claude/worktrees/ is ignored by git after deployment" {
+  unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+  mkdir -p "$HOME/.config/git"
+  echo '**/.claude/settings.local.json' > "$HOME/.config/git/ignore"
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  git init -q "$BATS_TEST_TMPDIR/repo"
+  cd "$BATS_TEST_TMPDIR/repo"
+  run git check-ignore .claude/worktrees/x/f
+  [ "$status" -eq 0 ]
+  grep -qxF '**/.claude/settings.local.json' "$HOME/.config/git/ignore"
 }

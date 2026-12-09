@@ -164,3 +164,14 @@ Always configure the final image to run as a non-root user.
 ## Checks
 
 - `checks/verification.md` — Detailed verification runbook for manual review.
+
+## Catalogue needs (`docker`)
+The catalogue entry `docker` (detected by a `Dockerfile`) requires these needs in `stack.toml`, under `[tests.docker.<need>]`; each names the mise task that fills it.
+
+| Need | Filled by | Fails when |
+|---|---|---|
+| `vuln` | `trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed <image>` | a fixable HIGH or CRITICAL vulnerability is in the image |
+| `secrets` | `trivy image --scanners secret --exit-code 1 <image>` and `trivy config --exit-code 1 <Dockerfile>` | a secret is in the image, or the Dockerfile has a configuration error |
+| `acceptance` | `test:container`, which runs the built image | the process runs as root, or the container does not start and answer with a read-only root filesystem (rules of `dockerfile-restricted`) |
+
+Dependencies: `hadolint` and `trivy` in `[tools]`, pinned. Adding or changing the entry follows `add-harness-tool`.

@@ -3,11 +3,13 @@ package github
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,16 +50,17 @@ func firstLine(s string) string {
 	return line
 }
 
-const prFields = "number,url,headRefName,baseRefName,headRefOid,state,isDraft"
+const prFields = "number,url,headRefName,baseRefName,headRefOid,state,isDraft,mergedAt"
 
 type pr struct {
-	Number      int    `json:"number"`
-	URL         string `json:"url"`
-	HeadRefName string `json:"headRefName"`
-	BaseRefName string `json:"baseRefName"`
-	HeadRefOid  string `json:"headRefOid"`
-	State       string `json:"state"`
-	IsDraft     bool   `json:"isDraft"`
+	Number      int       `json:"number"`
+	URL         string    `json:"url"`
+	HeadRefName string    `json:"headRefName"`
+	BaseRefName string    `json:"baseRefName"`
+	HeadRefOid  string    `json:"headRefOid"`
+	State       string    `json:"state"`
+	IsDraft     bool      `json:"isDraft"`
+	MergedAt    time.Time `json:"mergedAt"`
 
 	IsCrossRepository bool `json:"isCrossRepository"`
 }
@@ -65,7 +68,7 @@ type pr struct {
 func (p pr) domain() domain.PullRequest {
 	return domain.PullRequest{
 		Number: p.Number, URL: p.URL, Head: p.HeadRefName, Base: p.BaseRefName,
-		SHA: p.HeadRefOid, State: strings.ToLower(p.State), Open: p.State == "OPEN", Draft: p.IsDraft,
+		SHA: p.HeadRefOid, State: strings.ToLower(p.State), Open: p.State == "OPEN", Draft: p.IsDraft, MergedAt: p.MergedAt,
 	}
 }
 
@@ -98,7 +101,24 @@ func (f *Forge) ByHead(branch string) (domain.PullRequest, bool, error) {
 	return prs[0].domain(), true, nil
 }
 
-// WasHead implements app.Forge: a request of this repository, in any state, never a fork's.
+// ByBase implements app.Forge.
+func (f *Forge) ByBase(branch string) ([]domain.PullRequest, error) {
+	out, err := f.gh("pr", "list", "--base", branch, "--state", "open", "--json", prFields)
+	if err != nil {
+		return nil, err
+	}
+	var prs []pr
+	if err := json.Unmarshal([]byte(out), &prs); err != nil {
+		return nil, fmt.Errorf("decode gh pr list: %w", err)
+	}
+	res := make([]domain.PullRequest, len(prs))
+	for i, p := range prs {
+		res[i] = p.domain()
+	}
+	return res, nil
+}
+
+// WasHead implements app.Forge: the latest request of this repository, in any state, never a fork's.
 func (f *Forge) WasHead(branch string) (domain.PullRequest, bool, error) {
 	out, err := f.gh("pr", "list", "--head", branch, "--state", "all", "--limit", "1000", "--json", prFields+",isCrossRepository")
 	if err != nil {
@@ -108,12 +128,22 @@ func (f *Forge) WasHead(branch string) (domain.PullRequest, bool, error) {
 	if err := json.Unmarshal([]byte(out), &prs); err != nil {
 		return domain.PullRequest{}, false, fmt.Errorf("decode gh pr list: %w", err)
 	}
+	var own []pr
 	for _, p := range prs {
 		if !p.IsCrossRepository {
-			return p.domain(), true, nil
+			own = append(own, p)
 		}
 	}
-	return domain.PullRequest{}, false, nil
+	if len(own) == 0 {
+		return domain.PullRequest{}, false, nil
+	}
+	latest := slices.MaxFunc(own, func(a, b pr) int { return cmp.Compare(a.Number, b.Number) })
+	return latest.domain(), true, nil
+}
+
+// Default implements app.CleanupForge.
+func (f *Forge) Default() (string, error) {
+	return f.gh("repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 }
 
 // Retarget implements app.Forge.

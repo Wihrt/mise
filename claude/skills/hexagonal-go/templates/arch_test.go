@@ -35,6 +35,7 @@ const (
 
 type pkg struct {
 	ImportPath string
+	Name       string
 	Standard   bool
 	Imports    []string
 }
@@ -68,7 +69,7 @@ func graph(t *testing.T) (string, map[string]pkg) {
 // package already there are merged.
 func read(t *testing.T, root string, pkgs map[string]pkg, flags ...string) {
 	t.Helper()
-	args := append([]string{"list", "-deps", "-json=ImportPath,Standard,Imports"}, flags...)
+	args := append([]string{"list", "-deps", "-json=ImportPath,Name,Standard,Imports"}, flags...)
 	dec := json.NewDecoder(strings.NewReader(golist(t, root, append(args, "./...")...)))
 	for {
 		var p pkg
@@ -211,5 +212,19 @@ func TestARC003_OnlyTheCompositionRootAssembles(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no package under %s%s", module, adaptersDir)
+	}
+}
+
+// A package is named like its directory: the mutation tool finds the test package of a
+// file by that name. main and external _test packages are exempt.
+func TestARC_PackageNameMatchesDirectory(t *testing.T) {
+	module, pkgs := graph(t)
+	for path, p := range pkgs {
+		if p.Standard || !under(path, module) || p.Name == "main" || strings.HasSuffix(p.Name, "_test") {
+			continue
+		}
+		if p.Name != filepath.Base(path) {
+			t.Errorf("%s declares package %s: name it %s", strings.TrimPrefix(path, module+"/"), p.Name, filepath.Base(path))
+		}
 	}
 }

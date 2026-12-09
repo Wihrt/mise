@@ -2,6 +2,7 @@
 package app
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -75,4 +76,60 @@ func joinDir(dir, c string) string {
 		return c
 	}
 	return dir + "/" + c
+}
+
+// commit is a `git commit` of the call and the directory it works in.
+type commit struct {
+	inv domain.Invocation
+	dir string
+}
+
+// commitsOf are the `git commit` of a Bash call, in order, each with the
+// directory it works in: the -C written before commit, from the directory the
+// `cd` that precede it lead to. A `cd` to what a shell computes (a variable, a
+// substitution) is not followed: the call's directory is judged.
+func commitsOf(parser CommandParser, req domain.Request) []commit {
+	if req.Tool != "Bash" {
+		return nil
+	}
+	dirs := map[string]string{"": req.Cwd} // the directory after the last cd of each scope
+	var found []commit
+	for _, inv := range parser.Parse(req.Command) {
+		inv = inv.Unwrap()
+		dir := currentDir(dirs, inv.Scope)
+		if inv.Name() == "cd" || inv.Name() == "pushd" {
+			dirs[inv.Scope] = cdTarget(dir, req.Cwd, inv.Operands())
+		}
+		if gitSub(inv, "commit") {
+			found = append(found, commit{inv: inv, dir: gitDir(inv, dir)})
+		}
+	}
+	return found
+}
+
+// currentDir is the directory of the innermost scope enclosing scope that has changed it:
+// a `cd` in a subshell is over when the subshell ends.
+func currentDir(dirs map[string]string, scope string) string {
+	for {
+		if dir, ok := dirs[scope]; ok {
+			return dir
+		}
+		cut := strings.LastIndex(scope, ".")
+		if cut == -1 {
+			return dirs[""]
+		}
+		scope = scope[:cut]
+	}
+}
+
+// cdTarget is the directory after `cd operands` from dir; a target a shell has
+// to compute, or no target, leaves the call's directory.
+func cdTarget(dir, callDir string, operands []string) string {
+	if len(operands) != 1 || strings.ContainsAny(operands[0], "$`~*?") {
+		return callDir
+	}
+	if strings.HasPrefix(operands[0], "/") {
+		return path.Clean(operands[0])
+	}
+	return path.Join(dir, operands[0])
 }

@@ -3,7 +3,7 @@ name: forge-gh
 description: Use when opening, stacking or checking PRs, or fixing a red PR and watching its CI, on github.com with gh.
 ---
 
-Serves github.com or any GitHub Enterprise host known to `gh auth status`. Work in a worktree. Never merge on your own: stop at green and give the PR `url`. When the user asks for the merge: `harness merge-stack <top PR>`, never `gh pr merge` (`stacked-tdd-mr`, "Merging a stack"). Never push the default branch.
+Serves github.com or any GitHub Enterprise host known to `gh auth status`. Work in a worktree. Never merge on your own: stop at green and give the PR `url`. When the user asks for the merge: `harness merge-stack <top PR>`, never `gh pr merge` (`stacked-tdd-mr`, "Merging a stack"). After a merge made outside the harness, run `harness cleanup` from the main worktree to tidy the merged branches (it deletes ignored files with the worktree: copy out what you keep). Never push the default branch. `harness merge-stack` waits for pipelines (up to 30 min), longer than the Bash tool timeout: run it in the background with its output redirected to a file, and read that file at the end.
 
 ## Open a PR
 1. Before pushing: `git log --oneline origin/<base>..HEAD`, `git status --short`, `git log --format='%h %an <%ae> %s' origin/<base>..HEAD` (identity on every commit). Grep the range for `ghp_|github_pat_|AKIA|-----BEGIN`; on a hit do not push, report SHA and pattern only.
@@ -30,7 +30,7 @@ Per check, `statusCheckRollup[]` gives `name`, `status`, `conclusion`. `gh pr ch
 - No checks at all: stop, tell the user. Never call it passing.
 
 ## Renovate PRs
-Triage as a batch: `gh pr list --app renovate --state open --limit 100 --json number,title`, compare with `--jq 'length'`; do not guess numbers from a truncated list. Titles ending "- abandoned": leave them. Read `gh pr checks <n>` for each. The usual red cause is a hook rewriting a generated file after a bump: repair as above on the PR branch. If `gh pr update-branch <n>` says "Cannot update PR branch due to conflicts", resolve the version-line conflict in the worktree (keep the newer Renovate version), check `git diff --name-only --diff-filter=U` is empty, push to the PR branch, wait for checks. Skip only a hook failing on a missing tool environment with `SKIP=<hook-id>`, and say so. Flag major bumps (data migrations). Do not merge.
+Triage as a batch: `gh pr list --app renovate --state open --limit 100 --json number,title`, compare with `--jq 'length'`; do not guess numbers from a truncated list. Titles ending "- abandoned": leave them. Read `gh pr checks <n>` for each. The usual red cause is a hook rewriting a generated file after a bump: repair as above on the PR branch. If `gh pr update-branch <n>` says "Cannot update PR branch due to conflicts", resolve the version-line conflict in the worktree (keep the newer Renovate version), check `git diff --name-only --diff-filter=U` is empty, push to the PR branch, wait for checks. A hook failing on a missing tool environment: never skip it yourself (the git-bypass-guard hook refuses `SKIP=`); hand the user the exact command (`SKIP=<hook-id> git commit …` or `git push …`) and say so. Flag major bumps (data migrations). Do not merge.
 
 ## Checks before reporting
 Re-read a sub-agent's "green" yourself.

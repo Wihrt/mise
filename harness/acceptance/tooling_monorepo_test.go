@@ -32,7 +32,7 @@ func TestOUT010_MonorepoIsJudgedFolderByFolder(t *testing.T) {
 func TestOUT012_AFolderOutsideConfigRootsIsReported(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing", "orders"}, nil)
 	mutate(t, dir, func(dir string) {
-		write(t, filepath.Join(dir, "extra", "stack.toml"), "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n")
+		write(t, filepath.Join(dir, "extra", "stack.toml"), "[project]\ntools = []\nlayout = \"single\"\n")
 	})
 
 	code, out := tooling(t, dir)
@@ -70,7 +70,7 @@ func withoutTaskFiles(t *testing.T, dir, service string) {
 	for _, name := range []string{"setup", "lint", "lint:go", "test:unit", "test:acceptance", "mutation"} {
 		tasks.WriteString(miseTask(name, "Hollow "+name, ""))
 	}
-	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n"+tasks.String()+
+	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n"+goMiseTools+"\n"+tasks.String()+
 		miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)+
 		miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]"))
 	regenDocs(t, filepath.Join(dir, service))

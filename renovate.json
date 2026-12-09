@@ -3,5 +3,13 @@
   "extends": [
     "config:recommended",
     ":enablePreCommit"
+  ],
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "packageRules": [
+    {
+      "description": "Une seule MR pour l'outillage : outils mise, hooks pre-commit et actions de CI",
+      "matchManagers": ["mise", "pre-commit", "github-actions"],
+      "groupName": "outillage"
+    }
   ]
 }

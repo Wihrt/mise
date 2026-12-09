@@ -1,4 +1,4 @@
-# 7. Une tâche check à trois niveaux, et le diff choisit par les sources des tâches
+# 10. Une tâche check à trois niveaux, et le diff choisit par les sources des tâches
 
 Date : 2026-12-09
 

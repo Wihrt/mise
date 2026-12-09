@@ -1,0 +1,111 @@
+package acceptance
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	lntConfig = `[dotfiles]
+"~/.claude/skills/s" = { source = "claude/skills/s", mode = "symlink" }
+"~/.claude/agents" = { source = "claude/agents", mode = "symlink" }
+`
+	lntSkill = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md)\n"
+	lntAgent = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
+)
+
+func lntSettings(hook string) string {
+	return `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"~/.local/bin/harness hook ` + hook + `"}]}]}}` + "\n"
+}
+
+// lntRepo is a conforming test repository shaped like this one.
+func lntRepo() files {
+	return files{
+		"config.toml":              lntConfig,
+		"claude/skills/s/SKILL.md": lntSkill,
+		"claude/skills/s/ref.md":   "ref\n",
+		"claude/agents/a.md":       lntAgent,
+		"claude/settings.json":     lntSettings("never-merge"),
+		"mise-tasks/test/t":        "#!/usr/bin/env bash\nunset $(git rev-parse --local-env-vars)\n",
+		"mise-tasks/mutation/m":    "#!/usr/bin/env bash\nunset $(git rev-parse --local-env-vars)\n",
+	}
+}
+
+func lntBuild(t *testing.T, f files) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range f {
+		write(t, filepath.Join(dir, name), content)
+	}
+	return dir
+}
+
+func TestLNT001_ACompliantRepositoryPasses(t *testing.T) {
+	dir := lntBuild(t, lntRepo())
+	code, stdout, stderr := runBoth(t, dir, nil, harness, "lint", "claude", "--root", dir)
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and no output", code, stdout, stderr)
+	}
+}
+
+func TestLNT002_EachDefectIsNamed(t *testing.T) {
+	cases := []struct {
+		name  string
+		patch files
+		file  string
+		words []string
+	}{
+		{"skill without a dotfiles entry", files{"claude/skills/new/SKILL.md": strings.ReplaceAll(lntSkill, "name: s", "name: new")},
+			"", []string{"skill without a [dotfiles] entry: new"}},
+		{"dotfiles source does not exist", files{"config.toml": lntConfig + `"~/.claude/x" = { source = "claude/ghost", mode = "symlink" }` + "\n"},
+			"", []string{"[dotfiles] source does not exist: claude/ghost"}},
+		{"SKILL.md without frontmatter", files{"claude/skills/s/SKILL.md": "# s\n"},
+			"claude/skills/s/SKILL.md", nil},
+		{"name different from the folder", files{"claude/skills/s/SKILL.md": strings.ReplaceAll(lntSkill, "name: s", "name: other")},
+			"claude/skills/s/SKILL.md", nil},
+		{"empty description", files{"claude/skills/s/SKILL.md": strings.ReplaceAll(lntSkill, "description: Use when testing.", "description:")},
+			"claude/skills/s/SKILL.md", nil},
+		{"agent with model opus", files{"claude/agents/a.md": strings.ReplaceAll(lntAgent, "model: sonnet", "model: opus")},
+			"claude/agents/a.md", nil},
+		{"broken relative link", files{"claude/skills/s/SKILL.md": lntSkill + "[gone](missing.md)\n"},
+			"claude/skills/s/SKILL.md", nil},
+		{"unknown hook", files{"claude/settings.json": lntSettings("no-such-hook")},
+			"claude/settings.json", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := lntBuild(t, merge(lntRepo(), c.patch))
+			code, out := run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+			if code != 1 {
+				t.Fatalf("exit %d, want 1:\n%s", code, out)
+			}
+			prefix := "lint:claude: " + c.file
+			if !hasLine(out, prefix, c.words...) {
+				t.Fatalf("no line starting %q with %q:\n%s", prefix, c.words, out)
+			}
+		})
+	}
+}
+
+func TestLNT003_TheRepositoryPassesThroughTheLintTask(t *testing.T) {
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for !exists(filepath.Join(root, "mise-tasks", "lint", "harness")) {
+		parent := filepath.Dir(root)
+		if parent == root {
+			t.Fatal("repository root not found")
+		}
+		root = parent
+	}
+	code, out := run(t, root, nil, "mise", "run", "lint:harness")
+	if code != 0 {
+		t.Fatalf("mise run lint:harness exit %d:\n%s", code, out)
+	}
+	if exists(filepath.Join(root, ".config", "lint-harness")) {
+		t.Error(".config/lint-harness still exists")
+	}
+}

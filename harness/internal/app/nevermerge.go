@@ -3,6 +3,7 @@ package app
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain"
@@ -31,6 +32,15 @@ func NewNeverMerge(parser CommandParser, branches Branches) *NeverMerge {
 var (
 	forgeFlags = []string{"-R", "--repo"}
 	shortForce = regexp.MustCompile(`^-[A-Za-z]*f[A-Za-z]*$`)
+
+	// apiFlags are the options of `gh api` and `glab api` that take a value.
+	apiFlags = []string{"-X", "--method", "-f", "-F", "--raw-field", "--field", "-H", "--header", "--hostname", "--input", "-q", "--jq", "-t", "--template", "-p", "--preview", "--cache", "-R", "--repo"}
+
+	glabMergePath = regexp.MustCompile(`(^|/)merge_requests/[^/]+/merge$`)
+	ghMergePath   = regexp.MustCompile(`(^|/)pulls/[^/]+/merge$`)
+
+	ghMergeMutation   = regexp.MustCompile(`mergePullRequest|enablePullRequestAutoMerge`)
+	glabMergeMutation = regexp.MustCompile(`mergeRequestAccept`)
 )
 
 // Evaluate implements Policy.
@@ -45,9 +55,17 @@ func (p *NeverMerge) Evaluate(req domain.Request) domain.Decision {
 		case "harness":
 			d = mergeStack(inv)
 		case "glab":
-			d = forgeMerge(inv, "mr", "glab mr merge is blocked. Stop at a green pipeline and hand over the MR link; when the user asks for the merge, run `harness merge-stack <top MR>`.")
+			const reason = "glab mr merge is blocked. Stop at a green pipeline and hand over the MR link; when the user asks for the merge, run `harness merge-stack <top MR>`."
+			d = forgeMerge(inv, "mr", reason)
+			if d.Verdict == domain.Allow {
+				d = forgeAPI(inv, glabMergePath, glabMergeMutation, reason)
+			}
 		case "gh":
-			d = forgeMerge(inv, "pr", "gh pr merge is blocked. Stop at a green pipeline and hand over the PR link; when the user asks for the merge, run `harness merge-stack <top PR>`.")
+			const reason = "gh pr merge is blocked. Stop at a green pipeline and hand over the PR link; when the user asks for the merge, run `harness merge-stack <top PR>`."
+			d = forgeMerge(inv, "pr", reason)
+			if d.Verdict == domain.Allow {
+				d = forgeAPI(inv, ghMergePath, ghMergeMutation, reason)
+			}
 		case "git":
 			d = p.git(inv, req.Cwd)
 		}
@@ -77,6 +95,33 @@ func forgeMerge(inv domain.Invocation, noun, reason string) domain.Decision {
 		return domain.Denied(reason)
 	}
 	return domain.Allowed()
+}
+
+// forgeAPI refuses `gh api` / `glab api` calls to a merge endpoint, unless the
+// method is an explicit GET, and GraphQL calls whose inline query runs a merge
+// mutation of the forge.
+func forgeAPI(inv domain.Invocation, restPath, mutation *regexp.Regexp, reason string) domain.Decision {
+	ops := inv.Operands(apiFlags...)
+	if len(ops) < 2 || ops[0] != "api" || inv.WantsHelp() {
+		return domain.Allowed()
+	}
+	if ops[1] == "graphql" {
+		for _, f := range inv.FlagValues("-f", "-F", "--field", "--raw-field") {
+			if mutation.MatchString(f) {
+				return domain.Denied(reason)
+			}
+		}
+		return domain.Allowed()
+	}
+	endpoint, _, _ := strings.Cut(ops[1], "?")
+	if !restPath.MatchString(endpoint) {
+		return domain.Allowed()
+	}
+	methods := inv.FlagValues("-X", "--method")
+	if len(methods) > 0 && !slices.ContainsFunc(methods, func(m string) bool { return !strings.EqualFold(m, "GET") }) {
+		return domain.Allowed()
+	}
+	return domain.Denied(reason)
 }
 
 func (p *NeverMerge) git(inv domain.Invocation, cwd string) domain.Decision {

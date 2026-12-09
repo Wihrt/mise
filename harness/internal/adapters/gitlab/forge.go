@@ -3,12 +3,14 @@ package gitlab
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,13 +81,14 @@ type mr struct {
 	HasConflicts        bool      `json:"has_conflicts"`
 	DetailedMergeStatus string    `json:"detailed_merge_status"`
 	HeadPipeline        *pipeline `json:"head_pipeline"`
+	MergedAt            time.Time `json:"merged_at"`
 }
 
 func (m mr) domain() domain.PullRequest {
 	return domain.PullRequest{
 		Number: m.IID, URL: m.WebURL, Head: m.SourceBranch, Base: m.TargetBranch,
 		SHA: m.SHA, State: m.State, Open: m.State == "opened", Draft: m.Draft,
-		Conflicts: m.HasConflicts, MergeStatus: m.DetailedMergeStatus,
+		Conflicts: m.HasConflicts, MergeStatus: m.DetailedMergeStatus, MergedAt: m.MergedAt,
 	}
 }
 
@@ -164,16 +167,41 @@ func (f *Forge) WasHead(branch string) (domain.PullRequest, bool, error) {
 		return domain.PullRequest{}, false, err
 	}
 	// glab prints one JSON array per page.
+	var all []mr
 	for dec := json.NewDecoder(strings.NewReader(out)); dec.More(); {
 		var page []mr
 		if err := dec.Decode(&page); err != nil {
 			return domain.PullRequest{}, false, fmt.Errorf("decode merge requests of %s: %w", branch, err)
 		}
-		if len(page) > 0 {
-			return page[0].domain(), true, nil
-		}
+		all = append(all, page...)
 	}
-	return domain.PullRequest{}, false, nil
+	if len(all) == 0 {
+		return domain.PullRequest{}, false, nil
+	}
+	latest := slices.MaxFunc(all, func(a, b mr) int { return cmp.Compare(a.IID, b.IID) })
+	return latest.domain(), true, nil
+}
+
+// ByBase implements app.Forge.
+func (f *Forge) ByBase(branch string) ([]domain.PullRequest, error) {
+	var mrs []mr
+	if err := f.get(&mrs, "projects/:id/merge_requests?state=opened&target_branch="+url.QueryEscape(branch)); err != nil {
+		return nil, err
+	}
+	res := make([]domain.PullRequest, len(mrs))
+	for i, m := range mrs {
+		res[i] = m.domain()
+	}
+	return res, nil
+}
+
+// Default implements app.CleanupForge.
+func (f *Forge) Default() (string, error) {
+	var project struct {
+		DefaultBranch string `json:"default_branch"`
+	}
+	err := f.get(&project, "projects/:id")
+	return project.DefaultBranch, err
 }
 
 // Retarget implements app.Forge.

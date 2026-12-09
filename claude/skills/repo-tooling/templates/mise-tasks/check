@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #MISE description="Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)"
+#MISE depends=["setup"]
 #USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
 #USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
 set -euo pipefail
 # The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], in running order), each
 # a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
-# This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
+# `check` depends on setup (hooks and dependencies outside mise, the audit's setup row), so every level starts from an installed
+# environment. This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
 # stops what a suite's depends started), CHECK_ENV (space-separated NAME=value, exported before anything is launched).
 # CHECK_DOWN runs at the end of every normal or full pass that reached the suites, even when the diff selected none: the stop
 # task must be idempotent.

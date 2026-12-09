@@ -25,8 +25,17 @@ case "${args[0]} ${args[1]}" in
   "repo view") echo '{"defaultBranchRef":{"name":"main"}}' | emit ;;
   "pr view") find_pr "${args[2]}" | emit || { echo "no pull requests found for ${args[2]}" >&2; exit 1; } ;;
   "pr list") # --state open (the default) lists the open pull requests only, --state all every one
-    jq --arg h "${args[3]}" --arg s "$pr_state" '[.[] | select(.headRefName == $h and ($s == "all" or .state == ($s | ascii_upcase)))]' "$prs" | emit ;;
-  "pr edit") update --arg n "${args[2]}" --arg b "${args[4]}" 'map(if (.number|tostring) == $n then .baseRefName = $b else . end)' ;;
+    # --head <branch> (first argument) and/or --base <branch> filter the list
+    list_base=""
+    for ((i = 2; i < ${#args[@]}; i++)); do [[ ${args[i]} == --base ]] && list_base=${args[i + 1]}; done
+    list_head=""
+    [[ ${args[2]:-} == --head ]] && list_head=${args[3]}
+    jq --arg h "$list_head" --arg b "$list_base" --arg s "$pr_state" '[.[] | select(($h == "" or .headRefName == $h) and ($b == "" or .baseRefName == $b) and ($s == "all" or .state == ($s | ascii_upcase)))]' "$prs" | emit ;;
+  "pr edit") # like GitHub, a pull request whose base branch is gone is closed and cannot be edited
+    [[ -z ${GH_FAKE_EDIT_FAIL:-} ]] || { echo "fake gh: pr edit refused" >&2; exit 1; }
+    cur=$(jq -r --arg n "${args[2]}" '.[] | select((.number|tostring) == $n) | .baseRefName' "$prs")
+    git -C "$state/origin.git" rev-parse -q --verify "refs/heads/$cur" >/dev/null || { echo "pull request #${args[2]} is closed" >&2; exit 1; }
+    update --arg n "${args[2]}" --arg b "${args[4]}" 'map(if (.number|tostring) == $n then .baseRefName = $b else . end)' ;;
   "pr checks")
     case $(find_pr "${args[2]}" | jq -r .checks) in
       pass) ;;
@@ -51,7 +60,7 @@ case "${args[0]} ${args[1]}" in
     fi
     git -C "$tmp/c" push -q origin "$base"
     rm -rf "$tmp"
-    update --arg n "$n" 'map(if (.number|tostring) == $n then .state = "MERGED" else . end)' ;;
+    update --arg n "$n" 'map(if (.number|tostring) == $n then .state = "MERGED" | .mergedAt = "2026-12-02T10:00:00Z" else . end)' ;;
   "api repos/{owner}/{repo}/commits/"*)
     case $(cat "$state/main-checks") in
       pass) echo '{"check_runs":[{"status":"completed","conclusion":"success"}]}' ;;

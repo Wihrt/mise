@@ -585,3 +585,93 @@ func TestRelativeFileOfAConfigurationFile(t *testing.T) {
 		t.Errorf("dirty file = %q", got)
 	}
 }
+
+// isolateMise gives mise an empty state and a trust list the test controls, with no CI variable.
+func isolateMise(t *testing.T, trusted string) {
+	t.Helper()
+	t.Setenv("MISE_STATE_DIR", t.TempDir())
+	t.Setenv(trustedPaths, trusted)
+	for _, name := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI"} {
+		t.Setenv(name, "")
+		_ = os.Unsetenv(name)
+	}
+}
+
+func trustedOf(r *Reader) (string, bool) {
+	for _, kv := range r.environ {
+		if v, ok := strings.CutPrefix(kv, trustedPaths+"="); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func TestForSnapshotTrustsItOnlyWhereTheRootIsTrusted(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "mise.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		trusted string
+		want    string
+	}{"trusted root": {root, root + ":/snap"}, "untrusted root": {"", ""}} {
+		t.Run(name, func(t *testing.T) {
+			isolateMise(t, tt.trusted)
+			base := NewReader()
+			got, _ := trustedOf(base.ForSnapshot(root, "/snap"))
+			if got != tt.want {
+				t.Errorf("trusted paths %q, want %q", got, tt.want)
+			}
+			if os.Getenv(trustedPaths) != tt.trusted {
+				t.Errorf("the process environment was changed to %q", os.Getenv(trustedPaths))
+			}
+			if v, _ := trustedOf(base); v != tt.trusted {
+				t.Errorf("the base reader was changed to %q", v)
+			}
+		})
+	}
+}
+
+func TestForSnapshotTrustsAnUnsetTrustList(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "mise.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	isolateMise(t, "")
+	_ = os.Unsetenv(trustedPaths)
+	if out, err := exec.CommandContext(context.Background(), "mise", "trust", filepath.Join(root, "mise.toml")).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatalf("mise trust: %v\n%s", err, out)
+	}
+	got, ok := trustedOf(NewReader().ForSnapshot(root, "/snap"))
+	if !ok || got != "/snap" {
+		t.Errorf("trusted paths %q (set: %v), want /snap", got, ok)
+	}
+	if _, set := os.LookupEnv(trustedPaths); set {
+		t.Error("the process environment was changed")
+	}
+}
+
+func TestForSnapshotNeverLiftsTheTrustCheck(t *testing.T) {
+	bin := t.TempDir()
+	log := filepath.Join(t.TempDir(), "env")
+	script := "#!/bin/sh\nenv | grep '^MISE_YES' >> \"$MISE_ENV_LOG\"\necho \"$@\" >> \"$MISE_ENV_LOG\"\necho 'x: trusted'\n"
+	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a fake mise must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("MISE_ENV_LOG", log)
+	t.Setenv("MISE_YES", "1")
+	t.Setenv(trustedPaths, "") // registers the restore of an inherited value
+	_ = os.Unsetenv(trustedPaths)
+	got, _ := trustedOf(NewReader().ForSnapshot(t.TempDir(), "/snap"))
+	if got != "/snap" {
+		t.Errorf("trusted paths %q, want /snap", got)
+	}
+	data, err := os.ReadFile(log) //nolint:gosec // G304: a path the test made
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(data)) != "trust --show" {
+		t.Errorf("mise saw:\n%s\nwant only `trust --show` with no MISE_YES", data)
+	}
+}

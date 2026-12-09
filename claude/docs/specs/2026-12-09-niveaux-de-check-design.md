@@ -1,6 +1,6 @@
 # Niveaux de check : `mise run check lite|normal|full`, le diff choisit
 
-Date : 2026-12-09. Statut : proposé. Chantier 2 de `2026-12-01-outillage-impose-design.md`. ADR : `docs/adr/0007-une-tache-check-a-trois-niveaux-et-le-diff-choisit-par-les-sources.md`. Pilote : neon-drifters, PR #171 (sélection par prek) ; ce document en garde les niveaux et change le moteur.
+Date : 2026-12-09. Statut : proposé. Chantier 2 de `2026-12-01-outillage-impose-design.md`. ADR : `docs/adr/0010-une-tache-check-a-trois-niveaux-et-le-diff-choisit-par-les-sources.md`. Pilote : neon-drifters, PR #171 (sélection par prek) ; ce document en garde les niveaux et change le moteur.
 
 ## Intention
 
@@ -68,7 +68,7 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâch
 | `mise run check full` | `mise run lint` (prek sur tous les fichiers), qui arrête la passe s'il échoue ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter à la première suite qui échoue ; arrête ce qui a été démarré |
 | `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
-`CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal`. La CI appelle `mise run check full` : sur un push de la branche par défaut, `CHECK_BASE` vaut HEAD, `normal` n'a aucun diff à juger, le dit et sort 0 sans jouer de suite. Un dépôt qui adopte les niveaux remplace `mise run check` par `mise run check full` dans sa CI.
+`CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `check` dépend de `setup` (`#MISE depends=["setup"]`, ligne de son fichier de tâche) : l'audit exige que `check` atteigne `setup` (ligne `setup` de l'audit), donc chaque niveau, `--plan` compris, installe d'abord l'environnement ; `setup` est idempotent. `mise run check` sans argument est `normal`. La CI appelle `mise run check full` : sur un push de la branche par défaut, `CHECK_BASE` vaut HEAD, `normal` n'a aucun diff à juger, le dit et sort 0 sans jouer de suite. Un dépôt qui adopte les niveaux remplace `mise run check` par `mise run check full` dans sa CI.
 
 Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, arrêter) sont des fonctions de ce fichier, pas des tâches.
 

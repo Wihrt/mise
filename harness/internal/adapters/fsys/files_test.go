@@ -20,3 +20,38 @@ func TestExists(t *testing.T) {
 		t.Error("an absent path does not exist")
 	}
 }
+
+func TestHasNamed(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"deploy/Chart.yaml", ".git/Chart.yaml", "other/NotChart.yaml"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := New()
+	if !f.HasNamed(dir, "Chart.yaml") {
+		t.Error("a nested file is found")
+	}
+	if f.HasNamed(filepath.Join(dir, "other"), "Chart.yaml") {
+		t.Error("another name is not found")
+	}
+	if f.HasNamed(filepath.Join(dir, ".git"), "Chart.yaml") {
+		t.Error("a folder named .git is not searched")
+	}
+}
+
+func TestPutCreatesTheFolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a", "b", "f.txt")
+	if err := New().Put(path, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := New().Read(path); got != "x" {
+		t.Errorf("read %q", got)
+	}
+	if err := New().Put(filepath.Join(path, "g"), "y"); err == nil {
+		t.Error("a folder that cannot be created is an error")
+	}
+}

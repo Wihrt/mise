@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests", ":enablePreCommit"]
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests", ":enablePreCommit"],
+  "packageRules": [
+    {
+      "description": "Une seule MR pour l'outillage : outils mise, hooks pre-commit et CI",
+      "matchManagers": ["mise", "pre-commit", "github-actions", "gitlabci", "gitlabci-include"],
+      "groupName": "outillage"
+    }
+  ]
 }
