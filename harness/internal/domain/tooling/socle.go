@@ -74,6 +74,12 @@ func (h Hook) Runs() bool {
 	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return slices.Contains(gitStages, st) })
 }
 
+// Lints reports a hook that `mise run lint` and `check lite` run: one of the pre-commit stage, the default stage
+// included. A pre-push hook does not count as coverage, because neither `check full` nor CI runs it.
+func (h Hook) Lints() bool {
+	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return st == "pre-commit" || st == "commit" })
+}
+
 const miseRunPrefix = "mise run "
 
 // The files the socle looks for at the root of a folder.
@@ -575,13 +581,13 @@ type SocleFacts struct {
 	Untracked       []string // files the rows look for that are on the disk but not tracked by git
 }
 
-// Covered are the tasks that run when a suite of CHECK_TASKS or an active local hook does:
+// Covered are the tasks that run when an entry (the suites of CHECK_TASKS) or a local hook of the pre-commit stage does:
 // through depends, depends_post and the task entries of run, transitively.
 // A task a script calls is not among them.
-func Covered(names []string, tasks map[string]Task, hooks []Hook) map[string]bool {
-	queue := slices.Clone(names)
+func Covered(entries []string, tasks map[string]Task, hooks []Hook) map[string]bool {
+	queue := slices.Clone(entries)
 	for _, h := range hooks {
-		if task, ok := HookTask(h); ok && h.Runs() {
+		if task, ok := HookTask(h); ok && h.Lints() {
 			queue = append(queue, task)
 		}
 	}

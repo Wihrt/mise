@@ -67,6 +67,20 @@ func TestNIV008_TheAuditRefusesARepoWhoseSuiteEscapesTheLevels(t *testing.T) {
 		}
 		ends(t, code, out, 1, "FAIL")
 	})
+	t.Run("a pre-push hook does not cover the task of a need", func(t *testing.T) {
+		// The template hook `test` runs at pre-push, which neither check full nor CI runs.
+		dir := templateRepo(t, templateChecks)
+		setCheckTasks(t, dir, "mutation:go")
+
+		code, out := tooling(t, dir)
+
+		for _, need := range []string{"unit", "architecture", "acceptance"} {
+			if !hasLine(out, "MISSING "+need, "test:go", "CHECK_TASKS") {
+				t.Errorf("no MISSING %s line names test:go:\n%s", need, out)
+			}
+		}
+		ends(t, code, out, 1, "FAIL")
+	})
 	t.Run("a task of CHECK_TASKS declares no sources", func(t *testing.T) {
 		dir := templateRepo(t, templateChecks)
 		mutate(t, dir, func(dir string) {

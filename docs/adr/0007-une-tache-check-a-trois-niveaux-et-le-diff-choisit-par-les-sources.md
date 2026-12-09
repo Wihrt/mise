@@ -26,7 +26,7 @@ Un dépôt a une tâche `check` dont l'argument est le niveau.
 
 `CHECK_TASKS`, dans `[env]` de `mise.toml`, est la seule liste des suites. Ce sont les tâches `lint:*` et `test:*` du dépôt : pas de préfixe réservé, pas de tâche enveloppe. Chacune déclare ses `sources`, et par `depends` ce qu'elle demande pour tourner. Ce qui diffère d'un niveau à l'autre est un comportement de la tâche, qu'elle lit dans `CHECK_LEVEL`.
 
-Le gabarit de `repo-tooling` pose `check` ; `harness local tooling` vérifie que la tâche existe, que `CHECK_TASKS` nomme des tâches qui existent et déclarent des `sources`, et que la tâche de chaque besoin requis y figure ou est lancée par un hook actif.
+Le gabarit de `repo-tooling` pose `check` ; `harness local tooling` vérifie que la tâche existe, que `CHECK_TASKS` nomme des tâches qui existent et déclarent des `sources`, et que la tâche de chaque besoin requis y figure ou est lancée par un hook de l'étape pre-commit.
 
 ## Conséquences
 

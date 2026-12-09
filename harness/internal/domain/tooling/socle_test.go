@@ -799,3 +799,30 @@ func TestServiceSocleHasNoCheckRows(t *testing.T) {
 		}
 	}
 }
+
+func TestHookLints(t *testing.T) {
+	tests := []struct {
+		stages []string
+		want   bool
+	}{
+		{nil, true}, {[]string{"pre-commit"}, true}, {[]string{"commit"}, true}, {[]string{"manual", "pre-commit"}, true},
+		{[]string{"pre-push"}, false}, {[]string{"push"}, false}, {[]string{"commit-msg"}, false}, {[]string{"manual"}, false},
+	}
+	for _, tt := range tests {
+		if got := (Hook{Stages: tt.stages}).Lints(); got != tt.want {
+			t.Errorf("stages %v: Lints = %v, want %v", tt.stages, got, tt.want)
+		}
+	}
+}
+
+func TestAPrePushHookDoesNotCover(t *testing.T) {
+	tasks := map[string]Task{"test": {Depends: []string{"test:go"}}, "test:go": {}, "lint:x": {}}
+	hooks := []Hook{
+		{"local", "t", "mise run test", []string{"pre-push"}, "", Selection{}},
+		{"local", "l", "mise run lint:x", []string{"pre-commit"}, "", Selection{}},
+	}
+	got := Covered(nil, tasks, hooks)
+	if got["test:go"] || got["test"] || !got["lint:x"] {
+		t.Errorf("covered = %v", got)
+	}
+}

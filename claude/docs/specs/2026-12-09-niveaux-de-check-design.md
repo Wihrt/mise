@@ -99,7 +99,7 @@ Nouvelles lignes de `harness local tooling`, lues par la commande `mise` comme l
 
 - `check` : la tâche `check` accepte les trois niveaux.
 - `check tasks` : `CHECK_TASKS` est défini et non vide ; chaque nom est une tâche qui existe et qui déclare des `sources` non vides.
-- `needs` : la tâche d'un besoin requis de `[tests.*]` figure dans `CHECK_TASKS`, ou est lancée par un hook prek actif. Cela remplace « atteinte par `check` ou un hook », qui suivait les `run` et `depends`.
+- `needs` : la tâche d'un besoin requis de `[tests.*]` figure dans `CHECK_TASKS`, ou est lancée par un hook prek de l'étape pre-commit (étape par défaut comprise) : ce sont les hooks que `lint` et `check lite` jouent, alors qu'un hook pre-push n'est joué ni par `check full` ni par la CI. Cela remplace « atteinte par `check` ou un hook », qui suivait les `run` et `depends`.
 
 Conséquences : plus de hooks `manual` dans les dépôts, donc plus les exceptions qu'ils imposaient. Un dépôt d'avant ce chantier échoue à l'audit jusqu'à son commit `chore(tooling)`, comme pour toute règle ajoutée.
 
@@ -186,7 +186,7 @@ Conséquences : plus de hooks `manual` dans les dépôts, donc plus les exceptio
 - **Étant donné** un dépôt construit depuis les gabarits, qui passe l'audit
 - **Quand** on lance `harness local tooling --repo .`
 - **Alors**
-  - l'audit échoue quand la tâche d'un besoin requis n'est ni dans `CHECK_TASKS` ni lancée par un hook actif
+  - l'audit échoue quand la tâche d'un besoin requis n'est ni dans `CHECK_TASKS` ni lancée par un hook de l'étape pre-commit
   - l'audit échoue quand une tâche de `CHECK_TASKS` ne déclare aucune `source`
   - l'audit échoue quand `CHECK_TASKS` nomme une tâche qui n'existe pas
 - **Frontière** : `harness local tooling` sur un dépôt git jetable
