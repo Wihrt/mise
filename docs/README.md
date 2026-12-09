@@ -17,5 +17,5 @@ Ce dépôt est la configuration mise globale d'un poste et le harnais de Claude 
 
 ## Comment la lancer
 
-- `mise run setup` installe les hooks git ; `mise run check` est la porte d'une fonctionnalité (lint, tests, mutation du Go changé depuis `MUTATION_BASE`).
+- `mise run setup` installe les hooks git ; `mise run check lite` (prek sur l'index), `mise run check normal` (lint et les suites que le diff depuis `CHECK_BASE` touche) et `mise run check full` (tout, la porte de la CI) sont les trois niveaux de la porte d'une fonctionnalité.
 - `mise run build:harness` construit le binaire dans `.tdd/harness` ; `harness local tooling --repo .` audite ce dépôt.

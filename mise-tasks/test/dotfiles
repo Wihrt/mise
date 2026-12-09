@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Deploy the harness in a throwaway HOME and check the links"
+#MISE sources=[".config/**", "tasks/**", "config.toml", "rtk/**", "claude/CLAUDE.md", "claude/RTK.md", "claude/settings.json", "claude/agents/**", "claude/skills/**", "mise-tasks/test/dotfiles"]
 set -euo pipefail
 # Its own report directory: test:hooks writes .tdd/report.xml at the same time.
 mkdir -p .tdd/dotfiles

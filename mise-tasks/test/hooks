@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Run the hook bats tests against the harness binary"
+#MISE sources=["claude/hooks/**", "claude/settings.json", "harness/**/*.go", "mise-tasks/test/hooks", "mise-tasks/build/harness"]
 #MISE depends=["build:harness"]
 set -euo pipefail
 mkdir -p .tdd

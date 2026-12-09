@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Run the harness tests: unit tests, and acceptance tests that run the built binary (harness/acceptance)"
+#MISE sources=["{{config_root}}/harness/**", "{{config_root}}/claude/skills/repo-tooling/templates/**", "{{config_root}}/mise-tasks/test/go"]
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
 mkdir -p ../.tdd

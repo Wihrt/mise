@@ -16,4 +16,4 @@ task = "lint:go"
 task = "test:go"
 
 [tests.mutation]
-task = "mutation"
+task = "mutation:go"

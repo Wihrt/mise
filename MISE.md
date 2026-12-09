@@ -6,11 +6,24 @@ Build the harness binary the hook tests run
 
 ## `check`
 
-- Depends: lint, test, mutation
+Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)
 
-- **Usage:** `check`
 
-lint, test and mutation (CI entrypoint)
+- **Usage:** `check [--plan] [level]`
+
+### Arguments
+- **`[level]`**
+
+  **Choices:** `lite`, `normal`, `full`
+
+  **Default:** `normal`
+
+  **Environment Variable:** `CHECK_LEVEL`
+
+### Flags
+- **`--plan`** — say what the level would run, and why, without running it
+
+  **Environment Variable:** `CHECK_PLAN`
 
 ## `docs:mise`
 
@@ -108,7 +121,7 @@ Run every mutation:* task
 
 - **Usage:** `mutation:go`
 
-Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report
+Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report
 
 ## `setup`
 
