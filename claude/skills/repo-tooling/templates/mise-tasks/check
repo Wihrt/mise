@@ -82,7 +82,8 @@ plan() {
     echo "check full runs lint, then every task of CHECK_TASKS:"
     printf '  %s\n' "${names[@]}"
   else
-    mise run --affected --affected-base "$CHECK_BASE" --affected-json "${suites[@]}"
+    # --affected-head HEAD: on a CI mise would otherwise take the commit the CI announces (GITHUB_SHA) as the head.
+    mise run --affected --affected-base "$CHECK_BASE" --affected-head HEAD --affected-json "${suites[@]}"
   fi
 }
 
@@ -103,7 +104,8 @@ normal() {
   fi
   prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
   trap down EXIT
-  mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" "${suites[@]}"
+  # --affected-head HEAD: see plan.
+  mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" --affected-head HEAD "${suites[@]}"
 }
 
 full() {

@@ -314,3 +314,33 @@ func TestNIV007_ThePassStackDoesNotDependOnTheCallersEnvironment(t *testing.T) {
 		t.Errorf("the start did not receive the fake value: journal %q\n%s", got, out)
 	}
 }
+
+// On GitHub Actions mise takes GITHUB_SHA, the merge commit, as the head of --affected: a commit the checkout may not
+// hold. The pass judges CHECK_BASE...HEAD everywhere, so the CI's metadata must change nothing.
+func TestNIV007_TheJudgedHeadIsHeadWhateverTheCIAnnounces(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	l.change(files{"b/y.txt": "b2\n"})
+	ci := []string{"GITHUB_ACTIONS=true", "GITHUB_SHA=7895a65af0e1fd7a51590378b1af5ecfe4cc928b"}
+
+	for _, args := range [][]string{{"normal", "--plan"}, {"normal"}} {
+		wantCode, want := l.check(l.base, nil, args...)
+		wantRan := l.ran()
+		gotCode, got := l.check(l.base, ci, args...)
+		got, want = planJSON(got), planJSON(want)
+		if gotCode != wantCode || got != want || !slices.Equal(l.ran(), wantRan) {
+			t.Errorf("check %v changed with the CI's metadata:\nexit %d, want %d\nran %q, want %q\nselection %s\nwant:\n%s",
+				args, gotCode, wantCode, l.ran(), wantRan, got, want)
+		}
+	}
+}
+
+// planJSON keeps the selection `--plan` prints, without the logging around it: mise colours and words that differently
+// on a CI.
+func planJSON(out string) string {
+	start, end := strings.Index(out, "{"), strings.LastIndex(out, "}")
+	if start < 0 || end < start {
+		return ""
+	}
+	return out[start : end+1]
+}

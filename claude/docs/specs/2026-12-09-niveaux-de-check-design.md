@@ -41,7 +41,8 @@ Le pilote a fait choisir prek, y compris pour les suites lourdes, et l'a payé :
 
 Faits vérifiés dans des dépôts jetables, à ne pas redécouvrir :
 
-- `mise run --affected --affected-base REV a ::: b` lance, parmi les tâches nommées, celles dont une `source` a changé entre `REV` et HEAD. Un fichier supprimé compte. Les exclusions (`!**/*_test.go`) fonctionnent. Le fichier de la tâche lui-même compte ; `mise.toml` sélectionne toutes les tâches qu'il définit.
+- `mise run --affected --affected-base REV --affected-head HEAD a ::: b` lance, parmi les tâches nommées, celles dont une `source` a changé entre `REV` et HEAD. Un fichier supprimé compte. Les exclusions (`!**/*_test.go`) fonctionnent. Le fichier de la tâche lui-même compte ; `mise.toml` sélectionne toutes les tâches qu'il définit.
+- Sans `--affected-head`, mise prend pour tête le commit que la CI annonce (`GITHUB_SHA`, le commit de fusion), que le dépôt n'a pas forcément : `git rev-parse` échoue. Le gabarit passe `--affected-head HEAD`, la tête que juge aussi le `git diff` et prek.
 - Une tâche sans `sources` est sélectionnée dès que le diff n'est pas vide. Un diff vide ne sélectionne rien.
 - Un fichier que la tâche lit sans le déclarer (une bibliothèque shell sourcée) ne la sélectionne pas.
 - `--affected-json` imprime les tâches et la raison de chacune sans rien lancer. `--affected-explain` les donne en clair mais lance aussi les tâches : `--plan` utilise le JSON.
