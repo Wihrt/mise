@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
-#MISE sources=["{{config_root}}/harness/**/*.go", "!{{config_root}}/harness/**/*_test.go", "{{config_root}}/harness/go.mod", "{{config_root}}/harness/go.sum", "{{config_root}}/mise-tasks/mutation/go"]
+#MISE sources=["{{config_root}}/harness/**/*.go", "!{{config_root}}/harness/**/*_test.go", "{{config_root}}/harness/go.mod", "{{config_root}}/harness/go.sum", "{{config_root}}/.config/mise.toml", "{{config_root}}/mise-tasks/mutation/go"]
 #MISE dir="{{config_root}}/harness"
 set -euo pipefail
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects

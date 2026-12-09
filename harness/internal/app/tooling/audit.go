@@ -207,8 +207,8 @@ func (a *Audit) folder(ctx context.Context, repo string, service bool) ([]toolin
 	} else {
 		lines = append(lines, tooling.Socle(d, socle)...)
 	}
-	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
-	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
+	covered := tooling.Covered(socle.Mise.CheckTasks, socle.Mise.Tasks, socle.Hooks)
+	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, covered)...)
 	return lines, &d, nil
 }
 

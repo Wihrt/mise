@@ -58,7 +58,7 @@ func TestOUT017_TaskFilesPassShellcheckAndShfmt(t *testing.T) {
 		dir := tooledRepo(t, "go")
 		mutate(t, dir, func(dir string) {
 			splitShellTasks(t, dir)
-			editMise(t, dir, "[tasks.check]", "[tasks.\"lint:shell\"]\ndescription = \"Lint the task files\"\ndepends = [\"lint:shellcheck\", \"lint:shfmt\"]\n\n[tasks.check]")
+			editMise(t, dir, "[tasks.test]", "[tasks.\"lint:shell\"]\ndescription = \"Lint the task files\"\ndepends = [\"lint:shellcheck\", \"lint:shfmt\"]\n\n[tasks.test]")
 		})
 
 		_, out := tooling(t, dir)
@@ -81,9 +81,7 @@ func TestOUT017_TaskFilesPassShellcheckAndShfmt(t *testing.T) {
 			run1(t, dir, "git", "rm", "-rq", "mise-tasks")
 			edit(t, dir, "mise.toml", "shellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n", "")
 			edit(t, dir, ".pre-commit-config.yaml", "      - id: mise-lint-shell\n        name: mise lint:shell\n        entry: mise run lint:shell\n        language: system\n        files: ^mise-tasks/\n        pass_filenames: false\n", "")
-			for _, name := range []string{"setup", "lint", "test"} {
-				editMise(t, dir, "[tasks.check]", "[tasks."+name+"]\ndescription = \"Compose "+name+"\"\n\n[tasks.check]")
-			}
+			hollowRoot(t, dir)
 		})
 
 		_, out := tooling(t, dir)

@@ -53,7 +53,7 @@ func TestDecodeTasks(t *testing.T) {
 		"{\"name\": \"parent-tasks-file\", \"source\": \"/repo/mise-tasks/x\", \"run\": []},\n" +
 		"{\"name\": \"parent-dot-config\", \"source\": \"/repo/.config/mise.toml\", \"run\": []},\n" +
 		"{\"name\": \"shared\", \"description\": \"s\", \"source\": \"/repo/orders/../shared/t.toml\", \"run\": []},\n" +
-		"{\"name\": \"plain\", \"description\": \"d\", \"source\": \"/repo/orders/inc.toml\", \"usage\": \" \", \"run\": [\"true\"]},\n" +
+		"{\"name\": \"plain\", \"description\": \"d\", \"source\": \"/repo/orders/inc.toml\", \"usage\": \" \", \"sources\": [\"/repo/orders/src/**\"], \"run\": [\"true\"]},\n" +
 		"{\"name\": \"spec\", \"source\": \"/repo/orders/mise.toml\", \"usage\": \"arg \\\"<x>\\\"\", \"run\": []},\n" +
 		"{\"name\": \"script\", \"source\": \"/repo/orders/mise-tasks/script\", \"file\": \"/repo/orders/mise-tasks/script\", \"run\": []}\n" +
 		"]"
@@ -64,7 +64,7 @@ func TestDecodeTasks(t *testing.T) {
 	want := []listedTask{
 		{Task: tooling.Task{Name: "check", Description: "gate", Depends: []string{"lint:*", "lint"}, DependsPost: []string{"down"}, Runs: []string{"lint", "test", "mutation"}, Commands: true, Source: "mise.toml"}, Raw: "//orders:check"},
 		{Task: tooling.Task{Name: "shared", Description: "s"}, Raw: "shared"},
-		{Task: tooling.Task{Name: "plain", Description: "d", Commands: true, Source: "inc.toml"}, Raw: "plain", Usage: " "},
+		{Task: tooling.Task{Name: "plain", Description: "d", Commands: true, Sources: []string{"/repo/orders/src/**"}, Source: "inc.toml"}, Raw: "plain", Usage: " "},
 		{Task: tooling.Task{Name: "spec", Source: "mise.toml"}, Raw: "spec", Usage: "arg \"<x>\""},
 		{Task: tooling.Task{Name: "script", File: "mise-tasks/script", Source: "mise-tasks/script"}, Raw: "script", Script: "/repo/orders/mise-tasks/script"},
 	}
@@ -75,6 +75,27 @@ func TestDecodeTasks(t *testing.T) {
 		if _, err := decodeTasks([]byte(bad), nil); err == nil {
 			t.Errorf("%s: want an error", bad)
 		}
+	}
+}
+
+func TestDecodeCheckTasks(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"blanks separate the names", `{"CHECK_TASKS": " a  b\tc "}`, []string{"a", "b", "c"}},
+		{"unset", `{"OTHER": "x"}`, []string{}},
+		{"empty", `{"CHECK_TASKS": ""}`, []string{}},
+	}
+	for _, tt := range tests {
+		got, err := decodeCheckTasks([]byte(tt.in))
+		if err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: got %v, %v, want %v", tt.name, got, err, tt.want)
+		}
+	}
+	if _, err := decodeCheckTasks([]byte(`[`)); err == nil {
+		t.Error("want an error for a malformed document")
 	}
 }
 
@@ -213,7 +234,11 @@ run = "true"
 
 [tasks.plain]
 description = "p"
+sources = ["src/**"]
 run = "bash scripts/all.sh"
+
+[env]
+CHECK_TASKS = "plain test"
 `)
 	write("tasks/included.toml", "[included]\ndescription = \"from an included file\"\nrun = \"true\"\n")
 	write("mise-tasks/filetask", "#!/usr/bin/env bash\n#MISE description=\"f\"\n#USAGE arg \"<x>\" env=\"X\"\ntrue\n")
@@ -247,6 +272,15 @@ run = "bash scripts/all.sh"
 	}
 	if got := cfg.Tasks["filetask"].Params; !reflect.DeepEqual(got, []tooling.Param{{Kind: "arg", Name: "x", Env: "X"}}) {
 		t.Errorf("a #USAGE line of a file task is lost: %+v", cfg.Tasks["filetask"])
+	}
+	if got := cfg.Tasks["plain"].Sources; len(got) != 1 || !strings.HasSuffix(got[0], "src/**") {
+		t.Errorf("plain sources = %v", got)
+	}
+	if got := cfg.Tasks["test"].Sources; len(got) != 0 {
+		t.Errorf("a task without sources has %v", got)
+	}
+	if want := []string{"plain", "test"}; !reflect.DeepEqual(cfg.CheckTasks, want) {
+		t.Errorf("CheckTasks = %v, want %v", cfg.CheckTasks, want)
 	}
 	if !strings.Contains(cfg.Docs, "## `check`") {
 		t.Errorf("docs = %q", cfg.Docs)
@@ -323,6 +357,7 @@ func fakeMise(t *testing.T, tasksJSON string) (dir, log string) {
 		"\"ls --current\") echo '{}' ;;\n" +
 		"\"tasks ls\") cat <<EOF\n" + strings.ReplaceAll(tasksJSON, "SRC", "$PWD/mise.toml") + "\nEOF\n;;\n" +
 		"\"tasks info\") echo \"$3\" >> \"$MISE_CALLS\"; echo '{}' ;;\n" +
+		"\"env --json\") echo '{\"CHECK_TASKS\": \"a  b c\"}' ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
 		t.Fatal(err)
@@ -341,6 +376,9 @@ func TestConfigAsksForTheUsageOnlyOfTheTasksThatHaveOne(t *testing.T) {
 	cfg, err := NewReader().Config(context.Background(), dir)
 	if err != nil || len(cfg.Tasks) != 4 {
 		t.Fatalf("Config = %+v, %v", cfg, err)
+	}
+	if want := []string{"a", "b", "c"}; !reflect.DeepEqual(cfg.CheckTasks, want) {
+		t.Errorf("CheckTasks = %v, want %v", cfg.CheckTasks, want)
 	}
 	data, _ := os.ReadFile(log) //nolint:gosec // G304: the test's own file
 	asked := strings.Fields(string(data))

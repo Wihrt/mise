@@ -44,11 +44,12 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	env := withoutYes(r.environ)
 	ctx, cancel := context.WithCancel(ctx) // an error ends the calls still running
 	defer cancel()
-	// The three listings do not depend on each other: they run side by side, and the
+	// The listings do not depend on each other: they run side by side, and the
 	// `tasks info` calls that follow `tasks ls` overlap with `generate task-docs`.
-	tools, tasks, docs := r.start(ctx, env, abs, "ls", "--current", "--json"),
+	tools, tasks, docs, vars := r.start(ctx, env, abs, "ls", "--current", "--json"),
 		r.start(ctx, env, abs, "tasks", "ls", "--json", "--hidden"),
-		r.start(ctx, env, abs, "generate", "task-docs")
+		r.start(ctx, env, abs, "generate", "task-docs"),
+		r.start(ctx, env, abs, "env", "--json")
 	var cfg tooling.MiseConfig
 	toolsJSON, err := tools.wait()
 	if err != nil {
@@ -73,7 +74,21 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 		return cfg, err
 	}
 	cfg.Docs = string(docsText)
-	return cfg, nil
+	varsJSON, err := vars.wait()
+	if err != nil {
+		return cfg, err
+	}
+	cfg.CheckTasks, err = decodeCheckTasks(varsJSON)
+	return cfg, err
+}
+
+// decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json`.
+func decodeCheckTasks(data []byte) ([]string, error) {
+	var env map[string]string
+	if err := json.Unmarshal(data, &env); err != nil {
+		return nil, fmt.Errorf("mise env --json: %w", err)
+	}
+	return strings.Fields(env["CHECK_TASKS"]), nil
 }
 
 // result is what a mise call gave.
@@ -275,6 +290,7 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 		Source      string            `json:"source"`
 		File        *string           `json:"file"`
 		Usage       string            `json:"usage"`
+		Sources     []string          `json:"sources"`
 		Depends     []string          `json:"depends"`
 		DependsPost []string          `json:"depends_post"`
 		Run         []json.RawMessage `json:"run"`
@@ -295,7 +311,7 @@ func decodeTasks(data []byte, dirs []string) ([]listedTask, error) {
 			Task: tooling.Task{
 				Name: localName(r.Name), Description: r.Description,
 				Depends: localNames(r.Depends), DependsPost: localNames(r.DependsPost), Runs: localNames(runs),
-				Commands: commands, File: relativeFile(r.File, dirs), Source: relativeTo(r.Source, dirs),
+				Commands: commands, Sources: r.Sources, File: relativeFile(r.File, dirs), Source: relativeTo(r.Source, dirs),
 			},
 			Raw:    r.Name,
 			Usage:  r.Usage,

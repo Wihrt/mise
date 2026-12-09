@@ -121,7 +121,7 @@ func TestNeedsWiring(t *testing.T) {
 		{"one does not exist", map[string]Task{"t": {}}, map[string]bool{"t": true, "m": true}, []Line{
 			{OK, "unit", ""}, {Missing, "mutation", "task m does not exist"}}},
 		{"one not reached", tasks, map[string]bool{"t": true}, []Line{
-			{OK, "unit", ""}, {Missing, "mutation", "task m is not reached by check or a hook"}}},
+			{OK, "unit", ""}, {Missing, "mutation", "task m is not in CHECK_TASKS or run by a hook"}}},
 		{"existence is judged before reach", map[string]Task{}, map[string]bool{"t": true}, []Line{
 			{Missing, "unit", "task t does not exist"}, {Missing, "mutation", "task m does not exist"}}},
 	}
@@ -157,10 +157,10 @@ func TestNeedsOptionalEntries(t *testing.T) {
 	if got := Needs(d, tasks, map[string]bool{"t": true, "m": true})[2]; got.Kind != OK {
 		t.Errorf("architecture = %v", got)
 	}
-	notReached := Needs(Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}},
+	uncovered := Needs(Declaration{Packages: []string{"helm"}, Tests: map[Need]Entry{Unit: {Task: "t"}, Mutation: {Task: "m"}, Load: {Task: "m"}}},
 		tasks, map[string]bool{"t": true})
-	if notReached[1].Kind != Missing || notReached[2].Kind != OK {
-		t.Errorf("required mutation is not reached, optional load needs no reach: %v", notReached)
+	if uncovered[1].Kind != Missing || uncovered[2].Kind != OK {
+		t.Errorf("required mutation is not reached, optional load needs no reach: %v", uncovered)
 	}
 	if got := Needs(Declaration{Languages: []string{"go"}}, tasks, nil); len(got) != 4 {
 		t.Errorf("a need without entry that is not required prints no line, a required one does: %v", got)

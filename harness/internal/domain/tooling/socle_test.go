@@ -312,7 +312,7 @@ func TestSocleOrder(t *testing.T) {
 	for _, l := range Socle(Declaration{}, SocleFacts{}) {
 		requirements = append(requirements, l.Requirement)
 	}
-	want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"}
+	want := []string{"mise.toml", "tools", "tasks", "arguments", "task files", "check", "check tasks", "adr", "docs/README.md", "prek", "hooks", "renovate", "legacy"}
 	if !reflect.DeepEqual(requirements, want) {
 		t.Errorf("requirements = %v, want %v", requirements, want)
 	}
@@ -320,11 +320,14 @@ func TestSocleOrder(t *testing.T) {
 
 func TestSocleJudgesTheFacts(t *testing.T) {
 	task := Task{Description: "d"}
+	check := Task{Description: "d", Params: []Param{{"arg", "level", "CHECK_LEVEL"}, {"flag", "plan", "CHECK_PLAN"}}}
+	suite := Task{Description: "d", Sources: []string{"x"}}
 	facts := SocleFacts{
 		Mise: MiseConfig{
-			Tools: []Tool{{"prek", "0.5.10", "0.5.10", true, ""}},
-			Tasks: map[string]Task{"setup": task, "lint": task, "test": task, "check": task},
-			Docs:  "doc",
+			Tools:      []Tool{{"prek", "0.5.10", "0.5.10", true, ""}},
+			Tasks:      map[string]Task{"setup": task, "lint": task, "test": task, "check": check, "suite": suite},
+			Docs:       "doc",
+			CheckTasks: []string{"suite"},
 		},
 		MisePresent: true, DocsFile: "doc", DocsFilePresent: true,
 		ADRDir: "docs/adr", ADRDirPresent: true, DocsReadme: true, PrekPresent: true,
@@ -338,12 +341,12 @@ func TestSocleJudgesTheFacts(t *testing.T) {
 	}
 	broken := facts
 	broken.MisePresent, broken.DocsReadme = false, false
-	if got := Socle(Declaration{}, broken); got[0].Kind != Missing || got[6].Kind != Missing {
+	if got := Socle(Declaration{}, broken); got[0].Kind != Missing || got[8].Kind != Missing {
 		t.Errorf("facts are read by their own row: %v", got)
 	}
 }
 
-func TestReached(t *testing.T) {
+func TestCovered(t *testing.T) {
 	task := func(depends, runs []string) Task { return Task{Depends: depends, Runs: runs} }
 	tasks := map[string]Task{
 		"check":            task([]string{"lint"}, []string{"test", "mutation"}),
@@ -371,46 +374,46 @@ func TestReached(t *testing.T) {
 	}
 	tests := []struct {
 		name  string
-		entry string
+		names []string
 		tasks map[string]Task
 		hooks []Hook
 		want  []string
 		not   []string
 	}{
-		{"depends and run entries, transitively", "check", tasks, nil,
+		{"depends and run entries, transitively", []string{"check"}, tasks, nil,
 			[]string{"check", "lint", "test", "test:unit", "mutation"}, []string{"orphan", "script", "hooked"}},
-		{"a star stays within a segment", "check", tasks, nil,
+		{"a star stays within a segment", []string{"check"}, tasks, nil,
 			[]string{"lint:go", "lint:py"}, []string{"lint:go:sub"}},
-		{"a double star crosses segments", "check", tasks, nil,
+		{"a double star crosses segments", []string{"check"}, tasks, nil,
 			[]string{"mutation:go", "mutation:go:deep"}, nil},
-		{"a double star does not match its own prefix alone", "mutation", tasks, nil, []string{"mutation:go"}, []string{"check"}},
-		{"a hook reaches a task and what it depends on", "check", tasks,
+		{"a double star does not match its own prefix alone", []string{"mutation"}, tasks, nil, []string{"mutation:go"}, []string{"check"}},
+		{"a hook covers a task and what it depends on", []string{"check"}, tasks,
 			[]Hook{{"local", "h", "mise run hooked", nil, "", Selection{}}},
 			[]string{"hooked", "hooked-dep", "check"}, nil},
-		{"a hook that is not a mise run reaches nothing", "check", tasks,
+		{"a hook that is not a mise run covers nothing", []string{"check"}, tasks,
 			[]Hook{{"local", "h", "./orphan.sh", nil, "", Selection{}}, {"https://x", "orphan", "mise run orphan", nil, "", Selection{}}}, nil, []string{"orphan"}},
-		{"a cycle ends", "loop-a", tasks, nil, []string{"loop-a", "loop-b"}, nil},
-		{"depends_post runs", "post", tasks, nil, []string{"post", "cleanup"}, nil},
-		{"a dependency with arguments", "withargs", tasks, nil, []string{"arg-dep"}, nil},
-		{"a dot is not a joker", "check", map[string]Task{"check": task([]string{"dot.name"}, nil), "dot.name": {}, "dotXname": {}},
+		{"a cycle ends", []string{"loop-a"}, tasks, nil, []string{"loop-a", "loop-b"}, nil},
+		{"depends_post runs", []string{"post"}, tasks, nil, []string{"post", "cleanup"}, nil},
+		{"a dependency with arguments", []string{"withargs"}, tasks, nil, []string{"arg-dep"}, nil},
+		{"a dot is not a joker", []string{"check"}, map[string]Task{"check": task([]string{"dot.name"}, nil), "dot.name": {}, "dotXname": {}},
 			nil, []string{"dot.name"}, []string{"dotXname"}},
-		{"entry that does not exist", "gate", tasks, nil, nil, []string{"check", "gate"}},
-		{"unknown reference", "check", map[string]Task{"check": task([]string{"nowhere"}, []string{"alsonowhere"})}, nil, []string{"check"}, []string{"nowhere", "alsonowhere"}},
-		{"blank reference", "check", map[string]Task{"check": task([]string{"  "}, nil)}, nil, []string{"check"}, nil},
-		{"a task named only in a script is not reached", "check",
+		{"entry that does not exist", []string{"gate"}, tasks, nil, nil, []string{"check", "gate"}},
+		{"unknown reference", []string{"check"}, map[string]Task{"check": task([]string{"nowhere"}, []string{"alsonowhere"})}, nil, []string{"check"}, []string{"nowhere", "alsonowhere"}},
+		{"blank reference", []string{"check"}, map[string]Task{"check": task([]string{"  "}, nil)}, nil, []string{"check"}, nil},
+		{"a task named only in a script is not covered", []string{"check"},
 			map[string]Task{"check": task(nil, []string{"script"}), "script": {}, "orphan": {}}, nil, []string{"script"}, []string{"orphan"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Reached(tt.entry, tt.tasks, tt.hooks)
+			got := Covered(tt.names, tt.tasks, tt.hooks)
 			for _, w := range tt.want {
 				if !got[w] {
-					t.Errorf("%s not reached, got %v", w, got)
+					t.Errorf("%s not covered, got %v", w, got)
 				}
 			}
 			for _, n := range tt.not {
 				if got[n] {
-					t.Errorf("%s reached", n)
+					t.Errorf("%s covered", n)
 				}
 			}
 		})
@@ -487,7 +490,7 @@ func TestSocleSendsEachRowItsUntrackedFiles(t *testing.T) {
 			t.Errorf("%s names a file it does not look for: %q", l.Requirement, l.Detail)
 		}
 	}
-	if renovate := lines[9]; !strings.Contains(renovate.Detail, ".github/renovate.json5 is not tracked") {
+	if renovate := lines[11]; !strings.Contains(renovate.Detail, ".github/renovate.json5 is not tracked") {
 		t.Errorf("renovate: %q", renovate.Detail)
 	}
 	if got := RenovateFiles(); len(got) != 8 || got[0] != "renovate.json" {
@@ -581,7 +584,7 @@ func TestAManualHookReachesNothing(t *testing.T) {
 		{"local", "a", "mise run viahook", nil, "", Selection{}},
 		{"local", "b", "mise run manualonly", []string{"manual"}, "", Selection{}},
 	}
-	got := Reached("check", tasks, hooks)
+	got := Covered(nil, tasks, hooks)
 	if !got["viahook"] || got["manualonly"] {
 		t.Errorf("reached = %v", got)
 	}
@@ -610,7 +613,8 @@ func TestUnlistedFoldersKnowsEveryMiseConfigPath(t *testing.T) {
 
 func TestOwnSources(t *testing.T) {
 	cfg := MiseConfig{
-		Docs: "doc",
+		Docs:       "doc",
+		CheckTasks: []string{"a"},
 		Tools: []Tool{
 			{Name: "prek", Requested: "1.2.3", Resolved: "1.2.3", Installed: true, Source: "mise.local.toml"},
 			{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: true, Source: "mise.toml"},
@@ -623,6 +627,9 @@ func TestOwnSources(t *testing.T) {
 		},
 	}
 	own, dropped := OwnSources(cfg, []string{"mise.toml", "mise-tasks/b", "mise.local.toml"})
+	if !reflect.DeepEqual(own.CheckTasks, []string{"a"}) {
+		t.Errorf("CHECK_TASKS is lost: %v", own.CheckTasks)
+	}
 	var tools []string
 	for _, tl := range own.Tools {
 		tools = append(tools, tl.Name)
@@ -668,4 +675,105 @@ func TestADroppedSourceIsReportedOnTheMiseRow(t *testing.T) {
 	facts.Dropped = nil
 	facts.MisePresent = true
 	lineIs(t, Socle(Declaration{}, facts)[0], OK, "mise.toml")
+}
+
+func TestCheck(t *testing.T) {
+	level, plan := Param{"arg", "level", "CHECK_LEVEL"}, Param{"flag", "plan", "CHECK_PLAN"}
+	tests := []struct {
+		name    string
+		tasks   map[string]Task
+		problem []string
+	}{
+		{"both bound", map[string]Task{"check": {Params: []Param{level, plan}}}, nil},
+		{"no check task", nil, []string{"no argument with env CHECK_LEVEL", "no flag with env CHECK_PLAN"}},
+		{"no argument", map[string]Task{"check": {Params: []Param{plan}}}, []string{"no argument with env CHECK_LEVEL"}},
+		{"no flag", map[string]Task{"check": {Params: []Param{level}}}, []string{"no flag with env CHECK_PLAN"}},
+		{"the level bound to another variable", map[string]Task{"check": {Params: []Param{{"arg", "level", "LEVEL"}, plan}}}, []string{"no argument with env CHECK_LEVEL"}},
+		{"the level is a flag, not an argument", map[string]Task{"check": {Params: []Param{{"flag", "level", "CHECK_LEVEL"}, plan}}}, []string{"no argument with env CHECK_LEVEL"}},
+		{"the plan is an argument, not a flag", map[string]Task{"check": {Params: []Param{level, {"arg", "plan", "CHECK_PLAN"}}}}, []string{"no flag with env CHECK_PLAN"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Check(tt.tasks)
+			if len(tt.problem) == 0 {
+				lineIs(t, got, OK, "check")
+				return
+			}
+			lineIs(t, got, Missing, "check", tt.problem...)
+			if want := strings.Join(tt.problem, "; "); got.Detail != want {
+				t.Errorf("detail = %q, want %q", got.Detail, want)
+			}
+		})
+	}
+}
+
+func TestCheckTasks(t *testing.T) {
+	suite := Task{Commands: true, Sources: []string{"**/*.go"}}
+	fileSuite := Task{File: "mise-tasks/t", Depends: []string{"build"}, Sources: []string{"x"}}
+	tasks := map[string]Task{
+		"a": suite, "b": suite, "file": fileSuite,
+		"nosrc":    {Commands: true},
+		"compose":  {Runs: []string{"a"}, Sources: []string{"x"}},
+		"dep-only": {Depends: []string{"a"}, Sources: []string{"x"}},
+		"both":     {Commands: true, Runs: []string{"a"}, Depends: []string{"a"}, Sources: []string{"x"}},
+	}
+	tests := []struct {
+		name   string
+		names  []string
+		detail string
+	}{
+		{"suites that declare sources", []string{"a", "b"}, ""},
+		{"a file task that depends on another", []string{"file"}, ""},
+		{"a task with a command that also runs others", []string{"both"}, ""},
+		{"an empty list", nil, "CHECK_TASKS is empty"},
+		{"an unknown task", []string{"a", "ghost"}, "ghost does not exist"},
+		{"no sources", []string{"nosrc"}, "nosrc declares no sources"},
+		{"composes through run", []string{"compose"}, "compose composes other tasks: name the tasks it runs"},
+		{"composes through depends", []string{"dep-only"}, "dep-only composes other tasks: name the tasks it runs"},
+		{"every problem is named", []string{"ghost", "nosrc", "compose"},
+			"ghost does not exist; nosrc declares no sources; compose composes other tasks: name the tasks it runs"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CheckTasks(tt.names, tasks)
+			if tt.detail == "" {
+				lineIs(t, got, OK, "check tasks")
+				return
+			}
+			lineIs(t, got, Missing, "check tasks")
+			if got.Detail != tt.detail {
+				t.Errorf("detail = %q, want %q", got.Detail, tt.detail)
+			}
+		})
+	}
+}
+
+func TestCoveredByTheListAndByTheHooks(t *testing.T) {
+	tasks := map[string]Task{"listed": {}, "hooked": {Depends: []string{"hooked-dep"}}, "hooked-dep": {}, "manual": {}, "other": {}}
+	hooks := []Hook{
+		{"local", "h", "mise run hooked", nil, "", Selection{}},
+		{"local", "m", "mise run manual", []string{"manual"}, "", Selection{}},
+	}
+	got := Covered([]string{"listed"}, tasks, hooks)
+	for _, name := range []string{"listed", "hooked", "hooked-dep"} {
+		if !got[name] {
+			t.Errorf("%s is not covered: %v", name, got)
+		}
+	}
+	for _, name := range []string{"manual", "other"} {
+		if got[name] {
+			t.Errorf("%s is covered: %v", name, got)
+		}
+	}
+	if got := Covered(nil, tasks, nil); len(got) != 0 {
+		t.Errorf("nothing covers anything: %v", got)
+	}
+}
+
+func TestServiceSocleHasNoCheckRows(t *testing.T) {
+	for _, l := range ServiceSocle(SocleFacts{}) {
+		if l.Requirement == "check" || l.Requirement == "check tasks" {
+			t.Errorf("a service is judged on %s: %v", l.Requirement, l)
+		}
+	}
 }

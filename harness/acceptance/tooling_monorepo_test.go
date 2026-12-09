@@ -70,7 +70,7 @@ func withoutTaskFiles(t *testing.T, dir, service string) {
 	for _, name := range []string{"setup", "lint", "lint:go", "test:unit", "test:acceptance", "mutation"} {
 		tasks.WriteString(miseTask(name, "Hollow "+name, ""))
 	}
-	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n"+tasks.String()+
+	write(t, filepath.Join(dir, service, "mise.toml"), "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\n\n[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n\n"+tasks.String()+
 		miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)+
 		miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]"))
 	regenDocs(t, filepath.Join(dir, service))
@@ -120,9 +120,7 @@ func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 		mutate(t, dir, func(dir string) {
 			withoutShell(t, dir, "")
 			run1(t, dir, "git", "rm", "-rq", "mise-tasks")
-			for _, name := range []string{"setup", "lint", "test"} {
-				editMise(t, dir, "[tasks.check]", "[tasks."+name+"]\ndescription = \"Compose "+name+"\"\n\n[tasks.check]")
-			}
+			hollowRoot(t, dir)
 		})
 
 		code, out := tooling(t, dir)

@@ -357,7 +357,7 @@ func miseTask(name, description, body string) string {
 // socle table and every need its profile requires, everything committed:
 //   - "go": languages = ["go"], needs unit, architecture, acceptance, mutation.
 //     The architecture need is served by a task that only a prek local hook runs;
-//     the others are reached from `check`; one task takes an argument.
+//     the others are suites of CHECK_TASKS; one task takes an argument.
 //   - "chart": languages = [], packages = ["helm"], needs unit and mutation.
 //   - "none": no code, no package, socle only.
 //
@@ -391,6 +391,12 @@ func tooledFiles(t *testing.T, profile string) files {
 	f := files{}
 	var tasks string
 	setup := fileTask("Install the environment", "")
+	// A suite declares the sources that make the levels of `check` run it.
+	suite := func(description, usage string) string {
+		return fileTask(description, "#MISE sources=[\"**/*\"]\n"+usage)
+	}
+	var checkTasks string
+	f["mise-tasks/check"] = fileTask("The levels of check", "#USAGE arg \"[level]\" env=\"CHECK_LEVEL\"\n#USAGE flag \"--plan\" env=\"CHECK_PLAN\"\n")
 	lint := fileTask("Run the prek hooks", "")
 	switch profile {
 	case "go":
@@ -398,11 +404,11 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/lint/go"] = fileTask("Layer rules of the Go code", "")
-		f["mise-tasks/test/unit"] = fileTask("Unit tests", "")
-		f["mise-tasks/test/acceptance"] = fileTask("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
-		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
-		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
+		f["mise-tasks/test/unit"] = suite("Unit tests", "")
+		f["mise-tasks/test/acceptance"] = suite("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
+		f["mise-tasks/mutation"] = suite("Mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)
+		checkTasks = "test:unit test:acceptance mutation"
 		stack = "[project]\nlanguages = [\"go\"]\nlayout = \"single\"\npackages = []\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.architecture]\ntask = \"lint:go\"\n\n" +
 			"[tests.acceptance]\ntask = \"test:acceptance\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
@@ -411,25 +417,25 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
-		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
-		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
-		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("check", "The gate of a feature", "run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
+		f["mise-tasks/test/unit"] = suite("Chart unit tests", "")
+		f["mise-tasks/mutation"] = suite("Chart mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)
+		checkTasks = "test:unit mutation"
 		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = [\"helm\"]\n\n" +
 			"[tests.unit]\ntask = \"test:unit\"\n\n[tests.mutation]\ntask = \"mutation\"\n"
 		hook = "lint"
 	case "none":
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
-		f["mise-tasks/test"] = fileTask("Run the tests", "")
-		tasks = miseTask("check", "The gate of a feature", `run = [{ tasks = ["lint", "test"] }]`)
+		f["mise-tasks/test"] = suite("Run the tests", "")
+		checkTasks = "test"
 		stack = "[project]\nlanguages = []\nlayout = \"single\"\npackages = []\n"
 		hook = "lint"
 	default:
 		t.Fatalf("unknown profile %q", profile)
 	}
 	f["mise-tasks/lint/shell"] = shellTask
-	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n\n" + tasks
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n\n[env]\nCHECK_TASKS = " + strconv.Quote(checkTasks) + "\n\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
 		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
@@ -512,6 +518,17 @@ func edit(t *testing.T, dir, name, old, repl string) {
 		t.Fatalf("%s lacks %q", name, old)
 	}
 	write(t, path, strings.Replace(s, old, repl, 1))
+}
+
+// hollowRoot gives a folder whose task files were removed the tasks the socle asks for as hollow tasks of its
+// mise.toml (a description and no command): check keeps its argument and flag, test its sources.
+func hollowRoot(t *testing.T, dir string) {
+	t.Helper()
+	tasks := miseTask("setup", "Hollow setup", "") + miseTask("lint", "Hollow lint", "") +
+		miseTask("test", "Hollow test", `sources = ["**/*"]`) +
+		miseTask("check", "Hollow check", "usage = '''\narg \"[level]\" env=\"CHECK_LEVEL\"\nflag \"--plan\" env=\"CHECK_PLAN\"\n'''")
+	write(t, filepath.Join(dir, "mise.toml"), read(t, filepath.Join(dir, "mise.toml"))+"\n"+tasks)
+	regenDocs(t, dir)
 }
 
 // editMise edits mise.toml and regenerates MISE.md, so that the documentation stays up to date.

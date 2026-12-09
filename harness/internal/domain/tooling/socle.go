@@ -27,6 +27,7 @@ type Task struct {
 	Source      string   // the file that defines the task, relative to the folder; "" when it lies outside
 	Body        string   // the content of the task file, read for the rows that look at what a task runs
 	Params      []Param
+	Sources     []string // the files whose change makes the task run again, as mise resolves them; empty when it declares none
 }
 
 // Tool is a tool of [tools] with the version the configuration asks for and the one it resolved to.
@@ -43,6 +44,8 @@ type MiseConfig struct {
 	Tools []Tool
 	Tasks map[string]Task
 	Docs  string // the task documentation mise generates
+	// CheckTasks are the tasks the levels of `check` run, read from CHECK_TASKS.
+	CheckTasks []string
 }
 
 // Hook is a prek hook: the repository it comes from ("builtin", "meta", "local" or a URL) with the revision it
@@ -232,6 +235,50 @@ func TaskArgs(tasks map[string]Task) Line {
 	return verdict("arguments", problems)
 }
 
+// Check: the check task takes the level as an argument and the plan as a flag, each bound to
+// the variable the levels read, so that `mise run check normal --plan` and CHECK_LEVEL agree.
+func Check(tasks map[string]Task) Line {
+	var problems []string
+	if !bound(tasks["check"], "arg", "CHECK_LEVEL") {
+		problems = append(problems, "no argument with env CHECK_LEVEL")
+	}
+	if !bound(tasks["check"], "flag", "CHECK_PLAN") {
+		problems = append(problems, "no flag with env CHECK_PLAN")
+	}
+	return verdict("check", problems)
+}
+
+func bound(t Task, kind, env string) bool {
+	return slices.ContainsFunc(t.Params, func(p Param) bool { return p.Kind == kind && p.Env == env })
+}
+
+// CheckTasks: CHECK_TASKS names suites the diff can choose between, so each one exists, declares the
+// sources that make it run, and does the work itself: a task that only composes others would hide
+// which of them the diff touches.
+func CheckTasks(names []string, tasks map[string]Task) Line {
+	if len(names) == 0 {
+		return verdict("check tasks", []string{"CHECK_TASKS is empty"})
+	}
+	var problems []string
+	for _, name := range names {
+		t, ok := tasks[name]
+		switch {
+		case !ok:
+			problems = append(problems, name+" does not exist")
+		case len(t.Sources) == 0:
+			problems = append(problems, name+" declares no sources")
+		case composes(t):
+			problems = append(problems, name+" composes other tasks: name the tasks it runs")
+		}
+	}
+	return verdict("check tasks", problems)
+}
+
+// composes tells whether a task only runs other tasks. A task file runs its own script, whatever it depends on.
+func composes(t Task) bool {
+	return !t.Commands && t.File == "" && (len(t.Runs) > 0 || len(t.Depends) > 0)
+}
+
 // ADR: .adr-dir names a directory that tracks at least one decision record (NNNN-*.md).
 func ADR(adrDir string, present bool, untracked, tracked []string) Line {
 	if !present {
@@ -393,6 +440,8 @@ func Socle(d Declaration, in SocleFacts) []Line {
 		lines = append(lines, shell)
 	}
 	return append(lines,
+		Check(in.Mise.Tasks),
+		CheckTasks(in.Mise.CheckTasks, in.Mise.Tasks),
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
 		Prek(in.PrekPresent, un(prekFiles), in.Mise.Tools),
@@ -421,7 +470,7 @@ func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
 		}
 		return true
 	}
-	own := MiseConfig{Docs: cfg.Docs, Tasks: map[string]Task{}}
+	own := MiseConfig{Docs: cfg.Docs, CheckTasks: cfg.CheckTasks, Tasks: map[string]Task{}}
 	for _, t := range cfg.Tools {
 		if counts(t.Source) {
 			own.Tools = append(own.Tools, t)
@@ -510,11 +559,11 @@ type SocleFacts struct {
 	Untracked       []string // files the rows look for that are on the disk but not tracked by git
 }
 
-// Reached are the tasks that run when `entry` runs, or when a local hook runs:
+// Covered are the tasks that run when a suite of CHECK_TASKS or an active local hook does:
 // through depends, depends_post and the task entries of run, transitively.
 // A task a script calls is not among them.
-func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool {
-	queue := []string{entry}
+func Covered(names []string, tasks map[string]Task, hooks []Hook) map[string]bool {
+	queue := slices.Clone(names)
 	for _, h := range hooks {
 		if task, ok := HookTask(h); ok && h.Runs() {
 			queue = append(queue, task)

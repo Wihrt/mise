@@ -7,7 +7,7 @@ func TestOUT016_ATaskThatRunsACommandIsAFileUnderMiseTasks(t *testing.T) {
 		dir := tooledRepo(t, "go")
 		mutate(t, dir, func(dir string) {
 			run1(t, dir, "git", "rm", "-q", "mise-tasks/mutation")
-			editMise(t, dir, "[tasks.check]", "[tasks.mutation]\ndescription = \"Mutation tests\"\nrun = \"true\"\n\n[tasks.check]")
+			editMise(t, dir, "[tasks.test]", "[tasks.mutation]\ndescription = \"Mutation tests\"\nrun = \"true\"\n\n[tasks.test]")
 		})
 
 		code, out := tooling(t, dir)
