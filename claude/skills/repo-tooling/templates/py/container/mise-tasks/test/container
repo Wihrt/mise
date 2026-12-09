@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Boundary tests: the fixture starts the instrumented product"
+#MISE sources=["**/*.py", "pyproject.toml", "uv.lock", "Dockerfile", "compose*.yaml"]
 set -euo pipefail
 rm -rf .tdd/cover
 mkdir -p .tdd/cover/raw

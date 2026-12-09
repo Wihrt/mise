@@ -20,7 +20,7 @@ import (
 //	<part>/mise.toml          optional: what the part adds to mise.toml ([tools], [env], composing tasks)
 //	<part>/mise-tasks/**      optional: the task files of the part
 //
-// Parts used by the tests: mutation (the common part: jq, MUTATION_BASE, MUTATION_FULL, the task mutation),
+// Parts used by the tests: mutation (the common part: jq, MUTATION_FULL, the task mutation),
 // go, py, helm (per language: test and mutation tasks, the tools they need).
 
 func templatesRoot() string {

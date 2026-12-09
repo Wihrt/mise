@@ -6,10 +6,10 @@ import (
 )
 
 // Slug mutation-full: MUT-007. Same throwaway repositories as MUT-002/003/004, except that the weakly
-// tested code is already in MUTATION_BASE (nothing changed since). Without MUTATION_FULL the task has
+// tested code is already in CHECK_BASE (nothing changed since). Without MUTATION_FULL the task has
 // no diff to mutate and succeeds; with MUTATION_FULL=1 it mutates everything and fails.
 
-// mutationFull commits base (a mise.toml and the weak code) then runs task with MUTATION_BASE set to
+// mutationFull commits base (a mise.toml and the weak code) then runs task with CHECK_BASE set to
 // that very commit, with MUTATION_FULL=1 in the environment when full is true.
 func mutationFull(t *testing.T, lang string, base files, task string, full bool) (int, string) {
 	t.Helper()
@@ -27,7 +27,7 @@ func mutationFull(t *testing.T, lang string, base files, task string, full bool)
 	}
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base")
-	env := []string{"MUTATION_BASE=" + r.sh("git", "rev-parse", "HEAD")}
+	env := []string{"CHECK_BASE=" + r.sh("git", "rev-parse", "HEAD")}
 	if full {
 		env = append(env, "MUTATION_FULL=1")
 	}
@@ -67,13 +67,13 @@ func testMUT007(t *testing.T, lang string) {
 	t.Run("without MUTATION_FULL succeeds", func(t *testing.T) {
 		base, task := fullFiles(lang)
 		if code, out := mutationFull(t, lang, base, task, false); code != 0 {
-			t.Errorf("%s failed without MUTATION_FULL although nothing changed since MUTATION_BASE (exit %d):\n%s", task, code, out)
+			t.Errorf("%s failed without MUTATION_FULL although nothing changed since CHECK_BASE (exit %d):\n%s", task, code, out)
 		}
 	})
 	t.Run("with MUTATION_FULL=1 fails", func(t *testing.T) {
 		base, task := fullFiles(lang)
 		if code, out := mutationFull(t, lang, base, task, true); code == 0 {
-			t.Errorf("%s succeeded with MUTATION_FULL=1 although the code in MUTATION_BASE is weakly tested:\n%s", task, out)
+			t.Errorf("%s succeeded with MUTATION_FULL=1 although the code in CHECK_BASE is weakly tested:\n%s", task, out)
 		}
 	})
 }

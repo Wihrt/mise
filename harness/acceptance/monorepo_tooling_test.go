@@ -8,7 +8,7 @@ import (
 )
 
 // Slug monorepo-tooling: MNR-004. The template tree of claude/skills/repo-tooling/templates is assembled
-// into a throwaway monorepo: monorepo.toml at the root, a Go service in services/a, a Python service in services/b. `mise run check` is run at the root against MUTATION_BASE.
+// into a throwaway monorepo: monorepo.toml at the root, a Go service in services/a, a Python service in services/b. `mise run check` is run at the root against CHECK_BASE.
 
 const (
 	monoGoUnit = unitBase + "\nfunc TestDouble(t *testing.T) {\n\tif Double(2) != 6 {\n\t\tt.Fatal(\"double\")\n\t}\n}\n"
@@ -28,21 +28,34 @@ func monoTemplate(t *testing.T, name string) string {
 	return string(b)
 }
 
+// monoServiceCheck gives a service the check it had before the levels: lint, test, mutation. `mise run --affected`
+// selects nothing under a monorepo root (spec 2026-12-09, open question 1), so the levels of mise-tasks/check would
+// pass a service without running a suite; until they are wired for a monorepo, a service defines its own check.
+func monoServiceCheck(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(dir, "mise-tasks", "check")); err != nil {
+		t.Fatal(err)
+	}
+	mergeMise(t, dir, "[tasks.check]\ndescription = \"lint, test and mutation\"\nrun = [{ tasks = [\"lint\", \"test\"] }, { task = \"mutation\" }]\n")
+}
+
 // monoGoService assembles dir as a Go service of the template tree (mutation and go parts) with the go pin
 // of this repository and the gotestsum pin its test task needs.
 func monoGoService(t *testing.T, dir string) {
 	t.Helper()
 	goMise(t, dir)
 	mergeMise(t, dir, "[tools]\ngotestsum = \"1.13.0\"\n")
+	monoServiceCheck(t, dir)
 }
 
 // monoPyService assembles dir as a Python service of the template tree (mutation and py parts, package src/demo).
 func monoPyService(t *testing.T, dir string) {
 	t.Helper()
 	pyMise(t, dir)
+	monoServiceCheck(t, dir)
 }
 
-// monorepoCheck builds a monorepo whose first commit is MUTATION_BASE, adds a Double function to the Go
+// monorepoCheck builds a monorepo whose first commit is CHECK_BASE, adds a Double function to the Go
 // service and a double function to the Python service in a second commit, with the given unit tests, and
 // runs `mise run check` at the root.
 func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
@@ -77,7 +90,7 @@ func monorepoCheck(t *testing.T, goUnit, pyUnitTest string) (int, string) {
 	r.write("services/b/tests/unit/test_calc.py", pyUnitTest)
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	c, o, e := runBoth(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "check")
+	c, o, e := runBoth(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "check")
 	return c, o + e
 }
 

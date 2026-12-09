@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+#MISE description="Check the change: lite (prek on the changed files), normal (the suites the diff touches), full (every suite)"
+#USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
+#USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
+set -euo pipefail
+# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], in running order), each
+# a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
+# This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
+# stops what a suite's depends started), CHECK_ENV (space-separated NAME=value, exported before anything is launched).
+# What mise 2026.11.10 does (checked in a throwaway repository):
+# - a `#MISE sources=[...]` line of a task file is read, as `mise tasks ls --json` shows;
+# - a variable exported here does NOT override the same name set as a plain string in [env] of mise.toml, so CHECK_ENV reaches
+#   the suites for the names [env] leaves free or reads with {{ get_env(name='X', default='...') }} (as CHECK_BASE does);
+#   a name [env] hard-codes is the repo's own choice and wins;
+# - `--affected-json` prints the selected tasks and why, and launches nothing; `--affected-explain` prints the same in clear
+#   but also runs the tasks, so the plan uses the JSON;
+# - `--affected` does not refuse a dirty tree (uncommitted changes count unless --affected-committed), so `normal` refuses
+#   it itself, and the diff it judges is exactly base..HEAD.
+# --force on both levels: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
+level="${usage_level:?}"
+plan_only="${usage_plan:-false}"
+export CHECK_LEVEL="$level"
+names=()
+suites=()
+
+# apply_env exports each NAME=value of CHECK_ENV, over the caller's environment.
+apply_env() {
+  local pair
+  for pair in ${CHECK_ENV:-}; do
+    export "${pair?}"
+  done
+}
+
+# lite judges the changed files only: the index, or the commits since CHECK_BASE when the caller gave one (not the default).
+lite() {
+  if [ "${CHECK_BASE:-origin/main}" != origin/main ]; then
+    prek run --from-ref "$CHECK_BASE" --to-ref HEAD
+  else
+    prek run
+  fi
+}
+
+# refuse_unseen: normal judges commits, so it refuses what it cannot see (a dirty tree) or compare with (no base).
+refuse_unseen() {
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "check normal: commit first, it judges the commits since $CHECK_BASE, not the working tree" >&2
+    exit 1
+  fi
+  if ! git rev-parse --verify --quiet "$CHECK_BASE^{commit}" >/dev/null; then
+    echo "check: no ref $CHECK_BASE to compare with: fetch it or pass CHECK_BASE" >&2
+    exit 1
+  fi
+}
+
+# tasks fills names and suites (the names joined by mise's ::: separator); an empty list is an error, not a pass.
+tasks() {
+  read -ra names <<<"${CHECK_TASKS:-}"
+  if [ "${#names[@]}" -eq 0 ]; then
+    echo "check: CHECK_TASKS is empty: name the tasks the levels run in mise.toml" >&2
+    exit 1
+  fi
+  local name
+  for name in "${names[@]}"; do
+    suites+=("$name" :::)
+  done
+  unset 'suites[${#suites[@]}-1]'
+}
+
+# plan says what the level would run, and why, without launching a suite or what a suite depends on.
+plan() {
+  if [ "$level" = full ]; then
+    echo "check full runs lint, then every task of CHECK_TASKS:"
+    printf '  %s\n' "${names[@]}"
+  else
+    mise run --affected --affected-base "$CHECK_BASE" --affected-json "${suites[@]}"
+  fi
+}
+
+# down stops what the suites started; it keeps the status of the pass, and fails a pass that would succeed if it fails.
+down() {
+  local status=$?
+  trap - EXIT
+  if [ -n "${CHECK_DOWN:-}" ] && ! mise run --force "$CHECK_DOWN"; then
+    [ "$status" -ne 0 ] || status=1
+  fi
+  exit "$status"
+}
+
+normal() {
+  if git diff --quiet "$CHECK_BASE"...HEAD; then
+    echo "check normal: nothing changed since $CHECK_BASE, nothing to check"
+    return 0
+  fi
+  prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
+  trap down EXIT
+  mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" "${suites[@]}"
+}
+
+full() {
+  mise run lint
+  trap down EXIT
+  mise run --jobs 1 --force --continue-on-error "${suites[@]}"
+}
+
+apply_env
+if [ "$level" = lite ]; then
+  if [ "$plan_only" = true ]; then
+    echo "check lite runs prek on the changed files"
+    exit 0
+  fi
+  lite
+  exit
+fi
+: "${CHECK_BASE:=origin/main}"
+[ "$level" = normal ] && refuse_unseen
+tasks
+if [ "$plan_only" = true ]; then
+  plan
+  exit
+fi
+"$level"

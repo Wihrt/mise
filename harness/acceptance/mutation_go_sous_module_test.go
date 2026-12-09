@@ -22,7 +22,7 @@ func mutationGoSvc(t *testing.T, change files) (int, string) {
 	}
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	return run(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:go")
+	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:go")
 }
 
 func TestMUT006_SubModuleUncheckedResultFails(t *testing.T) {
