@@ -16,7 +16,7 @@ description = "Format the code: the shell scripts, then the formatter of the sta
 depends = ["fmt:shell"]
 
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
-# `check` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
+# `test` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
 # (for example .tdd/junit-<ns>.xml, passed with `--report` to harness gate), never a file another test task also writes.
 [tasks.test]
 description = "Run every test:* task"

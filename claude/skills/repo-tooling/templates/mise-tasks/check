@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Check the change: lite (prek on the changed files), normal (the suites the diff touches), full (every suite)"
+#MISE description="Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)"
 #USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
 #USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
 set -euo pipefail
@@ -7,6 +7,8 @@ set -euo pipefail
 # a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
 # This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
 # stops what a suite's depends started), CHECK_ENV (space-separated NAME=value, exported before anything is launched).
+# CHECK_DOWN runs at the end of every normal or full pass that reached the suites, even when the diff selected none: the stop
+# task must be idempotent.
 # What mise 2026.11.10 does (checked in a throwaway repository):
 # - a `#MISE sources=[...]` line of a task file is read, as `mise tasks ls --json` shows;
 # - a variable exported here does NOT override the same name set as a plain string in [env] of mise.toml, so CHECK_ENV reaches
@@ -27,17 +29,22 @@ suites=()
 apply_env() {
   local pair
   for pair in ${CHECK_ENV:-}; do
-    export "${pair?}"
+    case "$pair" in
+    *=*)
+      # shellcheck disable=SC2163 # export NAME=value is what is wanted
+      export "$pair"
+      ;;
+    *)
+      echo "check: CHECK_ENV entry '$pair' has no '=': write NAME=value" >&2
+      exit 1
+      ;;
+    esac
   done
 }
 
-# lite judges the changed files only: the index, or the commits since CHECK_BASE when the caller gave one (not the default).
+# lite judges the index only: prek on the staged files. Judging the commits since CHECK_BASE belongs to normal.
 lite() {
-  if [ "${CHECK_BASE:-origin/main}" != origin/main ]; then
-    prek run --from-ref "$CHECK_BASE" --to-ref HEAD
-  else
-    prek run
-  fi
+  prek run
 }
 
 # refuse_unseen: normal judges commits, so it refuses what it cannot see (a dirty tree) or compare with (no base).
@@ -105,7 +112,7 @@ full() {
 apply_env
 if [ "$level" = lite ]; then
   if [ "$plan_only" = true ]; then
-    echo "check lite runs prek on the changed files"
+    echo "check lite runs prek on the staged files"
     exit 0
   fi
   lite
