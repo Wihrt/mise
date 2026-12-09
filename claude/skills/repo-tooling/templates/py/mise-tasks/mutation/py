@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Mutate the Python files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
-#MISE sources=["src/**/*.py", "pyproject.toml", "uv.lock"]
+#MISE sources=["<paquet>/**/*.py", "pyproject.toml", "uv.lock", "mise.toml"]
 set -euo pipefail
 # Replace <paquet> with the package directory (e.g. src/demo).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the service directory

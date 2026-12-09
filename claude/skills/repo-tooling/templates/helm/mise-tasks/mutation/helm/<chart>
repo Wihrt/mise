@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Mutate the chart <chart> when changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
-#MISE sources=["<chart-dir>/**"]
+#MISE sources=["<chart-dir>/**", "mise.toml"]
 set -euo pipefail
 # One file per chart: name it mutation/helm/<chart-name>; replace <chart> (name) and <chart-dir> (path, e.g. charts/demo).
 # Suites in subdirectories: add -f 'tests/**/*_test.yaml' to the helm-mutation-test command.

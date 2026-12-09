@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Unit tests (not instrumented, not counted, no container)"
-#MISE sources=["**/*.go", "go.mod", "go.sum"]
+#MISE sources=["**/*.go", "**/testdata/**", "go.mod", "go.sum", "mise.toml"]
 set -euo pipefail
 mkdir -p .tdd
 gotestsum --junitfile .tdd/junit.xml -- -count=1 ./... "$@"

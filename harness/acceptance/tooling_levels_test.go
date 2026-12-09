@@ -84,7 +84,7 @@ func TestNIV008_TheAuditRefusesARepoWhoseSuiteEscapesTheLevels(t *testing.T) {
 	t.Run("a task of CHECK_TASKS declares no sources", func(t *testing.T) {
 		dir := templateRepo(t, templateChecks)
 		mutate(t, dir, func(dir string) {
-			edit(t, dir, "mise-tasks/test/go", "#MISE sources=[\"**/*.go\", \"go.mod\", \"go.sum\"]\n", "")
+			edit(t, dir, "mise-tasks/test/go", "#MISE sources=[\"**/*.go\", \"**/testdata/**\", \"go.mod\", \"go.sum\", \"mise.toml\"]\n", "")
 			regenDocs(t, dir)
 		})
 
