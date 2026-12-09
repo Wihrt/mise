@@ -261,17 +261,26 @@ func CheckTasks(names []string, tasks map[string]Task) Line {
 	}
 	var problems []string
 	for _, name := range names {
-		t, ok := tasks[name]
-		switch {
-		case !ok:
-			problems = append(problems, name+" does not exist")
-		case len(t.Sources) == 0:
-			problems = append(problems, name+" declares no sources")
-		case composes(t):
-			problems = append(problems, name+" composes other tasks: name the tasks it runs")
+		if problem := suiteProblem(name, tasks); problem != "" {
+			problems = append(problems, problem)
 		}
 	}
 	return verdict("check tasks", problems)
+}
+
+// suiteProblem is what is wrong with a task of CHECK_TASKS, "" when nothing is.
+func suiteProblem(name string, tasks map[string]Task) string {
+	t, ok := tasks[name]
+	if !ok {
+		return name + " does not exist"
+	}
+	if len(t.Sources) == 0 {
+		return name + " declares no sources"
+	}
+	if composes(t) {
+		return name + " composes other tasks: name the tasks it runs"
+	}
+	return ""
 }
 
 // composes tells whether a task only runs other tasks. A task file runs its own script, whatever it depends on.
