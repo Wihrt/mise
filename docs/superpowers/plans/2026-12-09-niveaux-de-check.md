@@ -69,10 +69,10 @@
 - [ ] **Step 3: rouge vu** : `go test ./acceptance -run 'TestNIV00[1-7]' -count=1` dans `harness/`.
 - [ ] **Step 4: écrire `templates/mise-tasks/check`.** Des fonctions, dans cet ordre d'appel :
   - `apply_env` : exporte chaque affectation de `CHECK_ENV`.
-  - `lite` : `prek run`, avec `--from-ref "$CHECK_BASE" --to-ref HEAD` si l'appelant a donné `CHECK_BASE`.
+  - `lite` : `prek run` (l'index seul).
   - `refuse_unseen` (normal) : échec « commit first » si `git status --porcelain` n'est pas vide ; échec « no ref $CHECK_BASE to compare with: fetch it or pass CHECK_BASE » si `git rev-parse --verify` échoue.
   - `tasks` : échec « CHECK_TASKS is empty: name the tasks the levels run in mise.toml » si la liste est vide ; sinon les noms joints par ` ::: `.
-  - `plan` : `mise run --affected --affected-base "$CHECK_BASE" --affected-explain` (normal) ou la liste complète (full), sans rien lancer.
+  - `plan` : `mise run --affected --affected-base "$CHECK_BASE" --affected-json` (normal ; `--affected-explain` lancerait les tâches) ou la liste complète (full), sans rien lancer.
   - `normal` : `prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch`, puis `mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" <tâches>` ; « nothing changed since $CHECK_BASE » et code 0 si `git diff --quiet "$CHECK_BASE"...HEAD`.
   - `full` : `mise run lint`, puis `mise run --jobs 1 --force --continue-on-error <tâches>`.
   - `down` : `mise run "$CHECK_DOWN"` si la variable est posée ; installé par `trap ... EXIT` avant de lancer les suites de `normal` et de `full`, jamais pour `lite` ni `--plan`.

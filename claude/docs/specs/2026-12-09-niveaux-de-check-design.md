@@ -44,12 +44,14 @@ Faits vérifiés dans des dépôts jetables, à ne pas redécouvrir :
 - `mise run --affected --affected-base REV a ::: b` lance, parmi les tâches nommées, celles dont une `source` a changé entre `REV` et HEAD. Un fichier supprimé compte. Les exclusions (`!**/*_test.go`) fonctionnent. Le fichier de la tâche lui-même compte ; `mise.toml` sélectionne toutes les tâches qu'il définit.
 - Une tâche sans `sources` est sélectionnée dès que le diff n'est pas vide. Un diff vide ne sélectionne rien.
 - Un fichier que la tâche lit sans le déclarer (une bibliothèque shell sourcée) ne la sélectionne pas.
-- `--affected-json` imprime les tâches et la raison de chacune sans rien lancer ; `--affected-explain` la donne en clair.
+- `--affected-json` imprime les tâches et la raison de chacune sans rien lancer. `--affected-explain` les donne en clair mais lance aussi les tâches : `--plan` utilise le JSON.
 - mise saute une tâche dont les `sources` n'ont pas changé depuis son dernier succès (« sources up-to-date, skipping »), avec ou sans `--affected`. `--force` la rejoue.
 - `--jobs 1` joue en série et s'arrête au premier échec ; `--continue-on-error` joue tout et rend un code d'échec.
 - `--affected` sur une tâche qui en compose d'autres sélectionne la tâche entière, pas ses enfants : il faut nommer les tâches.
 - Une dépendance (`depends`) d'une tâche sélectionnée tourne, et seulement dans ce cas.
 - mise n'a pas d'option pour écarter une tâche.
+- Une variable exportée par l'appelant ne l'emporte pas sur le même nom écrit en dur dans `[env]` de `mise.toml` ; elle l'emporte quand `[env]` la lit par `get_env(name=…, default=…)`.
+- Sous un `monorepo_root`, `--affected` sur des tâches nommées depuis un service ne sélectionne rien (`"projects": [], "tasks": []`).
 
 Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâche (le pilote a vu le contraire et a gardé un piège d'arrêt).
 
@@ -61,9 +63,9 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâch
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `mise run check lite` | `prek run` sur l'index, ou depuis `CHECK_BASE` s'il est donné |
+| `mise run check lite` | `prek run` sur l'index. C'est `normal` qui lance prek depuis `CHECK_BASE` : `[env]` donne toujours une valeur à la base, `lite` ne peut pas savoir si l'appelant en a voulu une |
 | `mise run check normal` | refuse un arbre non commité et une base qui ne se résout pas ; `prek run --from-ref $CHECK_BASE` ; puis les tâches de `CHECK_TASKS` que le diff touche, en série, arrêt au premier échec ; arrête ce qui a été démarré |
-| `mise run check full` | `prek run --all-files` ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter au premier échec ; arrête ce qui a été démarré |
+| `mise run check full` | `mise run lint` (prek sur tous les fichiers), qui arrête la passe s'il échoue ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter à la première suite qui échoue ; arrête ce qui a été démarré |
 | `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
 `CHECK_BASE` vaut `origin/main` par défaut ; il remplace `MUTATION_BASE`, que les tâches de mutation des gabarits lisaient. `--force` est mis aux deux niveaux : une passe rejoue ce que le diff sélectionne, sans cache. `mise run check` sans argument est `normal` : c'est ce que l'audit et la CI des dépôts existants appellent.
@@ -89,7 +91,7 @@ Une tâche déclare ce qu'elle demande par `depends` : `test:api` dépend de la 
 Deux variables facultatives de `[env]`, à côté de `CHECK_TASKS`, disent le reste :
 
 - `CHECK_DOWN` nomme la tâche qui arrête ce que les démarrages ont lancé. `check` la joue à la fin de `normal` et de `full`, que la passe ait réussi ou non.
-- `CHECK_ENV` liste des affectations `NOM=valeur` que `check` exporte avant de lancer quoi que ce soit, et qui l'emportent sur l'environnement de l'appelant. C'est là qu'un projet fixe sa pile factice (`GAME_MASTER=scripted IMAGE_GENERATOR=fake`).
+- `CHECK_ENV` liste des affectations `NOM=valeur` que `check` exporte avant de lancer quoi que ce soit, et qui l'emportent sur l'environnement de l'appelant. C'est là qu'un projet fixe sa pile factice (`GAME_MASTER=scripted IMAGE_GENERATOR=fake`). Elles l'emportent sur l'appelant pour les noms que `[env]` laisse libres ou lit par `get_env` ; un nom que `[env]` écrit en dur est le choix du dépôt et gagne.
 
 ### Ce que l'audit vérifie
 
@@ -110,12 +112,13 @@ Conséquences : plus de hooks `manual` dans les dépôts, donc plus les exceptio
 
 - **`sources` incomplètes** : une suite ne tourne pas alors qu'un fichier qu'elle lit a changé. Même faiblesse que les filtres prek ; `check full` en CI reste le filet.
 - **Dépendance à une option récente de mise** : `--affected` impose une version minimale, à épingler dans le gabarit.
+- **La mutation ne suit pas les fichiers de test** : ses `sources` les excluent, parce qu'elle mute les lignes de production changées et qu'un diff de tests seuls ne donne aucun mutant. Un test affaibli sans toucher au code n'est donc vu que par `check full` avec `MUTATION_FULL`.
 - **Arrêt après un échec** : à vérifier sur une vraie pile avant de retirer le piège du pilote.
 - **Deux cibles pour une même suite** : dans le pilote, `test:api` vise la pile docker et `test:api:gate` la pile locale. Avec une tâche, la cible devient une variable.
 
 ## Questions ouvertes
 
-1. Monorepo : `check` à la racine, et `--affected` qui choisit les services touchés (mise le prévoit sous `monorepo_root`, non essayé).
+1. Monorepo : le `check` de ce document ne vaut que pour un dépôt simple. Dans un service de monorepo il ne sélectionnerait rien et passerait sans jouer de suite : les services gardent leur `check` d'avant (`lint`, `test`, `mutation`) jusqu'à un chantier propre, qui partira de la sélection par projet que mise fait sous `monorepo_root`.
 2. `--force` en `normal` : mis au départ ; le retirer quand les `sources` auront fait leurs preuves.
 
 ## Critères d'acceptation
