@@ -35,8 +35,8 @@ func needLine(d Declaration, need Need, tasks map[string]Task, covered map[strin
 }
 
 // Needs is one line per required need: accepted by an exception; MISSING when
-// its entry names no task, a task mise does not know, or a task neither `check`
-// outside CHECK_TASKS and the hooks; OK otherwise. covered is the result of Covered. Then one
+// its entry names no task, a task mise does not know, or a task that is neither
+// in CHECK_TASKS nor run by a hook; OK otherwise. covered is the result of Covered. Then one
 // line per need that is not required but has an entry: it must name an existing task.
 func Needs(d Declaration, tasks map[string]Task, covered map[string]bool) []Line {
 	var lines []Line

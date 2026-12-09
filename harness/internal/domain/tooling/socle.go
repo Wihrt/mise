@@ -46,6 +46,8 @@ type MiseConfig struct {
 	Docs  string // the task documentation mise generates
 	// CheckTasks are the tasks the levels of `check` run, read from CHECK_TASKS.
 	CheckTasks []string
+	// CheckTasksSource is the configuration file that sets CHECK_TASKS, relative to the folder; "" when it lies outside.
+	CheckTasksSource string
 }
 
 // Hook is a prek hook: the repository it comes from ("builtin", "meta", "local" or a URL) with the revision it
@@ -479,7 +481,12 @@ func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
 		}
 		return true
 	}
-	own := MiseConfig{Docs: cfg.Docs, CheckTasks: cfg.CheckTasks, Tasks: map[string]Task{}}
+	own := MiseConfig{Docs: cfg.Docs, Tasks: map[string]Task{}}
+	// Unlike a tool, CHECK_TASKS set outside the folder (a global or parent configuration) is not the repository's:
+	// CI would not see it.
+	if cfg.CheckTasksSource != "" && counts(cfg.CheckTasksSource) {
+		own.CheckTasks, own.CheckTasksSource = cfg.CheckTasks, cfg.CheckTasksSource
+	}
 	for _, t := range cfg.Tools {
 		if counts(t.Source) {
 			own.Tools = append(own.Tools, t)

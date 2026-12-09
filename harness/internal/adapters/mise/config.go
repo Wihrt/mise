@@ -49,7 +49,7 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	tools, tasks, docs, vars := r.start(ctx, env, abs, "ls", "--current", "--json"),
 		r.start(ctx, env, abs, "tasks", "ls", "--json", "--hidden"),
 		r.start(ctx, env, abs, "generate", "task-docs"),
-		r.start(ctx, env, abs, "env", "--json")
+		r.start(ctx, env, abs, "env", "--json-extended")
 	var cfg tooling.MiseConfig
 	toolsJSON, err := tools.wait()
 	if err != nil {
@@ -78,17 +78,22 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	if err != nil {
 		return cfg, err
 	}
-	cfg.CheckTasks, err = decodeCheckTasks(varsJSON)
+	cfg.CheckTasks, cfg.CheckTasksSource, err = decodeCheckTasks(varsJSON, dirs(abs))
 	return cfg, err
 }
 
-// decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json`.
-func decodeCheckTasks(data []byte) ([]string, error) {
-	var env map[string]string
-	if err := json.Unmarshal(data, &env); err != nil {
-		return nil, fmt.Errorf("mise env --json: %w", err)
+// decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json-extended`,
+// with the configuration file that sets it, relative to the folder ("" when it lies outside or is no file).
+func decodeCheckTasks(data []byte, dirs []string) ([]string, string, error) {
+	var env map[string]struct {
+		Value  string `json:"value"`
+		Source string `json:"source"`
 	}
-	return strings.Fields(env["CHECK_TASKS"]), nil
+	if err := json.Unmarshal(data, &env); err != nil {
+		return nil, "", fmt.Errorf("mise env --json-extended: %w", err)
+	}
+	v := env["CHECK_TASKS"]
+	return strings.Fields(v.Value), relativeTo(v.Source, dirs), nil
 }
 
 // result is what a mise call gave.

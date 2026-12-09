@@ -79,22 +79,26 @@ func TestDecodeTasks(t *testing.T) {
 }
 
 func TestDecodeCheckTasks(t *testing.T) {
+	const own = `"source": "/repo/.config/mise.toml"`
 	tests := []struct {
-		name string
-		in   string
-		want []string
+		name   string
+		in     string
+		want   []string
+		source string
 	}{
-		{"blanks separate the names", `{"CHECK_TASKS": " a  b\tc "}`, []string{"a", "b", "c"}},
-		{"unset", `{"OTHER": "x"}`, []string{}},
-		{"empty", `{"CHECK_TASKS": ""}`, []string{}},
+		{"blanks separate the names", `{"CHECK_TASKS": {"value": " a  b\tc ", ` + own + `}}`, []string{"a", "b", "c"}, ".config/mise.toml"},
+		{"set outside the folder", `{"CHECK_TASKS": {"value": "a", "source": "/home/me/.config/mise/config.toml"}}`, []string{"a"}, ""},
+		{"no file behind it", `{"CHECK_TASKS": {"value": "a", "source": ""}}`, []string{"a"}, ""},
+		{"unset", `{"OTHER": {"value": "x", ` + own + `}}`, []string{}, ""},
+		{"empty", `{"CHECK_TASKS": {"value": "", ` + own + `}}`, []string{}, ".config/mise.toml"},
 	}
 	for _, tt := range tests {
-		got, err := decodeCheckTasks([]byte(tt.in))
-		if err != nil || !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("%s: got %v, %v, want %v", tt.name, got, err, tt.want)
+		got, source, err := decodeCheckTasks([]byte(tt.in), []string{"/repo"})
+		if err != nil || !reflect.DeepEqual(got, tt.want) || source != tt.source {
+			t.Errorf("%s: got %v, %q, %v; want %v, %q", tt.name, got, source, err, tt.want, tt.source)
 		}
 	}
-	if _, err := decodeCheckTasks([]byte(`[`)); err == nil {
+	if _, _, err := decodeCheckTasks([]byte(`[`), nil); err == nil {
 		t.Error("want an error for a malformed document")
 	}
 }
@@ -279,6 +283,9 @@ CHECK_TASKS = "plain test"
 	if got := cfg.Tasks["test"].Sources; len(got) != 0 {
 		t.Errorf("a task without sources has %v", got)
 	}
+	if cfg.CheckTasksSource != "mise.toml" {
+		t.Errorf("CheckTasksSource = %q", cfg.CheckTasksSource)
+	}
 	if want := []string{"plain", "test"}; !reflect.DeepEqual(cfg.CheckTasks, want) {
 		t.Errorf("CheckTasks = %v, want %v", cfg.CheckTasks, want)
 	}
@@ -357,7 +364,7 @@ func fakeMise(t *testing.T, tasksJSON string) (dir, log string) {
 		"\"ls --current\") echo '{}' ;;\n" +
 		"\"tasks ls\") cat <<EOF\n" + strings.ReplaceAll(tasksJSON, "SRC", "$PWD/mise.toml") + "\nEOF\n;;\n" +
 		"\"tasks info\") echo \"$3\" >> \"$MISE_CALLS\"; echo '{}' ;;\n" +
-		"\"env --json\") echo '{\"CHECK_TASKS\": \"a  b c\"}' ;;\n" +
+		"\"env --json-extended\") echo '{\"CHECK_TASKS\": {\"value\": \"a  b c\", \"source\": \"'\"$PWD\"'/mise.toml\"}}' ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
 		t.Fatal(err)

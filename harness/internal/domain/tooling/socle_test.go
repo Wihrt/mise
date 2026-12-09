@@ -327,7 +327,7 @@ func TestSocleJudgesTheFacts(t *testing.T) {
 			Tools:      []Tool{{"prek", "0.5.10", "0.5.10", true, ""}},
 			Tasks:      map[string]Task{"setup": task, "lint": task, "test": task, "check": check, "suite": suite},
 			Docs:       "doc",
-			CheckTasks: []string{"suite"},
+			CheckTasks: []string{"suite"}, CheckTasksSource: "mise.toml",
 		},
 		MisePresent: true, DocsFile: "doc", DocsFilePresent: true,
 		ADRDir: "docs/adr", ADRDirPresent: true, DocsReadme: true, PrekPresent: true,
@@ -611,10 +611,32 @@ func TestUnlistedFoldersKnowsEveryMiseConfigPath(t *testing.T) {
 	}
 }
 
+func TestOwnSourcesKeepsCheckTasksOfATrackedFileOnly(t *testing.T) {
+	tracked := []string{"mise.toml"}
+	tests := []struct {
+		name, source string
+		kept         bool
+		dropped      int
+	}{
+		{"a tracked file", "mise.toml", true, 0},
+		{"an untracked file", "extra.toml", false, 1},
+		{"a local file", "mise.local.toml", false, 1},
+		{"outside the folder", "", false, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			own, dropped := OwnSources(MiseConfig{CheckTasks: []string{"a"}, CheckTasksSource: tt.source}, tracked)
+			if got := len(own.CheckTasks) == 1; got != tt.kept || len(dropped) != tt.dropped {
+				t.Errorf("CheckTasks = %v, dropped = %v", own.CheckTasks, dropped)
+			}
+		})
+	}
+}
+
 func TestOwnSources(t *testing.T) {
 	cfg := MiseConfig{
 		Docs:       "doc",
-		CheckTasks: []string{"a"},
+		CheckTasks: []string{"a"}, CheckTasksSource: "mise.toml",
 		Tools: []Tool{
 			{Name: "prek", Requested: "1.2.3", Resolved: "1.2.3", Installed: true, Source: "mise.local.toml"},
 			{Name: "jq", Requested: "1.8.2", Resolved: "1.8.2", Installed: true, Source: "mise.toml"},

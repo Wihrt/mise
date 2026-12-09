@@ -89,7 +89,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 			"lint:go": described("lint:go"), "t": suite("t"),
 		},
 		Docs:       "doc",
-		CheckTasks: []string{"t", "mutation"},
+		CheckTasks: []string{"t", "mutation"}, CheckTasksSource: "mise.toml",
 	}
 	hooks := []tooling.Hook{
 		{Repo: "https://x/renovate", ID: "renovate-config-validator", Rev: "v1.0.0"},

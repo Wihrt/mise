@@ -58,3 +58,19 @@ func TestOUT016_TheTemplatesFollowTheTaskFileRule(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckTasksOfALocalConfigurationDoNotCount(t *testing.T) {
+	dir := tooledRepo(t, "go")
+	mutate(t, dir, func(dir string) {
+		edit(t, dir, "mise.toml", "[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n", "")
+	})
+	// A local file is never committed: CI would not see this CHECK_TASKS.
+	write(t, dir+"/mise.local.toml", "[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n")
+
+	code, out := tooling(t, dir)
+
+	if !hasLine(out, "MISSING check tasks", "CHECK_TASKS is empty") {
+		t.Errorf("no MISSING check tasks line says CHECK_TASKS is empty:\n%s", out)
+	}
+	ends(t, code, out, 1, "FAIL")
+}
