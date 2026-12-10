@@ -18,7 +18,7 @@ const (
 	// maxAnnotatedTests caps the annotations of failed tests in a pass.
 	maxAnnotatedTests = 10
 	// maxMarkdown caps the Markdown one pass appends to the job summary: GitHub refuses a step summary over 1 MiB.
-	maxMarkdown = 800 * 1024
+	maxMarkdown = 800 << 10
 )
 
 // truncatedNote replaces the sections of the job summary that did not fit.

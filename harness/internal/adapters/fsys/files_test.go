@@ -129,3 +129,13 @@ func TestReadTailKeepsTheEndFromTheStartOfALine(t *testing.T) {
 		t.Error("an absent file was read")
 	}
 }
+
+func TestReadTailOfAFileOfExactlyTheLimitIsWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check.log")
+	if err := os.WriteFile(path, []byte("one\ntwo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := New().ReadTail(path, 8); err != nil || got != "one\ntwo\n" {
+		t.Errorf("got %q, %v", got, err)
+	}
+}

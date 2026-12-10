@@ -437,3 +437,18 @@ func TestMarkdownEscapesWarnings(t *testing.T) {
 		t.Errorf("got\n%s", got)
 	}
 }
+
+func TestMarkdownKeepsABlockThatFitsExactly(t *testing.T) {
+	code := 1
+	r := Report{Status: "failed", Tasks: []Task{{Name: "b", Status: Failed, ExitCode: &code, Tail: []string{"boom"}}}}
+	full := markdown(r, "full", nil, testreport.Set{}, 1<<20)
+	if strings.Contains(full, "truncated") {
+		t.Fatal("the fixture is already truncated")
+	}
+	if got := markdown(r, "full", nil, testreport.Set{}, len(full)+len(truncatedNote)); got != full {
+		t.Errorf("a block that fits exactly was dropped:\n%s", got)
+	}
+	if got := markdown(r, "full", nil, testreport.Set{}, len(full)+len(truncatedNote)-1); !strings.Contains(got, "Output truncated") || strings.Contains(got, "boom") {
+		t.Errorf("a block that does not fit was kept:\n%s", got)
+	}
+}

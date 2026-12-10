@@ -208,6 +208,11 @@ func pad(rows [][]string) []string {
 // suite (or the end of its output), then the total. It stays under maxMarkdown bytes: the sections that do not fit are
 // replaced by a note.
 func Markdown(r Report, level string, suites []string, tests testreport.Set) string {
+	return markdown(r, level, suites, tests, maxMarkdown)
+}
+
+// markdown is Markdown with the size cap as a parameter.
+func markdown(r Report, level string, suites []string, tests testreport.Set, limit int) string {
 	var head strings.Builder
 	fmt.Fprintf(&head, "### check %s\n\n", level)
 	if len(r.Tasks) > 0 {
@@ -222,7 +227,7 @@ func Markdown(r Report, level string, suites []string, tests testreport.Set) str
 		head.WriteString("\n")
 	}
 	total := fmt.Sprintf("**Total**: %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(level), "check "+level+" total: "), "check "+level+": "))
-	room := maxMarkdown - head.Len() - len(total) - len(truncatedNote)
+	room := limit - head.Len() - len(total) - len(truncatedNote)
 	var b strings.Builder
 	b.WriteString(head.String())
 	for _, block := range markdownTests(r, tests) {

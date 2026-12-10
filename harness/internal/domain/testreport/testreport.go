@@ -79,6 +79,15 @@ func Count(cases []Case) (total, failed, skipped int) {
 // would overflow.
 const maxSeconds = 1e9
 
+// milliseconds converts a duration in seconds, 0 for one that is not a finite number in range (NaN, infinite, huge) and
+// for a negative one.
+func milliseconds(secs float64) int64 {
+	if secs < maxSeconds { // false for NaN
+		return max(0, int64(math.Round(secs*1000)))
+	}
+	return 0
+}
+
 // node is any JUnit element that holds suites or cases: <testsuites> and <testsuite> alike, nested at will.
 type node struct {
 	XMLName xml.Name
@@ -128,10 +137,7 @@ func (n node) cases() []Case {
 	for _, c := range n.Cases {
 		line, _ := strconv.Atoi(c.Line)
 		secs, _ := strconv.ParseFloat(c.Time, 64)
-		if !(secs >= 0 && secs < maxSeconds) { // also false for NaN
-			secs = 0
-		}
-		tc := Case{Class: c.Class, Name: c.Name, Status: Passed, DurationMS: int64(math.Round(secs * 1000)), File: c.File, Line: line}
+		tc := Case{Class: c.Class, Name: c.Name, Status: Passed, DurationMS: milliseconds(secs), File: c.File, Line: line}
 		switch {
 		case c.Failure != nil:
 			tc.Status, tc.Detail = Failed, c.Failure.detail()
