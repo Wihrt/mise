@@ -149,3 +149,16 @@ func TestTailsAreCappedByN(t *testing.T) {
 		t.Errorf("got %d lines from %q to %q", len(got), got[0], got[len(got)-1])
 	}
 }
+
+func TestWithTailsSeesATrailerOnTheFirstLine(t *testing.T) {
+	if got := tailsOf(t, "Finished in 1ms\n[b] $ x\nfoo\n", 5)["b"]; len(got) != 0 {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestWithTailsKeepsALineOfExactlyTheCap(t *testing.T) {
+	exact := strings.Repeat("y", maxTailLine)
+	if got := tailsOf(t, "[b] $ x\n"+exact+"\n", 5)["b"]; len(got) != 1 || got[0] != exact {
+		t.Errorf("got %q", got)
+	}
+}

@@ -54,7 +54,7 @@ func tail(lines []string, n int) []string {
 		end--
 	}
 	start := max(0, end-n)
-	out := make([]string, 0, end-start)
+	var out []string
 	for _, l := range lines[start:end] {
 		l = strings.TrimRight(l, " \t")
 		if r := []rune(l); len(r) > maxTailLine {

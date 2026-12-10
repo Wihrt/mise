@@ -273,7 +273,7 @@ func Annotations(r Report, level string, tests testreport.Set) []string {
 		annotate(t.Name, tests.ByTask[t.Name])
 	}
 	annotate("other", tests.Other)
-	if dropped := countFailed(r, tests) - (maxAnnotatedTests - budget); dropped > 0 {
+	if dropped := countFailed(r, tests) - maxAnnotatedTests; dropped > 0 {
 		out = append(out, fmt.Sprintf("::warning title=%s::%d more failed tests are not annotated", title, dropped))
 	}
 	return out

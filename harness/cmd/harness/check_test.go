@@ -108,3 +108,10 @@ func TestRunCheckSummaryPrintsTheTable(t *testing.T) {
 		t.Errorf("no flag: exit %d, stderr %q", code, errOut.String())
 	}
 }
+
+func TestRunCheckWithNoArgumentAnswersUsage(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runCheck(nil, &out, &errOut, noEnv); code != 2 || !strings.Contains(errOut.String(), "a mode is required") {
+		t.Errorf("exit %d, stderr %q", code, errOut.String())
+	}
+}

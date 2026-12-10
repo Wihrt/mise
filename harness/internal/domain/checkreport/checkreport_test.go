@@ -159,11 +159,12 @@ func TestJUnit(t *testing.T) {
 		{Name: "f", Status: "skipped"},
 		{Name: "g", Status: "cached", DurationMS: new(int64(0))},
 		{Name: "h", Status: "exotic"},
+		{Name: "i", Status: "passed"},
 	}}
 	got := JUnit(r, `full "x"`)
 	for _, want := range []string{
 		`<?xml version="1.0" encoding="UTF-8"?>`,
-		`<testsuite name="check full &#34;x&#34;" tests="8" failures="2" skipped="4" time="5.000">`,
+		`<testsuite name="check full &#34;x&#34;" tests="9" failures="2" skipped="4" time="5.000">`,
 		`<testcase name="lint &amp; &lt;fmt&gt;" time="0.400"></testcase>`,
 		`<testcase name="b" time="4.000"><failure message="exit 3"></failure></testcase>`,
 		`<testcase name="c" time="0.000"><failure message="failed"></failure></testcase>`,
@@ -299,5 +300,61 @@ func TestAnnotationsCapTheTests(t *testing.T) {
 	got := Annotations(mustParse(t, redReport), "full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
 	if len(got) != 1+10+1 || got[len(got)-1] != "::warning title=check full::4 more failed tests are not annotated" {
 		t.Errorf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
+
+func TestParseNamesTheTaskThatHasNoName(t *testing.T) {
+	_, err := Parse(`{"version":1,"status":"passed","tasks":[{"name":"a","status":"passed"},{"status":"passed"}]}`)
+	if err == nil || !strings.Contains(err.Error(), "task 2 of the report") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestTableColumnsAreSeparatedByTwoSpaces(t *testing.T) {
+	r := Report{Status: "passed", DurationMS: 5, Tasks: []Task{{Name: "a", Status: "passed", DurationMS: new(int64(400))}, {Name: "bb", Status: "passed", DurationMS: new(int64(400))}}}
+	want := "SUITE  RESULT  TIME\na      passed  0.4s\nbb     passed  0.4s\ncheck full total: 2 passed (2 tasks) in 5ms, passed\n"
+	if got := Table(r, "full", nil, testreport.Set{}); got != want {
+		t.Errorf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestAnnotationOfATestWithAFileButNoLine(t *testing.T) {
+	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Name: "T", Status: testreport.Failed, File: "x_test.go"}}}}
+	got := Annotations(mustParse(t, redReport), "full", set)
+	if len(got) != 2 || got[1] != "::error file=x_test.go,title=check full::b › T failed" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCountsNameOnlyWhatHappened(t *testing.T) {
+	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"a": {{Name: "x", Status: testreport.Passed}, {Name: "y", Status: testreport.Passed}}}}
+	got := Table(mustParse(t, redReport), "full", nil, set)
+	if !strings.Contains(got, "2 tests\n") || strings.Contains(got, "0 failed") || strings.Contains(got, "0 skipped") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestOtherReportsWithoutFailureListNoTest(t *testing.T) {
+	set := testreport.Set{Enabled: true, Other: []testreport.Case{{Name: "x", Status: testreport.Passed}}}
+	got := Table(mustParse(t, greenReport), "full", nil, set)
+	if !strings.Contains(got, "other reports: 1 test\n") || strings.Contains(got, "no failed test") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestMarkdownWithoutATailHasNoOutputBlock(t *testing.T) {
+	if got := Markdown(mustParse(t, redReport), "full", nil, testreport.Set{}); strings.Contains(got, "<details>") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestMarkdownCapsTheFailedTestsOfASuite(t *testing.T) {
+	var cases []testreport.Case
+	for i := range 25 {
+		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
+	}
+	got := Markdown(mustParse(t, redReport), "full", nil, testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
+	if strings.Count(got, "<details>") != 20 || !strings.Contains(got, "… and 5 more") {
+		t.Errorf("cap: %d details\n%s", strings.Count(got, "<details>"), got)
 	}
 }

@@ -87,6 +87,9 @@ func TestParseRefusesWhatIsNotJUnit(t *testing.T) {
 
 func TestOwner(t *testing.T) {
 	tasks := []string{"test:go", "test:e2e", "test:e2e:local", "lint"}
+	if got := Owner("a-b.xml", []string{"a:b", "a-b"}); got != "a:b" {
+		t.Errorf("a tie must go to the first task, got %q", got)
+	}
 	for file, want := range map[string]string{
 		"test-go.xml": "test:go", "test-e2e.xml": "test:e2e", "test-e2e-local-chromium.xml": "test:e2e:local",
 		"test-e2e-chromium.xml": "test:e2e", "test-gone.xml": "", "lint.xml": "lint", "x.xml": "", "check.xml": "", "test-go": "test:go",

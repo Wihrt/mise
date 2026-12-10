@@ -83,6 +83,10 @@ func newRepo(t *testing.T) *repo {
 	}
 	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", parent)
 	t.Setenv("MISE_YES", "1")
+	// A suite of the real pass runs these tests: what a pass or a CI exports to its suites must not reach the fixtures.
+	for _, name := range []string{"CHECK_REPORT_DIR", "CHECK_JUNIT", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "GITLAB_CI"} {
+		t.Setenv(name, "")
+	}
 	r := &repo{t: t, dir: filepath.Join(parent, "repo"), parent: parent, mutants: filepath.Join(parent, "mutants")}
 	mkdir(t, r.dir)
 	r.sh("git", "init", "-q", "-b", "main")
