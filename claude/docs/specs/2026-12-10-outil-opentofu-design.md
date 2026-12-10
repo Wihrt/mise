@@ -20,6 +20,7 @@ On veut qu'un dépôt qui contient du code OpenTofu soit traité comme un dépô
 - Une entrée `opentofu` dans le catalogue, détectée par la présence de code OpenTofu ou Terraform.
 - Des besoins exigés nommés par leur rôle, remplis par les tâches que `opentofu-local` décrit déjà : `unit` et `sast`. Le lint (fmt, validate, tflint) est du socle, pas un besoin.
 - La même confusion corrigée pour Helm : `architecture` y nomme aujourd'hui du lint et une politique de sécurité (voir « Correction de l'entrée Helm »).
+- Un invariant du catalogue, pour que la confusion ne revienne pas avec la prochaine entrée : seule une pile de code (`Kind: Stack`) exige `architecture` (voir « Invariant : `architecture` est réservé aux piles »).
 - Des dépendances vérifiées : `opentofu`, `tflint` et `trivy` épinglés dans `[tools]`, les plugins tflint installés par `setup`.
 - Le skill `opentofu-local` gagne la table « besoin, tâche, quand elle échoue », sur le modèle de `helm-chart-authoring`.
 - `harness local catalog --repo .` passe : catalogue et skills d'accord.
@@ -135,6 +136,18 @@ Proposé :
 - Les dépôts déjà migrés gardent leur entrée `[tests.helm.architecture]` : une entrée d'un besoin non exigé est encore vérifiée (sa tâche existe) et ne fait pas échouer l'audit (`2026-12-01-outillage-impose-design.md`, « Besoins exigés »). Leur `chore(tooling)` la retire et branche PSS sous `sast`.
 
 À trancher à la relecture : retenue avec cette spec, ou dans une spec à part (critère HELM-001 retiré d'ici).
+
+## Invariant : `architecture` est réservé aux piles
+
+`architecture` a un sens sur du code : des couches qui ne se mélangent pas (hexagonal en Go et en Python, `hexagonal-go`, `hexagonal-py`). Sur de la configuration, des manifestes ou de l'infrastructure (Docker, Helm, OpenTofu, demain Ansible ou Kustomize), ce qu'on vérifie est du lint (socle) ou une règle de sécurité (`sast`). Après la correction Helm, le catalogue respecte déjà cette règle : `go` et `python` exigent `architecture`, `docker`, `helm` et `opentofu` non.
+
+On l'écrit comme un invariant du catalogue :
+
+- une entrée `Transverse` n'a pas `architecture` dans ses `Needs` ;
+- le commentaire de `Kind` (`harness/internal/domain/catalog/catalog.go`) et l'étape 2 de `add-harness-tool` le disent, pour que l'auteur de la prochaine entrée le lise avant d'écrire ;
+- la preuve est un test unitaire du paquet `catalog`, qui parcourt `All()` et échoue en nommant l'entrée fautive. Le catalogue est compilé dans le binaire : aucune frontière ne peut lui donner une entrée fausse, d'où un test unitaire et pas un critère d'acceptation. La mutation (`mutation:go`) prouve que ce test échoue quand l'invariant casse.
+
+Si un jour une entrée transverse a besoin d'une vraie règle de structure (question ouverte 2 pour OpenTofu), l'invariant se rediscute dans sa spec, avec le cas réel.
 
 ## Risques
 
