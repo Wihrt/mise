@@ -47,7 +47,7 @@ Faits vérifiés dans des dépôts jetables, à ne pas redécouvrir :
 - Un fichier que la tâche lit sans le déclarer (une bibliothèque shell sourcée) ne la sélectionne pas.
 - `--affected-json` imprime les tâches et la raison de chacune sans rien lancer. `--affected-explain` les donne en clair mais lance aussi les tâches : `--plan` utilise le JSON.
 - mise saute une tâche dont les `sources` n'ont pas changé depuis son dernier succès (« sources up-to-date, skipping »), avec ou sans `--affected`. `--force` la rejoue.
-- `--jobs 1` joue en série et s'arrête au premier échec ; `--continue-on-error` joue tout et rend un code d'échec.
+- `--jobs 1` joue en série et s'arrête au premier échec ; l'ordre n'est pas celui de la liste : mise joue d'abord les tâches sans `depends`, puis celles qui en ont (vérifié le 2026-12-10, voir `2026-12-10-resume-de-check-design.md`) ; `--continue-on-error` joue tout et rend un code d'échec.
 - `--affected` sur une tâche qui en compose d'autres sélectionne la tâche entière, pas ses enfants : il faut nommer les tâches.
 - Une dépendance (`depends`) d'une tâche sélectionnée tourne, et seulement dans ce cas.
 - mise n'a pas d'option pour écarter une tâche.
@@ -65,7 +65,7 @@ Non vérifié : qu'un `depends_post` tourne toujours après l'échec d'une tâch
 | Commande | Ce qu'elle fait |
 |---|---|
 | `mise run check lite` | `prek run` sur l'index. C'est `normal` qui lance prek depuis `CHECK_BASE` : `[env]` donne toujours une valeur à la base, `lite` ne peut pas savoir si l'appelant en a voulu une |
-| `mise run check normal` | refuse un arbre non commité et une base qui ne se résout pas ; `prek run --from-ref $CHECK_BASE` ; puis les tâches de `CHECK_TASKS` que le diff touche, en série, arrêt au premier échec ; arrête ce qui a été démarré |
+| `mise run check normal` | refuse un arbre non commité et une base qui ne se résout pas ; `prek run --from-ref $CHECK_BASE` ; puis les tâches de `CHECK_TASKS` que le diff touche, une à la fois (celles sans `depends` d'abord, puis celles qui en ont, sans que l'ordre de la liste soit tenu), arrêt au premier échec ; arrête ce qui a été démarré |
 | `mise run check full` | `mise run lint` (prek sur tous les fichiers), qui arrête la passe s'il échoue ; puis toutes les tâches de `CHECK_TASKS`, sans s'arrêter à la première suite qui échoue ; arrête ce qui a été démarré |
 | `mise run check <niveau> --plan` | dit ce qui tournerait et pourquoi, sans rien lancer |
 
@@ -75,7 +75,7 @@ Les étapes d'une passe (refuser l'arbre sale, lancer prek, lancer les tâches, 
 
 ### La liste des suites
 
-`CHECK_TASKS`, dans `[env]` du `mise.toml` du dépôt, nomme les tâches que les niveaux jouent, dans l'ordre : `"vuln test:go test:api test:e2e test:mutation"`. Écrite une fois, lue par les deux niveaux et par l'audit.
+`CHECK_TASKS`, dans `[env]` du `mise.toml` du dépôt, nomme les tâches que les niveaux jouent (l'ordre de la liste n'est pas celui du jeu : mise joue les tâches sans `depends` avant celles qui en ont) : `"vuln test:go test:api test:e2e test:mutation"`. Écrite une fois, lue par les deux niveaux et par l'audit.
 
 Chaque nom est une tâche qui lance une commande, pas une tâche qui en compose d'autres (`test:go`, pas `test`) : `--affected` ne filtre pas les enfants d'une tâche composée. Chaque tâche de la liste déclare des `sources` non vides. Une tâche qui doit tourner à chaque passe déclare `sources = ["**"]` : c'est écrit, pas un oubli.
 
