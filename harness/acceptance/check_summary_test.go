@@ -16,7 +16,7 @@ import (
 // `check` can call `harness check summary`.
 
 // ciVars are the variables a CI sets that the summary reads; a run on a CI runner must not leak them into a fixture.
-var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR="}
+var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR=", "CHECK_HARNESS="}
 
 // summaryEnv puts the harness under test first on the PATH of the pass, and clears the CI variables the summary
 // reads (the extra ones come last, so they win).
@@ -721,5 +721,42 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 		if code != 0 || count(l.ran(), "suite-a") != 1 {
 			t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
 		}
+	}
+}
+
+func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	stubs := filepath.Join(l.parent, "stubs", "mise-tasks") // write makes files under mise-tasks executable
+	broken := filepath.Join(stubs, "broken")
+	write(t, filepath.Join(broken, "harness"), "#!/bin/sh\necho 'shim: no version is set' >&2\nexit 1\n")
+	recorder := filepath.Join(stubs, "recorder", "harness")
+	args := filepath.Join(l.parent, "args")
+	write(t, recorder, "#!/bin/sh\necho \"$@\" >"+args+"\n")
+	onPath := "PATH=" + broken + string(os.PathListSeparator) + os.Getenv("PATH")
+
+	// A harness on the PATH that fails (a mise shim with no version): one line of check, the reason of the command stays, the status is the suites'.
+	code, _, errOut := l.split("HEAD", []string{onPath, "FAIL=suite-a"}, "full")
+	if code == 0 || strings.Count(errOut, "check: no summary of the suites") != 1 ||
+		!strings.Contains(errOut, "harness check summary failed (exit 1)") || !strings.Contains(errOut, "shim: no version is set") {
+		t.Errorf("failing harness, suite failing: exit %d\n%s", code, errOut)
+	}
+	code, _, errOut = l.split("HEAD", []string{onPath}, "full")
+	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 {
+		t.Errorf("failing harness, suites passing: exit %d\n%s", code, errOut)
+	}
+
+	// CHECK_HARNESS wins over the PATH and receives the summary command.
+	code, _, errOut = l.split("HEAD", []string{onPath, "CHECK_HARNESS=" + recorder}, "full")
+	got, err := os.ReadFile(args) //nolint:gosec // G304: a file of the test's own temporary folder
+	if code != 0 || strings.Contains(errOut, "no summary") || err != nil || !strings.HasPrefix(string(got), "check summary --report ") ||
+		!strings.Contains(string(got), "--level full") {
+		t.Errorf("CHECK_HARNESS: exit %d, args %q, err %v\n%s", code, got, err, errOut)
+	}
+
+	// A CHECK_HARNESS that does not exist is said once, and the pass keeps its status.
+	code, _, errOut = l.split("HEAD", []string{"CHECK_HARNESS=" + filepath.Join(l.parent, "absent")}, "full")
+	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 || !strings.Contains(errOut, "absent") {
+		t.Errorf("absent CHECK_HARNESS: exit %d\n%s", code, errOut)
 	}
 }

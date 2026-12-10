@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Install the git hooks"
+#MISE description="Install the git hooks and build the harness the summary of check runs"
+#MISE depends=["build:harness"]
 set -euo pipefail
 prek install "$@"

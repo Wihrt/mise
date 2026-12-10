@@ -373,3 +373,13 @@ classDiagram
   - le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite
   - seule la fin d'un journal trop gros est lue
 - **Frontière** : tests unitaires (pas de processus)
+
+### RES-030 — La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne
+- **Étant donné** le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
+- **Quand** on lance `mise run check full`, une suite en échec puis aucune
+- **Alors**
+  - sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites
+  - avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full`
+  - un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe
+  - ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
+- **Frontière** : `mise run check` dans un dépôt git jetable

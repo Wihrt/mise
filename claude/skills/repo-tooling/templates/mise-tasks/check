@@ -22,7 +22,9 @@ set -euo pipefail
 #   it itself, and the diff it judges is exactly base..HEAD.
 # The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
 # are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
-# The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr.
+# The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr (and the
+# command's own stderr). CHECK_HARNESS (default `harness`) is the command that summarizes: a repo whose PATH holds no working
+# harness, a mise shim with no version for one, names its own binary there, and builds it before the pass (a dependency of setup).
 # CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
 # its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
 # .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
@@ -123,11 +125,17 @@ prepare_reports() {
 # set, is the output of the pass: the summary quotes the end of a failed suite's own output from it.
 summarize() {
   [ -n "$report" ] || return 0
-  if ! command -v harness >/dev/null 2>&1; then
-    echo "check: no summary of the suites, harness is not on the PATH" >&2
+  local harness="${CHECK_HARNESS:-harness}" status=0
+  if ! command -v "$harness" >/dev/null 2>&1; then
+    echo "check: no summary of the suites: $harness is not on the PATH (name its binary in CHECK_HARNESS)" >&2
     return 0
   fi
-  harness check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || true
+  # The command's own stderr stays: it says why a shim or an older harness cannot summarize.
+  "$harness" check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "check: no summary of the suites: $harness check summary failed (exit $status)" >&2
+  fi
+  return 0
 }
 
 # run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise. Everything

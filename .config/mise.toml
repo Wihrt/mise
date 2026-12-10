@@ -22,6 +22,8 @@ zizmor = "1.33.1"
 [env]
 CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"
 CHECK_TASKS = "test:dotfiles test:hooks test:go mutation:go"
+# The summary of `check` is this repo's own harness, built by `setup` (a mise shim of `harness` has no version here).
+CHECK_HARNESS = "{{ config_root }}/.tdd/harness"
 MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"
 
 # The tasks that run a command are files under mise-tasks/ (one file per task, its script in it);

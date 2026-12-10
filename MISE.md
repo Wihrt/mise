@@ -162,9 +162,11 @@ Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1
 
 ## `setup`
 
+- Depends: build:harness
+
 - **Usage:** `setup`
 
-Install the git hooks
+Install the git hooks and build the harness the summary of check runs
 
 ## `test`
 

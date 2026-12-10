@@ -9,7 +9,7 @@ REPO=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   export MISE_GLOBAL_CONFIG_FILE="$BATS_TEST_TMPDIR/global.toml" MISE_YES=1 MISE_TRUSTED_CONFIG_PATHS="$BATS_TEST_TMPDIR"
-  unset MISE_CONFIG_DIR MISE_ENV CHECK_REPORT_DIR CHECK_JUNIT GITHUB_ACTIONS GITHUB_STEP_SUMMARY GITLAB_CI # a real pass runs this test: its folder is not the fixture's
+  unset MISE_CONFIG_DIR MISE_ENV CHECK_REPORT_DIR CHECK_JUNIT CHECK_HARNESS GITHUB_ACTIONS GITHUB_STEP_SUMMARY GITLAB_CI # a real pass runs this test: its folder is not the fixture's
   mkdir -p "$HOME"; : >"$BATS_TEST_TMPDIR/global.toml"
   P="$BATS_TEST_TMPDIR/project"
   LOG="$BATS_TEST_TMPDIR/order.log"
