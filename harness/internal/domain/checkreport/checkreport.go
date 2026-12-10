@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
 // supportedVersion is the only version of the report format this package reads.
@@ -22,6 +24,8 @@ type Task struct {
 	Status     string
 	ExitCode   *int
 	DurationMS *int64
+	// Tail is the end of the task's own output, set by WithTails for a failed task.
+	Tail []string
 }
 
 // Report is the outcome of a pass: its own status and the tasks it scheduled, in the order mise played them.
@@ -142,29 +146,43 @@ func (r Report) total(level string) string {
 		level, strings.Join(parts, ", "), len(r.Tasks), FormatDuration(r.DurationMS), r.Status)
 }
 
-// Table is the text summary: one line per task, the failures first, then the total.
-func Table(r Report, level string, suites []string) string {
+// Table is the text summary: one line per task, the failures first, each failed suite followed by its failed tests,
+// then the total.
+func Table(r Report, level string, suites []string, tests testreport.Set) string {
 	if len(r.Tasks) == 0 {
-		return r.total(level) + "\n"
+		return strings.Join(append(warningLines(tests), r.total(level)), "\n") + "\n"
 	}
+	ordered := r.ordered()
 	rows := [][]string{{"SUITE", "RESULT", "TIME", ""}}
-	for _, t := range r.ordered() {
+	details := make([][]string, len(ordered))
+	for i, t := range ordered {
 		var notes []string
 		if t.ExitCode != nil && t.Status == Failed {
 			notes = append(notes, fmt.Sprintf("exit %d", *t.ExitCode))
 		}
-		if isDependency(t.Name, suites) {
-			notes = append(notes, "(dependency)")
+		if cases := tests.ByTask[t.Name]; len(cases) > 0 {
+			notes = append(notes, countText(cases))
 		}
-		note := strings.Join(notes, " ")
+		note := strings.Join(notes, ", ")
+		if isDependency(t.Name, suites) {
+			note = strings.TrimSpace(note + " (dependency)")
+		}
 		rows = append(rows, []string{t.Name, t.Status, t.duration(), note})
+		if t.Status == Failed {
+			details[i] = detailLines(t, tests)
+		}
 	}
-	var b strings.Builder
-	for _, line := range pad(rows) {
-		b.WriteString(strings.TrimRight(line, " ") + "\n")
+	padded := pad(rows)
+	var out []string
+	out = append(out, strings.TrimRight(padded[0], " "))
+	for i := range ordered {
+		out = append(out, strings.TrimRight(padded[i+1], " "))
+		out = append(out, details[i]...)
 	}
-	b.WriteString(r.total(level) + "\n")
-	return b.String()
+	out = append(out, otherLines(tests)...)
+	out = append(out, warningLines(tests)...)
+	out = append(out, r.total(level))
+	return strings.Join(out, "\n") + "\n"
 }
 
 // pad aligns the columns of rows with two spaces between them.
@@ -186,8 +204,9 @@ func pad(rows [][]string) []string {
 	return lines
 }
 
-// Markdown is the summary for a CI job page: a heading naming the level, a table, then the total.
-func Markdown(r Report, level string, suites []string) string {
+// Markdown is the summary for a CI job page: a heading naming the level, a table, the failed tests of each failed
+// suite, then the total.
+func Markdown(r Report, level string, suites []string, tests testreport.Set) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "### check %s\n\n", level)
 	if len(r.Tasks) > 0 {
@@ -201,7 +220,8 @@ func Markdown(r Report, level string, suites []string) string {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "**Total** : %s\n", strings.TrimPrefix(r.total(level), "check "+level+" "))
+	b.WriteString(markdownTests(r, tests))
+	fmt.Fprintf(&b, "**Total** : %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(level), "check "+level+" total: "), "check "+level+": "))
 	return b.String()
 }
 
@@ -214,9 +234,32 @@ func escape(s string, property bool) string {
 	return s
 }
 
-// Annotations are the GitHub Actions error lines of the failed tasks.
-func Annotations(r Report, level string) []string {
+// Annotations are the GitHub Actions error lines of the failed tasks, each followed by those of its failed tests, up
+// to maxAnnotatedTests in all: GitHub shows only a few annotations per step.
+func Annotations(r Report, level string, tests testreport.Set) []string {
 	var out []string
+	title := escape("check "+level, true)
+	budget := maxAnnotatedTests
+	annotate := func(owner string, cases []testreport.Case) {
+		for _, c := range failedCases(cases) {
+			if budget == 0 {
+				continue
+			}
+			budget--
+			props := ""
+			if c.File != "" {
+				props = "file=" + escape(c.File, true) + ","
+				if c.Line > 0 {
+					props += fmt.Sprintf("line=%d,", c.Line)
+				}
+			}
+			msg := owner + " › " + c.Label() + " failed"
+			if first := c.FirstLines(1); len(first) > 0 {
+				msg += ": " + first[0]
+			}
+			out = append(out, fmt.Sprintf("::error %stitle=%s::%s", props, title, escape(msg, false)))
+		}
+	}
 	for _, t := range r.Tasks {
 		if t.Status != Failed {
 			continue
@@ -226,8 +269,12 @@ func Annotations(r Report, level string) []string {
 			detail = append(detail, fmt.Sprintf("exit %d", *t.ExitCode))
 		}
 		detail = append(detail, t.duration())
-		out = append(out, fmt.Sprintf("::error title=%s::%s",
-			escape("check "+level, true), escape(fmt.Sprintf("%s failed (%s)", t.Name, strings.Join(detail, ", ")), false)))
+		out = append(out, fmt.Sprintf("::error title=%s::%s", title, escape(fmt.Sprintf("%s failed (%s)", t.Name, strings.Join(detail, ", ")), false)))
+		annotate(t.Name, tests.ByTask[t.Name])
+	}
+	annotate("other", tests.Other)
+	if dropped := countFailed(r, tests) - (maxAnnotatedTests - budget); dropped > 0 {
+		out = append(out, fmt.Sprintf("::warning title=%s::%d more failed tests are not annotated", title, dropped))
 	}
 	return out
 }

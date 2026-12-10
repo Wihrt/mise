@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="Collection" tests="2" failures="0" errors="1" time="0.35">
+  <testsuite name="Create account" errors="1" failures="0" skipped="0" tests="2" timestamp="2026-12-10T08:00:00" time="0.35">
+    <testcase classname="Create account" name="status is 201" time="0.12"></testcase>
+    <testcase classname="Create account" name="body has an id" time="0.23">
+      <error type="error" message="expected undefined to be a string"/>
+    </testcase>
+  </testsuite>
+</testsuites>

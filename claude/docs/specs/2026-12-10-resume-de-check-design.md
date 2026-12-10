@@ -20,20 +20,64 @@ Le propriétaire garde un seul job de CI, `check full`. Quand il rougit, le jour
 
 `check` ne fait que séquencer : il ne lit pas le rapport. La lecture, la mise en forme et le choix des sorties sont du Go testé (`internal/domain/checkreport`, `internal/app/check`), parce que c'est une décision à partir d'un fichier.
 
-`harness check summary` fait quatre choses :
+`harness check summary` fait six choses :
 
 - sur la sortie standard, un tableau de texte : une ligne par tâche du rapport (nom, statut, durée lisible : `0.4s`, `3m14s`), les échecs d'abord, puis une ligne de total ;
 - si `GITHUB_STEP_SUMMARY` est défini, il y ajoute un tableau Markdown `Suite | Résultat | Durée` sous un titre qui nomme le niveau ;
 - si `GITHUB_ACTIONS` vaut `true`, une ligne `::error title=check <niveau>::<suite> failed (exit <n>, <durée>)` par tâche en échec, que GitHub affiche en annotation ;
-- sous GitLab CI (`GITLAB_CI=true`), il écrit aussi un rapport JUnit, que GitLab montre dans le widget de la merge request et l'onglet Tests du pipeline (voir ci-dessous).
+- sous GitLab CI (`GITLAB_CI=true`), il écrit aussi un rapport JUnit, que GitLab montre dans le widget de la merge request et l'onglet Tests du pipeline (voir ci-dessous) ;
+- il ajoute un second niveau, les tests en échec dans la suite en échec, à partir des fichiers JUnit que les suites ont écrits (voir « Deux niveaux ») ;
+- pour une suite en échec dont aucun test en échec n'est connu, il cite la fin de sa propre sortie (voir « La fin de la sortie »).
 
 Une tâche du rapport qui n'est pas dans `CHECK_TASKS` (variable d'environnement de la passe) est une dépendance ; elle est marquée comme telle. Un statut inconnu de ce document est montré tel quel, jamais écarté : une version future de mise ne rend pas le résumé muet.
+
+### Deux niveaux : la suite, puis le test
+
+Avec 2 400 tests Go dans une seule suite, savoir quelle suite a échoué ne suffit pas. Le harnais pose une convention, chaque dépôt y adhère suite par suite :
+
+- `check` (`normal` et `full`) crée un dossier pour la passe et l'exporte aux suites comme `CHECK_REPORT_DIR`, comme il exporte déjà `CHECK_LEVEL` ; il y efface les `.xml` de la passe précédente. Défaut : `.tdd/check-report` à la racine du dépôt, chemin absolu. Il survit jusqu'au résumé (le résumé le lit avant que `check` ne se termine), il est ignoré par git (`.tdd/` est dans le gabarit `gitignore`), donc il ne salit pas l'arbre que `check normal` refuse sale, et c'est un chemin stable qu'un job de CI téléverse en artefact. `CHECK_REPORT_DIR` déjà défini par l'appelant l'emporte (chemin absolu conseillé ; un chemin relatif est pris depuis la racine).
+- Une suite qui veut le détail par test écrit des fichiers JUnit XML dans `$CHECK_REPORT_DIR`. Une suite qui n'écrit rien garde sa seule ligne.
+- Un fichier appartient à la tâche dont le nom, avec `:` écrit `-`, est le début de son nom de fichier, suivi de `.xml` ou de `-` et de n'importe quoi : `test-go.xml` est à `test:go`, `test-e2e-local-chromium.xml` à `test:e2e:local` ; la tâche au nom le plus long l'emporte. Un fichier sans tâche est rangé sous « other reports ».
+
+`harness check summary --reports DIR` lit tous les `.xml` du dossier (`<testsuites>` ou `<testsuite>` nu, suites imbriquées, `failure` et `error` comptés en échec, `skipped`). Un fichier mal formé fait une ligne `warning:` et ne cache pas les autres. Rendu :
+
+- texte : sous chaque suite en échec, ses tests en échec (`classe › nom (durée)` et les trois premières lignes du message, dix tests au plus, puis `… and N more`) ; pour les autres suites, le décompte dans la ligne (`2452 tests, 2 skipped`) ; une suite en échec sans fichier dit `no test report: see the log` ;
+- GitHub : après le tableau des suites, une section par suite en échec avec ses tests en échec, message dans un `<details>`, et une annotation `::error` par test en échec (dix au plus, avec `file=` et `line=` quand le JUnit les porte) ;
+- GitLab : rien à fusionner. Le job déclare `artifacts: {when: always, paths: [.tdd/check-report/], reports: {junit: .tdd/check-report/*.xml}}` : GitLab montre les fichiers des suites à côté de `check.xml`, le JUnit du niveau suite, que le résumé écrit dans le même dossier.
+
+Un dossier absent ou sans fichier laisse la passe comme avant (niveau suite seul) ; le résumé ne change jamais l'état de la passe. Les fichiers sont lus par un lecteur JUnit pur du domaine (`internal/domain/testreport`), essayé sur des sorties réelles de gotestsum, Playwright, `node --test` et Bruno.
+
+Pour que les suites écrivent leur JUnit :
+
+| Exécuteur | Option |
+|---|---|
+| gotestsum | `--junitfile "$CHECK_REPORT_DIR/test-go.xml"` |
+| Playwright | `--reporter=junit` avec `PLAYWRIGHT_JUNIT_OUTPUT_FILE="$CHECK_REPORT_DIR/test-e2e.xml"` |
+| Bruno | `bru run --reporter-junit "$CHECK_REPORT_DIR/test-api.xml"` |
+| node:test | `node --test --test-reporter=junit --test-reporter-destination="$CHECK_REPORT_DIR/test-js.xml"` |
+| helm unittest | `helm unittest -t JUnit -o "$CHECK_REPORT_DIR/test-helm.xml"` |
+
+### La fin de la sortie, pour les suites qui ne savent pas écrire du JUnit
+
+`tsc`, `govulncheck`, une mutation, un contrôle maison : pas de JUnit. Leur suite reste au niveau suite, mais le résumé cite la fin de leur propre sortie sous leur ligne, pour voir l'erreur de type ou le mutant survivant sans ouvrir le journal.
+
+Faits vérifiés (mise 2026.11.10, dépôt jetable, `--jobs 1`) :
+
+- dans son mode de sortie par défaut, mise écrit avant chaque tâche une ligne `[tâche] $ commande` (en couleur sur un terminal), puis laisse la tâche écrire sur ses descripteurs ; les dépendances ont la leur, entre celles des suites, et une tâche à plusieurs commandes a une ligne par commande. Après la dernière tâche, mise écrit `Finished in <durée>` puis `ERROR n task(s) failed:` et ses lignes `[tâche] …` : ce reste n'est à aucune suite ;
+- stdout et stderr d'une tâche arrivent dans le même ordre quand le processus les écrit sur le même tube (`2>&1`) ;
+- `--output prefix` préfixerait chaque ligne, mais il passe par des tubes : les suites ne voient plus de terminal (`[ -t 1 ]` faux, plus de couleurs ni de barre de progression), alors qu'avec le mode par défaut sur un terminal elles gardent leur tty. `--output` n'est donc pas forcé.
+
+Décisions :
+
+- hors terminal (une CI), `check` garde la sortie de la passe, flux fusionnés, dans `$CHECK_REPORT_DIR/check.log` en l'affichant au fur et à mesure (`tee`) ; l'état de la passe est celui de mise (`PIPESTATUS`). Sur un terminal, la sortie de mise n'est pas touchée et le journal n'est pas gardé : la personne a la sortie sous les yeux, et un `tee` ferait perdre aux suites leur terminal ;
+- `harness check summary --log FICHIER [--tail N]` attribue les lignes par les lignes `[tâche] $ `, après avoir retiré les séquences ANSI et les retours chariot, et ignore ce qui suit le dernier `Finished in`. N vaut 30 par défaut ; une ligne de plus de 300 caractères est coupée avec `…` ;
+- pour chaque suite en échec sans fichier JUnit, ou dont le JUnit ne montre aucun test en échec, le texte donne `last N lines of its output:` et les lignes ; GitHub les met dans un `<details>` du résumé de job ; le `check.xml` de GitLab les porte comme corps du `<failure>` de la suite. Une suite dont le JUnit nomme des tests en échec n'a pas de fin de sortie dans le texte ni dans GitHub (pas de doublon) ; une suite réussie n'en a jamais.
 
 ### GitLab : un rapport JUnit
 
 GitLab n'a pas de résumé de job : son équivalent de « quelle suite a échoué, d'un coup d'œil » est un rapport JUnit déclaré par `artifacts:reports:junit`. Le fichier a un `<testsuite name="check <niveau>">` et un `<testcase name="<tâche>" time="<secondes>">` par tâche du rapport ; une tâche `failed` porte `<failure message="exit <n>">`, `skipped`, `not_run`, `cancelled` et tout statut inconnu portent `<skipped message="<statut mise>">`. Le XML est échappé (un nom avec `&` ou `<` reste bien formé).
 
-Le chemin est, dans l'ordre, l'option `--junit FICHIER`, la variable `CHECK_JUNIT`, puis sous `GITLAB_CI=true` seulement `.tdd/check-junit.xml`. Ce défaut est sous `.tdd/`, que le gabarit `gitignore` ignore : `check normal` refuse un arbre dont `git status --porcelain` n'est pas vide, fichiers non suivis compris, et un rapport laissé par une passe précédente ne doit pas le faire refuser. Le job GitLab le déclare : `artifacts: { when: always, paths: [.tdd/check-junit.xml], reports: { junit: .tdd/check-junit.xml } }` (`when: always`, sinon un job rouge, celui qu'on veut lire, n'envoie rien). Dans le journal du job, le même tableau de texte que partout ; `check` n'enveloppe pas la sortie des suites.
+Le chemin est, dans l'ordre, l'option `--junit FICHIER`, la variable `CHECK_JUNIT`, puis sous `GITLAB_CI=true` seulement `check.xml` dans le dossier des rapports (`.tdd/check-report/check.xml` par défaut), ou `.tdd/check-junit.xml` quand le résumé n'a pas de dossier. Ce défaut est sous `.tdd/`, que le gabarit `gitignore` ignore : `check normal` refuse un arbre dont `git status --porcelain` n'est pas vide, fichiers non suivis compris, et un rapport laissé par une passe précédente ne doit pas le faire refuser. Le job GitLab déclare : `artifacts: { when: always, paths: [.tdd/check-report/], reports: { junit: .tdd/check-report/*.xml } }` (`when: always`, sinon un job rouge, celui qu'on veut lire, n'envoie rien). Dans le journal du job, le même tableau de texte que partout ; `check` n'enveloppe pas la sortie des suites.
 
 Les sorties sont de petits rendus derrière une interface (`renderer`, `internal/app/check`) choisis d'après l'environnement : le tableau de texte toujours, les annotations (`GITHUB_ACTIONS`), le résumé de job (`GITHUB_STEP_SUMMARY`), le JUnit. Un rendu qui échoue n'empêche pas les autres.
 
@@ -46,6 +90,7 @@ La spec 2026-12-09 disait que les suites tournent « en série, dans l'ordre de 
 - Lire le rapport pour décider du code de sortie : c'est celui de mise, et le résumé ne l'influence pas.
 - Un résumé de `lite` ou de `--plan`, qui ne jouent pas de suite.
 - Le détail de la sortie d'une suite qui échoue : le journal le garde, le résumé dit seulement laquelle.
+- Lancer les suites avec un exécuteur qui écrit du JUnit : c'est le choix de chaque dépôt (tableau ci-dessus) ; seul `test:go` de ce dépôt s'y met ici.
 - Un format de rapport propre au harnais : le JSON de mise est lu tel quel, version 1 seule.
 - Un gabarit de CI GitLab : le dépôt n'en fournit pas, la déclaration des `artifacts` est documentée dans `repo-tooling` ; la ligne `ci` de l'audit ne l'exige pas (suite possible : l'exiger).
 - Les monorepos (voir la spec 2026-12-09).
@@ -58,16 +103,22 @@ flowchart LR
   n2["internal/adapters/fsys"]
   n3["internal/app/check"]
   n4["internal/domain/checkreport"]
+  n5["internal/domain/testreport"]
   n1 --> n2
   n1 --> n3
   n3 --> n4
+  n3 --> n5
+  n4 --> n5
 ```
 
 ```mermaid
 classDiagram
   class n1["internal/domain/checkreport.Report"]
   class n2["internal/domain/checkreport.Task"]
+  class n3["internal/domain/testreport.Case"]
+  class n4["internal/domain/testreport.Set"]
   n1 --> n2
+  n4 --> n3
 ```
 
 ## Critères d'acceptation
@@ -166,7 +217,7 @@ classDiagram
 - **Étant donné** le dépôt de RES-001, `GITLAB_CI=true`
 - **Quand** on lance `mise run check full` avec une suite qui échoue
 - **Alors**
-  - `.tdd/check-junit.xml` existe, XML bien formé, avec une `testsuite` nommée `check full`
+  - `.tdd/check-report/check.xml` existe, XML bien formé, avec une `testsuite` nommée `check full`
   - elle a un `testcase` par tâche du rapport, et un `failure message="exit 1"` sur la suite en échec seulement
   - le tableau de texte est aussi sur la sortie standard
   - la passe sort en échec
@@ -176,7 +227,7 @@ classDiagram
 - **Étant donné** le dépôt de RES-001
 - **Quand** on lance `mise run check full` sans `GITLAB_CI` (puis avec `GITHUB_ACTIONS=true`), puis avec `CHECK_JUNIT=<chemin>`, puis `harness check summary --junit <chemin>`
 - **Alors**
-  - sans demande, `.tdd/check-junit.xml` n'existe pas
+  - sans demande, `.tdd/check-report/check.xml` n'existe pas
   - avec `CHECK_JUNIT` ou `--junit`, le fichier est écrit à ce chemin (dossier créé), et pas au défaut
 - **Frontière** : `mise run check` dans un dépôt git jetable, et binaire `harness`
 
@@ -194,3 +245,99 @@ classDiagram
 - **Quand** on lance `mise run check normal` deux fois de suite
 - **Alors** les deux passes réussissent (la seconde ne refuse pas un arbre sale) et le fichier existe
 - **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-016 — Chaque passe a un dossier de rapports neuf, que les suites voient
+- **Étant donné** le dépôt de RES-001, et un fichier `stale.xml` laissé dans `.tdd/check-report` par une passe précédente
+- **Quand** on lance `mise run check full`, puis avec `CHECK_REPORT_DIR=<autre chemin>`, puis `mise run check lite`
+- **Alors**
+  - une suite voit `CHECK_REPORT_DIR` égal au chemin absolu de `.tdd/check-report`, et `stale.xml` a disparu
+  - `git status --porcelain` reste vide
+  - avec la variable, la suite voit ce chemin et le dossier existe
+  - `lite` ne lance aucune suite
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-017 — Le test en échec est nommé sous sa suite, dans le résumé GitHub et en annotation
+- **Étant donné** le dépôt de RES-001, dont la première suite échoue après avoir écrit un JUnit avec un test en échec, la seconde un JUnit sans échec, `GITHUB_ACTIONS=true` et `GITHUB_STEP_SUMMARY`
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - sur la sortie standard, la ligne de la suite en échec est suivie de `FAIL classe › nom (durée)` puis du début du message
+  - les lignes des suites portent leur décompte (`2 tests, 1 failed`, `1 test`)
+  - le fichier de `GITHUB_STEP_SUMMARY` a une section `Failed tests of <suite>` avec le test dans un `<details>`
+  - une annotation `::error file=…,line=…` nomme le test
+  - la passe sort en échec
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-018 — Une suite en échec sans fichier de rapport le dit
+- **Étant donné** le dépôt de RES-001, dont la seconde suite écrit un JUnit et la première, en échec, n'en écrit pas
+- **Quand** on lance `mise run check full`
+- **Alors** la ligne de la première suite est suivie de `no test report: see the log`
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-019 — Un fichier mal formé est une ligne d'avertissement, les autres restent
+- **Étant donné** le dépôt de RES-001, dont une suite écrit un JUnit valide avec un test en échec, une autre un fichier tronqué
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - une seule ligne `warning: <fichier>: …` nomme le fichier tronqué
+  - le test en échec du fichier valide est rendu
+  - la passe sort en échec
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-020 — Sans fichier de rapport, le résumé reste au niveau des suites
+- **Étant donné** le dépôt de RES-001, dont aucune suite n'écrit de rapport
+- **Quand** on lance `mise run check full` avec une suite qui échoue
+- **Alors** la sortie ne contient ni `no test report`, ni décompte de tests, ni `warning`
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-021 — Un fichier est attribué par son nom, les autres sont rangés à part
+- **Étant donné** le dépôt de RES-001, dont une suite écrit `suite-a-chromium.xml` et l'autre `elsewhere.xml`
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - les tests de `suite-a-chromium.xml` sont sous `suite-a`
+  - ceux d'`elsewhere.xml` figurent sur une ligne `other reports: …` et ne sont comptés pour aucune suite
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-022 — Le JUnit du niveau suite est dans le dossier des rapports, avec ceux des suites
+- **Étant donné** le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR` vers un dossier, et une suite qui y écrit un JUnit
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - le dossier contient le fichier de la suite et `check.xml` (testsuite `check full`)
+  - `.tdd/check-junit.xml` n'est pas écrit
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-023 — Une suite en échec sans rapport montre la fin de sa propre sortie, et rien de celle d'une autre
+- **Étant donné** le dépôt de RES-001, hors terminal, dont les deux suites impriment quarante lignes (stdout, puis une dernière sur stderr, la dernière ligne de stdout en couleur) et dont la première échoue sans JUnit ; `GITHUB_STEP_SUMMARY`
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - sous la ligne de la première suite : `last 30 lines of its output:` puis ses 30 dernières lignes, sans séquence d'échappement, la ligne de stderr en dernier
+  - aucune ligne de la seconde suite n'y figure, et la suite réussie n'a pas de fin de sortie
+  - la sortie des suites est toujours affichée au fur et à mesure
+  - le résumé de job a un `<details>` « Output of <suite> » avec ces lignes
+  - la passe sort en échec
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-024 — Pas de fin de sortie quand le rapport nomme les tests en échec
+- **Étant donné** le dépôt de RES-001, dont la première suite échoue en imprimant une ligne
+- **Quand** on lance `mise run check full` avec un JUnit qui nomme un test en échec, puis avec un JUnit sans échec
+- **Alors**
+  - dans le premier cas, la liste des tests en échec est montrée et aucune fin de sortie
+  - dans le second, `no failed test in the report` est suivi de la fin de sortie
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-025 — Le JUnit du niveau suite porte la fin de la sortie, et la passe garde sortie et code
+- **Étant donné** le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR`, une suite qui échoue en imprimant une ligne
+- **Quand** on lance `mise run check full`, puis sans échec
+- **Alors**
+  - `check.xml` a, pour cette suite, `<failure message="exit 1">` dont le corps est la ligne
+  - `check.log` du dossier contient la sortie de la passe, avec les lignes de tâche
+  - la sortie standard montre la ligne au fur et à mesure et la passe sort en échec
+  - la passe verte sort en succès et sans fin de sortie
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-026 — Attribution et fin de sortie, au niveau du binaire
+- **Étant donné** un rapport avec une suite en échec et un journal où une dépendance s'intercale entre deux lignes de tâche de la suite, avec une ligne très longue, des couleurs et le reste de mise après `Finished in`
+- **Quand** on lance `harness check summary --log <journal> --tail 3`
+- **Alors**
+  - les trois dernières lignes de la suite sont citées, sans la sortie de la dépendance ni le reste de mise
+  - la ligne très longue est coupée avec `…`
+  - une suite sans sortie n'a pas de fin de sortie
+- **Frontière** : binaire `harness`

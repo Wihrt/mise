@@ -1,16 +1,22 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
+	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
 // defaultJUnit is where a GitLab CI job finds the JUnit file: under .tdd/, which the repo ignores, so that a file left
 // by an earlier pass does not make the tree dirty for `check normal`.
 const defaultJUnit = ".tdd/check-junit.xml"
+
+// suiteJUnit is the JUnit file of the suite level, next to the suites' own files in the report folder.
+const suiteJUnit = "check.xml"
 
 // ReportFiles is the file system a pass report is read from and the CI reports are written to.
 type ReportFiles interface {
@@ -19,6 +25,8 @@ type ReportFiles interface {
 	Append(path, content string) error
 	// Put writes a file, creating its folder.
 	Put(path, content string) error
+	// List names the .xml files of a folder, sorted; a folder that does not exist has none.
+	List(dir string) ([]string, error)
 }
 
 // SummaryOptions is the command line of `harness check summary`.
@@ -29,14 +37,23 @@ type SummaryOptions struct {
 	Level string
 	// JUnit is the file to write a JUnit report to; empty lets the environment decide.
 	JUnit string
+	// ReportsDir is the folder the suites wrote their JUnit files to (CHECK_REPORT_DIR); empty means none.
+	ReportsDir string
+	// Log is the output of the pass; the end of each failed suite's own output is quoted under it. Empty means none.
+	Log string
+	// Tail is how many lines of that output to quote; zero means DefaultTail.
+	Tail int
 }
+
+// DefaultTail is the number of lines quoted from the output of a failed suite.
+const DefaultTail = 30
 
 // renderer is one output of the summary. The text table is always on; the others are chosen from the environment
 // of the CI the pass runs in.
 type renderer interface {
 	// target names what the renderer writes, for its error message.
 	target() string
-	render(r checkreport.Report, level string, suites []string) error
+	render(r checkreport.Report, level string, suites []string, tests testreport.Set) error
 }
 
 // Summarizer renders the report of a pass for a person and for the CI that runs it.
@@ -57,8 +74,8 @@ type textTable struct{ out io.Writer }
 
 func (textTable) target() string { return "standard output" }
 
-func (t textTable) render(r checkreport.Report, level string, suites []string) error {
-	_, err := io.WriteString(t.out, checkreport.Table(r, level, suites))
+func (t textTable) render(r checkreport.Report, level string, suites []string, tests testreport.Set) error {
+	_, err := io.WriteString(t.out, checkreport.Table(r, level, suites, tests))
 	return err
 }
 
@@ -67,8 +84,8 @@ type githubAnnotations struct{ out io.Writer }
 
 func (githubAnnotations) target() string { return "standard output" }
 
-func (g githubAnnotations) render(r checkreport.Report, level string, _ []string) error {
-	for _, line := range checkreport.Annotations(r, level) {
+func (g githubAnnotations) render(r checkreport.Report, level string, _ []string, tests testreport.Set) error {
+	for _, line := range checkreport.Annotations(r, level, tests) {
 		if _, err := fmt.Fprintln(g.out, line); err != nil {
 			return err
 		}
@@ -84,8 +101,8 @@ type githubStepSummary struct {
 
 func (g githubStepSummary) target() string { return g.path }
 
-func (g githubStepSummary) render(r checkreport.Report, level string, suites []string) error {
-	return g.files.Append(g.path, checkreport.Markdown(r, level, suites)+"\n")
+func (g githubStepSummary) render(r checkreport.Report, level string, suites []string, tests testreport.Set) error {
+	return g.files.Append(g.path, checkreport.Markdown(r, level, suites, tests)+"\n")
 }
 
 // gitlabJUnit writes the JUnit file GitLab shows in the merge request and the Tests tab of the pipeline.
@@ -96,22 +113,66 @@ type gitlabJUnit struct {
 
 func (g gitlabJUnit) target() string { return g.path }
 
-func (g gitlabJUnit) render(r checkreport.Report, level string, _ []string) error {
+func (g gitlabJUnit) render(r checkreport.Report, level string, _ []string, tests testreport.Set) error {
 	return g.files.Put(g.path, checkreport.JUnit(r, level))
 }
 
 // junitPath is the file of the JUnit report: the flag, else CHECK_JUNIT, else the default under GitLab CI; empty
 // means no JUnit report.
-func (s *Summarizer) junitPath(flag string) string {
+func (s *Summarizer) junitPath(flag, reportsDir string) string {
 	switch {
 	case flag != "":
 		return flag
 	case s.getenv("CHECK_JUNIT") != "":
 		return s.getenv("CHECK_JUNIT")
+	case s.getenv("GITLAB_CI") == "true" && reportsDir != "":
+		return path.Join(reportsDir, suiteJUnit)
 	case s.getenv("GITLAB_CI") == "true":
 		return defaultJUnit
 	}
 	return ""
+}
+
+// withTails quotes the end of the output of each failed suite. A log that cannot be read leaves the suite level alone.
+func (s *Summarizer) withTails(report checkreport.Report, o SummaryOptions) checkreport.Report {
+	if o.Log == "" {
+		return report
+	}
+	log, err := s.files.Read(o.Log)
+	if err != nil {
+		return report
+	}
+	return report.WithTails(log, cmp.Or(o.Tail, DefaultTail))
+}
+
+// tests reads the JUnit files the suites wrote and attributes them to the tasks of the report. A folder that cannot
+// be listed or a file that cannot be read is a warning, never a failure of the summary.
+func (s *Summarizer) tests(dir string, report checkreport.Report) testreport.Set {
+	if dir == "" {
+		return testreport.Set{}
+	}
+	names, err := s.files.List(dir)
+	var files []testreport.File
+	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("%s: %v", dir, err))
+	}
+	for _, name := range names {
+		data, err := s.files.Read(name)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: %v", path.Base(name), err))
+			continue
+		}
+		files = append(files, testreport.File{Name: name, Data: data})
+	}
+	tasks := make([]string, 0, len(report.Tasks))
+	for _, t := range report.Tasks {
+		tasks = append(tasks, t.Name)
+	}
+	set := testreport.Build(files, tasks)
+	set.Enabled = set.Enabled || len(warnings) > 0
+	set.Warnings = append(warnings, set.Warnings...)
+	return set
 }
 
 // renderers are the outputs this run asks for, the text table first.
@@ -123,7 +184,7 @@ func (s *Summarizer) renderers(o SummaryOptions) []renderer {
 	if path := s.getenv("GITHUB_STEP_SUMMARY"); path != "" {
 		out = append(out, githubStepSummary{s.files, path})
 	}
-	if path := s.junitPath(o.JUnit); path != "" {
+	if path := s.junitPath(o.JUnit, o.ReportsDir); path != "" {
 		out = append(out, gitlabJUnit{s.files, path})
 	}
 	return out
@@ -141,10 +202,12 @@ func (s *Summarizer) Summarize(o SummaryOptions) int {
 		_, _ = fmt.Fprintf(s.errOut, "harness check summary: %s: %v\n", o.Report, err)
 		return 2
 	}
+	report = s.withTails(report, o)
 	suites := strings.Fields(s.getenv("CHECK_TASKS"))
+	tests := s.tests(o.ReportsDir, report)
 	code := 0
 	for _, r := range s.renderers(o) {
-		if err := r.render(report, o.Level, suites); err != nil {
+		if err := r.render(report, o.Level, suites, tests); err != nil {
 			_, _ = fmt.Fprintf(s.errOut, "harness check summary: %s: %v\n", r.target(), err)
 			code = 1
 		}

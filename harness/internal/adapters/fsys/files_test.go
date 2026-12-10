@@ -71,3 +71,22 @@ func TestAppendKeepsWhatIsThereAndCreatesTheFile(t *testing.T) {
 		t.Error("appended under a file")
 	}
 }
+
+func TestListNamesTheXMLFilesOfAFolder(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"b.xml", "a.xml", "notes.txt", "sub/c.xml"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := New().List(dir)
+	if err != nil || len(got) != 2 || got[0] != filepath.Join(dir, "a.xml") || got[1] != filepath.Join(dir, "b.xml") {
+		t.Errorf("got %v, %v", got, err)
+	}
+	if got, err := New().List(filepath.Join(dir, "absent")); err != nil || len(got) != 0 {
+		t.Errorf("absent folder: %v, %v", got, err)
+	}
+}

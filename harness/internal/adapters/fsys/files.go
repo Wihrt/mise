@@ -45,6 +45,11 @@ func (*Files) Append(path, content string) (err error) {
 	return err
 }
 
+// List names the .xml files directly in a folder, sorted; a folder that does not exist has none.
+func (*Files) List(dir string) ([]string, error) {
+	return filepath.Glob(filepath.Join(dir, "*.xml"))
+}
+
 // IsFile reports a regular file.
 func (*Files) IsFile(path string) bool {
 	info, err := os.Stat(path)

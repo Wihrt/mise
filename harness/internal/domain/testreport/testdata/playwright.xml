@@ -1,0 +1,17 @@
+<testsuites id="" name="" tests="2" failures="1" skipped="0" errors="0" time="3.2">
+<testsuite name="login.spec.ts" timestamp="2026-12-10T08:00:00.000Z" hostname="chromium" tests="2" failures="1" skipped="0" time="3.1" errors="0">
+<testcase name="login › accepts a valid password" classname="login.spec.ts" time="1.2">
+</testcase>
+<testcase name="login › shows an error" classname="login.spec.ts" time="1.9">
+<failure message="login.spec.ts:10:5 shows an error" type="FAILURE">
+<![CDATA[  [chromium] › login.spec.ts:10:5 › login › shows an error
+
+    Error: expect(locator).toHaveText(expected)
+
+    Expected: "Wrong password"
+    Received: ""
+]]>
+</failure>
+</testcase>
+</testsuite>
+</testsuites>

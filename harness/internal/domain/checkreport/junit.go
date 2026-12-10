@@ -3,6 +3,7 @@ package checkreport
 import (
 	"encoding/xml"
 	"fmt"
+	"strings"
 )
 
 // junitSuites, junitSuite, junitCase and junitMark are the JUnit XML GitLab reads through artifacts:reports:junit.
@@ -30,6 +31,7 @@ type junitCase struct {
 
 type junitMark struct {
 	Message string `xml:"message,attr"`
+	Body    string `xml:",chardata"`
 }
 
 // seconds is a duration in milliseconds as JUnit writes it; a task that did not run took none.
@@ -50,7 +52,7 @@ func (t Task) toCase() junitCase {
 		if t.ExitCode != nil {
 			msg = fmt.Sprintf("exit %d", *t.ExitCode)
 		}
-		c.Failure = &junitMark{Message: msg}
+		c.Failure = &junitMark{Message: msg, Body: strings.Join(t.Tail, "\n")}
 	case "passed", "cached":
 	default:
 		c.Skipped = &junitMark{Message: t.Status}

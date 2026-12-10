@@ -2,9 +2,11 @@ package acceptance
 
 import (
 	"encoding/xml"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -14,7 +16,7 @@ import (
 // `check` can call `harness check summary`.
 
 // ciVars are the variables a CI sets that the summary reads; a run on a CI runner must not leak them into a fixture.
-var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT="}
+var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR="}
 
 // summaryEnv puts the harness under test first on the PATH of the pass, and clears the CI variables the summary
 // reads (the extra ones come last, so they win).
@@ -333,7 +335,7 @@ func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
 	if !strings.Contains(out, "SUITE") {
 		t.Errorf("the text table is missing under GitLab CI:\n%s", out)
 	}
-	suite := readJUnit(t, filepath.Join(l.dir, ".tdd", "check-junit.xml"))
+	suite := readJUnit(t, filepath.Join(l.dir, ".tdd", "check-report", "check.xml"))
 	if suite.Name != "check full" || len(suite.Cases) != 3 {
 		t.Fatalf("suite %q with %d testcases, want \"check full\" with 3", suite.Name, len(suite.Cases))
 	}
@@ -351,7 +353,7 @@ func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
 func TestRES013_NoJUnitFileOutsideGitLabCIUnlessAskedFor(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
-	def := filepath.Join(l.dir, ".tdd", "check-junit.xml")
+	def := filepath.Join(l.dir, ".tdd", "check-report", "check.xml")
 
 	l.split("HEAD", summaryEnv("GITHUB_ACTIONS=true"), "full")
 	l.split("HEAD", summaryEnv(), "full")
@@ -405,7 +407,254 @@ func TestRES015_AJUnitFileLeftByAPreviousPassDoesNotDirtyTheTree(t *testing.T) {
 			t.Fatalf("pass %d: exit %d\n%s%s", pass, code, out, errOut)
 		}
 	}
-	if !exists(filepath.Join(l.dir, ".tdd", "check-junit.xml")) {
+	if !exists(filepath.Join(l.dir, ".tdd", "check-report", "check.xml")) {
 		t.Error("no JUnit file after the passes")
+	}
+}
+
+const (
+	failingJUnit = `<testsuites><testsuite name="s"><testcase classname="pkg" name="TestOk" time="0.001"/>` +
+		`<testcase classname="pkg" name="TestBad" time="0.012" file="bad_test.go" line="12"><failure message="want 1, got 2">first line` + "\n" + `second line</failure></testcase></testsuite></testsuites>`
+	passingJUnit = `<testsuite name="s"><testcase classname="pkg" name="TestFine" time="0.001"/></testsuite>`
+)
+
+// reportsDir is the report folder of the fixture, away from the repository.
+func (l *levels) reportsDir() string { return filepath.Join(l.parent, "reports") }
+
+func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	logged := filepath.Join(l.parent, "dir.txt")
+	def := filepath.Join(l.dir, ".tdd", "check-report")
+	mkdir(t, def)
+	write(t, filepath.Join(def, "stale.xml"), "<testsuite/>")
+
+	code, out, errOut := l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), "full")
+	if code != 0 {
+		t.Fatalf("check full exit %d\n%s%s", code, out, errOut)
+	}
+	if got := strings.TrimSpace(read(t, logged)); got != def {
+		t.Errorf("the suite saw CHECK_REPORT_DIR=%q, want %q", got, def)
+	}
+	if exists(filepath.Join(def, "stale.xml")) {
+		t.Error("a report of a previous pass was kept")
+	}
+	if out := l.sh("git", "status", "--porcelain"); out != "" {
+		t.Errorf("the report folder dirties the tree:\n%s", out)
+	}
+
+	custom := l.reportsDir()
+	l.split("HEAD", summaryEnv("DIR_LOG_A="+logged, "CHECK_REPORT_DIR="+custom), "full")
+	if got := strings.TrimSpace(read(t, logged)); got != custom || !exists(custom) {
+		t.Errorf("CHECK_REPORT_DIR was not honoured: %q", got)
+	}
+
+	l.reset()
+	_ = os.Remove(logged)
+	l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), "lite")
+	if exists(logged) {
+		t.Error("check lite ran a suite")
+	}
+}
+
+func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	step := filepath.Join(l.parent, "step.md")
+
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_B="+passingJUnit,
+		"GITHUB_ACTIONS=true", "GITHUB_STEP_SUMMARY="+step), "full")
+	if code == 0 {
+		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+	}
+	rows := lines(out)
+	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
+	if at < 0 || at+2 >= len(rows) || !strings.HasPrefix(rows[at+1], "  FAIL pkg › TestBad (12ms)") || strings.TrimSpace(rows[at+2]) != "want 1, got 2" {
+		t.Errorf("the failed test is not under suite-a:\n%s", out)
+	}
+	if !regexp.MustCompile(`(?m)^suite-b\s+passed\s+\S+\s+1 test$`).MatchString(out) || !regexp.MustCompile(`(?m)^suite-a\s+failed\s+\S+\s+exit 1, 2 tests, 1 failed$`).MatchString(out) {
+		t.Errorf("the count notes are missing:\n%s", out)
+	}
+	md := read(t, step)
+	for _, want := range []string{"#### Failed tests of suite-a", "<summary>pkg › TestBad (12ms)</summary>", "second line"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("the step summary lacks %q:\n%s", want, md)
+		}
+	}
+	if !strings.Contains(out, "::error file=bad_test.go,line=12,title=check full::suite-a › pkg › TestBad failed: want 1, got 2\n") {
+		t.Errorf("no annotation for the failed test:\n%s", out)
+	}
+}
+
+func TestRES018_AFailedSuiteWithoutAReportFileSaysSo(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_B="+passingJUnit), "full")
+	rows := lines(out)
+	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
+	if code == 0 || at < 0 || at+1 >= len(rows) || rows[at+1] != "  no test report: see the log" {
+		t.Errorf("exit %d, no 'no test report' line under suite-a:\n%s", code, out)
+	}
+}
+
+func TestRES019_AMalformedReportFileIsOneWarningAndTheOthersStay(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_B=<truncated", "JUNIT_NAME_B=suite-b-broken"), "full")
+	if code == 0 || strings.Count(out, "warning: suite-b-broken.xml: ") != 1 || !strings.Contains(out, "  FAIL pkg › TestBad") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+func TestRES020_NoReportFilesLeavesTheSuiteLevelAlone(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a"), "full")
+	if code == 0 || strings.Contains(out, "no test report") || strings.Contains(out, "tests") || strings.Contains(out, "warning") {
+		t.Errorf("exit %d, test-level output without any report file:\n%s", code, out)
+	}
+}
+
+func TestRES021_AFileIsAttributedByItsNameAndTheOthersAreListedApart(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_NAME_A=suite-a-chromium", "JUNIT_B="+failingJUnit, "JUNIT_NAME_B=elsewhere"), "full")
+	rows := lines(out)
+	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
+	if at < 0 || at+1 >= len(rows) || !strings.HasPrefix(rows[at+1], "  FAIL pkg › TestBad") {
+		t.Errorf("suite-a-chromium.xml is not attributed to suite-a:\n%s", out)
+	}
+	if !regexp.MustCompile(`(?m)^other reports: 2 tests, 1 failed$`).MatchString(out) {
+		t.Errorf("elsewhere.xml is not listed apart:\n%s", out)
+	}
+	if regexp.MustCompile(`(?m)^suite-b\s+passed\s+\S+\s+\d+ test`).MatchString(out) {
+		t.Errorf("elsewhere.xml was counted for suite-b:\n%s", out)
+	}
+}
+
+func TestRES022_TheSuiteJUnitSitsNextToTheSuitesOwnFiles(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	dir := l.reportsDir()
+
+	l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), "full")
+	if !exists(filepath.Join(dir, "suite-a.xml")) || readJUnit(t, filepath.Join(dir, "check.xml")).Name != "check full" {
+		t.Errorf("the folder holds %v", lines(l.sh("ls", dir)))
+	}
+	if exists(filepath.Join(l.dir, ".tdd", "check-junit.xml")) {
+		t.Error("the default path of a folder-less summary was written")
+	}
+}
+
+// bigOut is the output of a suite that cannot write JUnit: forty lines, the last one in colour.
+func bigOut(prefix string) string {
+	var b strings.Builder
+	for i := 1; i <= 39; i++ {
+		fmt.Fprintf(&b, "%s line %d\\n", prefix, i)
+	}
+	return b.String() + `\033[31m` + prefix + ` error TS2322: bad type\033[0m`
+}
+
+func TestRES023_AFailedSuiteWithoutReportShowsTheEndOfItsOwnOutput(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	step := filepath.Join(l.parent, "step.md")
+
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A="+bigOut("alpha"), "ERR_A=alpha-stderr-end", "OUT_B="+bigOut("beta"),
+		"GITHUB_STEP_SUMMARY="+step), "full")
+	if code == 0 {
+		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+	}
+	rows := lines(out)
+	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
+	if at < 0 || at+31 >= len(rows) || rows[at+1] != "  last 30 lines of its output:" {
+		t.Fatalf("no tail under suite-a:\n%s", out)
+	}
+	quoted := rows[at+2 : at+32]
+	if quoted[29] != "    | alpha-stderr-end" || quoted[28] != "    | alpha error TS2322: bad type" || quoted[0] != "    | alpha line 12" {
+		t.Errorf("the quoted lines are not the last 30 of suite-a (stderr last, colours stripped): first %q, last two %q", quoted[0], quoted[28:])
+	}
+	for _, line := range quoted {
+		if strings.Contains(line, "beta") || strings.Contains(line, "\x1b") {
+			t.Errorf("the tail holds another suite's output or an escape: %q", line)
+		}
+	}
+	// The suites' output is still shown live, and the passed suite gets no tail.
+	if !strings.Contains(out, "beta line 1\n") || regexp.MustCompile(`(?m)^suite-b .*\n  last`).MatchString(out) {
+		t.Errorf("live output or passed-suite tail wrong:\n%s", out)
+	}
+	md := read(t, step)
+	if !strings.Contains(md, "<details><summary>Output of suite-a (last 30 lines)</summary>") || !strings.Contains(md, "alpha-stderr-end") || strings.Contains(md, "beta line") {
+		t.Errorf("step summary:\n%s", md)
+	}
+}
+
+func TestRES024_TheTailIsNotShownWhenTheReportNamesTheFailedTests(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+failingJUnit), "full")
+	if !strings.Contains(out, "  FAIL pkg › TestBad") || strings.Contains(out, "of its output") {
+		t.Errorf("tail doubled the test list:\n%s", out)
+	}
+	// A suite that failed with a JUnit file showing no failed test gets the tail.
+	_, out, _ = l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+passingJUnit), "full")
+	if !strings.Contains(out, "  no failed test in the report: see the log\n  last 1 line of its output:\n    | raw-failure-line\n") {
+		t.Errorf("no tail for a failed suite whose report shows no failure:\n%s", out)
+	}
+}
+
+func TestRES025_TheSuiteJUnitCarriesTheTailAndThePassKeepsItsOutputAndStatus(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	dir := l.reportsDir()
+
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=the failing line", "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), "full")
+	if code == 0 {
+		t.Error("the status of the pass was lost")
+	}
+	if xml := read(t, filepath.Join(dir, "check.xml")); !strings.Contains(xml, `<failure message="exit 1">the failing line</failure>`) {
+		t.Errorf("check.xml:\n%s", xml)
+	}
+	if log := read(t, filepath.Join(dir, "check.log")); !strings.Contains(log, "suite-a") || !strings.Contains(log, "the failing line") {
+		t.Errorf("check.log:\n%s", log)
+	}
+	if !strings.Contains(out, "the failing line\n") {
+		t.Errorf("the output of the suite is not shown live:\n%s", out)
+	}
+
+	code, out, _ = l.split("HEAD", summaryEnv(), "full")
+	if code != 0 || strings.Contains(out, "of its output") {
+		t.Errorf("green pass: exit %d\n%s", code, out)
+	}
+}
+
+func TestRES026_TheSummaryAttributesTheLogAndCapsTheTail(t *testing.T) {
+	report := `{"version":1,"status":"failed","duration_ms":1,"tasks":[
+{"name":"quiet","status":"failed","exit_code":1,"duration_ms":1},
+{"name":"loud","status":"failed","exit_code":2,"duration_ms":1}]}`
+	log := "[loud] $ /r/loud\nl1\n\x1b[31ml2\x1b[0m\n[up] $ /r/up\nDEP output\n[loud] $ /r/loud 2\nl3\n" + strings.Repeat("x", 400) + "\nl4\n" +
+		"[quiet] $ /r/quiet\nFinished in 4ms\nERROR 2 task(s) failed:\n[loud] exited with status 2\n"
+	logPath := filepath.Join(t.TempDir(), "check.log")
+	write(t, logPath, log)
+
+	code, out, errOut := summarizeWith(t, report, []string{"--log", logPath, "--tail", "3"})
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if !strings.Contains(out, "  last 3 lines of its output:\n    | l3\n    | "+strings.Repeat("x", 300)+"…\n    | l4\n") {
+		t.Errorf("tail of loud:\n%s", out)
+	}
+	for _, bad := range []string{"DEP output", "exited with status", "\x1b"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("the summary quotes %q:\n%s", bad, out)
+		}
+	}
+	if strings.Count(out, "of its output") != 1 {
+		t.Errorf("the silent suite has a tail:\n%s", out)
 	}
 }

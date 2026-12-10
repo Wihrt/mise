@@ -23,6 +23,10 @@ set -euo pipefail
 # The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
 # are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
 # The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr.
+# CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
+# its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
+# .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
+# and a CI job can upload it); override it with an absolute path.
 # --force on both levels: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
 level="${usage_level:?}"
 plan_only="${usage_plan:-false}"
@@ -30,6 +34,7 @@ export CHECK_LEVEL="$level"
 names=()
 suites=()
 report=""
+log=""
 
 # apply_env exports each NAME=value of CHECK_ENV, over the caller's environment.
 apply_env() {
@@ -91,20 +96,44 @@ plan() {
   fi
 }
 
-# summarize prints the result of each suite of the pass; it never fails, so that the status of the pass is kept.
+# prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left.
+prepare_reports() {
+  local dir="${CHECK_REPORT_DIR:-.tdd/check-report}"
+  case "$dir" in
+  /*) ;;
+  *) dir="$PWD/$dir" ;;
+  esac
+  export CHECK_REPORT_DIR="$dir"
+  mkdir -p -- "$dir"
+  find "$dir" -maxdepth 1 \( -name '*.xml' -o -name check.log \) -delete
+}
+
+# summarize prints the result of each suite of the pass; it never fails, so that the status of the pass is kept. $log, when
+# set, is the output of the pass: the summary quotes the end of a failed suite's own output from it.
 summarize() {
   if ! command -v harness >/dev/null 2>&1; then
     echo "check: no summary of the suites, harness is not on the PATH" >&2
     return 0
   fi
-  harness check summary --report "$report" --level "$level" || true
+  harness check summary --report "$report" --level "$level" --reports "$CHECK_REPORT_DIR" ${log:+--log "$log"} || true
 }
 
 # run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise.
 run_suites() {
   local status=0
   report="$(mktemp)"
-  mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" || status=$?
+  prepare_reports
+  # Off a terminal (a CI job) the output is also kept in the report folder, both streams in the order they were written, for
+  # the summary to quote; on a terminal mise's output is left alone, so that the suites keep their colours and their tty.
+  # mise's default output marks each task with a `[task] $ command` line, which is how the summary attributes the lines.
+  if [ -t 1 ]; then
+    mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" || status=$?
+  else
+    log="$CHECK_REPORT_DIR/check.log"
+    if ! mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" 2>&1 | tee -- "$log"; then
+      status=${PIPESTATUS[0]}
+    fi
+  fi
   summarize
   return "$status"
 }
