@@ -358,3 +358,14 @@ func TestMarkdownCapsTheFailedTestsOfASuite(t *testing.T) {
 		t.Errorf("cap: %d details\n%s", strings.Count(got, "<details>"), got)
 	}
 }
+
+func TestAnnotationsOfExactlyTheCapWarnAboutNothing(t *testing.T) {
+	var cases []testreport.Case
+	for i := range maxAnnotatedTests {
+		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
+	}
+	got := Annotations(mustParse(t, redReport), "full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
+	if len(got) != 1+maxAnnotatedTests || strings.Contains(strings.Join(got, "\n"), "::warning") {
+		t.Errorf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
