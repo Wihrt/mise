@@ -55,3 +55,19 @@ func TestPutCreatesTheFolder(t *testing.T) {
 		t.Error("a folder that cannot be created is an error")
 	}
 }
+
+func TestAppendKeepsWhatIsThereAndCreatesTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "step.md")
+	f := New()
+	for _, part := range []string{"one\n", "two\n"} {
+		if err := f.Append(path, part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := f.Read(path); err != nil || got != "one\ntwo\n" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if err := f.Append(filepath.Join(path, "no", "dir"), "x"); err == nil {
+		t.Error("appended under a file")
+	}
+}

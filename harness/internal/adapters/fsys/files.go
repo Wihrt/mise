@@ -2,6 +2,7 @@
 package fsys
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,6 +32,17 @@ func (*Files) Put(path, content string) error {
 		return err
 	}
 	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: the proof is not secret
+}
+
+// Append adds to the end of a file, creating it: the job summary of a CI is shared by every step.
+func (*Files) Append(path, content string) (err error) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // G302, G304: the path is the CI's own summary file, not secret
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	_, err = f.WriteString(content)
+	return err
 }
 
 // IsFile reports a regular file.

@@ -4,7 +4,7 @@
 #USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
 #USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
 set -euo pipefail
-# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], in running order), each
+# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], the order of the list is not the order of play: mise plays the tasks without `depends` before those with one), each
 # a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
 # `check` depends on setup (hooks and dependencies outside mise, the audit's setup row), so every level starts from an installed
 # environment. This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
@@ -20,12 +20,16 @@ set -euo pipefail
 #   but also runs the tasks, so the plan uses the JSON;
 # - `--affected` does not refuse a dirty tree (uncommitted changes count unless --affected-committed), so `normal` refuses
 #   it itself, and the diff it judges is exactly base..HEAD.
+# The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
+# are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
+# The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr.
 # --force on both levels: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
 level="${usage_level:?}"
 plan_only="${usage_plan:-false}"
 export CHECK_LEVEL="$level"
 names=()
 suites=()
+report=""
 
 # apply_env exports each NAME=value of CHECK_ENV, over the caller's environment.
 apply_env() {
@@ -87,10 +91,30 @@ plan() {
   fi
 }
 
-# down stops what the suites started; it keeps the status of the pass, and fails a pass that would succeed if it fails.
+# summarize prints the result of each suite of the pass; it never fails, so that the status of the pass is kept.
+summarize() {
+  if ! command -v harness >/dev/null 2>&1; then
+    echo "check: no summary of the suites, harness is not on the PATH" >&2
+    return 0
+  fi
+  harness check summary --report "$report" --level "$level" || true
+}
+
+# run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise.
+run_suites() {
+  local status=0
+  report="$(mktemp)"
+  mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" || status=$?
+  summarize
+  return "$status"
+}
+
+# down stops what the suites started and removes the report; it keeps the status of the pass, and fails a pass that would
+# succeed if it fails.
 down() {
   local status=$?
   trap - EXIT
+  [ -z "$report" ] || rm -f -- "$report"
   if [ -n "${CHECK_DOWN:-}" ] && ! mise run --force "$CHECK_DOWN"; then
     [ "$status" -ne 0 ] || status=1
   fi
@@ -105,13 +129,13 @@ normal() {
   prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
   trap down EXIT
   # --affected-head HEAD: see plan.
-  mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" --affected-head HEAD "${suites[@]}"
+  run_suites --affected --affected-base "$CHECK_BASE" --affected-head HEAD
 }
 
 full() {
   mise run lint
   trap down EXIT
-  mise run --jobs 1 --force --continue-on-error "${suites[@]}"
+  run_suites --continue-on-error
 }
 
 apply_env

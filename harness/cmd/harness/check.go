@@ -19,7 +19,8 @@ var checkUsage = strings.Join([]string{
 	"usage:",
 	"  harness check run [--repo DIR] [-- ARGS...]       run `mise run check ARGS` and write .tdd/check-proof.json",
 	"  harness check verify [--repo DIR] [--mutation-base REF]   say whether the proof holds for the current HEAD",
-	"Last output line is PASS or FAIL for verify, PROOF <sha> exit=<n> for run. Exit 0 PASS, 1 FAIL, 2 usage or unreadable proof.",
+	"  harness check summary --report FILE --level LEVEL   print the result of each suite of a pass, from mise's --report-file",
+	"Last output line is PASS or FAIL for verify, PROOF <sha> exit=<n> for run. Exit 0 PASS, 1 FAIL, 2 usage or unreadable proof or report.",
 }, "\n")
 
 // parseCheck reads the command line of `harness check`: the mode, the repository, the mutation base and the
@@ -46,7 +47,37 @@ func parseCheck(args []string) (mode, repo, base string, rest []string, err erro
 	return args[0], repo, base, rest, nil
 }
 
+// parseSummary reads the command line of `harness check summary`: the report and the level are both required.
+func parseSummary(args []string) (report, level string, err error) {
+	fs := flag.NewFlagSet("harness check summary", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&report, "report", "", "report file written by mise run --report-file")
+	fs.StringVar(&level, "level", "", "level of the pass")
+	if err = fs.Parse(args); err != nil {
+		return "", "", err
+	}
+	if fs.NArg() > 0 {
+		return "", "", fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if report == "" || level == "" {
+		return "", "", errors.New("--report and --level are required")
+	}
+	return report, level, nil
+}
+
 func runCheck(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	if len(args) > 0 && args[0] == "summary" {
+		report, level, err := parseSummary(args[1:])
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprintln(stdout, checkUsage)
+			return 0
+		}
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "harness check summary: %v\n", err)
+			return 2
+		}
+		return check.NewSummarizer(fsys.New(), stdout, stderr, getenv).Summarize(check.SummaryOptions{Report: report, Level: level})
+	}
 	mode, repo, base, rest, err := parseCheck(args)
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = fmt.Fprintln(stdout, checkUsage)

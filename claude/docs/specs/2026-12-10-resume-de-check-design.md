@@ -57,7 +57,6 @@ flowchart LR
 classDiagram
   class n1["internal/domain/checkreport.Report"]
   class n2["internal/domain/checkreport.Task"]
-  class n3["internal/domain/checkreport.Line"]
   n1 --> n2
 ```
 
