@@ -87,7 +87,7 @@ func TestRunCleanTreeWritesTheProof(t *testing.T) {
 	g := &fakeGit{head: sha, statuses: []string{"", ""}}
 	tasks := &fakeTasks{code: 3, output: "step\nlast line\n\n"}
 	files, out := &fakeFiles{files: map[string]string{}}, &bytes.Buffer{}
-	code := NewRunner(g, tasks, files, out, env(map[string]string{"MUTATION_BASE": "main"}), clock()).Run(Options{Repo: "r", Args: []string{"-x", "y"}})
+	code := NewRunner(g, tasks, files, out, env(map[string]string{"CHECK_BASE": "main"}), clock()).Run(Options{Repo: "r", Args: []string{"-x", "y"}})
 	if code != 3 {
 		t.Errorf("exit %d, want the exit code of check", code)
 	}

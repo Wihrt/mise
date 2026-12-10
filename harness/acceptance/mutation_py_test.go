@@ -8,7 +8,7 @@ import (
 )
 
 // Slug mutation-py: MUT-003. A throwaway Python repository (package src/demo) is assembled from the template tree of
-// claude/skills/repo-tooling/templates (parts mutation and py), where `mise run mutation:py` is run against MUTATION_BASE.
+// claude/skills/repo-tooling/templates (parts mutation and py), where `mise run mutation:py` is run against CHECK_BASE.
 
 const (
 	pyProject = `[project]
@@ -47,7 +47,7 @@ func pyMise(t *testing.T, dir string) {
 	mergeMise(t, dir, "[tools]\n"+pyTools)
 }
 
-// mutationPy builds a Python repository whose first commit is MUTATION_BASE, applies change in a
+// mutationPy builds a Python repository whose first commit is CHECK_BASE, applies change in a
 // second commit (a value of pyDeleted deletes the file), runs `mise run mutation:py` and returns its
 // exit code and output.
 func mutationPy(t *testing.T, change files) (int, string) {
@@ -74,7 +74,7 @@ func mutationPy(t *testing.T, change files) (int, string) {
 	}
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	return run(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:py")
+	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:py")
 }
 
 func TestMUT003_UncheckedResultFails(t *testing.T) {

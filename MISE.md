@@ -21,11 +21,26 @@ Build the release archives of harness into a folder
 
 ## `check`
 
-- Depends: setup, lint
+Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)
 
-- **Usage:** `check`
 
-setup, lint, test and mutation (CI entrypoint)
+- Depends: setup
+
+- **Usage:** `check [--plan] [level]`
+
+### Arguments
+- **`[level]`**
+
+  **Choices:** `lite`, `normal`, `full`
+
+  **Default:** `normal`
+
+  **Environment Variable:** `CHECK_LEVEL`
+
+### Flags
+- **`--plan`** — say what the level would run, and why, without running it
+
+  **Environment Variable:** `CHECK_PLAN`
 
 ## `docs:mise`
 
@@ -143,7 +158,7 @@ Run every mutation:* task
 
 - **Usage:** `mutation:go`
 
-Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation
+Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation
 
 ## `setup`
 

@@ -7,7 +7,7 @@ func TestOUT016_ATaskThatRunsACommandIsAFileUnderMiseTasks(t *testing.T) {
 		dir := tooledRepo(t, "go")
 		mutate(t, dir, func(dir string) {
 			run1(t, dir, "git", "rm", "-q", "mise-tasks/mutation")
-			editMise(t, dir, "[tasks.check]", "[tasks.mutation]\ndescription = \"Mutation tests\"\nrun = \"true\"\n\n[tasks.check]")
+			editMise(t, dir, "[tasks.test]", "[tasks.mutation]\ndescription = \"Mutation tests\"\nrun = \"true\"\n\n[tasks.test]")
 		})
 
 		code, out := tooling(t, dir)
@@ -57,4 +57,20 @@ func TestOUT016_TheTemplatesFollowTheTaskFileRule(t *testing.T) {
 			t.Errorf("the row %q is not OK:\n%s", row, out)
 		}
 	}
+}
+
+func TestCheckTasksOfALocalConfigurationDoNotCount(t *testing.T) {
+	dir := tooledRepo(t, "go")
+	mutate(t, dir, func(dir string) {
+		edit(t, dir, "mise.toml", "[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n", "")
+	})
+	// A local file is never committed: CI would not see this CHECK_TASKS.
+	write(t, dir+"/mise.local.toml", "[env]\nCHECK_TASKS = \"test:unit test:acceptance mutation\"\n")
+
+	code, out := tooling(t, dir)
+
+	if !hasLine(out, "MISSING check tasks", "CHECK_TASKS is empty") {
+		t.Errorf("no MISSING check tasks line says CHECK_TASKS is empty:\n%s", out)
+	}
+	ends(t, code, out, 1, "FAIL")
 }

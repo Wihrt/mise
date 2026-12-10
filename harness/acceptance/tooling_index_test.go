@@ -14,7 +14,7 @@ func TestHFP003_UntrackedFilesOfTheWorktreeDoNotBlockACommit(t *testing.T) {
 
 func TestHFP004_AnUntooledIndexIsStillRefused(t *testing.T) {
 	dir := tooledRepo(t, "go")
-	edit(t, dir, "mise.toml", "[tasks.check]", "[tasks.api]\ndescription = \"API tests\"\nrun = \"true\"\n\n[tasks.check]")
+	edit(t, dir, "mise.toml", "[tasks.test]", "[tasks.api]\ndescription = \"API tests\"\nrun = \"true\"\n\n[tasks.test]")
 	regenDocs(t, dir)
 	run1(t, dir, "git", "add", "mise.toml", "MISE.md")
 

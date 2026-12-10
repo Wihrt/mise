@@ -75,9 +75,9 @@ func TestCHK004_DirtyTreeGivesNoProofAndInvalidatesOne(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
-func TestCHK005_ProofOfAnotherMutationBaseIsRefused(t *testing.T) {
+func TestCHK005_ProofOfAnotherBaseIsRefused(t *testing.T) {
 	r, _ := checkRepo(t, "exit 0")
-	if code, out := checkCmd(t, r, []string{"MUTATION_BASE=a"}, "run"); code != 0 {
+	if code, out := checkCmd(t, r, []string{"CHECK_BASE=a"}, "run"); code != 0 {
 		t.Fatalf("run: exit %d\n%s", code, out)
 	}
 	code, out := checkCmd(t, r, nil, "verify", "--mutation-base", "b")

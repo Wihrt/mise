@@ -1,5 +1,7 @@
 # Template: merge into the repo's mise.toml, never replace it. Keep every existing
 # tool and task; pin versions exactly (check with `mise ls-remote <tool>`).
+min_version = "2026.11.10"  # mise run --affected, which the levels of the check task rely on
+
 [tools]
 cocogitto = "7.0.0"
 editorconfig-checker = "4.0.2"
@@ -18,7 +20,8 @@ typos = "1.52.2"
 zizmor = "1.33.1"
 
 [env]
-MUTATION_BASE = "{{ get_env(name='MUTATION_BASE', default='origin/main') }}"
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"
+CHECK_TASKS = "test:dotfiles test:hooks test:go mutation:go"
 MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"
 
 # The tasks that run a command are files under mise-tasks/ (one file per task, its script in it);
@@ -29,11 +32,6 @@ MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"
 [tasks.test]
 description = "Run every test:* task"
 depends = ["test:*"]
-
-[tasks.check]
-description = "setup, lint, test and mutation (CI entrypoint)"
-depends = ["setup", "lint"]
-run = [{ tasks = ["test", "mutation"] }]
 
 [tasks.mutation]
 description = "Run every mutation:* task"

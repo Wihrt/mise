@@ -27,6 +27,7 @@ type Task struct {
 	Source      string   // the file that defines the task, relative to the folder; "" when it lies outside
 	Body        string   // the content of the task file, read for the rows that look at what a task runs
 	Params      []Param
+	Sources     []string // the files whose change makes the task run again, as mise resolves them; empty when it declares none
 }
 
 // Tool is a tool of [tools] with the version the configuration asks for and the one it resolved to.
@@ -43,6 +44,10 @@ type MiseConfig struct {
 	Tools []Tool
 	Tasks map[string]Task
 	Docs  string // the task documentation mise generates
+	// CheckTasks are the tasks the levels of `check` run, read from CHECK_TASKS.
+	CheckTasks []string
+	// CheckTasksSource is the configuration file that sets CHECK_TASKS, relative to the folder; "" when it lies outside.
+	CheckTasksSource string
 }
 
 // Hook is a prek hook: the repository it comes from ("builtin", "meta", "local" or a URL) with the revision it
@@ -67,6 +72,12 @@ var gitStages = []string{
 // A hook that is manual only (or has only unknown stages) does not reach what it runs.
 func (h Hook) Runs() bool {
 	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return slices.Contains(gitStages, st) })
+}
+
+// Lints reports a hook that `mise run lint` and `check lite` run: one of the pre-commit stage, the default stage
+// included. A pre-push hook does not count as coverage, because neither `check full` nor CI runs it.
+func (h Hook) Lints() bool {
+	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return st == "pre-commit" || st == "commit" })
 }
 
 const miseRunPrefix = "mise run "
@@ -232,6 +243,59 @@ func TaskArgs(tasks map[string]Task) Line {
 	return verdict("arguments", problems)
 }
 
+// Check: the check task takes the level as an argument and the plan as a flag, each bound to
+// the variable the levels read, so that `mise run check normal --plan` and CHECK_LEVEL agree.
+func Check(tasks map[string]Task) Line {
+	var problems []string
+	if !bound(tasks["check"], "arg", "CHECK_LEVEL") {
+		problems = append(problems, "no argument with env CHECK_LEVEL")
+	}
+	if !bound(tasks["check"], "flag", "CHECK_PLAN") {
+		problems = append(problems, "no flag with env CHECK_PLAN")
+	}
+	return verdict("check", problems)
+}
+
+func bound(t Task, kind, env string) bool {
+	return slices.ContainsFunc(t.Params, func(p Param) bool { return p.Kind == kind && p.Env == env })
+}
+
+// CheckTasks: CHECK_TASKS names suites the diff can choose between, so each one exists, declares the
+// sources that make it run, and does the work itself: a task that only composes others would hide
+// which of them the diff touches.
+func CheckTasks(names []string, tasks map[string]Task) Line {
+	if len(names) == 0 {
+		return verdict("check tasks", []string{"CHECK_TASKS is empty"})
+	}
+	var problems []string
+	for _, name := range names {
+		if problem := suiteProblem(name, tasks); problem != "" {
+			problems = append(problems, problem)
+		}
+	}
+	return verdict("check tasks", problems)
+}
+
+// suiteProblem is what is wrong with a task of CHECK_TASKS, "" when nothing is.
+func suiteProblem(name string, tasks map[string]Task) string {
+	t, ok := tasks[name]
+	if !ok {
+		return name + " does not exist"
+	}
+	if len(t.Sources) == 0 {
+		return name + " declares no sources"
+	}
+	if composes(t) {
+		return name + " composes other tasks: name the tasks it runs"
+	}
+	return ""
+}
+
+// composes tells whether a task only runs other tasks. A task file runs its own script, whatever it depends on.
+func composes(t Task) bool {
+	return !t.Commands && t.File == "" && (len(t.Runs) > 0 || len(t.Depends) > 0)
+}
+
 // ADR: .adr-dir names a directory that tracks at least one decision record (NNNN-*.md).
 func ADR(adrDir string, present bool, untracked, tracked []string) Line {
 	if !present {
@@ -392,6 +456,10 @@ func Socle(d Declaration, in SocleFacts) []Line {
 	if shell, required := Shell(in.Mise.Tools, in.Mise.Tasks, in.Hooks, in.Tracked, in.PrekPresent); required {
 		lines = append(lines, shell)
 	}
+	// The levels are not wired for a monorepo yet: its `check` keeps the shape it had before them.
+	if d.Layout != "monorepo" {
+		lines = append(lines, Check(in.Mise.Tasks), CheckTasks(in.Mise.CheckTasks, in.Mise.Tasks))
+	}
 	return append(lines,
 		ADR(in.ADRDir, in.ADRDirPresent, un([]string{".adr-dir"}), in.Tracked),
 		DocsReadme(in.DocsReadme, un([]string{"docs/README.md"})),
@@ -412,16 +480,21 @@ func OwnSources(cfg MiseConfig, tracked []string) (MiseConfig, []string) {
 			return true // outside the folder: an include, judged by mise
 		}
 		if strings.Contains(path.Base(source), ".local.") {
-			dropped[source] = source + " is a local configuration: its tools and tasks do not count"
+			dropped[source] = source + " is a local configuration: its tools, tasks and CHECK_TASKS do not count"
 			return false
 		}
 		if !slices.Contains(tracked, source) {
-			dropped[source] = source + " is not tracked by git: its tools and tasks do not count"
+			dropped[source] = source + " is not tracked by git: its tools, tasks and CHECK_TASKS do not count"
 			return false
 		}
 		return true
 	}
 	own := MiseConfig{Docs: cfg.Docs, Tasks: map[string]Task{}}
+	// Unlike a tool, CHECK_TASKS set outside the folder (a global or parent configuration) is not the repository's:
+	// CI would not see it.
+	if cfg.CheckTasksSource != "" && counts(cfg.CheckTasksSource) {
+		own.CheckTasks, own.CheckTasksSource = cfg.CheckTasks, cfg.CheckTasksSource
+	}
 	for _, t := range cfg.Tools {
 		if counts(t.Source) {
 			own.Tools = append(own.Tools, t)
@@ -510,17 +583,26 @@ type SocleFacts struct {
 	Untracked       []string // files the rows look for that are on the disk but not tracked by git
 }
 
-// Reached are the tasks that run when `entry` runs, or when a local hook runs:
+// Covered are the tasks that run when an entry (the suites of CHECK_TASKS) or a local hook of the pre-commit stage does:
 // through depends, depends_post and the task entries of run, transitively.
 // A task a script calls is not among them.
-func Reached(entry string, tasks map[string]Task, hooks []Hook) map[string]bool {
-	queue := []string{entry}
+func Covered(entries []string, tasks map[string]Task, hooks []Hook) map[string]bool {
+	queue := slices.Clone(entries)
 	for _, h := range hooks {
-		if task, ok := HookTask(h); ok && h.Runs() {
+		if task, ok := HookTask(h); ok && h.Lints() {
 			queue = append(queue, task)
 		}
 	}
 	return reachFrom(queue, tasks)
+}
+
+// Entries are the tasks whose run covers the needs of a folder: the suites of CHECK_TASKS, or for a monorepo (its root and
+// its services, which the levels do not serve yet) the `check` task, which composes what a pass runs.
+func Entries(d Declaration, service bool, checkTasks []string) []string {
+	if service || d.Layout == "monorepo" {
+		return []string{"check"}
+	}
+	return checkTasks
 }
 
 // reachFrom are the tasks that run when the queued ones do, transitively.

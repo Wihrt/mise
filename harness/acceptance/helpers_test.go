@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -357,7 +358,7 @@ func miseTask(name, description, body string) string {
 // socle table and every need its profile requires, everything committed:
 //   - "go": tools = ["go"], needs unit, architecture, acceptance, mutation.
 //     The architecture need is served by a task that only a prek local hook runs;
-//     the others are reached from `check`; one task takes an argument.
+//     the others are suites of CHECK_TASKS; one task takes an argument.
 //   - "chart": tools = ["helm"], needs unit, architecture, sast and mutation.
 //   - "none": no code, no package, socle only.
 //
@@ -397,7 +398,7 @@ const helmSetup = "#!/usr/bin/env bash\n#MISE description=\"Install the environm
 	"helm plugin list | grep -q helm-unittest || helm plugin install https://github.com/helm-unittest/helm-unittest\n"
 
 // ciWorkflow is a GitHub workflow with one step that runs the gate of a feature.
-const ciWorkflow = "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run check\n"
+const ciWorkflow = "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run check full\n"
 
 // shellTask is the task file that runs shellcheck and shfmt on the task files.
 const shellTask = "#!/usr/bin/env bash\n#MISE description=\"Lint the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\nshfmt -d mise-tasks\n"
@@ -409,6 +410,12 @@ func tooledFiles(t *testing.T, profile string) files {
 	f := files{}
 	var tasks string
 	setup := fileTask("Install the environment", "")
+	// A suite declares the sources that make the levels of `check` run it.
+	suite := func(description, usage string) string {
+		return fileTask(description, "#MISE sources=[\"**/*\"]\n"+usage)
+	}
+	var checkTasks string
+	f["mise-tasks/check"] = fileTask("The levels of check", "#MISE depends=[\"setup\"]\n#USAGE arg \"[level]\" env=\"CHECK_LEVEL\"\n#USAGE flag \"--plan\" env=\"CHECK_PLAN\"\n")
 	lint := fileTask("Run the prek hooks", "")
 	switch profile {
 	case "go":
@@ -416,11 +423,11 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
 		f["mise-tasks/lint/go"] = fileTask("Layer rules of the Go code", "")
-		f["mise-tasks/test/unit"] = fileTask("Unit tests", "")
-		f["mise-tasks/test/acceptance"] = fileTask("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
-		f["mise-tasks/mutation"] = fileTask("Mutation tests", "")
-		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`) +
-			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
+		f["mise-tasks/test/unit"] = suite("Unit tests", "")
+		f["mise-tasks/test/acceptance"] = suite("Acceptance tests", "#USAGE arg \"[environment]\" env=\"TEST_ENV\"\n#USAGE flag \"--region <region>\" env=\"TEST_REGION\"\n")
+		f["mise-tasks/mutation"] = suite("Mutation tests", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }]`)
+		checkTasks = "test:unit test:acceptance mutation"
 		stack = "[project]\ntools = [\"go\"]\nlayout = \"single\"\n\n" +
 			"[tests.go.unit]\ntask = \"test:unit\"\n\n[tests.go.architecture]\ntask = \"lint:go\"\n\n" +
 			"[tests.go.acceptance]\ntask = \"test:acceptance\"\n\n[tests.go.mutation]\ntask = \"mutation\"\n"
@@ -430,12 +437,12 @@ func tooledFiles(t *testing.T, profile string) files {
 		f["chart/Chart.yaml"] = "apiVersion: v2\nname: x\nversion: 0.1.0\n"
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
-		f["mise-tasks/test/unit"] = fileTask("Chart unit tests", "")
-		f["mise-tasks/mutation"] = fileTask("Chart mutation tests", "")
-		f["mise-tasks/test/architecture"] = fileTask("Chart architecture checks", "")
-		f["mise-tasks/test/sast"] = fileTask("Chart static security analysis", "")
-		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }, { task = "test:architecture" }, { task = "test:sast" }]`) +
-			miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { task = \"mutation\" },\n]")
+		f["mise-tasks/test/unit"] = suite("Chart unit tests", "")
+		f["mise-tasks/mutation"] = suite("Chart mutation tests", "")
+		f["mise-tasks/test/architecture"] = suite("Chart architecture checks", "")
+		f["mise-tasks/test/sast"] = suite("Chart static security analysis", "")
+		tasks = miseTask("test", "Run the tests", `run = [{ task = "test:unit" }, { task = "test:architecture" }, { task = "test:sast" }]`)
+		checkTasks = "test:unit test:architecture test:sast mutation"
 		stack = "[project]\ntools = [\"helm\"]\nlayout = \"single\"\n\n" +
 			"[tests.helm.unit]\ntask = \"test:unit\"\n\n[tests.helm.architecture]\ntask = \"test:architecture\"\n\n" +
 			"[tests.helm.sast]\ntask = \"test:sast\"\n\n[tests.helm.mutation]\ntask = \"mutation\"\n"
@@ -445,8 +452,8 @@ func tooledFiles(t *testing.T, profile string) files {
 	case "none":
 		f["mise-tasks/setup"] = setup
 		f["mise-tasks/lint/_default"] = lint
-		f["mise-tasks/test"] = fileTask("Run the tests", "")
-		tasks = miseTask("check", "The gate of a feature", checkSetup+`run = [{ tasks = ["lint", "test"] }]`)
+		f["mise-tasks/test"] = suite("Run the tests", "")
+		checkTasks = "test"
 		stack = "[project]\ntools = []\nlayout = \"single\"\n"
 		hook = "lint"
 	default:
@@ -454,7 +461,7 @@ func tooledFiles(t *testing.T, profile string) files {
 	}
 	f["mise-tasks/lint/shell"] = shellTask
 	f[".github/workflows/ci.yml"] = ciWorkflow
-	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n" + tools + "\n" + tasks
+	mise := "[tools]\njq = \"1.8.2\"\nprek = \"0.5.10\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n" + tools + "\n[env]\nCHECK_TASKS = " + strconv.Quote(checkTasks) + "\n\n" + tasks
 	hooks := "repos:\n" +
 		"  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n" +
 		"  - repo: https://github.com/renovatebot/pre-commit-hooks\n    rev: 45.5.0\n    hooks:\n      - id: renovate-config-validator\n" +
@@ -475,10 +482,11 @@ func tooledFiles(t *testing.T, profile string) files {
 	})
 }
 
-// monorepoTooled builds a throwaway git repository holding a monorepo of the services: a root of the "none"
-// profile that declares them in config_roots, and each service a tooled "go" repository of its own, in its folder.
-// A service listed in without loses the stack.toml entry of that need (for instance "mutation").
-// It returns the repository directory.
+// monorepoTooled builds a throwaway git repository holding a monorepo of the services in the shape of the templates:
+// a root made of templates/monorepo.toml (its own `test`, `mutation` and `check`, no CHECK_TASKS) that declares them
+// in config_roots, and each service a tooled "go" repository of its own, in its folder, whose `check` composes
+// lint, test and mutation as it did before the levels. A service listed in without loses the stack.toml entry of
+// that need (for instance "mutation"). It returns the repository directory.
 func monorepoTooled(t *testing.T, services []string, without map[string]string) string {
 	t.Helper()
 	f := tooledFiles(t, "none")
@@ -486,11 +494,19 @@ func monorepoTooled(t *testing.T, services []string, without map[string]string) 
 	for i, s := range services {
 		roots[i] = strconv.Quote(s)
 	}
-	f["mise.toml"] = "monorepo_root = true\n\n[monorepo]\nconfig_roots = [" + strings.Join(roots, ", ") + "]\n\n" + f["mise.toml"]
+	root := strings.Replace(monoTemplate(t, "monorepo.toml"), `["<service>"]`, "["+strings.Join(roots, ", ")+"]", 1)
+	f["mise.toml"] = strings.Replace(root, "[tools]\njq = \"1.8.2\"\nprek = \"0.6.1\"\n", "[tools]\njq = \"1.8.2\"\nprek = \"0.6.1\"\nshellcheck = \"0.11.0\"\nshfmt = \"3.14.1\"\n", 1)
+	delete(f, "mise-tasks/check") // the root `check` and `test` are the tasks of monorepo.toml
+	delete(f, "mise-tasks/test")
 	f["stack.toml"] = strings.Replace(f["stack.toml"], `layout = "single"`, `layout = "monorepo"`, 1)
 	for _, s := range services {
 		for name, content := range tooledFiles(t, "go") {
-			if name == "stack.toml" && without[s] != "" {
+			switch {
+			case name == "mise-tasks/check":
+				continue
+			case name == "mise.toml":
+				content = serviceMise(content)
+			case name == "stack.toml" && without[s] != "":
 				content = strings.Replace(content, "[tests.go."+without[s]+"]\ntask = \""+without[s]+"\"\n", "", 1)
 			}
 			f[s+"/"+name] = content
@@ -507,6 +523,13 @@ func monorepoTooled(t *testing.T, services []string, without map[string]string) 
 	regenDocs(t, r.dir)
 	r.commit(files{}, "tooled monorepo")
 	return r.dir
+}
+
+// serviceMise gives the mise.toml of a tooled repository the shape a monorepo service has: no CHECK_TASKS, and a
+// `check` that composes lint, test and mutation.
+func serviceMise(mise string) string {
+	mise = regexp.MustCompile(`(?m)^\[env\]\nCHECK_TASKS = .*\n\n`).ReplaceAllString(mise, "")
+	return mise + miseTask("check", "The gate of a feature", checkSetup+"run = [\n  { tasks = [\"lint\", \"test\"] },\n  { tasks = [\"mutation\", \"test:acceptance\"] },\n]")
 }
 
 // regenDocs writes MISE.md, the task documentation mise generates for the repository.
@@ -537,6 +560,17 @@ func edit(t *testing.T, dir, name, old, repl string) {
 		t.Fatalf("%s lacks %q", name, old)
 	}
 	write(t, path, strings.Replace(s, old, repl, 1))
+}
+
+// hollowRoot gives a folder whose task files were removed the tasks the socle asks for as hollow tasks of its
+// mise.toml (a description and no command): check keeps its argument and flag, test its sources.
+func hollowRoot(t *testing.T, dir string) {
+	t.Helper()
+	tasks := miseTask("setup", "Hollow setup", "") + miseTask("lint", "Hollow lint", "") +
+		miseTask("test", "Hollow test", `sources = ["**/*"]`) +
+		miseTask("check", "Hollow check", checkSetup+"usage = '''\narg \"[level]\" env=\"CHECK_LEVEL\"\nflag \"--plan\" env=\"CHECK_PLAN\"\n'''")
+	write(t, filepath.Join(dir, "mise.toml"), read(t, filepath.Join(dir, "mise.toml"))+"\n"+tasks)
+	regenDocs(t, dir)
 }
 
 // editMise edits mise.toml and regenerates MISE.md, so that the documentation stays up to date.

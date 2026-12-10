@@ -41,10 +41,10 @@ func scriptMise(t *testing.T, body string) {
 }
 
 func TestStreamCopiesTheOutputAndReturnsTheExitCode(t *testing.T) {
-	scriptMise(t, `echo "args: $*"; echo "base=$MUTATION_BASE" >&2; pwd; exit 3`)
+	scriptMise(t, `echo "args: $*"; echo "base=$CHECK_BASE" >&2; pwd; exit 3`)
 	dir := t.TempDir()
 	var out bytes.Buffer
-	code := (&Runner{environ: []string{"MUTATION_BASE=main"}}).Stream(dir, "check", []string{"-v"}, &out)
+	code := (&Runner{environ: []string{"CHECK_BASE=main"}}).Stream(dir, "check", []string{"-v"}, &out)
 	real, _ := filepath.EvalSymlinks(dir)
 	want := "args: run check -v\nbase=main\n" + real + "\n"
 	if code != 3 || out.String() != want {

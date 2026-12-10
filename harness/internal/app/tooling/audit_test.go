@@ -73,12 +73,16 @@ func (f fakePrek) Read(_ string, files []string) ([]tooling.Hook, error) {
 // conforming is a Go repository that holds the whole socle and wires every need.
 const goTools = "[tools]\ngo = \"1.25\"\ngotestsum = \"1\"\n\"aqua:golangci/golangci-lint\" = \"2\"\n\"github:go-gremlins/gremlins\" = \"0.5.0\"\n"
 
-var checkTask = tooling.Task{Name: "check", Description: "d", Depends: []string{"setup"}, Runs: []string{"test", "mutation"}}
-
 func conforming() (fakeTree, fakeMise, fakePrek) {
-	described := func(name string, runs ...string) tooling.Task {
-		return tooling.Task{Name: name, Description: "d", Runs: runs}
+	described := func(name string) tooling.Task { return tooling.Task{Name: name, Description: "d"} }
+	suite := func(name string) tooling.Task {
+		return tooling.Task{Name: name, Description: "d", Sources: []string{"src/**"}}
 	}
+	check := described("check")
+	check.Params = []tooling.Param{{Kind: "arg", Name: "level", Env: "CHECK_LEVEL"}, {Kind: "flag", Name: "plan", Env: "CHECK_PLAN"}}
+	// A monorepo folder keeps the check of before the levels, which reaches its suites; every check runs setup first.
+	check.Runs = []string{"t", "mutation"}
+	check.Depends = []string{"setup"}
 	tree := fakeTree{
 		tracked: []string{"stack.toml", "go.mod", "internal/a.go", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json", ".github/workflows/ci.yml"},
 		exists:  map[string]bool{"stack.toml": true, "go.mod": true, "mise.toml": true, "docs/README.md": true},
@@ -88,10 +92,11 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 		Tools: []tooling.Tool{{Name: "prek", Requested: "0.5.10", Resolved: "0.5.10", Installed: true}},
 		Tasks: map[string]tooling.Task{
 			"setup": described("setup"), "lint": described("lint"), "test": described("test"),
-			"check": checkTask, "mutation": described("mutation"),
-			"lint:go": described("lint:go"), "t": described("t"),
+			"check": check, "mutation": suite("mutation"),
+			"lint:go": described("lint:go"), "t": suite("t"),
 		},
-		Docs: "doc",
+		Docs:       "doc",
+		CheckTasks: []string{"t", "mutation"}, CheckTasksSource: "mise.toml",
 	}
 	hooks := []tooling.Hook{
 		{Repo: "https://x/renovate", ID: "renovate-config-validator", Rev: "v1.0.0"},
@@ -101,7 +106,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 	return tree, fakeMise{cfg: cfg}, fakePrek{hooks: hooks, found: true}
 }
 
-const socleOK = "OK mise.toml\nOK tools\nOK tasks\nOK arguments\nOK task files\nOK adr\nOK docs/README.md\nOK prek\nOK hooks\nOK renovate\nOK legacy\n"
+const socleOK = "OK mise.toml\nOK tools\nOK tasks\nOK arguments\nOK task files\nOK check\nOK check tasks\nOK adr\nOK docs/README.md\nOK prek\nOK hooks\nOK renovate\nOK legacy\n"
 
 func (f fakeTree) Tracked(string) ([]string, error) { return f.tracked, f.trackErr }
 func (f fakeTree) Exists(_, rel string) bool        { return f.exists[rel] }
@@ -167,7 +172,7 @@ func TestRun(t *testing.T) {
 			"OK stack.toml\nOK declaration\n" + socleOK + "OK go/unit\nACCEPTED go/architecture: why\nOK go/acceptance\nOK go/mutation\nOK ci\nOK dependencies\nOK setup\nPASS\n"},
 		{"bare repository", fakeDecls{found: true, d: tooling.Declaration{Layout: "single"}}, bare, 1,
 			"OK stack.toml\nOK declaration\nMISSING mise.toml: none of mise.toml, .config/mise.toml, .mise.toml\nOK tools\n" +
-				"MISSING tasks: MISE.md is absent: mise generate task-docs\nOK arguments\nOK task files\nMISSING adr: .adr-dir is absent\n" +
+				"MISSING tasks: MISE.md is absent: mise generate task-docs\nOK arguments\nOK task files\nMISSING check: no argument with env CHECK_LEVEL; no flag with env CHECK_PLAN\nMISSING check tasks: CHECK_TASKS is empty\nMISSING adr: .adr-dir is absent\n" +
 				"MISSING docs/README.md: absent\nMISSING prek: no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml; prek is not in [tools]\n" +
 				"OK hooks\nMISSING renovate: no Renovate configuration file (renovate.json, .github/renovate.json, ...)\nOK legacy\nMISSING ci: no CI step runs mise run check\nOK dependencies\nMISSING setup: no task setup\nFAIL\n"},
 		{"a need names a task nothing reaches", fakeDecls{found: true, d: goDecl(map[string]map[tooling.Need]tooling.Entry{"go": {
@@ -175,10 +180,11 @@ func TestRun(t *testing.T) {
 			with(func(w *world) {
 				w.mise.cfg.Tasks["orphan"] = tooling.Task{Name: "orphan", Description: "d"}
 				w.prek.hooks = w.prek.hooks[:1]
+				w.mise.cfg.CheckTasks = []string{"mutation"}
 			}), 1,
 			"OK stack.toml\nOK declaration\n" + socleOK +
-				"MISSING go/unit: task t is not reached by check or a hook\nMISSING go/architecture: task lint:go is not reached by check or a hook\n" +
-				"MISSING go/acceptance: task lint is not reached by check or a hook\nMISSING go/mutation: task orphan is not reached by check or a hook\nOK ci\nOK dependencies\nOK setup\nFAIL\n"},
+				"MISSING go/unit: task t is not in CHECK_TASKS or run by a hook\nMISSING go/architecture: task lint:go is not in CHECK_TASKS or run by a hook\n" +
+				"MISSING go/acceptance: task lint is not in CHECK_TASKS or run by a hook\nMISSING go/mutation: task orphan is not in CHECK_TASKS or run by a hook\nOK ci\nOK dependencies\nOK setup\nFAIL\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -462,7 +468,7 @@ func TestOnlyTrackedSourcesOfMiseCount(t *testing.T) {
 	New(fakeDecls{found: true, d: goDecl(allTests)}, tree, mise, prek, fakeManifests{}, &out).Run("r")
 	got := out.String()
 	for _, w := range []string{
-		"MISSING mise.toml: mise-tasks/lint/go is not tracked by git: its tools and tasks do not count; mise.local.toml is a local configuration: its tools and tasks do not count",
+		"MISSING mise.toml: mise-tasks/lint/go is not tracked by git: its tools, tasks and CHECK_TASKS do not count; mise.local.toml is a local configuration: its tools, tasks and CHECK_TASKS do not count",
 		"MISSING prek: prek is not in [tools]",
 		"MISSING go/architecture: task lint:go does not exist",
 	} {

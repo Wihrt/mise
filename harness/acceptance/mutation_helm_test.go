@@ -4,7 +4,7 @@ import "testing"
 
 // Slug mutation-helm: MUT-004. A throwaway repository holding the chart charts/demo is assembled from the template
 // tree of claude/skills/repo-tooling/templates (parts mutation and helm), where `mise run mutation:helm:demo` is run
-// against MUTATION_BASE.
+// against CHECK_BASE.
 
 const (
 	helmChart   = "apiVersion: v2\nname: demo\nversion: 0.1.0\n"
@@ -27,7 +27,7 @@ func helmMise(t *testing.T, dir string) {
 	fillPlaceholders(t, dir, "<chart>", "demo")
 }
 
-// mutationHelm builds a repository whose first commit (MUTATION_BASE) holds the chart, applies change
+// mutationHelm builds a repository whose first commit (CHECK_BASE) holds the chart, applies change
 // in a second commit, runs `mise run mutation:helm:demo` and returns its exit code and output.
 func mutationHelm(t *testing.T, change files) (int, string) {
 	t.Helper()
@@ -46,7 +46,7 @@ func mutationHelm(t *testing.T, change files) (int, string) {
 	}
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	return run(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:helm:demo")
+	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:helm:demo")
 }
 
 func TestMUT004_UncheckedFieldFails(t *testing.T) {

@@ -45,7 +45,7 @@ func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 	unleashOf := func(env ...string) string {
 		t.Helper()
 		_ = os.Remove(argsFile)
-		_, out, errOut := runBoth(t, r.dir, env, "mise", "run", "mutation:go")
+		_, out, errOut := runBoth(t, r.dir, env, "mise", "run", "--force", "mutation:go")
 		t.Logf("stderr:\n%s", errOut)
 		got, err := os.ReadFile(argsFile) //nolint:gosec // G304: fixture
 		if err != nil {
@@ -67,7 +67,7 @@ func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 		return unleash
 	}
 
-	diff := unleashOf("MUTATION_BASE=" + base)
+	diff := unleashOf("CHECK_BASE=" + base)
 	if strings.Contains(diff, "--cross-package") {
 		t.Errorf("diff run: gremlins unleash arguments %q contain --cross-package", diff)
 	}
@@ -75,7 +75,7 @@ func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 		t.Errorf("diff run: gremlins unleash arguments %q contain --test-selection", diff)
 	}
 
-	full := unleashOf("MUTATION_BASE="+base, "MUTATION_FULL=1")
+	full := unleashOf("CHECK_BASE="+base, "MUTATION_FULL=1")
 	if !strings.Contains(full, "--cross-package") {
 		t.Errorf("full run: gremlins unleash arguments %q lack --cross-package", full)
 	}

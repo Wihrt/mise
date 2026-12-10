@@ -103,7 +103,7 @@ func (r *Runner) Run(o Options) int {
 	p := proof.Proof{
 		SHA: sha, CleanBefore: true, CleanAfter: after == 0, ExitCode: code,
 		StartedAt: started, FinishedAt: finished, LastLine: lastLine(log.String()),
-		MutationBase: r.getenv("MUTATION_BASE"),
+		MutationBase: r.getenv("CHECK_BASE"),
 	}
 	if err := r.files.Put(filepath.Join(o.Repo, logFile), log.String()); err != nil {
 		_, _ = fmt.Fprintf(r.out, "ERROR: %v\nFAIL\n", err)

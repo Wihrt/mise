@@ -62,13 +62,14 @@ func provided(r catalog.Requirement, mise []Tool, pkgs, scripts, tracked []strin
 // SetupScripts are the bodies of the task setup and of the tasks it runs.
 func SetupScripts(tasks map[string]Task) []string {
 	var bodies []string
-	for name := range Reached("setup", tasks, nil) {
+	for name := range reachFrom([]string{"setup"}, tasks) {
 		bodies = append(bodies, tasks[name].Body)
 	}
 	return bodies
 }
 
-// SetupReached is MISSING when there is no task setup or when `check` does not reach it.
+// SetupReached is MISSING when there is no task setup or when `check` does not reach it: reached are the tasks the
+// `check` task runs (through its depends and its run), not the suites of CHECK_TASKS.
 func SetupReached(tasks map[string]Task, reached map[string]bool) Line {
 	if _, ok := tasks["setup"]; !ok {
 		return Line{Kind: Missing, Requirement: "setup", Detail: "no task setup"}

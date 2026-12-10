@@ -49,7 +49,7 @@ func TestPMU005_TemplatePassesTheGateAndSetsTheTimeout(t *testing.T) {
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
 
-	code, out, errOut := runBoth(t, r.dir, []string{"MUTATION_BASE=" + base, "MUTATION_TIMEOUT_COEFFICIENT=7"}, "mise", "run", "mutation:go")
+	code, out, errOut := runBoth(t, r.dir, []string{"CHECK_BASE=" + base, "MUTATION_TIMEOUT_COEFFICIENT=7"}, "mise", "run", "mutation:go")
 	t.Logf("stderr:\n%s", errOut)
 
 	got, err := os.ReadFile(argsFile) //nolint:gosec // G304: fixture

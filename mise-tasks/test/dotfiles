@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Deploy the harness in a throwaway HOME and check the links"
+#MISE sources=[".config/**", "tasks/**", "config.toml", "rtk/**", "claude/CLAUDE.md", "claude/RTK.md", "claude/settings.json", "claude/agents/**", "claude/skills/**", "mise-tasks/test/dotfiles", "mise-tasks/build/harness", "harness/**/*.go", "harness/go.mod", "harness/go.sum"]
 #MISE depends=["build:harness"]
 set -euo pipefail
 # A git hook exports GIT_DIR; without this the fixtures would touch the real repository.

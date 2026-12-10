@@ -30,7 +30,8 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 		words  []string
 	}{
 		{"mise task check is missing", func(t *testing.T, dir string) {
-			editMise(t, dir, "[tasks.check]", "[tasks.gate]")
+			run1(t, dir, "git", "mv", "mise-tasks/check", "mise-tasks/gate")
+			regenDocs(t, dir)
 		}, "mise.toml", []string{"mise.toml", "check"}},
 		{"a tool is not pinned exactly", func(t *testing.T, dir string) {
 			editMise(t, dir, `jq = "1.8.2"`, `jq = "latest"`)
@@ -82,15 +83,15 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 		{"a need names a task that does not exist", func(t *testing.T, dir string) {
 			edit(t, dir, "stack.toml", "task = \"mutation\"", "task = \"mutation:nowhere\"")
 		}, "go/mutation", []string{"mutation"}},
-		{"a need names a task that check does not reach", func(t *testing.T, dir string) {
+		{"a need names a task that CHECK_TASKS does not run", func(t *testing.T, dir string) {
 			write(t, dir+"/mise-tasks/test/e2e", fileTask("End to end tests", ""))
 			regenDocs(t, dir)
 			edit(t, dir, "stack.toml", "task = \"test:acceptance\"", "task = \"test:e2e\"")
 		}, "go/acceptance", []string{"acceptance"}},
-		{"a task is called only by a script that check launches", func(t *testing.T, dir string) {
+		{"a task is called only by a script that CHECK_TASKS launches", func(t *testing.T, dir string) {
 			write(t, dir+"/mise-tasks/gate", "#!/usr/bin/env bash\n#MISE description=\"Chain the steps\"\nbash scripts/all.sh\n")
 			regenDocs(t, dir)
-			editMise(t, dir, `{ tasks = ["mutation", "test:acceptance"] }`, `{ tasks = ["gate", "test:acceptance"] }`)
+			editMise(t, dir, `CHECK_TASKS = "test:unit test:acceptance mutation"`, `CHECK_TASKS = "test:unit test:acceptance gate"`)
 			write(t, dir+"/scripts/all.sh", "#!/bin/sh\nmise run mutation\n")
 		}, "go/mutation", []string{"mutation"}},
 		{"an unknown key in stack.toml", func(t *testing.T, dir string) {

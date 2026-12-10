@@ -9,9 +9,9 @@ import (
 )
 
 // needLine judges a need that no exception dispenses. A required need must be
-// reached by `check` or a hook; an optional one, present in the declaration, only
+// in CHECK_TASKS or run by a hook; an optional one, present in the declaration, only
 // has to name an existing task.
-func needLine(d Declaration, id string, need Need, tasks map[string]Task, reached map[string]bool, required bool) Line {
+func needLine(d Declaration, id string, need Need, tasks map[string]Task, covered map[string]bool, required bool) Line {
 	name := id + "/" + string(need)
 	task := strings.TrimSpace(d.Tests[id][need].Task)
 	if task == "" {
@@ -20,17 +20,17 @@ func needLine(d Declaration, id string, need Need, tasks map[string]Task, reache
 	if _, exists := tasks[task]; !exists {
 		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " does not exist"}
 	}
-	if required && !reached[task] {
-		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " is not reached by check or a hook"}
+	if required && !covered[task] {
+		return Line{Kind: Missing, Requirement: name, Detail: "task " + task + " is not in CHECK_TASKS or run by a hook"}
 	}
 	return Line{Kind: OK, Requirement: name}
 }
 
 // Needs is one line per need of each listed tool, in the fixed order of the needs: accepted by
-// an exception; MISSING when its entry names no task, a task mise does not know, or a task
-// neither `check` nor a hook reaches; OK otherwise. reached is the result of Reached. Then one
+// an exception; MISSING when its entry names no task, a task mise does not know, or a task that is
+// neither in CHECK_TASKS nor run by a hook; OK otherwise. covered is the result of Covered. Then one
 // line per entry under a tool that does not require it: it must name an existing task.
-func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line {
+func Needs(d Declaration, tasks map[string]Task, covered map[string]bool) []Line {
 	var lines []Line
 	for _, need := range knownNeeds {
 		for _, id := range d.Tools {
@@ -41,13 +41,13 @@ func Needs(d Declaration, tasks map[string]Task, reached map[string]bool) []Line
 				lines = append(lines, Line{Kind: Accepted, Requirement: id + "/" + string(need), Detail: reason})
 				continue
 			}
-			lines = append(lines, needLine(d, id, need, tasks, reached, true))
+			lines = append(lines, needLine(d, id, need, tasks, covered, true))
 		}
 	}
 	for _, id := range d.Tools {
 		for _, need := range knownNeeds {
 			if _, present := d.Tests[id][need]; present && !requires(id, need) {
-				lines = append(lines, needLine(d, id, need, tasks, reached, false))
+				lines = append(lines, needLine(d, id, need, tasks, covered, false))
 			}
 		}
 	}

@@ -53,7 +53,10 @@ func TestCAT011_AChartRepoWhoseSetupLacksHelmUnittestFailsTheAudit(t *testing.T)
 
 func TestCAT012_CheckNotReachingSetupFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "go")
-	mutate(t, dir, func(dir string) { editMise(t, dir, checkSetup, "") })
+	mutate(t, dir, func(dir string) {
+		edit(t, dir, "mise-tasks/check", "#MISE depends=[\"setup\"]\n", "")
+		regenDocs(t, dir)
+	})
 
 	code, out := tooling(t, dir)
 	if code != 1 {

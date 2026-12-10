@@ -8,7 +8,7 @@ import (
 )
 
 // Slug mutation-go: MUT-002. A throwaway Go repository is assembled from the template tree of
-// claude/skills/repo-tooling/templates (parts mutation and go), where `mise run mutation:go` is run against MUTATION_BASE.
+// claude/skills/repo-tooling/templates (parts mutation and go), where `mise run mutation:go` is run against CHECK_BASE.
 
 const (
 	goMod    = "module example.com/calc\n\ngo 1.22\n"
@@ -37,7 +37,7 @@ func goMise(t *testing.T, dir string) {
 	write(t, filepath.Join(dir, "mise.local.toml"), "[env]\n_.path = [\""+filepath.Dir(harness)+"\"]\n")
 }
 
-// mutationGo builds a Go repository whose first commit is MUTATION_BASE, applies change in a second
+// mutationGo builds a Go repository whose first commit is CHECK_BASE, applies change in a second
 // commit, runs `mise run mutation:go` and returns its exit code and output.
 func mutationGo(t *testing.T, change files) (int, string) {
 	t.Helper()
@@ -55,7 +55,7 @@ func mutationGo(t *testing.T, change files) (int, string) {
 	}
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	return run(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:go")
+	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:go")
 }
 
 func TestMUT002_UncheckedResultFails(t *testing.T) {

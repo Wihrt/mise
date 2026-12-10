@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Boundary tests; the test helper starts and stops the product"
+#MISE sources=["**/*.go", "**/testdata/**", "go.mod", "go.sum", "Dockerfile", "compose*.yaml", "mise.toml"]
 set -euo pipefail
 # Application repo with a Dockerfile: every file of the ./test package starts with //go:build container; the tests wait
 # for the product themselves (compose-dev). Put this file under mise-tasks/test/ of the repo, never into the unit tests' task.

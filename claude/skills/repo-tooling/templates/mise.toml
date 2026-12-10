@@ -1,6 +1,8 @@
 # Template: copy it as the repo's mise.toml, or merge it into the existing one (keep every tool and task).
 # Pin versions exactly (check with `mise ls-remote <tool>`). This file keeps the tools and the tasks that
 # only compose others; every task that runs a command is a file under mise-tasks/ (ADR 0006).
+min_version = "2026.11.10"  # mise run --affected, which the levels of the check task rely on
+
 [tools]
 cocogitto = "7.0.0"
 gitleaks = "8.30.1"
@@ -14,15 +16,16 @@ description = "Format the code: the shell scripts, then the formatter of the sta
 depends = ["fmt:shell"]
 
 # The repo owns the test:<ns> tasks (test:go, test:py, ...); `test` runs them all.
-# `check` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
+# `test` runs its dependencies in parallel: each test:<ns> writes its JUnit report and its temporary files to paths of its own
 # (for example .tdd/junit-<ns>.xml, passed with `--report` to harness gate), never a file another test task also writes.
 [tasks.test]
 description = "Run every test:* task"
 depends = ["test:*"]
 
-# Needs [tasks.mutation]: copy the mutation/ part first. A repo with no Go, Python or Helm code (OpenTofu, Ansible)
-# drops { task = "mutation" } from the list.
-[tasks.check]
-description = "setup, lint, test and mutation (CI entrypoint)"
-depends = ["setup"]
-run = [{ tasks = ["lint", "test"] }, { task = "mutation" }]
+# The levels of `mise run check` (mise-tasks/check) read these. CHECK_TASKS names the tasks the levels run, in order: fill it with
+# the tasks of the parts copied (test:go, mutation:go, ...). Each is a task that runs a command (not one that composes others)
+# and declares non-empty `sources`: normal runs the ones the diff since CHECK_BASE touches, full runs them all.
+# Optional: CHECK_DOWN (the task that stops what a suite's depends started), CHECK_ENV (NAME=value pairs exported to the suites).
+[env]
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
+CHECK_TASKS = ""

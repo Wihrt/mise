@@ -120,8 +120,8 @@ func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 		mutate(t, dir, func(dir string) {
 			withoutShell(t, dir, "")
 			run1(t, dir, "git", "rm", "-rq", "mise-tasks")
-			for _, name := range []string{"setup", "lint", "test"} {
-				editMise(t, dir, "[tasks.check]", "[tasks."+name+"]\ndescription = \"Compose "+name+"\"\n\n[tasks.check]")
+			for _, name := range []string{"setup", "lint"} {
+				editMise(t, dir, "[tasks.test]", "[tasks."+name+"]\ndescription = \"Compose "+name+"\"\n\n[tasks.test]")
 			}
 		})
 
@@ -143,4 +143,20 @@ func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 		}
 		ends(t, code, out, 0, "PASS")
 	})
+}
+
+func TestAMonorepoBuiltFromTheTemplatesPassesTheAudit(t *testing.T) {
+	dir := monorepoTooled(t, []string{"billing", "orders"}, nil)
+
+	code, out := tooling(t, dir)
+
+	if missingLine(out) {
+		t.Errorf("a MISSING line is printed:\n%s", out)
+	}
+	for _, row := range []string{"check", "check tasks", "billing/check", "orders/check tasks"} {
+		if requirementLine(out, "OK "+row) {
+			t.Errorf("a levels row %q is judged in a monorepo:\n%s", row, out)
+		}
+	}
+	ends(t, code, out, 0, "PASS")
 }

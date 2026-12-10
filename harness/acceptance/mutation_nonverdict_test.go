@@ -39,7 +39,7 @@ func fakeGremlinsTask(t *testing.T, report string, exit int) (int, string) {
 	r.write("calc_test.go", condTest)
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	code, out, errOut := runBoth(t, r.dir, []string{"MUTATION_BASE=" + base}, "mise", "run", "mutation:go")
+	code, out, errOut := runBoth(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:go")
 	t.Logf("stderr:\n%s", errOut)
 	return code, out
 }

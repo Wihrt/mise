@@ -157,8 +157,8 @@ func TestNeedsWiring(t *testing.T) {
 			{OK, "go/acceptance", ""}, {Missing, "go/mutation", "task m does not exist"}, {Missing, "helm/mutation", "task m does not exist"}, {Missing, "helm/sast", "task m does not exist"}}},
 		{"one not reached", tasks, map[string]bool{"t": true}, []Line{
 			{OK, "go/unit", ""}, {OK, "helm/unit", ""}, {OK, "go/architecture", ""}, {OK, "helm/architecture", ""},
-			{OK, "go/acceptance", ""}, {Missing, "go/mutation", "task m is not reached by check or a hook"},
-			{Missing, "helm/mutation", "task m is not reached by check or a hook"}, {Missing, "helm/sast", "task m is not reached by check or a hook"}}},
+			{OK, "go/acceptance", ""}, {Missing, "go/mutation", "task m is not in CHECK_TASKS or run by a hook"},
+			{Missing, "helm/mutation", "task m is not in CHECK_TASKS or run by a hook"}, {Missing, "helm/sast", "task m is not in CHECK_TASKS or run by a hook"}}},
 		{"existence is judged before reach", map[string]Task{}, map[string]bool{"t": true}, []Line{
 			{Missing, "go/unit", "task t does not exist"}, {Missing, "helm/unit", "task t does not exist"},
 			{Missing, "go/architecture", "task t does not exist"}, {Missing, "helm/architecture", "task t does not exist"},

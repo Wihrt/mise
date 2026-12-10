@@ -86,7 +86,7 @@ func untrustedRepo(t *testing.T) (dir, marker string) {
 	dir = tooledRepo(t, "go")
 	marker = filepath.Join(filepath.Dir(dir), "marker")
 	mutate(t, dir, func(dir string) {
-		editMise(t, dir, "[tasks.test]", "[env]\nMARK = \"{{ exec(command='touch "+marker+"') }}\"\n\n[tasks.test]")
+		editMise(t, dir, "[env]\n", "[env]\nMARK = \"{{ exec(command='touch "+marker+"') }}\"\n")
 	})
 	if err := os.RemoveAll(marker); err != nil {
 		t.Fatal(err)

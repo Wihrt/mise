@@ -266,8 +266,8 @@ func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (jud
 	} else {
 		lines = append(lines, tooling.Socle(d, socle)...)
 	}
-	reached := tooling.Reached("check", socle.Mise.Tasks, socle.Hooks)
-	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, reached)...)
+	covered := tooling.Covered(tooling.Entries(d, parent != nil, socle.Mise.CheckTasks), socle.Mise.Tasks, socle.Hooks)
+	lines = append(lines, tooling.Needs(d, socle.Mise.Tasks, covered)...)
 	if parent == nil {
 		ci, err := a.ciLine(repo, d, tracked)
 		if err != nil {
@@ -290,7 +290,7 @@ func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (jud
 	}
 	lines = append(lines, tooling.Dependencies(listed(d), visible, pkgs, installed, tracked)...)
 	if parent == nil {
-		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Reached("check", socle.Mise.Tasks, nil)))
+		lines = append(lines, tooling.SetupReached(socle.Mise.Tasks, tooling.Covered([]string{"check"}, socle.Mise.Tasks, nil)))
 	}
 	return judged{lines: lines, decl: &d, tools: declared, scripts: scripts}, nil
 }
