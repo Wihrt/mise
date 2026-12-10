@@ -133,7 +133,7 @@ Chaque ligne accepte une exception motivée dans `[exceptions]` de `stack.toml`,
 Deux chantiers, chacun avec sa spec :
 
 - **Mutation.** Un diff qui ne touche que des fichiers de test ne produit aucun mutant (`mise-tasks/mutation/go`, sortie 0) ; la mutation complète (`MUTATION_FULL`) n'a qu'un déclenchement manuel (`.github/workflows/mutation-full.yml`). À spécifier : muter les paquets des tests changés en `normal`, un déclenchement planifié dans le gabarit, une ligne d'audit qui exige le job, et un job qui publie ses survivants dans une issue. Demande des essais sur gremlins, pytest-gremlins et helm-mutation-test.
-- **Sandbox.** Poser le harnais dans un environnement cloud par son script de setup. Demande de séparer dans `claude/settings.json` ce qui décrit le poste (`env.ANTHROPIC_BASE_URL`, `model`, hooks `rtk`, `autoMode`) de ce qui est le harnais (hooks `harness hook …`, `permissions.deny`).
+- **Sandbox.** Poser le harnais dans un environnement cloud par son script de setup. `claude/settings.json` porte trois blocs à poser séparément : le harnais (hooks `harness hook …`, `permissions.deny`), qui ne dépend que du binaire ; RTK (`env.ANTHROPIC_BASE_URL`, hooks `rtk hook claude`, `RTK.md`), qui se pose en entier avec `rtk-proxy` ou pas du tout, puisque la variable est l'adresse de ce proxy, démarré au début de la session ; les préférences (`model`, `theme`, `autoMode`). À établir par essai : que `rtk-proxy` démarre et joint l'API depuis une session cloud, dont le trafic sortant passe déjà par un proxy de la plateforme.
 
 Les monorepos restent hors des niveaux, comme dans `2026-12-09-niveaux-de-check-design.md`.
 
