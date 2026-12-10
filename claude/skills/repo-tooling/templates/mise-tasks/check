@@ -4,7 +4,7 @@
 #USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
 #USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
 set -euo pipefail
-# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], in running order), each
+# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], the order of the list is not the order of play: mise plays the tasks without `depends` before those with one), each
 # a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
 # `check` depends on setup (hooks and dependencies outside mise, the audit's setup row), so every level starts from an installed
 # environment. This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
@@ -20,12 +20,23 @@ set -euo pipefail
 #   but also runs the tasks, so the plan uses the JSON;
 # - `--affected` does not refuse a dirty tree (uncommitted changes count unless --affected-committed), so `normal` refuses
 #   it itself, and the diff it judges is exactly base..HEAD.
+# The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
+# are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
+# The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr (and the
+# command's own stderr). CHECK_HARNESS (default `harness`) is the command that summarizes: a repo whose PATH holds no working
+# harness, a mise shim with no version for one, names its own binary there, and builds it before the pass (a dependency of setup).
+# CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
+# its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
+# .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
+# and a CI job can upload it); override it with an absolute path.
 # --force on both levels: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
 level="${usage_level:?}"
 plan_only="${usage_plan:-false}"
 export CHECK_LEVEL="$level"
 names=()
 suites=()
+report=""
+log=""
 
 # apply_env exports each NAME=value of CHECK_ENV, over the caller's environment.
 apply_env() {
@@ -87,10 +98,78 @@ plan() {
   fi
 }
 
-# down stops what the suites started; it keeps the status of the pass, and fails a pass that would succeed if it fails.
+# prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left. The pass only removes
+# files in a folder it owns: the default one, or one it created (or found empty) and marked with `.check-report`. A folder that holds other files, or
+# that cannot be written, is left alone and the suites get no CHECK_REPORT_DIR: the test reports are off, the pass is not.
+prepare_reports() {
+  local owned=false dir="${CHECK_REPORT_DIR:-}"
+  [ -n "$dir" ] || owned=true # the default folder is the pass's own, marked or not (a pass of an earlier version did not mark it)
+  dir="${dir:-.tdd/check-report}"
+  case "$dir" in
+  /*) ;;
+  *) dir="$PWD/$dir" ;;
+  esac
+  unset CHECK_REPORT_DIR
+  if [ "$owned" = false ] && [ -e "$dir" ] && [ ! -e "$dir/.check-report" ] && [ -n "$(ls -A -- "$dir" 2>/dev/null)" ]; then
+    echo "check: no test reports: $dir holds files this pass did not write (give CHECK_REPORT_DIR an empty or new folder)" >&2
+    return 1
+  fi
+  if ! { mkdir -p -- "$dir" && : >"$dir/.check-report" && find "$dir" -maxdepth 1 \( -name '*.xml' -o -name check.log \) -delete; } 2>/dev/null; then
+    echo "check: no test reports: cannot write $dir" >&2
+    return 1
+  fi
+  export CHECK_REPORT_DIR="$dir"
+}
+
+# summarize prints the result of each suite of the pass; it never fails, so that the status of the pass is kept. $log, when
+# set, is the output of the pass: the summary quotes the end of a failed suite's own output from it.
+summarize() {
+  [ -n "$report" ] || return 0
+  local harness="${CHECK_HARNESS:-harness}" status=0
+  if ! command -v "$harness" >/dev/null 2>&1; then
+    echo "check: no summary of the suites: $harness is not on the PATH (name its binary in CHECK_HARNESS)" >&2
+    return 0
+  fi
+  # The command's own stderr stays: it says why a shim or an older harness cannot summarize.
+  "$harness" check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "check: no summary of the suites: $harness check summary failed (exit $status)" >&2
+  fi
+  return 0
+}
+
+# run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise. Everything
+# that serves the summary is best effort: without a report file or a folder the suites run all the same.
+run_suites() {
+  local status=0 flags=()
+  if report="$(mktemp 2>/dev/null)"; then
+    flags+=(--report-file "$report")
+  else
+    report=""
+    echo "check: no summary of the suites, cannot create a temporary file" >&2
+  fi
+  prepare_reports || true
+  # Off a terminal (a CI job) the output is also kept in the report folder, both streams in the order they were written, for
+  # the summary to quote; on a terminal mise's output is left alone, so that the suites keep their colours and their tty.
+  # mise's default output marks each task with a `[task] $ command` line, which is how the summary attributes the lines.
+  if [ -t 1 ] || [ -z "${CHECK_REPORT_DIR:-}" ]; then
+    mise run --jobs 1 --force ${flags[@]+"${flags[@]}"} "$@" "${suites[@]}" || status=$?
+  else
+    log="$CHECK_REPORT_DIR/check.log"
+    if ! mise run --jobs 1 --force ${flags[@]+"${flags[@]}"} "$@" "${suites[@]}" 2>&1 | tee -- "$log"; then
+      status=${PIPESTATUS[0]}
+    fi
+  fi
+  summarize
+  return "$status"
+}
+
+# down stops what the suites started and removes the report; it keeps the status of the pass, and fails a pass that would
+# succeed if it fails.
 down() {
   local status=$?
   trap - EXIT
+  [ -z "$report" ] || rm -f -- "$report"
   if [ -n "${CHECK_DOWN:-}" ] && ! mise run --force "$CHECK_DOWN"; then
     [ "$status" -ne 0 ] || status=1
   fi
@@ -105,13 +184,13 @@ normal() {
   prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
   trap down EXIT
   # --affected-head HEAD: see plan.
-  mise run --jobs 1 --force --affected --affected-base "$CHECK_BASE" --affected-head HEAD "${suites[@]}"
+  run_suites --affected --affected-base "$CHECK_BASE" --affected-head HEAD
 }
 
 full() {
   mise run lint
   trap down EXIT
-  mise run --jobs 1 --force --continue-on-error "${suites[@]}"
+  run_suites --continue-on-error
 }
 
 apply_env

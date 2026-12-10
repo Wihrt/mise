@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="1" errors="0" time="0.012000">
+  <testsuite tests="3" failures="1" errors="0" id="0" name="github.com/acme/app/pkg" time="0.003000" timestamp="2026-12-10T08:00:00Z">
+    <properties>
+      <property name="go.version" value="go1.27 linux/amd64"></property>
+    </properties>
+    <testcase classname="github.com/acme/app/pkg" name="TestOk" time="0.000000"></testcase>
+    <testcase classname="github.com/acme/app/pkg" name="TestBad" time="0.001500">
+      <failure message="Failed" type="">=== RUN   TestBad&#xA;    bad_test.go:12: want 1, got 2&#xA;--- FAIL: TestBad (0.00s)&#xA;</failure>
+    </testcase>
+    <testcase classname="github.com/acme/app/pkg" name="TestLater" time="0.000000">
+      <skipped message="bad_test.go:20: not yet"></skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

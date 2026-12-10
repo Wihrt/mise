@@ -2,6 +2,9 @@
 package fsys
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +23,50 @@ func (*Files) Read(path string) (string, error) {
 	return strings.ToValidUTF8(string(data), "�"), err
 }
 
+// ErrTooLarge is the error of ReadLimited for a file over the limit.
+var ErrTooLarge = errors.New("file too large")
+
+// ReadLimited returns the content of a file of at most max bytes, invalid UTF-8 replaced; a larger file is not read.
+func (*Files) ReadLimited(path string, max int64) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > max {
+		return "", fmt.Errorf("%w: %d bytes, the limit is %d", ErrTooLarge, info.Size(), max)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: a report the pass's own suites wrote
+	return strings.ToValidUTF8(string(data), "�"), err
+}
+
+// ReadTail returns the last max bytes of a file, from the start of a line when the file was cut, invalid UTF-8
+// replaced. The log of a pass can be large: only its end is read.
+func (*Files) ReadTail(path string, max int64) (content string, err error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the log the pass wrote
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	cut := info.Size() > max
+	if cut {
+		if _, err = f.Seek(-max, io.SeekEnd); err != nil {
+			return "", err
+		}
+	}
+	data, err := io.ReadAll(f)
+	text := strings.ToValidUTF8(string(data), "�")
+	if cut {
+		if _, rest, found := strings.Cut(text, "\n"); found {
+			text = rest
+		}
+	}
+	return text, err
+}
+
 // Write replaces the content of a file.
 func (*Files) Write(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: COVERAGE.md is committed, not secret
@@ -31,6 +78,22 @@ func (*Files) Put(path, content string) error {
 		return err
 	}
 	return os.WriteFile(path, []byte(content), 0o644) //nolint:gosec // G306: the proof is not secret
+}
+
+// Append adds to the end of a file, creating it: the job summary of a CI is shared by every step.
+func (*Files) Append(path, content string) (err error) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // G302, G304: the path is the CI's own summary file, not secret
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	_, err = f.WriteString(content)
+	return err
+}
+
+// List names the .xml files directly in a folder, sorted; a folder that does not exist has none.
+func (*Files) List(dir string) ([]string, error) {
+	return filepath.Glob(filepath.Join(dir, "*.xml"))
 }
 
 // IsFile reports a regular file.

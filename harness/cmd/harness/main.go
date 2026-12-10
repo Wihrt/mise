@@ -5,7 +5,7 @@
 //
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
-//	harness check <run|verify> ...
+//	harness check <run|verify|summary> ...
 //	harness lint <claude|unicode> [--root <dir>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
@@ -87,7 +87,7 @@ var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
-	"       harness check <run|verify> ...",
+	"       harness check <run|verify|summary> ...",
 	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",

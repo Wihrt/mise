@@ -14,16 +14,28 @@ import (
 // Each of them is a task file that appends its name to a journal kept outside the repository, so that the tree
 // stays clean; `mise run check <level>` is run in the repository and the journal says what ran, in which order.
 
-const (
+var (
 	fakeSuiteA = "#!/usr/bin/env bash\n#MISE description=\"Fake suite A\"\n#MISE sources=[\"a/**\"]\n" +
-		"echo suite-a >> \"$JOURNAL\"\n[ \"${FAIL:-}\" != suite-a ]\n"
+		"echo suite-a >> \"$JOURNAL\"\n" + reportHook("A") + "[ \"${FAIL:-}\" != suite-a ]\n"
 	fakeSuiteB = "#!/usr/bin/env bash\n#MISE description=\"Fake suite B\"\n#MISE sources=[\"b/**\"]\n#MISE depends=[\"up\"]\n" +
-		"echo suite-b >> \"$JOURNAL\"\n[ \"${FAIL:-}\" != suite-b ]\n"
+		"echo suite-b >> \"$JOURNAL\"\n" + reportHook("B") + "[ \"${FAIL:-}\" != suite-b ]\n"
 	fakeUp   = "#!/usr/bin/env bash\n#MISE description=\"Fake start\"\necho \"up ${FAKE_SERVICE:-}\" >> \"$JOURNAL\"\n"
 	fakeDown = "#!/usr/bin/env bash\n#MISE description=\"Fake stop\"\necho down >> \"$JOURNAL\"\n"
 	// levelHooks keeps prek fast and offline: one builtin hook, which the files of the fixture satisfy.
 	levelHooks = "repos:\n  - repo: builtin\n    hooks:\n      - id: trailing-whitespace\n"
 )
+
+// reportHook is what a fake suite prints (OUT_<X> on stdout, ERR_<X> on stderr, escapes interpreted) and does with the report
+// folder of the pass: it logs where the folder is when
+// DIR_LOG_<X> names a file, and writes the JUnit content of JUNIT_<X> to $CHECK_REPORT_DIR/<name>.xml, <name> being
+// JUNIT_NAME_<X> (default: the suite name).
+func reportHook(x string) string {
+	suite := "suite-" + strings.ToLower(x)
+	return "[ -z \"${OUT_" + x + ":-}\" ] || printf '%b\\n' \"$OUT_" + x + "\"\n" +
+		"[ -z \"${ERR_" + x + ":-}\" ] || printf '%b\\n' \"$ERR_" + x + "\" >&2\n" +
+		"[ -z \"${DIR_LOG_" + x + ":-}\" ] || echo \"${CHECK_REPORT_DIR:-unset}\" > \"$DIR_LOG_" + x + "\"\n" +
+		"[ -z \"${JUNIT_" + x + ":-}\" ] || printf '%s' \"$JUNIT_" + x + "\" > \"$CHECK_REPORT_DIR/${JUNIT_NAME_" + x + ":-" + suite + "}.xml\"\n"
+}
 
 // levels is a repository whose first commit is the base of the pass.
 type levels struct {

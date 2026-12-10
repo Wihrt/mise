@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+<testsuite name="root" time="0.5" disabled="0" errors="0" tests="3" failures="1" skipped="1" hostname="ci">
+  <testsuite name="math" time="0.2" disabled="0" errors="0" tests="3" failures="1" skipped="1" hostname="ci">
+    <testcase name="adds" time="0.001" classname="test"/>
+    <testcase name="subtracts" time="0.002" classname="test" file="/app/math.test.js" line="9">
+      <failure type="testCodeFailure" message="Expected values to be strictly equal:&#10;&#10;1 !== 2&#10;">
+[Error [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1 !== 2
+]
+      </failure>
+    </testcase>
+    <testcase name="divides" time="0.000" classname="test"><skipped type="skipped" message="todo"/></testcase>
+  </testsuite>
+</testsuite>
+</testsuites>
