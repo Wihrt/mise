@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,9 +13,14 @@ import (
 // the start task up, FAIL=<suite> makes a suite fail); the built harness is put on the PATH of the pass so that
 // `check` can call `harness check summary`.
 
-// summaryEnv puts the harness under test first on the PATH of the pass.
+// ciVars are the variables a CI sets that the summary reads; a run on a CI runner must not leak them into a fixture.
+var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT="}
+
+// summaryEnv puts the harness under test first on the PATH of the pass, and clears the CI variables the summary
+// reads (the extra ones come last, so they win).
 func summaryEnv(extra ...string) []string {
-	return append([]string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH")}, extra...)
+	env := append([]string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH")}, ciVars...)
+	return append(env, extra...)
 }
 
 // pathWithoutHarness is the PATH of the caller, without any folder that holds a harness binary.
@@ -232,9 +238,17 @@ func TestRES009_LiteAndPlanProduceNoSummary(t *testing.T) {
 // summarize runs `harness check summary` on a report file with the content.
 func summarize(t *testing.T, content string, env ...string) (code int, out, errOut string) {
 	t.Helper()
+	return summarizeWith(t, content, nil, env...)
+}
+
+// summarizeWith is summarize with more arguments for `harness check summary`.
+func summarizeWith(t *testing.T, content string, more []string, env ...string) (code int, out, errOut string) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "report.json")
 	write(t, path, content)
-	return runBoth(t, filepath.Dir(path), env, harness, "check", "summary", "--report", path, "--level", "full")
+	env = append(append([]string{"CHECK_TASKS="}, ciVars...), env...)
+	args := append([]string{"check", "summary", "--report", path, "--level", "full"}, more...)
+	return runBoth(t, filepath.Dir(path), env, harness, args...)
 }
 
 func TestRES010_AnUnreadableReportFailsTheSummary(t *testing.T) {
@@ -273,5 +287,125 @@ func TestRES011_DurationsAreReadableFailuresComeFirstUnknownStatusesStay(t *test
 		if got := line(out, name); !want.MatchString(got) {
 			t.Errorf("%s line %q does not match %s", name, got, want)
 		}
+	}
+}
+
+const junitReport = `{"version":1,"status":"failed","duration_ms":1,"tasks":[
+{"name":"lint & <fmt>","status":"passed","exit_code":0,"duration_ms":400},
+{"name":"t2","status":"failed","exit_code":2,"duration_ms":4000},
+{"name":"t3","status":"not_run","exit_code":null,"duration_ms":null}]}`
+
+// junitSuite is the part of a JUnit file the tests read.
+type junitSuite struct {
+	Name  string `xml:"name,attr"`
+	Cases []struct {
+		Name    string `xml:"name,attr"`
+		Time    string `xml:"time,attr"`
+		Failure *struct {
+			Message string `xml:"message,attr"`
+		} `xml:"failure"`
+		Skipped *struct {
+			Message string `xml:"message,attr"`
+		} `xml:"skipped"`
+	} `xml:"testcase"`
+}
+
+// readJUnit parses the file, which must be well-formed XML.
+func readJUnit(t *testing.T, path string) junitSuite {
+	t.Helper()
+	var doc struct {
+		Suites []junitSuite `xml:"testsuite"`
+	}
+	if err := xml.Unmarshal([]byte(read(t, path)), &doc); err != nil || len(doc.Suites) != 1 {
+		t.Fatalf("%s is not a JUnit file of one suite: %v\n%s", path, err, read(t, path))
+	}
+	return doc.Suites[0]
+}
+
+func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITLAB_CI=true"), "full")
+	if code == 0 {
+		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+	}
+	if !strings.Contains(out, "SUITE") {
+		t.Errorf("the text table is missing under GitLab CI:\n%s", out)
+	}
+	suite := readJUnit(t, filepath.Join(l.dir, ".tdd", "check-junit.xml"))
+	if suite.Name != "check full" || len(suite.Cases) != 3 {
+		t.Fatalf("suite %q with %d testcases, want \"check full\" with 3", suite.Name, len(suite.Cases))
+	}
+	for _, c := range suite.Cases {
+		failed := c.Name == "suite-a"
+		if (c.Failure != nil) != failed {
+			t.Errorf("testcase %s: failure %v, want %v", c.Name, c.Failure != nil, failed)
+		}
+		if failed && c.Failure.Message != "exit 1" {
+			t.Errorf("failure message %q, want \"exit 1\"", c.Failure.Message)
+		}
+	}
+}
+
+func TestRES013_NoJUnitFileOutsideGitLabCIUnlessAskedFor(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	def := filepath.Join(l.dir, ".tdd", "check-junit.xml")
+
+	l.split("HEAD", summaryEnv("GITHUB_ACTIONS=true"), "full")
+	l.split("HEAD", summaryEnv(), "full")
+	if exists(def) {
+		t.Error("a JUnit file was written without GITLAB_CI")
+	}
+
+	asked := filepath.Join(l.parent, "asked.xml")
+	l.split("HEAD", summaryEnv("CHECK_JUNIT="+asked), "full")
+	if readJUnit(t, asked).Name != "check full" {
+		t.Error("CHECK_JUNIT was not honoured")
+	}
+	if exists(def) {
+		t.Error("the default path was written although CHECK_JUNIT named another")
+	}
+
+	flagged := filepath.Join(t.TempDir(), "sub", "flag.xml")
+	if code, _, errOut := summarizeWith(t, junitReport, []string{"--junit", flagged}); code != 0 {
+		t.Fatalf("--junit: exit %d\n%s", code, errOut)
+	}
+	if readJUnit(t, flagged).Name != "check full" {
+		t.Error("--junit was not honoured")
+	}
+}
+
+func TestRES014_TheJUnitFileIsEscapedAndKeepsTheMiseStatus(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "j.xml")
+	if code, _, errOut := summarizeWith(t, junitReport, []string{"--junit", path}); code != 0 {
+		t.Fatalf("exit %d\n%s", code, errOut)
+	}
+	suite := readJUnit(t, path)
+	if len(suite.Cases) != 3 || suite.Cases[0].Name != "lint & <fmt>" || suite.Cases[0].Time != "0.400" {
+		t.Errorf("first testcase: %+v", suite.Cases)
+	}
+	if f := suite.Cases[1].Failure; f == nil || f.Message != "exit 2" {
+		t.Errorf("failed testcase: %+v", suite.Cases[1])
+	}
+	if s := suite.Cases[2].Skipped; s == nil || s.Message != "not_run" {
+		t.Errorf("not_run testcase: %+v", suite.Cases[2])
+	}
+}
+
+func TestRES015_AJUnitFileLeftByAPreviousPassDoesNotDirtyTheTree(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	l.change(files{"a/x.txt": "a2\n"})
+
+	for pass := 1; pass <= 2; pass++ {
+		code, out, errOut := l.split(l.base, summaryEnv("GITLAB_CI=true"), "normal")
+		if code != 0 {
+			t.Fatalf("pass %d: exit %d\n%s%s", pass, code, out, errOut)
+		}
+	}
+	if !exists(filepath.Join(l.dir, ".tdd", "check-junit.xml")) {
+		t.Error("no JUnit file after the passes")
 	}
 }

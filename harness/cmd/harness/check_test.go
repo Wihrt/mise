@@ -69,18 +69,20 @@ func TestParseSummary(t *testing.T) {
 		name          string
 		args          []string
 		report, level string
+		junit         string
 		wantErr       bool
 	}{
-		{"both", []string{"--report", "r.json", "--level", "full"}, "r.json", "full", false},
-		{"no report", []string{"--level", "full"}, "", "", true},
-		{"no level", []string{"--report", "r.json"}, "", "", true},
-		{"stray argument", []string{"--report", "r", "--level", "full", "x"}, "", "", true},
-		{"unknown flag", []string{"--report", "r", "--level", "full", "--repo", "."}, "", "", true},
+		{"both", []string{"--report", "r.json", "--level", "full"}, "r.json", "full", "", false},
+		{"junit", []string{"--report", "r.json", "--level", "full", "--junit", "j.xml"}, "r.json", "full", "j.xml", false},
+		{"no report", []string{"--level", "full"}, "", "", "", true},
+		{"no level", []string{"--report", "r.json"}, "", "", "", true},
+		{"stray argument", []string{"--report", "r", "--level", "full", "x"}, "", "", "", true},
+		{"unknown flag", []string{"--report", "r", "--level", "full", "--repo", "."}, "", "", "", true},
 	}
 	for _, tt := range tests {
-		report, level, err := parseSummary(tt.args)
-		if (err != nil) != tt.wantErr || report != tt.report || level != tt.level {
-			t.Errorf("%s: got %q %q %v", tt.name, report, level, err)
+		report, level, junit, err := parseSummary(tt.args)
+		if (err != nil) != tt.wantErr || report != tt.report || level != tt.level || junit != tt.junit {
+			t.Errorf("%s: got %q %q %q %v", tt.name, report, level, junit, err)
 		}
 	}
 }

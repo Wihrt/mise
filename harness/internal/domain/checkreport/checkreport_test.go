@@ -1,6 +1,7 @@
 package checkreport
 
 import (
+	"encoding/xml"
 	"strings"
 	"testing"
 )
@@ -143,5 +144,43 @@ func TestAnnotationsWithoutExitCodeAndEscaping(t *testing.T) {
 	got := Annotations(r, "a:b,c")
 	if len(got) != 1 || got[0] != "::error title=check a%3Ab%2Cc::x%0Ay failed (-)" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestJUnit(t *testing.T) {
+	r := Report{Status: "failed", DurationMS: 5000, Tasks: []Task{
+		{Name: "lint & <fmt>", Status: "passed", ExitCode: new(0), DurationMS: new(int64(400))},
+		{Name: "b", Status: "failed", ExitCode: new(3), DurationMS: new(int64(4000))},
+		{Name: "c", Status: "failed"},
+		{Name: "d", Status: "not_run"},
+		{Name: "e", Status: "cancelled"},
+		{Name: "f", Status: "skipped"},
+		{Name: "g", Status: "cached", DurationMS: new(int64(0))},
+		{Name: "h", Status: "exotic"},
+	}}
+	got := JUnit(r, `full "x"`)
+	for _, want := range []string{
+		`<?xml version="1.0" encoding="UTF-8"?>`,
+		`<testsuite name="check full &#34;x&#34;" tests="8" failures="2" skipped="4" time="5.000">`,
+		`<testcase name="lint &amp; &lt;fmt&gt;" time="0.400"></testcase>`,
+		`<testcase name="b" time="4.000"><failure message="exit 3"></failure></testcase>`,
+		`<testcase name="c" time="0.000"><failure message="failed"></failure></testcase>`,
+		`<testcase name="d" time="0.000"><skipped message="not_run"></skipped></testcase>`,
+		`<skipped message="cancelled">`, `<skipped message="skipped">`, `<skipped message="exotic">`,
+		`<testcase name="g" time="0.000"></testcase>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if err := xml.Unmarshal([]byte(got), new(any)); err != nil {
+		t.Errorf("not well-formed: %v", err)
+	}
+}
+
+func TestJUnitOfAnEmptyReport(t *testing.T) {
+	got := JUnit(mustParse(t, empty), "normal")
+	if !strings.Contains(got, `<testsuite name="check normal" tests="0" failures="0" skipped="0" time="0.057">`) {
+		t.Errorf("got\n%s", got)
 	}
 }

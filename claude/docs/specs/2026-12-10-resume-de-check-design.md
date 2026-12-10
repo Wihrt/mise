@@ -20,13 +20,22 @@ Le propriétaire garde un seul job de CI, `check full`. Quand il rougit, le jour
 
 `check` ne fait que séquencer : il ne lit pas le rapport. La lecture, la mise en forme et le choix des sorties sont du Go testé (`internal/domain/checkreport`, `internal/app/check`), parce que c'est une décision à partir d'un fichier.
 
-`harness check summary` fait trois choses :
+`harness check summary` fait quatre choses :
 
 - sur la sortie standard, un tableau de texte : une ligne par tâche du rapport (nom, statut, durée lisible : `0.4s`, `3m14s`), les échecs d'abord, puis une ligne de total ;
 - si `GITHUB_STEP_SUMMARY` est défini, il y ajoute un tableau Markdown `Suite | Résultat | Durée` sous un titre qui nomme le niveau ;
-- si `GITHUB_ACTIONS` vaut `true`, une ligne `::error title=check <niveau>::<suite> failed (exit <n>, <durée>)` par tâche en échec, que GitHub affiche en annotation.
+- si `GITHUB_ACTIONS` vaut `true`, une ligne `::error title=check <niveau>::<suite> failed (exit <n>, <durée>)` par tâche en échec, que GitHub affiche en annotation ;
+- sous GitLab CI (`GITLAB_CI=true`), il écrit aussi un rapport JUnit, que GitLab montre dans le widget de la merge request et l'onglet Tests du pipeline (voir ci-dessous).
 
 Une tâche du rapport qui n'est pas dans `CHECK_TASKS` (variable d'environnement de la passe) est une dépendance ; elle est marquée comme telle. Un statut inconnu de ce document est montré tel quel, jamais écarté : une version future de mise ne rend pas le résumé muet.
+
+### GitLab : un rapport JUnit
+
+GitLab n'a pas de résumé de job : son équivalent de « quelle suite a échoué, d'un coup d'œil » est un rapport JUnit déclaré par `artifacts:reports:junit`. Le fichier a un `<testsuite name="check <niveau>">` et un `<testcase name="<tâche>" time="<secondes>">` par tâche du rapport ; une tâche `failed` porte `<failure message="exit <n>">`, `skipped`, `not_run`, `cancelled` et tout statut inconnu portent `<skipped message="<statut mise>">`. Le XML est échappé (un nom avec `&` ou `<` reste bien formé).
+
+Le chemin est, dans l'ordre, l'option `--junit FICHIER`, la variable `CHECK_JUNIT`, puis sous `GITLAB_CI=true` seulement `.tdd/check-junit.xml`. Ce défaut est sous `.tdd/`, que le gabarit `gitignore` ignore : `check normal` refuse un arbre dont `git status --porcelain` n'est pas vide, fichiers non suivis compris, et un rapport laissé par une passe précédente ne doit pas le faire refuser. Le job GitLab le déclare : `artifacts: { when: always, paths: [.tdd/check-junit.xml], reports: { junit: .tdd/check-junit.xml } }` (`when: always`, sinon un job rouge, celui qu'on veut lire, n'envoie rien). Dans le journal du job, le même tableau de texte que partout ; `check` n'enveloppe pas la sortie des suites.
+
+Les sorties sont de petits rendus derrière une interface (`renderer`, `internal/app/check`) choisis d'après l'environnement : le tableau de texte toujours, les annotations (`GITHUB_ACTIONS`), le résumé de job (`GITHUB_STEP_SUMMARY`), le JUnit. Un rendu qui échoue n'empêche pas les autres.
 
 ### Ce que l'ordre de jeu est vraiment
 
@@ -38,6 +47,7 @@ La spec 2026-12-09 disait que les suites tournent « en série, dans l'ordre de 
 - Un résumé de `lite` ou de `--plan`, qui ne jouent pas de suite.
 - Le détail de la sortie d'une suite qui échoue : le journal le garde, le résumé dit seulement laquelle.
 - Un format de rapport propre au harnais : le JSON de mise est lu tel quel, version 1 seule.
+- Un gabarit de CI GitLab : le dépôt n'en fournit pas, la déclaration des `artifacts` est documentée dans `repo-tooling` ; la ligne `ci` de l'audit ne l'exige pas (suite possible : l'exiger).
 - Les monorepos (voir la spec 2026-12-09).
 
 ## Diagramme
@@ -151,3 +161,36 @@ classDiagram
   - le statut `exotic` est imprimé tel quel
   - la commande sort avec le code 0
 - **Frontière** : binaire `harness`
+
+### RES-012 — Sous GitLab CI, un rapport JUnit a un cas par tâche et un échec sur la tâche en échec
+- **Étant donné** le dépôt de RES-001, `GITLAB_CI=true`
+- **Quand** on lance `mise run check full` avec une suite qui échoue
+- **Alors**
+  - `.tdd/check-junit.xml` existe, XML bien formé, avec une `testsuite` nommée `check full`
+  - elle a un `testcase` par tâche du rapport, et un `failure message="exit 1"` sur la suite en échec seulement
+  - le tableau de texte est aussi sur la sortie standard
+  - la passe sort en échec
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-013 — Pas de JUnit hors GitLab CI, sauf demande explicite
+- **Étant donné** le dépôt de RES-001
+- **Quand** on lance `mise run check full` sans `GITLAB_CI` (puis avec `GITHUB_ACTIONS=true`), puis avec `CHECK_JUNIT=<chemin>`, puis `harness check summary --junit <chemin>`
+- **Alors**
+  - sans demande, `.tdd/check-junit.xml` n'existe pas
+  - avec `CHECK_JUNIT` ou `--junit`, le fichier est écrit à ce chemin (dossier créé), et pas au défaut
+- **Frontière** : `mise run check` dans un dépôt git jetable, et binaire `harness`
+
+### RES-014 — Le JUnit est échappé et garde le statut de mise
+- **Étant donné** un rapport dont une tâche s'appelle `lint & <fmt>`, une est `failed` (exit 2) et une `not_run`
+- **Quand** on lance `harness check summary --junit <chemin>`
+- **Alors**
+  - le fichier est du XML bien formé où le nom de la première tâche est relu à l'identique, avec `time="0.400"`
+  - la tâche en échec a `failure message="exit 2"`
+  - la tâche `not_run` a `skipped message="not_run"`
+- **Frontière** : binaire `harness`
+
+### RES-015 — Un JUnit laissé par une passe précédente ne salit pas l'arbre
+- **Étant donné** le dépôt de RES-001, `GITLAB_CI=true`, un commit qui touche la première suite
+- **Quand** on lance `mise run check normal` deux fois de suite
+- **Alors** les deux passes réussissent (la seconde ne refuse pas un arbre sale) et le fichier existe
+- **Frontière** : `mise run check` dans un dépôt git jetable

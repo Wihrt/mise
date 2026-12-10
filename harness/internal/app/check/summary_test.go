@@ -25,6 +25,14 @@ func (m *memFiles) Read(path string) (string, error) {
 	return "", errors.New("open " + path + ": no such file")
 }
 
+func (m *memFiles) Put(path, content string) error {
+	if m.appendErr != nil {
+		return m.appendErr
+	}
+	m.files[path] = content
+	return nil
+}
+
 func (m *memFiles) Append(path, content string) error {
 	if m.appendErr != nil {
 		return m.appendErr
@@ -34,9 +42,13 @@ func (m *memFiles) Append(path, content string) error {
 }
 
 func summarize(files *memFiles, env map[string]string, report string) (code int, out, errOut string) {
-	var o, e bytes.Buffer
-	code = NewSummarizer(files, &o, &e, func(k string) string { return env[k] }).Summarize(SummaryOptions{Report: report, Level: "full"})
-	return code, o.String(), e.String()
+	return summarizeWith(files, env, SummaryOptions{Report: report, Level: "full"})
+}
+
+func summarizeWith(files *memFiles, env map[string]string, o SummaryOptions) (code int, out, errOut string) {
+	var so, e bytes.Buffer
+	code = NewSummarizer(files, &so, &e, func(k string) string { return env[k] }).Summarize(o)
+	return code, so.String(), e.String()
 }
 
 func TestSummarizePrintsTheTableAndNothingElseByDefault(t *testing.T) {
@@ -93,6 +105,57 @@ func TestSummarizeKeepsTheTableWhenTheStepSummaryCannotBeWritten(t *testing.T) {
 	files := &memFiles{files: map[string]string{"r.json": failedReport}, appendErr: errors.New("disk full")}
 	code, out, errOut := summarize(files, map[string]string{"GITHUB_STEP_SUMMARY": "step.md"}, "r.json")
 	if code != 1 || !strings.Contains(out, "failed") || !strings.Contains(errOut, "disk full") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestSummarizeWritesJUnitUnderGitLabCIAtTheDefaultPath(t *testing.T) {
+	files := &memFiles{files: map[string]string{"r.json": failedReport}}
+	code, _, errOut := summarize(files, map[string]string{"GITLAB_CI": "true"}, "r.json")
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if got := files.files[".tdd/check-junit.xml"]; !strings.Contains(got, `<failure message="exit 3">`) {
+		t.Errorf("junit file: %q (files %v)", got, files.files)
+	}
+}
+
+func TestSummarizeWritesNoJUnitOutsideGitLabCIUnlessAskedFor(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		opts SummaryOptions
+		path string
+	}{
+		{"nothing", nil, SummaryOptions{}, ""},
+		{"github", map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": "s.md"}, SummaryOptions{}, ""},
+		{"gitlab false", map[string]string{"GITLAB_CI": "false"}, SummaryOptions{}, ""},
+		{"env", map[string]string{"CHECK_JUNIT": "env.xml"}, SummaryOptions{}, "env.xml"},
+		{"flag", map[string]string{"CHECK_JUNIT": "env.xml", "GITLAB_CI": "true"}, SummaryOptions{JUnit: "flag.xml"}, "flag.xml"},
+		{"gitlab and env", map[string]string{"CHECK_JUNIT": "env.xml", "GITLAB_CI": "true"}, SummaryOptions{}, "env.xml"},
+	}
+	for _, tt := range tests {
+		files := &memFiles{files: map[string]string{"r.json": failedReport}}
+		tt.opts.Report, tt.opts.Level = "r.json", "full"
+		if code, _, errOut := summarizeWith(files, tt.env, tt.opts); code != 0 {
+			t.Fatalf("%s: exit %d, stderr %q", tt.name, code, errOut)
+		}
+		var written []string
+		for path := range files.files {
+			if strings.HasSuffix(path, ".xml") {
+				written = append(written, path)
+			}
+		}
+		if (tt.path == "") != (len(written) == 0) || (tt.path != "" && (len(written) != 1 || written[0] != tt.path)) {
+			t.Errorf("%s: wrote %v, want %q", tt.name, written, tt.path)
+		}
+	}
+}
+
+func TestSummarizeReportsAJUnitFileThatCannotBeWritten(t *testing.T) {
+	files := &memFiles{files: map[string]string{"r.json": failedReport}, appendErr: errors.New("read-only")}
+	code, out, errOut := summarizeWith(files, nil, SummaryOptions{Report: "r.json", Level: "full", JUnit: "j.xml"})
+	if code != 1 || !strings.Contains(out, "failed") || !strings.Contains(errOut, "j.xml: read-only") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
