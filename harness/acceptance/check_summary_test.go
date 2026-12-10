@@ -25,16 +25,33 @@ func summaryEnv(extra ...string) []string {
 	return append(env, extra...)
 }
 
-// pathWithoutHarness is the PATH of the caller, without any folder that holds a harness binary.
+// pathWithoutHarness is the PATH of the caller, where every folder that holds a harness binary is replaced, at the
+// same place, by a temporary folder of symlinks to its other entries: only harness is hidden, not the tools (mise)
+// that live beside it.
 func pathWithoutHarness(t *testing.T) string {
 	t.Helper()
-	var kept []string
+	var dirs []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if _, err := os.Stat(filepath.Join(dir, "harness")); err != nil { //nolint:gosec // G703: a folder of the PATH of the test run, only probed
-			kept = append(kept, dir)
+			dirs = append(dirs, dir)
+			continue
 		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shadow := t.TempDir()
+		for _, e := range entries {
+			if e.Name() == "harness" {
+				continue
+			}
+			if err := os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(shadow, e.Name())); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dirs = append(dirs, shadow)
 	}
-	return strings.Join(kept, string(os.PathListSeparator))
+	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
 // split runs `mise run check <args>` like levels.check but keeps the two streams apart.
