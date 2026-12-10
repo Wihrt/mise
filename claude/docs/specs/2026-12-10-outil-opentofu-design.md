@@ -1,6 +1,6 @@
 # Outil OpenTofu : le harnais impose l'outillage d'un dépôt d'infrastructure
 
-Date : 2026-12-10. Statut : proposé. Prolonge `2026-12-01-outillage-impose-design.md` et l'ADR `docs/adr/0008-un-catalogue-go-unique-decrit-les-outils-du-harnais.md`. Procédure : skill `add-harness-tool`. ADR : `docs/adr/0011-opentofu-entre-au-catalogue-et-architecture-est-reserve-aux-piles.md`, dans cette merge request (étape 1 de `add-harness-tool`).
+Date : 2026-12-10. Statut : accepté. Prolonge `2026-12-01-outillage-impose-design.md` et l'ADR `docs/adr/0008-un-catalogue-go-unique-decrit-les-outils-du-harnais.md`. Procédure : skill `add-harness-tool`. ADR : `docs/adr/0011-opentofu-entre-au-catalogue-et-architecture-est-reserve-aux-piles.md`, dans cette merge request (étape 1 de `add-harness-tool`).
 
 ## Intention
 
