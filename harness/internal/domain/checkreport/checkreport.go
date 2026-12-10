@@ -205,23 +205,35 @@ func pad(rows [][]string) []string {
 }
 
 // Markdown is the summary for a CI job page: a heading naming the level, a table, the failed tests of each failed
-// suite, then the total.
+// suite (or the end of its output), then the total. It stays under maxMarkdown bytes: the sections that do not fit are
+// replaced by a note.
 func Markdown(r Report, level string, suites []string, tests testreport.Set) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "### check %s\n\n", level)
+	var head strings.Builder
+	fmt.Fprintf(&head, "### check %s\n\n", level)
 	if len(r.Tasks) > 0 {
-		b.WriteString("| Suite | Résultat | Durée |\n|---|---|---|\n")
+		head.WriteString("| Suite | Result | Duration |\n|---|---|---|\n")
 		for _, t := range r.ordered() {
 			name := strings.ReplaceAll(t.Name, "|", `\|`)
 			if isDependency(t.Name, suites) {
-				name += " (dépendance)"
+				name += " (dependency)"
 			}
-			fmt.Fprintf(&b, "| %s | %s | %s |\n", name, strings.ReplaceAll(t.Status, "|", `\|`), t.duration())
+			fmt.Fprintf(&head, "| %s | %s | %s |\n", name, strings.ReplaceAll(t.Status, "|", `\|`), t.duration())
 		}
-		b.WriteString("\n")
+		head.WriteString("\n")
 	}
-	b.WriteString(markdownTests(r, tests))
-	fmt.Fprintf(&b, "**Total** : %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(level), "check "+level+" total: "), "check "+level+": "))
+	total := fmt.Sprintf("**Total**: %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(level), "check "+level+" total: "), "check "+level+": "))
+	room := maxMarkdown - head.Len() - len(total) - len(truncatedNote)
+	var b strings.Builder
+	b.WriteString(head.String())
+	for _, block := range markdownTests(r, tests) {
+		if len(block) > room {
+			b.WriteString(truncatedNote)
+			break
+		}
+		b.WriteString(block)
+		room -= len(block)
+	}
+	b.WriteString(total)
 	return b.String()
 }
 
@@ -234,18 +246,34 @@ func escape(s string, property bool) string {
 	return s
 }
 
-// Annotations are the GitHub Actions error lines of the failed tasks, each followed by those of its failed tests, up
-// to maxAnnotatedTests in all: GitHub shows only a few annotations per step.
+// Annotations are the GitHub Actions error lines: one per failed task, then one per failed test with what is left of
+// maxAnnotatedTests, since GitHub shows only ten error annotations per step. A warning counts the failures that could
+// not be annotated.
 func Annotations(r Report, level string, tests testreport.Set) []string {
-	var out []string
 	title := escape("check "+level, true)
-	budget := maxAnnotatedTests
+	var out []string
+	failures := 0
+	for _, t := range r.Tasks {
+		if t.Status != Failed {
+			continue
+		}
+		failures++
+		if len(out) == maxAnnotatedTests {
+			continue
+		}
+		detail := []string{}
+		if t.ExitCode != nil {
+			detail = append(detail, fmt.Sprintf("exit %d", *t.ExitCode))
+		}
+		detail = append(detail, t.duration())
+		out = append(out, fmt.Sprintf("::error title=%s::%s", title, escape(fmt.Sprintf("%s failed (%s)", t.Name, strings.Join(detail, ", ")), false)))
+	}
 	annotate := func(owner string, cases []testreport.Case) {
 		for _, c := range failedCases(cases) {
-			if budget == 0 {
+			failures++
+			if len(out) == maxAnnotatedTests {
 				continue
 			}
-			budget--
 			props := ""
 			if c.File != "" {
 				props = "file=" + escape(c.File, true) + ","
@@ -261,20 +289,13 @@ func Annotations(r Report, level string, tests testreport.Set) []string {
 		}
 	}
 	for _, t := range r.Tasks {
-		if t.Status != Failed {
-			continue
+		if t.Status == Failed {
+			annotate(t.Name, tests.ByTask[t.Name])
 		}
-		var detail []string
-		if t.ExitCode != nil {
-			detail = append(detail, fmt.Sprintf("exit %d", *t.ExitCode))
-		}
-		detail = append(detail, t.duration())
-		out = append(out, fmt.Sprintf("::error title=%s::%s", title, escape(fmt.Sprintf("%s failed (%s)", t.Name, strings.Join(detail, ", ")), false)))
-		annotate(t.Name, tests.ByTask[t.Name])
 	}
 	annotate("other", tests.Other)
-	if dropped := countFailed(r, tests) - maxAnnotatedTests; dropped > 0 {
-		out = append(out, fmt.Sprintf("::warning title=%s::%d more failed tests are not annotated", title, dropped))
+	if dropped := failures - len(out); dropped > 0 {
+		out = append(out, fmt.Sprintf("::warning title=%s::%d more failures are not annotated", title, dropped))
 	}
 	return out
 }

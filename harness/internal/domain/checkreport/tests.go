@@ -17,7 +17,12 @@ const (
 	maxMarkdownLines = 20
 	// maxAnnotatedTests caps the annotations of failed tests in a pass.
 	maxAnnotatedTests = 10
+	// maxMarkdown caps the Markdown one pass appends to the job summary: GitHub refuses a step summary over 1 MiB.
+	maxMarkdown = 800 * 1024
 )
+
+// truncatedNote replaces the sections of the job summary that did not fit.
+const truncatedNote = "> Output truncated: GitHub limits a job summary to 1 MiB.\n\n"
 
 func failedCases(cases []testreport.Case) []testreport.Case {
 	var out []testreport.Case
@@ -27,17 +32,6 @@ func failedCases(cases []testreport.Case) []testreport.Case {
 		}
 	}
 	return out
-}
-
-// countFailed is the failed tests of the failed tasks and of the unowned reports: the ones that can be annotated.
-func countFailed(r Report, tests testreport.Set) int {
-	n := len(failedCases(tests.Other))
-	for _, t := range r.Tasks {
-		if t.Status == Failed {
-			n += len(failedCases(tests.ByTask[t.Name]))
-		}
-	}
-	return n
 }
 
 // countText is "2452 tests, 1 failed, 2 skipped".
@@ -113,38 +107,39 @@ func warningLines(tests testreport.Set) []string {
 	return out
 }
 
-// markdownTests is the section of the job summary after the table: a block per failed suite with its failed tests
-// in collapsible details, or the end of its output when the reports name none, then the unowned reports and the
-// warnings.
-func markdownTests(r Report, tests testreport.Set) string {
-	var b strings.Builder
+// markdownTests is what follows the table of the job summary, as blocks that are kept or dropped whole: for a failed
+// suite its failed tests in collapsible details, or the end of its output when the reports name none; then the
+// unowned reports and the warnings.
+func markdownTests(r Report, tests testreport.Set) []string {
+	var blocks []string
 	for _, t := range r.ordered() {
 		if t.Status != Failed {
 			continue
 		}
 		name := html.EscapeString(t.Name)
 		cases := tests.ByTask[t.Name]
-		switch {
-		case len(failedCases(cases)) > 0:
-			fmt.Fprintf(&b, "#### Failed tests of %s\n\n%s", name, markdownCases(cases))
+		if len(failedCases(cases)) > 0 {
+			blocks = append(blocks, fmt.Sprintf("#### Failed tests of %s\n\n%s", name, markdownCases(cases)))
 			continue
+		}
+		switch {
 		case tests.Enabled && len(cases) == 0:
-			fmt.Fprintf(&b, "No test report for %s: see the log.\n\n", name)
+			blocks = append(blocks, fmt.Sprintf("No test report for %s: see the log.\n\n", name))
 		case tests.Enabled:
-			fmt.Fprintf(&b, "No failed test in the report of %s: see the log.\n\n", name)
+			blocks = append(blocks, fmt.Sprintf("No failed test in the report of %s: see the log.\n\n", name))
 		}
 		if len(t.Tail) > 0 {
-			fmt.Fprintf(&b, "<details><summary>Output of %s (last %s)</summary>\n\n```text\n%s\n```\n\n</details>\n\n",
-				name, lineCount(len(t.Tail)), strings.ReplaceAll(strings.Join(t.Tail, "\n"), "```", "'''"))
+			blocks = append(blocks, fmt.Sprintf("<details><summary>Output of %s (last %s)</summary>\n\n```text\n%s\n```\n\n</details>\n\n",
+				name, lineCount(len(t.Tail)), strings.ReplaceAll(strings.Join(t.Tail, "\n"), "```", "'''")))
 		}
 	}
 	if failedCases(tests.Other) != nil {
-		fmt.Fprintf(&b, "#### Failed tests of other reports\n\n%s", markdownCases(tests.Other))
+		blocks = append(blocks, fmt.Sprintf("#### Failed tests of other reports\n\n%s", markdownCases(tests.Other)))
 	}
 	for _, w := range tests.Warnings {
-		fmt.Fprintf(&b, "> Warning: %s\n\n", w)
+		blocks = append(blocks, fmt.Sprintf("> Warning: %s\n\n", html.EscapeString(w)))
 	}
-	return b.String()
+	return blocks
 }
 
 // markdownCases lists the failed tests as collapsible blocks, capped.

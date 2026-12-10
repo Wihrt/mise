@@ -148,3 +148,27 @@ func TestLabel(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestFirstLinesAndLabelCapTheLineLength(t *testing.T) {
+	long := strings.Repeat("é", 5_000_000)
+	c := Case{Class: long, Name: "n", Detail: long + "\nshort"}
+	lines := c.FirstLines(2)
+	if len(lines) != 2 || len([]rune(lines[0])) != MaxLine+1 || !strings.HasSuffix(lines[0], "…") || lines[1] != "short" {
+		t.Errorf("first lines: %d, first %d runes", len(lines), len([]rune(lines[0])))
+	}
+	if label := c.Label(); len([]rune(label)) > 2*MaxLine+4 || !strings.Contains(label, " › n") {
+		t.Errorf("label has %d runes", len([]rune(label)))
+	}
+	if got := Truncate(strings.Repeat("y", MaxLine), MaxLine); len([]rune(got)) != MaxLine {
+		t.Error("a line of exactly the cap was cut")
+	}
+}
+
+func TestParseClampsDurationsThatAreNotAFiniteNonNegativeNumber(t *testing.T) {
+	for _, secs := range []string{"Inf", "-Inf", "NaN", "1e400", "-3", "1e300", "abc", ""} {
+		cases, err := Parse(`<testsuite><testcase name="x" time="` + secs + `"/></testsuite>`)
+		if err != nil || len(cases) != 1 || cases[0].DurationMS != 0 {
+			t.Errorf("time=%q: %+v, %v", secs, cases, err)
+		}
+	}
+}

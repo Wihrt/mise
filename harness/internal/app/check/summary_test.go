@@ -26,6 +26,16 @@ func (m *memFiles) Read(path string) (string, error) {
 	return "", errors.New("open " + path + ": no such file")
 }
 
+func (m *memFiles) ReadTail(path string, max int64) (string, error) { return m.Read(path) }
+
+func (m *memFiles) ReadLimited(path string, max int64) (string, error) {
+	c, err := m.Read(path)
+	if err == nil && int64(len(c)) > max {
+		err = errors.New("file too large")
+	}
+	return c, err
+}
+
 func (m *memFiles) List(dir string) ([]string, error) {
 	var out []string
 	for path := range m.files {
@@ -274,5 +284,16 @@ func TestSummarizeQuotesThirtyLinesByDefaultAndToleratesAMissingLog(t *testing.T
 	code, out, errOut := summarizeWith(files, nil, SummaryOptions{Report: "r.json", Level: "full", Log: "absent.log"})
 	if code != 0 || errOut != "" || strings.Contains(out, "of its output") {
 		t.Errorf("missing log: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestSummarizeSkipsAJUnitFileOverTheLimitWithOneWarning(t *testing.T) {
+	files := withReports(map[string]string{"rep/b.xml": goJUnit + strings.Repeat(" ", maxReportBytes)})
+	code, out, _ := summarizeWith(files, nil, SummaryOptions{Report: "r.json", Level: "full", ReportsDir: "rep"})
+	if code != 0 || strings.Count(out, "warning: b.xml: file too large") != 1 || strings.Contains(out, "FAIL pkg") {
+		t.Errorf("exit %d, stdout:\n%s", code, out)
+	}
+	if !strings.Contains(out, "  no test report: see the log") {
+		t.Errorf("the suite does not keep its suite-level line:\n%s", out)
 	}
 }

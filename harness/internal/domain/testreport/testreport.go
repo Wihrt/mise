@@ -31,12 +31,24 @@ type Case struct {
 	Line int
 }
 
+// MaxLine caps the length of a quoted line, and of a test label: a minified bundle or a progress bar must not fill
+// the summary, an annotation or a JUnit file.
+const MaxLine = 300
+
+// Truncate cuts s to n runes and marks the cut with an ellipsis.
+func Truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
 // Label names a test the way the summary prints it.
 func (c Case) Label() string {
 	if c.Class == "" {
-		return c.Name
+		return Truncate(c.Name, MaxLine)
 	}
-	return c.Class + " › " + c.Name
+	return Truncate(c.Class, MaxLine) + " › " + Truncate(c.Name, MaxLine)
 }
 
 // FirstLines is the first n non-blank lines of the detail, trimmed.
@@ -44,7 +56,7 @@ func (c Case) FirstLines(n int) []string {
 	var out []string
 	for _, line := range strings.Split(c.Detail, "\n") {
 		if line = strings.TrimSpace(line); line != "" && len(out) < n {
-			out = append(out, line)
+			out = append(out, Truncate(line, MaxLine))
 		}
 	}
 	return out
@@ -62,6 +74,10 @@ func Count(cases []Case) (total, failed, skipped int) {
 	}
 	return len(cases), failed, skipped
 }
+
+// maxSeconds bounds a duration the XML claims: beyond it the number is not a time, and the conversion to milliseconds
+// would overflow.
+const maxSeconds = 1e9
 
 // node is any JUnit element that holds suites or cases: <testsuites> and <testsuite> alike, nested at will.
 type node struct {
@@ -112,6 +128,9 @@ func (n node) cases() []Case {
 	for _, c := range n.Cases {
 		line, _ := strconv.Atoi(c.Line)
 		secs, _ := strconv.ParseFloat(c.Time, 64)
+		if !(secs >= 0 && secs < maxSeconds) { // also false for NaN
+			secs = 0
+		}
 		tc := Case{Class: c.Class, Name: c.Name, Status: Passed, DurationMS: int64(math.Round(secs * 1000)), File: c.File, Line: line}
 		switch {
 		case c.Failure != nil:

@@ -21,6 +21,10 @@ const suiteJUnit = "check.xml"
 // ReportFiles is the file system a pass report is read from and the CI reports are written to.
 type ReportFiles interface {
 	Read(path string) (string, error)
+	// ReadTail returns the last max bytes of a file, from the start of a line.
+	ReadTail(path string, max int64) (string, error)
+	// ReadLimited returns a file of at most max bytes, and an error for a larger one.
+	ReadLimited(path string, max int64) (string, error)
 	// Append adds to the end of a file, creating it.
 	Append(path, content string) error
 	// Put writes a file, creating its folder.
@@ -47,6 +51,13 @@ type SummaryOptions struct {
 
 // DefaultTail is the number of lines quoted from the output of a failed suite.
 const DefaultTail = 30
+
+const (
+	// maxLogBytes is how much of the end of the pass log is read: the tail of a failed suite is near the end.
+	maxLogBytes = 8 << 20
+	// maxReportBytes is the largest JUnit file read; a larger one is a warning and its suite stays at the suite level.
+	maxReportBytes = 20 << 20
+)
 
 // renderer is one output of the summary. The text table is always on; the others are chosen from the environment
 // of the CI the pass runs in.
@@ -138,7 +149,7 @@ func (s *Summarizer) withTails(report checkreport.Report, o SummaryOptions) chec
 	if o.Log == "" {
 		return report
 	}
-	log, err := s.files.Read(o.Log)
+	log, err := s.files.ReadTail(o.Log, maxLogBytes)
 	if err != nil {
 		return report
 	}
@@ -158,7 +169,7 @@ func (s *Summarizer) tests(dir string, report checkreport.Report) testreport.Set
 		warnings = append(warnings, fmt.Sprintf("%s: %v", dir, err))
 	}
 	for _, name := range names {
-		data, err := s.files.Read(name)
+		data, err := s.files.ReadLimited(name, maxReportBytes)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: %v", path.Base(name), err))
 			continue

@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
 // maxTailLine caps the length of a quoted line: a minified bundle or a progress bar must not fill the summary.
-const maxTailLine = 300
+const maxTailLine = testreport.MaxLine
 
 var (
 	ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -57,10 +59,7 @@ func tail(lines []string, n int) []string {
 	var out []string
 	for _, l := range lines[start:end] {
 		l = strings.TrimRight(l, " \t")
-		if r := []rune(l); len(r) > maxTailLine {
-			l = string(r[:maxTailLine]) + "…"
-		}
-		out = append(out, l)
+		out = append(out, testreport.Truncate(l, maxTailLine))
 	}
 	return out
 }

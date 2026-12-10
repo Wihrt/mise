@@ -147,7 +147,7 @@ func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	md := read(t, step)
-	for _, want := range []string{"earlier step\n", "### check full\n", "| Suite | Résultat | Durée |\n|---|---|---|\n"} {
+	for _, want := range []string{"earlier step\n", "### check full\n", "| Suite | Result | Duration |\n|---|---|---|\n"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the step summary lacks %q:\n%s", want, md)
 		}
@@ -427,6 +427,7 @@ func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	logged := filepath.Join(l.parent, "dir.txt")
 	def := filepath.Join(l.dir, ".tdd", "check-report")
 	mkdir(t, def)
+	write(t, filepath.Join(def, ".check-report"), "")
 	write(t, filepath.Join(def, "stale.xml"), "<testsuite/>")
 
 	code, out, errOut := l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), "full")
@@ -656,5 +657,70 @@ func TestRES026_TheSummaryAttributesTheLogAndCapsTheTail(t *testing.T) {
 	}
 	if strings.Count(out, "of its output") != 1 {
 		t.Errorf("the silent suite has a tail:\n%s", out)
+	}
+}
+
+func TestRES027_APassNeverDeletesWhatItDidNotWrite(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	logged := filepath.Join(l.parent, "dir.txt")
+
+	foreign := filepath.Join(l.parent, "results")
+	write(t, filepath.Join(foreign, "x.xml"), "<project/>")
+	write(t, filepath.Join(foreign, "check.log"), "mine")
+	code, out, errOut := l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+foreign, "DIR_LOG_A="+logged, "FAIL=suite-a"), "full")
+	if code == 0 {
+		t.Errorf("the pass lost its status:\n%s%s", out, errOut)
+	}
+	if read(t, filepath.Join(foreign, "x.xml")) != "<project/>" || read(t, filepath.Join(foreign, "check.log")) != "mine" {
+		t.Error("a file the pass did not write was removed or replaced")
+	}
+	if got := strings.TrimSpace(read(t, logged)); got != "unset" {
+		t.Errorf("the suites were given %q for a folder the pass does not own", got)
+	}
+	if n := strings.Count(errOut, "check: no test reports"); n != 1 {
+		t.Errorf("want one line about the folder, got %d:\n%s", n, errOut)
+	}
+	if !strings.Contains(out, "SUITE") {
+		t.Errorf("the suite-level summary is gone:\n%s", out)
+	}
+
+	// An empty folder is adopted, and then cleaned of what the pass wrote before.
+	adopted := filepath.Join(l.parent, "adopted")
+	mkdir(t, adopted)
+	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted, "JUNIT_A="+passingJUnit), "full")
+	if !exists(filepath.Join(adopted, "suite-a.xml")) {
+		t.Fatal("an empty folder was not used")
+	}
+	write(t, filepath.Join(adopted, "stale.xml"), "<testsuite/>")
+	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted), "full")
+	if exists(filepath.Join(adopted, "stale.xml")) || exists(filepath.Join(adopted, "suite-a.xml")) {
+		t.Error("the files of an earlier pass were kept")
+	}
+}
+
+func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
+	l := levelRepo(t, "")
+	l.sound()
+	blocker := filepath.Join(l.parent, "a-file")
+	write(t, blocker, "x")
+	// A mktemp that fails, as on a full or read-only temporary folder (mise itself needs a working TMPDIR, so the
+	// fault is put in front of check's call only).
+	stubs := filepath.Join(l.parent, "stubs", "mise-tasks") // write makes files under mise-tasks executable
+	write(t, filepath.Join(stubs, "mktemp"), "#!/bin/sh\nexit 1\n")
+	failingMktemp := "PATH=" + stubs + string(os.PathListSeparator) + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH")
+	for name, env := range map[string][]string{
+		"folder under a file": {"CHECK_REPORT_DIR=" + filepath.Join(blocker, "sub")},
+		"no temporary file":   {failingMktemp},
+		"both":                {failingMktemp, "CHECK_REPORT_DIR=" + filepath.Join(blocker, "sub")},
+	} {
+		code, out, errOut := l.split("HEAD", summaryEnv(append(env, "FAIL=suite-a")...), "full")
+		if code == 0 || !strings.Contains(errOut, "check: no ") || count(l.ran(), "suite-b") != 1 {
+			t.Errorf("%s (suite failing): exit %d, journal %q\n%s%s", name, code, l.ran(), out, errOut)
+		}
+		code, out, errOut = l.split("HEAD", summaryEnv(env...), "full")
+		if code != 0 || count(l.ran(), "suite-a") != 1 {
+			t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
+		}
 	}
 }

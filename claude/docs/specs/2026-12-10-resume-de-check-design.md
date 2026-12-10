@@ -23,7 +23,7 @@ Le propriétaire garde un seul job de CI, `check full`. Quand il rougit, le jour
 `harness check summary` fait six choses :
 
 - sur la sortie standard, un tableau de texte : une ligne par tâche du rapport (nom, statut, durée lisible : `0.4s`, `3m14s`), les échecs d'abord, puis une ligne de total ;
-- si `GITHUB_STEP_SUMMARY` est défini, il y ajoute un tableau Markdown `Suite | Résultat | Durée` sous un titre qui nomme le niveau ;
+- si `GITHUB_STEP_SUMMARY` est défini, il y ajoute un tableau Markdown `Suite | Result | Duration` sous un titre qui nomme le niveau ;
 - si `GITHUB_ACTIONS` vaut `true`, une ligne `::error title=check <niveau>::<suite> failed (exit <n>, <durée>)` par tâche en échec, que GitHub affiche en annotation ;
 - sous GitLab CI (`GITLAB_CI=true`), il écrit aussi un rapport JUnit, que GitLab montre dans le widget de la merge request et l'onglet Tests du pipeline (voir ci-dessous) ;
 - il ajoute un second niveau, les tests en échec dans la suite en échec, à partir des fichiers JUnit que les suites ont écrits (voir « Deux niveaux ») ;
@@ -35,17 +35,19 @@ Une tâche du rapport qui n'est pas dans `CHECK_TASKS` (variable d'environnement
 
 Avec 2 400 tests Go dans une seule suite, savoir quelle suite a échoué ne suffit pas. Le harnais pose une convention, chaque dépôt y adhère suite par suite :
 
-- `check` (`normal` et `full`) crée un dossier pour la passe et l'exporte aux suites comme `CHECK_REPORT_DIR`, comme il exporte déjà `CHECK_LEVEL` ; il y efface les `.xml` de la passe précédente. Défaut : `.tdd/check-report` à la racine du dépôt, chemin absolu. Il survit jusqu'au résumé (le résumé le lit avant que `check` ne se termine), il est ignoré par git (`.tdd/` est dans le gabarit `gitignore`), donc il ne salit pas l'arbre que `check normal` refuse sale, et c'est un chemin stable qu'un job de CI téléverse en artefact. `CHECK_REPORT_DIR` déjà défini par l'appelant l'emporte (chemin absolu conseillé ; un chemin relatif est pris depuis la racine).
+- `check` (`normal` et `full`) crée un dossier pour la passe et l'exporte aux suites comme `CHECK_REPORT_DIR`, comme il exporte déjà `CHECK_LEVEL` ; il y efface les `.xml` et le `check.log` que la passe précédente y a écrits. Défaut : `.tdd/check-report` à la racine du dépôt, chemin absolu. Il survit jusqu'au résumé (le résumé le lit avant que `check` ne se termine), il est ignoré par git (`.tdd/` est dans le gabarit `gitignore`), donc il ne salit pas l'arbre que `check normal` refuse sale, et c'est un chemin stable qu'un job de CI téléverse en artefact. `CHECK_REPORT_DIR` déjà défini par l'appelant l'emporte (chemin absolu conseillé ; un chemin relatif est pris depuis la racine). La passe ne supprime que ce qu'elle a écrit : elle ne nettoie qu'un dossier qu'elle possède, c'est-à-dire créé par elle ou trouvé vide, et marqué par un fichier `.check-report`. Un dossier qui contient d'autres fichiers (`pom.xml`, `tests/results`…) reste intact : une ligne `check: no test reports: …` sur la sortie d'erreur, les suites ne reçoivent pas `CHECK_REPORT_DIR`, le résumé reste au niveau des suites. Tout ce que la passe fait pour le résumé est au mieux : pas de fichier temporaire (`mktemp` échoue) ou pas de dossier utilisable, pas de `--report-file`, de `CHECK_REPORT_DIR` ni de `tee`, une ligne sur la sortie d'erreur, et l'état de la passe est celui des suites.
 - Une suite qui veut le détail par test écrit des fichiers JUnit XML dans `$CHECK_REPORT_DIR`. Une suite qui n'écrit rien garde sa seule ligne.
 - Un fichier appartient à la tâche dont le nom, avec `:` écrit `-`, est le début de son nom de fichier, suivi de `.xml` ou de `-` et de n'importe quoi : `test-go.xml` est à `test:go`, `test-e2e-local-chromium.xml` à `test:e2e:local` ; la tâche au nom le plus long l'emporte. Un fichier sans tâche est rangé sous « other reports ».
 
 `harness check summary --reports DIR` lit tous les `.xml` du dossier (`<testsuites>` ou `<testsuite>` nu, suites imbriquées, `failure` et `error` comptés en échec, `skipped`). Un fichier mal formé fait une ligne `warning:` et ne cache pas les autres. Rendu :
 
 - texte : sous chaque suite en échec, ses tests en échec (`classe › nom (durée)` et les trois premières lignes du message, dix tests au plus, puis `… and N more`) ; pour les autres suites, le décompte dans la ligne (`2452 tests, 2 skipped`) ; une suite en échec sans fichier dit `no test report: see the log` ;
-- GitHub : après le tableau des suites, une section par suite en échec avec ses tests en échec, message dans un `<details>`, et une annotation `::error` par test en échec (dix au plus, avec `file=` et `line=` quand le JUnit les porte) ;
+- GitHub : après le tableau des suites, une section par suite en échec avec ses tests en échec, message dans un `<details>`, et une annotation `::error` par test en échec (avec `file=` et `line=` quand le JUnit les porte, dans la limite de dix annotations en tout) ;
 - GitLab : rien à fusionner. Le job déclare `artifacts: {when: always, paths: [.tdd/check-report/], reports: {junit: .tdd/check-report/*.xml}}` : GitLab montre les fichiers des suites à côté de `check.xml`, le JUnit du niveau suite, que le résumé écrit dans le même dossier.
 
 Un dossier absent ou sans fichier laisse la passe comme avant (niveau suite seul) ; le résumé ne change jamais l'état de la passe. Les fichiers sont lus par un lecteur JUnit pur du domaine (`internal/domain/testreport`), essayé sur des sorties réelles de gotestsum, Playwright, `node --test` et Bruno.
+
+Bornes, pour qu'un résumé ne coûte ni la mémoire ni la passe : toute ligne citée (texte, Markdown, annotation, corps du `<failure>`) et tout libellé de test est coupé à 300 caractères avec `…` ; le Markdown ajouté par une passe ne dépasse pas 800 Kio (GitHub refuse un résumé de job au-delà de 1 Mio) : les sections qui ne tiennent pas sont remplacées par une note `Output truncated` ; au plus dix annotations `::error` en tout, les suites en échec d'abord, les tests avec ce qui reste, et un `::warning` qui compte exactement les échecs non annotés ; seule la fin du journal (8 Mio) est lue, un fichier JUnit de plus de 20 Mio n'est pas lu (une ligne `warning:`, la suite garde sa ligne) ; une durée de test illisible, infinie ou négative vaut 0. Tout ce que le résumé écrit est en anglais, comme la sortie des autres outils (`Suite | Result | Duration`, `dependency`, `Total`).
 
 Pour que les suites écrivent leur JUnit :
 
@@ -117,6 +119,7 @@ classDiagram
   class n2["internal/domain/checkreport.Task"]
   class n3["internal/domain/testreport.Case"]
   class n4["internal/domain/testreport.Set"]
+  class n5["internal/domain/testreport.File"]
   n1 --> n2
   n4 --> n3
 ```
@@ -160,7 +163,7 @@ classDiagram
 - **Étant donné** le dépôt de RES-001, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
 - **Quand** on lance `mise run check full`
 - **Alors**
-  - le fichier contient un titre qui nomme le niveau `full` et un tableau d'en-tête `Suite | Résultat | Durée`
+  - le fichier contient un titre qui nomme le niveau `full` et un tableau d'en-tête `Suite | Result | Duration`
   - le tableau a une ligne par tâche, la suite en échec marquée `failed`
   - ce qui était déjà dans le fichier est conservé
   - sans `GITHUB_STEP_SUMMARY`, aucun fichier n'est écrit
@@ -247,7 +250,7 @@ classDiagram
 - **Frontière** : `mise run check` dans un dépôt git jetable
 
 ### RES-016 — Chaque passe a un dossier de rapports neuf, que les suites voient
-- **Étant donné** le dépôt de RES-001, et un fichier `stale.xml` laissé dans `.tdd/check-report` par une passe précédente
+- **Étant donné** le dépôt de RES-001, et un fichier `stale.xml` laissé par une passe précédente dans `.tdd/check-report`, dossier marqué `.check-report`
 - **Quand** on lance `mise run check full`, puis avec `CHECK_REPORT_DIR=<autre chemin>`, puis `mise run check lite`
 - **Alors**
   - une suite voit `CHECK_REPORT_DIR` égal au chemin absolu de `.tdd/check-report`, et `stale.xml` a disparu
@@ -341,3 +344,32 @@ classDiagram
   - la ligne très longue est coupée avec `…`
   - une suite sans sortie n'a pas de fin de sortie
 - **Frontière** : binaire `harness`
+
+### RES-027 — Une passe ne supprime jamais ce qu'elle n'a pas écrit
+- **Étant donné** le dépôt de RES-001, et `CHECK_REPORT_DIR` qui nomme un dossier contenant un `x.xml` et un `check.log` qui ne sont pas de la passe, sans marqueur
+- **Quand** on lance `mise run check full` avec une suite qui échoue
+- **Alors**
+  - `x.xml` et `check.log` existent encore, inchangés
+  - les suites voient `CHECK_REPORT_DIR` vide
+  - une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec
+  - un dossier vide est adopté (un JUnit de suite y est écrit), puis nettoyé par la passe suivante
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-028 — La mécanique du résumé ne change jamais l'état de la passe
+- **Étant donné** le dépôt de RES-001, et soit un `CHECK_REPORT_DIR` sous un fichier ordinaire, soit un `mktemp` qui échoue, soit les deux
+- **Quand** on lance `mise run check full`, une suite en échec, puis aucune
+- **Alors**
+  - l'état de la passe est celui des suites (échec, puis succès) et chaque suite a tourné
+  - une ligne `check: no …` sur la sortie d'erreur dit que le résumé, ou les rapports de tests, sont désactivés
+- **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-029 — Les bornes du résumé
+- **Étant donné** des rapports qui valent des lignes de plusieurs mégaoctets, des milliers de suites en échec, 3 suites en échec avec 12 tests en échec, des durées `Inf` ou négatives, un fichier JUnit au-delà de la borne de lecture
+- **Quand** le résumé est rendu (tests unitaires du domaine, de `app/check` et de l'adaptateur de fichiers)
+- **Alors**
+  - aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux
+  - il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés
+  - les durées illisibles valent 0
+  - le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite
+  - seule la fin d'un journal trop gros est lue
+- **Frontière** : tests unitaires (pas de processus)

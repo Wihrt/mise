@@ -108,7 +108,7 @@ func TestTableMarksNoDependencyWithoutTheSuiteList(t *testing.T) {
 
 func TestMarkdown(t *testing.T) {
 	got := Markdown(mustParse(t, redReport), "full", []string{"a", "b"}, testreport.Set{})
-	for _, w := range []string{"### check full\n", "| Suite | Résultat | Durée |\n|---|---|---|\n", "| b | failed | 4.0s |\n", "| a | passed | 0.4s |\n", "| up (dépendance) | passed | 10ms |\n", "**Total** : "} {
+	for _, w := range []string{"### check full\n", "| Suite | Result | Duration |\n|---|---|---|\n", "| b | failed | 4.0s |\n", "| a | passed | 0.4s |\n", "| up (dependency) | passed | 10ms |\n", "**Total**: "} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in\n%s", w, got)
 		}
@@ -292,17 +292,6 @@ func TestAnnotationsNameTheFailedTestsWithFileAndLine(t *testing.T) {
 	}
 }
 
-func TestAnnotationsCapTheTests(t *testing.T) {
-	var cases []testreport.Case
-	for i := range 14 {
-		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
-	}
-	got := Annotations(mustParse(t, redReport), "full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
-	if len(got) != 1+10+1 || got[len(got)-1] != "::warning title=check full::4 more failed tests are not annotated" {
-		t.Errorf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
-	}
-}
-
 func TestParseNamesTheTaskThatHasNoName(t *testing.T) {
 	_, err := Parse(`{"version":1,"status":"passed","tasks":[{"name":"a","status":"passed"},{"status":"passed"}]}`)
 	if err == nil || !strings.Contains(err.Error(), "task 2 of the report") {
@@ -361,11 +350,90 @@ func TestMarkdownCapsTheFailedTestsOfASuite(t *testing.T) {
 
 func TestAnnotationsOfExactlyTheCapWarnAboutNothing(t *testing.T) {
 	var cases []testreport.Case
-	for i := range maxAnnotatedTests {
+	for i := range maxAnnotatedTests - 1 {
 		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
 	}
 	got := Annotations(mustParse(t, redReport), "full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
-	if len(got) != 1+maxAnnotatedTests || strings.Contains(strings.Join(got, "\n"), "::warning") {
+	if len(got) != maxAnnotatedTests || strings.Contains(strings.Join(got, "\n"), "::warning") {
 		t.Errorf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
+
+func TestAnnotationsShareOneBudgetOfTenSuitesFirst(t *testing.T) {
+	var tasks []Task
+	byTask := map[string][]testreport.Case{}
+	for _, name := range []string{"s1", "s2", "s3"} {
+		code := 1
+		tasks = append(tasks, Task{Name: name, Status: Failed, ExitCode: &code})
+		for i := range 4 {
+			byTask[name] = append(byTask[name], testreport.Case{Name: fmt.Sprintf("%s-T%d", name, i), Status: testreport.Failed})
+		}
+	}
+	got := Annotations(Report{Tasks: tasks}, "full", testreport.Set{Enabled: true, ByTask: byTask})
+	if len(got) != 10+1 {
+		t.Fatalf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
+	}
+	for i, name := range []string{"s1", "s2", "s3"} {
+		if !strings.HasPrefix(got[i], "::error title=check full::"+name+" failed") {
+			t.Errorf("line %d is not the suite %s: %s", i, name, got[i])
+		}
+	}
+	if !strings.Contains(got[3], "s1 › s1-T0 failed") || !strings.Contains(got[9], "s2 › s2-T2 failed") {
+		t.Errorf("the tests do not fill what the suites left:\n%s", strings.Join(got, "\n"))
+	}
+	if want := "::warning title=check full::5 more failures are not annotated"; got[10] != want {
+		t.Errorf("got %q, want %q (3 suites + 12 tests, 10 shown)", got[10], want)
+	}
+}
+
+func TestAnnotationsStopAtTenSuites(t *testing.T) {
+	var tasks []Task
+	for i := range 12 {
+		tasks = append(tasks, Task{Name: fmt.Sprintf("s%d", i), Status: Failed})
+	}
+	got := Annotations(Report{Tasks: tasks}, "full", testreport.Set{})
+	if len(got) != 11 || got[10] != "::warning title=check full::2 more failures are not annotated" {
+		t.Errorf("got %d lines, last %q", len(got), got[len(got)-1])
+	}
+}
+
+func TestNoQuotedLineIsLongerThanTheCap(t *testing.T) {
+	huge := strings.Repeat("z", 4_000_000)
+	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Class: huge, Name: huge, Status: testreport.Failed, Detail: huge}}}}
+	r := mustParse(t, redReport)
+	for name, out := range map[string]string{
+		"table": Table(r, "full", nil, set), "markdown": Markdown(r, "full", nil, set),
+		"annotations": strings.Join(Annotations(r, "full", set), "\n"), "junit": JUnit(r.WithTails("[b] $ x\n"+huge+"\n", 5), "full"),
+	} {
+		if len(out) > 20_000 {
+			t.Errorf("%s: %d bytes from a 4 MB line", name, len(out))
+		}
+	}
+}
+
+func TestMarkdownIsCappedAndSaysSo(t *testing.T) {
+	var tasks []Task
+	line := strings.Repeat("x", 250)
+	for i := range 4000 {
+		code := 1
+		tasks = append(tasks, Task{Name: fmt.Sprintf("suite-%d", i), Status: Failed, ExitCode: &code, Tail: []string{line, line, line, line}})
+	}
+	got := Markdown(Report{Status: "failed", Tasks: tasks}, "full", nil, testreport.Set{})
+	if len(got) > maxMarkdown {
+		t.Errorf("markdown is %d bytes, cap %d", len(got), maxMarkdown)
+	}
+	if !strings.Contains(got, "> Output truncated: GitHub limits a job summary to 1 MiB.") || !strings.HasSuffix(got, "\n") || strings.Count(got, "<details>") != strings.Count(got, "</details>") {
+		t.Errorf("no note, or a block cut in two: ...%s", got[len(got)-300:])
+	}
+	if !strings.Contains(got, "**Total**:") {
+		t.Error("the total line was lost")
+	}
+}
+
+func TestMarkdownEscapesWarnings(t *testing.T) {
+	set := testreport.Set{Enabled: true, Warnings: []string{"a<b>.xml: not a JUnit report: XML syntax error: <script>"}}
+	got := Markdown(mustParse(t, greenReport), "full", nil, set)
+	if strings.Contains(got, "<script>") || !strings.Contains(got, "&lt;script&gt;") {
+		t.Errorf("got\n%s", got)
 	}
 }

@@ -96,41 +96,57 @@ plan() {
   fi
 }
 
-# prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left.
+# prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left. The pass only removes
+# files in a folder it owns: one it created (or found empty) and marked with `.check-report`. A folder that holds other files, or
+# that cannot be written, is left alone and the suites get no CHECK_REPORT_DIR: the test reports are off, the pass is not.
 prepare_reports() {
   local dir="${CHECK_REPORT_DIR:-.tdd/check-report}"
   case "$dir" in
   /*) ;;
   *) dir="$PWD/$dir" ;;
   esac
+  unset CHECK_REPORT_DIR
+  if [ -e "$dir" ] && [ ! -e "$dir/.check-report" ] && [ -n "$(ls -A -- "$dir" 2>/dev/null)" ]; then
+    echo "check: no test reports: $dir holds files this pass did not write (give CHECK_REPORT_DIR an empty or new folder)" >&2
+    return 1
+  fi
+  if ! { mkdir -p -- "$dir" && : >"$dir/.check-report" && find "$dir" -maxdepth 1 \( -name '*.xml' -o -name check.log \) -delete; } 2>/dev/null; then
+    echo "check: no test reports: cannot write $dir" >&2
+    return 1
+  fi
   export CHECK_REPORT_DIR="$dir"
-  mkdir -p -- "$dir"
-  find "$dir" -maxdepth 1 \( -name '*.xml' -o -name check.log \) -delete
 }
 
 # summarize prints the result of each suite of the pass; it never fails, so that the status of the pass is kept. $log, when
 # set, is the output of the pass: the summary quotes the end of a failed suite's own output from it.
 summarize() {
+  [ -n "$report" ] || return 0
   if ! command -v harness >/dev/null 2>&1; then
     echo "check: no summary of the suites, harness is not on the PATH" >&2
     return 0
   fi
-  harness check summary --report "$report" --level "$level" --reports "$CHECK_REPORT_DIR" ${log:+--log "$log"} || true
+  harness check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || true
 }
 
-# run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise.
+# run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise. Everything
+# that serves the summary is best effort: without a report file or a folder the suites run all the same.
 run_suites() {
-  local status=0
-  report="$(mktemp)"
-  prepare_reports
+  local status=0 flags=()
+  if report="$(mktemp 2>/dev/null)"; then
+    flags+=(--report-file "$report")
+  else
+    report=""
+    echo "check: no summary of the suites, cannot create a temporary file" >&2
+  fi
+  prepare_reports || true
   # Off a terminal (a CI job) the output is also kept in the report folder, both streams in the order they were written, for
   # the summary to quote; on a terminal mise's output is left alone, so that the suites keep their colours and their tty.
   # mise's default output marks each task with a `[task] $ command` line, which is how the summary attributes the lines.
-  if [ -t 1 ]; then
-    mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" || status=$?
+  if [ -t 1 ] || [ -z "${CHECK_REPORT_DIR:-}" ]; then
+    mise run --jobs 1 --force ${flags[@]+"${flags[@]}"} "$@" "${suites[@]}" || status=$?
   else
     log="$CHECK_REPORT_DIR/check.log"
-    if ! mise run --jobs 1 --force --report-file "$report" "$@" "${suites[@]}" 2>&1 | tee -- "$log"; then
+    if ! mise run --jobs 1 --force ${flags[@]+"${flags[@]}"} "$@" "${suites[@]}" 2>&1 | tee -- "$log"; then
       status=${PIPESTATUS[0]}
     fi
   fi

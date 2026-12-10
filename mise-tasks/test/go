@@ -12,6 +12,6 @@ mkdir -p ../.tdd
 status=0
 gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@" || status=$?
 if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -f ../.tdd/go.xml ]; then
-  cp ../.tdd/go.xml "$CHECK_REPORT_DIR/test-go.xml"
+  cp ../.tdd/go.xml "$CHECK_REPORT_DIR/test-go.xml" || true # the report is a courtesy: it never decides the status of the tests
 fi
 exit "$status"

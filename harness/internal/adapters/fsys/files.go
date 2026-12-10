@@ -3,6 +3,8 @@ package fsys
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +21,50 @@ func New() *Files { return &Files{} }
 func (*Files) Read(path string) (string, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the gate reads the files of the repository it judges
 	return strings.ToValidUTF8(string(data), "�"), err
+}
+
+// ErrTooLarge is the error of ReadLimited for a file over the limit.
+var ErrTooLarge = errors.New("file too large")
+
+// ReadLimited returns the content of a file of at most max bytes, invalid UTF-8 replaced; a larger file is not read.
+func (*Files) ReadLimited(path string, max int64) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > max {
+		return "", fmt.Errorf("%w: %d bytes, the limit is %d", ErrTooLarge, info.Size(), max)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: a report the pass's own suites wrote
+	return strings.ToValidUTF8(string(data), "�"), err
+}
+
+// ReadTail returns the last max bytes of a file, from the start of a line when the file was cut, invalid UTF-8
+// replaced. The log of a pass can be large: only its end is read.
+func (*Files) ReadTail(path string, max int64) (content string, err error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the log the pass wrote
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	cut := info.Size() > max
+	if cut {
+		if _, err = f.Seek(-max, io.SeekEnd); err != nil {
+			return "", err
+		}
+	}
+	data, err := io.ReadAll(f)
+	text := strings.ToValidUTF8(string(data), "�")
+	if cut {
+		if _, rest, found := strings.Cut(text, "\n"); found {
+			text = rest
+		}
+	}
+	return text, err
 }
 
 // Write replaces the content of a file.

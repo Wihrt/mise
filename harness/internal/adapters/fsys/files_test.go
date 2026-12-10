@@ -1,8 +1,10 @@
 package fsys
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +90,42 @@ func TestListNamesTheXMLFilesOfAFolder(t *testing.T) {
 	}
 	if got, err := New().List(filepath.Join(dir, "absent")); err != nil || len(got) != 0 {
 		t.Errorf("absent folder: %v, %v", got, err)
+	}
+}
+
+func TestReadLimitedRefusesAFileOverTheLimitWithoutReadingIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.xml")
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", 2048)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := New()
+	if got, err := f.ReadLimited(path, 2048); err != nil || len(got) != 2048 {
+		t.Errorf("a file of exactly the limit: %d bytes, %v", len(got), err)
+	}
+	if got, err := f.ReadLimited(path, 2047); !errors.Is(err, ErrTooLarge) || got != "" {
+		t.Errorf("a file over the limit: %q, %v", got, err)
+	}
+	if _, err := f.ReadLimited(path+".absent", 10); err == nil {
+		t.Error("an absent file was read")
+	}
+}
+
+func TestReadTailKeepsTheEndFromTheStartOfALine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check.log")
+	if err := os.WriteFile(path, []byte("first line\nsecond line\nthird line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := New()
+	if got, err := f.ReadTail(path, 1000); err != nil || got != "first line\nsecond line\nthird line\n" {
+		t.Errorf("a small file: %q, %v", got, err)
+	}
+	if got, err := f.ReadTail(path, 20); err != nil || got != "third line\n" {
+		t.Errorf("cut inside the second line: %q, %v", got, err)
+	}
+	if got, err := f.ReadTail(path, 8); err != nil || got != "" {
+		t.Errorf("a cut with no full line: %q, %v", got, err)
+	}
+	if _, err := f.ReadTail(path+".absent", 10); err == nil {
+		t.Error("an absent file was read")
 	}
 }
