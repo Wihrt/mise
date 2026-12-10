@@ -18,7 +18,8 @@ On veut qu'un dépôt qui contient du code OpenTofu soit traité comme un dépô
 ## Objectifs
 
 - Une entrée `opentofu` dans le catalogue, détectée par la présence de code OpenTofu ou Terraform.
-- Des besoins exigés nommés par leur rôle, remplis par les tâches que `opentofu-local` décrit déjà.
+- Des besoins exigés nommés par leur rôle, remplis par les tâches que `opentofu-local` décrit déjà : `unit` et `sast`. Le lint (fmt, validate, tflint) est du socle, pas un besoin.
+- La même confusion corrigée pour Helm : `architecture` y nomme aujourd'hui du lint et une politique de sécurité (voir « Correction de l'entrée Helm »).
 - Des dépendances vérifiées : `opentofu`, `tflint` et `trivy` épinglés dans `[tools]`, les plugins tflint installés par `setup`.
 - Le skill `opentofu-local` gagne la table « besoin, tâche, quand elle échoue », sur le modèle de `helm-chart-authoring`.
 - `harness local catalog --repo .` passe : catalogue et skills d'accord.
@@ -57,7 +58,7 @@ On veut qu'un dépôt qui contient du code OpenTofu soit traité comme un dépô
 | `Kind` | `Transverse`, comme `helm` : ce n'est pas une pile applicative, et un dépôt Go peut porter son infrastructure à côté |
 | `Rule` | `*.tf files outside testdata/, examples/ and .terraform/` |
 | `Detect` | un fichier `*.tf` sous le dossier jugé, hors des dossiers exclus |
-| `Needs` | `unit`, `architecture`, `sast` |
+| `Needs` | `unit`, `sast` |
 | `Requires` | `mise("opentofu", "tflint", "trivy")`, plus `{Source: Setup, Name: "tflint plugins", Install: "tflint --init"}` |
 | `Skill` | `opentofu-local` |
 | `Diagram`, `Image` | faux |
@@ -69,12 +70,17 @@ Sur le modèle de la table de `helm-chart-authoring` :
 | Besoin | Tâche | Échoue quand |
 |---|---|---|
 | `unit` | `test:tofu` : `tofu test` sur chaque module qui a des `*.tftest.hcl`, `mock_provider` pour les fournisseurs | une assertion d'un `run` échoue |
-| `architecture` | `lint:tofu` : `tofu fmt -check -recursive`, `tofu validate`, `tflint --recursive` | le code sort du format, ne se valide pas, ou viole une règle tflint (fournisseur épinglé, variable typée et décrite, règles du plugin du fournisseur) |
 | `sast` | `lint:tofu` ou une tâche à part (`lint:tofu:sec`) : `trivy config --severity HIGH,CRITICAL --exit-code 1 .` | une erreur de configuration de sécurité connue de Trivy, non justifiée dans `.trivyignore` |
 
-`architecture` a ici le même sens que pour Helm : la forme et la validité de ce qu'on livre (schéma, règles), pas des couches de code. Un besoin peut être rempli par n'importe quelle tâche (`2026-12-01-outillage-impose-design.md`) : `lint:tofu` peut remplir `architecture` et `sast` à la fois ; le skill recommande une tâche par besoin, pour que le résumé de `check` dise lequel a échoué.
+### Le lint n'est pas un besoin
 
-Chaque tâche est dans `CHECK_TASKS`, avec des `sources` qui couvrent `**/*.tf`, `**/*.tftest.hcl`, `**/*.tfvars`, `.tflint.hcl` et `.trivyignore` (`2026-12-09-niveaux-de-check-design.md`, ligne `check tasks` de l'audit).
+`tofu fmt -check -recursive`, `tofu validate` et `tflint --recursive` sont du lint : la tâche `lint:tofu`, avec son hook prek local, jouée par `mise run lint`, `check lite` et `check full`, comme `lint:go` ou `lint:docker` (`repo-tooling`). Le lint fait partie du socle, il ne se déclare pas sous `[tests.*]`. C'est déjà le cas de l'entrée `docker` : hadolint est une dépendance (`Requires`), aucun besoin « lint » n'est exigé. `tflint` est de même une dépendance : l'audit vérifie qu'il est épinglé.
+
+`architecture` n'est pas exigé. Pour Go et Python, il nomme une vraie règle de structure : les couches hexagonales ne se mélangent pas. En OpenTofu, son équivalent honnête serait une règle sur les modules (un module enfant ne déclare ni fournisseur ni backend, un module racine ne fait que composer des modules, pas de `terraform_remote_state` entre périmètres) ; aucun cas réel ne le demande aujourd'hui (question ouverte 2).
+
+`sast` est rempli par une tâche à part (`lint:tofu:sec`), pour que le résumé de `check` dise si c'est le format ou la sécurité qui a échoué.
+
+Chaque tâche de besoin est dans `CHECK_TASKS`, avec des `sources` qui couvrent `**/*.tf`, `**/*.tftest.hcl`, `**/*.tfvars`, `.tflint.hcl` et `.trivyignore` (`2026-12-09-niveaux-de-check-design.md`, ligne `check tasks` de l'audit).
 
 ### La détection
 
@@ -106,10 +112,6 @@ layout = "single"
 task = "test:tofu"
 tool = "tofu test"
 
-[tests.opentofu.architecture]
-task = "lint:tofu"
-tool = "tflint"
-
 [tests.opentofu.sast]
 task = "lint:tofu:sec"
 tool = "trivy"
@@ -121,6 +123,19 @@ tool = "trivy"
 
 Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le harnais échoue à l'audit jusqu'à son `chore(tooling)`, et `tooling-guard` y bloque les commits de fonctionnalité d'ici là, comme pour toute règle ajoutée.
 
+## Correction de l'entrée Helm
+
+Même confusion, déjà en place : l'entrée `helm` exige `architecture` (`harness/internal/domain/catalog/catalog.go:117`), rempli par `lint:k8s` (`claude/skills/helm-chart-authoring/SKILL.md:77`) : `helm lint --strict`, `kubeconform -strict` et `harness k8s pss --level restricted`. Les deux premiers sont du lint ; le troisième est une politique de sécurité.
+
+Proposé :
+
+- `Needs` de `helm` : `unit`, `mutation`, `sast`. `architecture` n'est plus exigé.
+- `helm lint --strict` et `kubeconform -strict` restent dans `lint:k8s`, du socle, joué par prek.
+- `harness k8s pss --level restricted` rejoint `trivy config` sous `sast` : les deux disent qu'un rendu viole une règle de sécurité connue. La table de `helm-chart-authoring` est mise à jour.
+- Les dépôts déjà migrés gardent leur entrée `[tests.helm.architecture]` : une entrée d'un besoin non exigé est encore vérifiée (sa tâche existe) et ne fait pas échouer l'audit (`2026-12-01-outillage-impose-design.md`, « Besoins exigés »). Leur `chore(tooling)` la retire et branche PSS sous `sast`.
+
+À trancher à la relecture : retenue avec cette spec, ou dans une spec à part (critère HELM-001 retiré d'ici).
+
 ## Risques
 
 - **Faux positif de détection** : un dépôt applicatif avec un dossier `deploy/` en OpenTofu reçoit les exigences OpenTofu. C'est voulu (l'infrastructure livrée avec l'application est testée), mais à dire dans le skill.
@@ -131,7 +146,7 @@ Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le 
 ## Questions ouvertes
 
 1. Détection : l'option retenue (extension `.tf`, quatre dossiers exclus) convient-elle, ou faut-il une liste d'exclusions configurable dans `stack.toml` ?
-2. `sast` dans `lint:tofu` ou dans une tâche à part : la spec recommande une tâche à part, pour la lisibilité du résumé de `check`.
+2. Un besoin `architecture` pour OpenTofu, avec de vraies règles de structure des modules (règles tflint ciblées ou conftest) : à écrire quand un cas réel le demande.
 3. Terramate : une seconde entrée `terramate` (détectée par `*.tm.hcl`), dont le besoin serait « le code généré est à jour » (`terramate generate` puis arbre inchangé) ? Aucun besoin de la liste fermée ne le nomme aujourd'hui.
 4. Le besoin `vuln` (fournisseurs et modules aux vulnérabilités connues) : `trivy config` ne le couvre pas ; à exiger plus tard, quand un outil le remplit.
 
@@ -157,12 +172,12 @@ Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le 
   - la commande sort en échec
 - **Frontière** : `harness local tooling` sur un dépôt git jetable
 
-### TOFU-004 — Les besoins exigés sont `unit`, `architecture` et `sast`, et pas `mutation`
+### TOFU-004 — Les besoins exigés sont `unit` et `sast`
 - **Étant donné** le dépôt de TOFU-001, dont `stack.toml` déclare `tools = ["opentofu"]` sans aucune entrée `[tests.opentofu.*]`
 - **Quand** on lance `harness local tooling --repo .`
 - **Alors**
-  - la sortie a une ligne `MISSING` pour chacun des besoins `unit`, `architecture` et `sast` de l'outil `opentofu`
-  - elle n'en a aucune pour `mutation` ni pour `acceptance`
+  - la sortie a une ligne `MISSING` pour chacun des besoins `unit` et `sast` de l'outil `opentofu`
+  - elle n'en a aucune pour `architecture`, `mutation` ni `acceptance`
 - **Frontière** : `harness local tooling` sur un dépôt git jetable
 
 ### TOFU-005 — Les dépendances sont exigées
@@ -174,7 +189,7 @@ Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le 
 - **Frontière** : `harness local tooling` sur un dépôt git jetable
 
 ### TOFU-006 — Un dépôt OpenTofu outillé passe l'audit
-- **Étant donné** un dépôt jetable construit depuis les gabarits de `repo-tooling`, avec `infra/main.tf`, les trois besoins déclarés et branchés dans `CHECK_TASKS`, les trois outils épinglés et `tflint --init` dans `setup`
+- **Étant donné** un dépôt jetable construit depuis les gabarits de `repo-tooling`, avec `infra/main.tf`, les deux besoins déclarés et branchés dans `CHECK_TASKS`, `lint:tofu` lancé par un hook prek, les trois outils épinglés et `tflint --init` dans `setup`
 - **Quand** on lance `harness local tooling --repo .`
 - **Alors** la commande sort en succès et sa sortie se termine par `PASS`
 - **Frontière** : `harness local tooling` sur un dépôt git jetable
@@ -184,3 +199,11 @@ Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le 
 - **Quand** on lance `harness local catalog --repo .`
 - **Alors** la sortie se termine par `PASS`
 - **Frontière** : `harness local catalog` sur ce dépôt
+
+### HELM-001 — Un chart n'a plus à déclarer `architecture`
+- **Étant donné** un dépôt jetable construit depuis les gabarits de `repo-tooling`, avec un `Chart.yaml`, outillé pour Helm, dont `stack.toml` déclare `unit`, `mutation` et `sast` de l'outil `helm` et aucune entrée `[tests.helm.architecture]`
+- **Quand** on lance `harness local tooling --repo .`
+- **Alors**
+  - la sortie n'a aucune ligne `MISSING` pour le besoin `architecture`
+  - la commande sort en succès et sa sortie se termine par `PASS`
+- **Frontière** : `harness local tooling` sur un dépôt git jetable
