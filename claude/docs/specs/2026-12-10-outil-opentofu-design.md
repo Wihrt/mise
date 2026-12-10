@@ -1,6 +1,6 @@
 # Outil OpenTofu : le harnais impose l'outillage d'un dépôt d'infrastructure
 
-Date : 2026-12-10. Statut : proposé. Prolonge `2026-12-01-outillage-impose-design.md` et l'ADR `docs/adr/0008-un-catalogue-go-unique-decrit-les-outils-du-harnais.md`. Procédure : skill `add-harness-tool`. ADR : à écrire dans la même merge request que l'implémentation (étape 1 de `add-harness-tool`), cette merge request ne porte que la spec.
+Date : 2026-12-10. Statut : proposé. Prolonge `2026-12-01-outillage-impose-design.md` et l'ADR `docs/adr/0008-un-catalogue-go-unique-decrit-les-outils-du-harnais.md`. Procédure : skill `add-harness-tool`. ADR : `docs/adr/0011-opentofu-entre-au-catalogue-et-architecture-est-reserve-aux-piles.md`, dans cette merge request (étape 1 de `add-harness-tool`).
 
 ## Intention
 
@@ -71,7 +71,7 @@ Sur le modèle de la table de `helm-chart-authoring` :
 | Besoin | Tâche | Échoue quand |
 |---|---|---|
 | `unit` | `test:tofu` : `tofu test` sur chaque module qui a des `*.tftest.hcl`, `mock_provider` pour les fournisseurs | une assertion d'un `run` échoue |
-| `sast` | `lint:tofu` ou une tâche à part (`lint:tofu:sec`) : `trivy config --severity HIGH,CRITICAL --exit-code 1 .` | une erreur de configuration de sécurité connue de Trivy, non justifiée dans `.trivyignore` |
+| `sast` | `lint:tofu:sec` : `trivy config --severity HIGH,CRITICAL --exit-code 1 .` | une erreur de configuration de sécurité connue de Trivy, non justifiée dans `.trivyignore` |
 
 ### Le lint n'est pas un besoin
 
@@ -79,15 +79,16 @@ Sur le modèle de la table de `helm-chart-authoring` :
 
 `architecture` n'est pas exigé. Pour Go et Python, il nomme une vraie règle de structure : les couches hexagonales ne se mélangent pas. En OpenTofu, son équivalent honnête serait une règle sur les modules (un module enfant ne déclare ni fournisseur ni backend, un module racine ne fait que composer des modules, pas de `terraform_remote_state` entre périmètres) ; aucun cas réel ne le demande aujourd'hui (question ouverte 2).
 
-`sast` est rempli par une tâche à part (`lint:tofu:sec`), pour que le résumé de `check` dise si c'est le format ou la sécurité qui a échoué.
+`sast` est rempli par une tâche à part (`lint:tofu:sec`), pour que le résumé de `check` dise si c'est le format ou la sécurité qui a échoué. `trivy config` sort donc de `lint:tofu` dans `opentofu-local` (`claude/skills/opentofu-local/SKILL.md:71` l'y met aujourd'hui).
 
 Chaque tâche de besoin est dans `CHECK_TASKS`, avec des `sources` qui couvrent `**/*.tf`, `**/*.tftest.hcl`, `**/*.tfvars`, `.tflint.hcl` et `.trivyignore` (`2026-12-09-niveaux-de-check-design.md`, ligne `check tasks` de l'audit).
 
 ### La détection
 
-Option retenue, à confirmer à la relecture : chercher un fichier d'extension `.tf`, à n'importe quelle profondeur, hors `.git/`, `.terraform/`, `testdata/` et `examples/`.
+Option retenue (relecture du 2026-12-10) : chercher un fichier d'extension `.tf`, à n'importe quelle profondeur, hors `.git/`, `.terraform/`, `testdata/` et `examples/`.
 
-- `Inputs` gagne une fonction `HasExt(ext string) bool`, que `InDir` construit comme `Named`, et `fsys.Files` gagne la méthode correspondante, testée comme `HasNamed`.
+- `Inputs` gagne une fonction `HasExt(ext string) bool`, que `InDir` construit comme `Named`. La liste des dossiers exclus est fixe, dans le domaine (`catalog`), pas déclarée dans `stack.toml`.
+- Les deux sources de fichiers la fournissent, comme `Named` aujourd'hui : `harness local tools` par `fsys.Files.HasExt` (méthode testée comme `HasNamed`, et ajoutée à l'interface de `internal/app/local/local.go`) ; l'audit (`harness local tooling`) sur les fichiers suivis par git (`internal/app/tooling/audit.go`, à côté de `named`). `internal/domain/layout/layout.go`, qui passe aujourd'hui un `named` toujours faux, passe de même un `HasExt` toujours faux.
 - `.terraform/` est exclu : c'est le cache de `tofu init`, il contient des modules téléchargés.
 - `testdata/` et `examples/` sont exclus : un dépôt applicatif ou un module peuvent y garder des `.tf` qui ne sont pas l'infrastructure du dépôt.
 
@@ -120,7 +121,7 @@ tool = "trivy"
 
 ### Migration
 
-Étape 6 de `add-harness-tool`, dans chaque dépôt concerné : `harness local tools --repo .` liste `opentofu`, la liste va dans `tools` de `stack.toml`, puis `harness local tooling --repo .` et un `chore(tooling)` pour ce qui manque. Premier dépôt pilote : à choisir par l'utilisateur (un dépôt de déploiement OpenTofu existant).
+Étape 6 de `add-harness-tool`, dans chaque dépôt concerné : `harness local tools --repo .` liste `opentofu`, la liste va dans `tools` de `stack.toml`, puis `harness local tooling --repo .` et un `chore(tooling)` pour ce qui manque. Premier dépôt pilote : `homelab`.
 
 Conséquence attendue : tout dépôt d'infrastructure déjà travaillé avec le harnais échoue à l'audit jusqu'à son `chore(tooling)`, et `tooling-guard` y bloque les commits de fonctionnalité d'ici là, comme pour toute règle ajoutée.
 
@@ -135,7 +136,7 @@ Proposé :
 - `harness k8s pss --level restricted` rejoint `trivy config` sous `sast` : les deux disent qu'un rendu viole une règle de sécurité connue. La table de `helm-chart-authoring` est mise à jour.
 - Les dépôts déjà migrés gardent leur entrée `[tests.helm.architecture]` : une entrée d'un besoin non exigé est encore vérifiée (sa tâche existe) et ne fait pas échouer l'audit (`2026-12-01-outillage-impose-design.md`, « Besoins exigés »). Leur `chore(tooling)` la retire et branche PSS sous `sast`.
 
-À trancher à la relecture : retenue avec cette spec, ou dans une spec à part (critère HELM-001 retiré d'ici).
+Retenue avec cette spec et livrée dans la même merge request que l'entrée `opentofu` (relecture du 2026-12-10) : l'invariant ci-dessous échoue tant que `helm` exige `architecture`.
 
 ## Invariant : `architecture` est réservé aux piles
 
@@ -156,12 +157,37 @@ Si un jour une entrée transverse a besoin d'une vraie règle de structure (ques
 - **`tofu validate` sur un module racine demande `tofu init -backend=false`**, donc le téléchargement des fournisseurs : le cache `TF_PLUGIN_CACHE_DIR` de la config globale économise les téléchargements, le dépôt fonctionne sans (`repo-tooling`).
 - **`unit` exigé sur un dépôt sans aucun test** : le premier `chore(tooling)` doit écrire au moins un `*.tftest.hcl`. Même règle que pour les autres outils (« a repo with no tests yet: stop and tell the user »).
 
-## Questions ouvertes
+## Décisions de relecture (2026-12-10)
 
-1. Détection : l'option retenue (extension `.tf`, quatre dossiers exclus) convient-elle, ou faut-il une liste d'exclusions configurable dans `stack.toml` ?
-2. Un besoin `architecture` pour OpenTofu, avec de vraies règles de structure des modules (règles tflint ciblées ou conftest) : à écrire quand un cas réel le demande.
-3. Terramate : une seconde entrée `terramate` (détectée par `*.tm.hcl`), dont le besoin serait « le code généré est à jour » (`terramate generate` puis arbre inchangé) ? Aucun besoin de la liste fermée ne le nomme aujourd'hui.
-4. Le besoin `vuln` (fournisseurs et modules aux vulnérabilités connues) : `trivy config` ne le couvre pas ; à exiger plus tard, quand un outil le remplit.
+1. Détection : extension `.tf`, quatre dossiers exclus, liste fixe. Des exclusions configurables viendront avec un faux positif réel.
+2. Pas de besoin `architecture` pour OpenTofu : l'invariant l'interdit à toute entrée `Transverse`. Une règle de structure des modules se rediscuterait dans sa propre spec, avec le cas réel.
+3. Terramate : hors périmètre (une éventuelle entrée `terramate`, « le code généré est à jour », aura sa spec).
+4. `vuln` : non exigé tant qu'aucun outil ne le remplit (`trivy config` ne le couvre pas).
+5. Correction Helm : dans cette spec, même merge request.
+6. Dépôt pilote : `homelab`.
+
+## Diagramme
+
+Paquets du module `harness` touchés : `catalog` (entrée `opentofu`, `HasExt`, invariant), `fsys` (`HasExt`), `app/local` et `app/tooling` (les deux sources de fichiers), `layout` (le `HasExt` toujours faux). Aucune dépendance nouvelle.
+
+```mermaid
+flowchart LR
+  cmd["cmd/harness"]
+  fsys["internal/adapters/fsys"]
+  local["internal/app/local"]
+  tooling["internal/app/tooling"]
+  layout["internal/domain/layout"]
+  catalog["internal/domain/catalog"]
+  cmd --> fsys
+  cmd --> local
+  cmd --> tooling
+  cmd --> catalog
+  local --> catalog
+  local --> layout
+  tooling --> catalog
+  tooling --> layout
+  layout --> catalog
+```
 
 ## Critères d'acceptation
 
