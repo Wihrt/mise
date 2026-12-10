@@ -97,16 +97,18 @@ plan() {
 }
 
 # prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left. The pass only removes
-# files in a folder it owns: one it created (or found empty) and marked with `.check-report`. A folder that holds other files, or
+# files in a folder it owns: the default one, or one it created (or found empty) and marked with `.check-report`. A folder that holds other files, or
 # that cannot be written, is left alone and the suites get no CHECK_REPORT_DIR: the test reports are off, the pass is not.
 prepare_reports() {
-  local dir="${CHECK_REPORT_DIR:-.tdd/check-report}"
+  local owned=false dir="${CHECK_REPORT_DIR:-}"
+  [ -n "$dir" ] || owned=true # the default folder is the pass's own, marked or not (a pass of an earlier version did not mark it)
+  dir="${dir:-.tdd/check-report}"
   case "$dir" in
   /*) ;;
   *) dir="$PWD/$dir" ;;
   esac
   unset CHECK_REPORT_DIR
-  if [ -e "$dir" ] && [ ! -e "$dir/.check-report" ] && [ -n "$(ls -A -- "$dir" 2>/dev/null)" ]; then
+  if [ "$owned" = false ] && [ -e "$dir" ] && [ ! -e "$dir/.check-report" ] && [ -n "$(ls -A -- "$dir" 2>/dev/null)" ]; then
     echo "check: no test reports: $dir holds files this pass did not write (give CHECK_REPORT_DIR an empty or new folder)" >&2
     return 1
   fi

@@ -427,7 +427,6 @@ func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	logged := filepath.Join(l.parent, "dir.txt")
 	def := filepath.Join(l.dir, ".tdd", "check-report")
 	mkdir(t, def)
-	write(t, filepath.Join(def, ".check-report"), "")
 	write(t, filepath.Join(def, "stale.xml"), "<testsuite/>")
 
 	code, out, errOut := l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), "full")
