@@ -383,3 +383,12 @@ classDiagram
   - un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe
   - ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - **Frontière** : `mise run check` dans un dépôt git jetable
+
+### RES-031 — Le tableau Markdown compte les tests de chaque suite
+- **Étant donné** une passe dont les suites écrivent du JUnit dans `CHECK_REPORT_DIR`, et `GITHUB_STEP_SUMMARY`
+- **Quand** le résumé est rendu
+- **Alors**
+  - le tableau a une colonne `Tests` : `2 tests, 1 failed` pour une suite en échec, `1 test` pour une suite verte, vide pour une suite sans JUnit
+  - le tableau texte donne déjà ces comptes
+  - les suites `test:go`, `test:hooks` et `test:dotfiles` de ce dépôt copient leur JUnit dans `CHECK_REPORT_DIR`, sans changer leur état ; la CI du dépôt envoie le dossier, avec `check.xml`, en artefact `check-report`
+- **Frontière** : `mise run check` dans un dépôt git jetable

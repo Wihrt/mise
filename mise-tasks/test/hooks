@@ -12,4 +12,9 @@ rm -f .tdd/junit.xml .tdd/report.xml
 status=0
 bats --report-formatter junit --output .tdd claude/hooks/tests/ "$@" || status=$?
 mv .tdd/report.xml .tdd/junit.xml
+# CHECK_REPORT_DIR is set by `mise run check`: the JUnit file is copied there for the summary (test-hooks.xml is the task name
+# with the colon written -); the report is a courtesy, it never decides the status of the tests.
+if [ -n "${CHECK_REPORT_DIR:-}" ]; then
+  cp .tdd/junit.xml "$CHECK_REPORT_DIR/test-hooks.xml" || true
+fi
 exit "$status"

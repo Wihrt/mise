@@ -9,5 +9,12 @@ unset $(git rev-parse --local-env-vars)
 # Its own report directory: test:hooks writes .tdd/report.xml at the same time.
 mkdir -p .tdd/dotfiles
 export HARNESS="$PWD/.tdd/harness"
-bats --report-formatter junit --output .tdd/dotfiles .config/tests/ "$@"
+status=0
+bats --report-formatter junit --output .tdd/dotfiles .config/tests/ "$@" || status=$?
 mv .tdd/dotfiles/report.xml .tdd/dotfiles.xml
+# CHECK_REPORT_DIR is set by `mise run check`: the JUnit file is copied there for the summary (test-dotfiles.xml is the task name
+# with the colon written -); the report is a courtesy, it never decides the status of the tests.
+if [ -n "${CHECK_REPORT_DIR:-}" ]; then
+  cp .tdd/dotfiles.xml "$CHECK_REPORT_DIR/test-dotfiles.xml" || true
+fi
+exit "$status"

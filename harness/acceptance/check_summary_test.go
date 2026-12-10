@@ -147,12 +147,12 @@ func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	md := read(t, step)
-	for _, want := range []string{"earlier step\n", "### check full\n", "| Suite | Result | Duration |\n|---|---|---|\n"} {
+	for _, want := range []string{"earlier step\n", "### check full\n", "| Suite | Result | Duration | Tests |\n|---|---|---|---|\n"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the step summary lacks %q:\n%s", want, md)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^\| suite-a \| failed \| \S+ \|$`).MatchString(md) || !regexp.MustCompile(`(?m)^\| suite-b \| passed \| \S+ \|$`).MatchString(md) {
+	if !regexp.MustCompile(`(?m)^\| suite-a \| failed \| \S+ \|\s*\|$`).MatchString(md) || !regexp.MustCompile(`(?m)^\| suite-b \| passed \| \S+ \|\s*\|$`).MatchString(md) {
 		t.Errorf("one line per suite is missing:\n%s", md)
 	}
 
@@ -476,6 +476,9 @@ func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testin
 		t.Errorf("the count notes are missing:\n%s", out)
 	}
 	md := read(t, step)
+	if !regexp.MustCompile(`(?m)^\| suite-b \| passed \| \S+ \| 1 test \|$`).MatchString(md) || !regexp.MustCompile(`(?m)^\| suite-a \| failed \| \S+ \| 2 tests, 1 failed \|$`).MatchString(md) {
+		t.Errorf("the Tests column is missing:\n%s", md)
+	}
 	for _, want := range []string{"#### Failed tests of suite-a", "<summary>pkg › TestBad (12ms)</summary>", "second line"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the step summary lacks %q:\n%s", want, md)

@@ -216,13 +216,17 @@ func markdown(r Report, level string, suites []string, tests testreport.Set, lim
 	var head strings.Builder
 	fmt.Fprintf(&head, "### check %s\n\n", level)
 	if len(r.Tasks) > 0 {
-		head.WriteString("| Suite | Result | Duration |\n|---|---|---|\n")
+		head.WriteString("| Suite | Result | Duration | Tests |\n|---|---|---|---|\n")
 		for _, t := range r.ordered() {
 			name := strings.ReplaceAll(t.Name, "|", `\|`)
 			if isDependency(t.Name, suites) {
 				name += " (dependency)"
 			}
-			fmt.Fprintf(&head, "| %s | %s | %s |\n", name, strings.ReplaceAll(t.Status, "|", `\|`), t.duration())
+			count := ""
+			if cases := tests.ByTask[t.Name]; len(cases) > 0 {
+				count = countText(cases)
+			}
+			fmt.Fprintf(&head, "| %s | %s | %s | %s |\n", name, strings.ReplaceAll(t.Status, "|", `\|`), t.duration(), count)
 		}
 		head.WriteString("\n")
 	}

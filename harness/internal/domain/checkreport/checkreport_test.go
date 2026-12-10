@@ -108,7 +108,7 @@ func TestTableMarksNoDependencyWithoutTheSuiteList(t *testing.T) {
 
 func TestMarkdown(t *testing.T) {
 	got := Markdown(mustParse(t, redReport), "full", []string{"a", "b"}, testreport.Set{})
-	for _, w := range []string{"### check full\n", "| Suite | Result | Duration |\n|---|---|---|\n", "| b | failed | 4.0s |\n", "| a | passed | 0.4s |\n", "| up (dependency) | passed | 10ms |\n", "**Total**: "} {
+	for _, w := range []string{"### check full\n", "| Suite | Result | Duration | Tests |\n|---|---|---|---|\n", "| b | failed | 4.0s |  |\n", "| a | passed | 0.4s |  |\n", "| up (dependency) | passed | 10ms |  |\n", "**Total**: "} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in\n%s", w, got)
 		}
@@ -120,7 +120,7 @@ func TestMarkdown(t *testing.T) {
 
 func TestMarkdownEscapesPipesAndSaysWhenNothingRan(t *testing.T) {
 	r := Report{Status: "passed", Tasks: []Task{{Name: "a|b", Status: "passed"}}}
-	if got := Markdown(r, "normal", nil, testreport.Set{}); !strings.Contains(got, `| a\|b | passed | - |`) {
+	if got := Markdown(r, "normal", nil, testreport.Set{}); !strings.Contains(got, `| a\|b | passed | - |  |`) {
 		t.Errorf("pipe not escaped:\n%s", got)
 	}
 	if got := Markdown(mustParse(t, empty), "normal", nil, testreport.Set{}); !strings.Contains(got, "no task ran") || strings.Contains(got, "| Suite") {
@@ -450,5 +450,18 @@ func TestMarkdownKeepsABlockThatFitsExactly(t *testing.T) {
 	}
 	if got := markdown(r, "full", nil, testreport.Set{}, len(full)+len(truncatedNote)-1); !strings.Contains(got, "Output truncated") || strings.Contains(got, "boom") {
 		t.Errorf("a block that does not fit was kept:\n%s", got)
+	}
+}
+
+func TestMarkdownCountsTheTestsOfASuiteAndLeavesTheOthersEmpty(t *testing.T) {
+	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{
+		"b": {{Name: "t1", Status: testreport.Passed}, {Name: "t2", Status: testreport.Failed}, {Name: "t3", Status: testreport.Skipped}},
+		"a": {{Name: "t", Status: testreport.Passed}},
+	}}
+	got := Markdown(mustParse(t, redReport), "full", []string{"a", "b"}, set)
+	for _, w := range []string{"| b | failed | 4.0s | 3 tests, 1 failed, 1 skipped |\n", "| a | passed | 0.4s | 1 test |\n", "| up (dependency) | passed | 10ms |  |\n"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in\n%s", w, got)
+		}
 	}
 }
