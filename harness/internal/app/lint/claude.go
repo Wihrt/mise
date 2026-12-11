@@ -2,6 +2,7 @@ package lint
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -35,34 +36,67 @@ func Claude(repo fs.FS, hooks []string) []domain.Problem {
 	return out
 }
 
-// dotfiles checks that every skill has its [dotfiles] entry and every source exists.
-func dotfiles(repo fs.FS) []domain.Problem {
-	data, err := fs.ReadFile(repo, "config.toml")
+const (
+	harnessFile = "conf.d/harness.toml"
+	configFile  = "config.toml"
+)
+
+// dotfileSources reads the [dotfiles] of a mise config file: the entries by target. ok is false
+// when the file does not exist and optional is set; a problem is returned for any other failure.
+func dotfileSources(repo fs.FS, file string, optional bool) (entries map[string]string, problems []domain.Problem) {
+	data, err := fs.ReadFile(repo, file)
 	if err != nil {
-		return []domain.Problem{{File: "config.toml", Text: err.Error()}}
+		if optional && errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, []domain.Problem{{File: file, Text: err.Error()}}
 	}
 	var config struct {
 		Dotfiles map[string]struct{ Source string }
 	}
 	if err := toml.Unmarshal(data, &config); err != nil {
-		return []domain.Problem{{File: "config.toml", Text: err.Error()}}
+		return nil, []domain.Problem{{File: file, Text: err.Error()}}
 	}
+	entries = map[string]string{}
+	for target, entry := range config.Dotfiles {
+		entries[target] = entry.Source
+	}
+	return entries, nil
+}
+
+// dotfiles checks that every skill has its [dotfiles] entry in conf.d/harness.toml and that every
+// source of it and of config.toml exists. A source is relative to the directory of its file.
+func dotfiles(repo fs.FS) []domain.Problem {
 	var out []domain.Problem
-	for _, skill := range subdirs(repo, "claude/skills") {
-		if config.Dotfiles["~/.claude/skills/"+skill].Source != "claude/skills/"+skill {
-			out = append(out, domain.Problem{File: "config.toml", Text: "skill without a [dotfiles] entry: " + skill})
+	harnessEntries, problems := dotfileSources(repo, harnessFile, false)
+	out = append(out, problems...)
+	configEntries, problems := dotfileSources(repo, configFile, true)
+	if harnessEntries != nil {
+		for _, skill := range subdirs(repo, "claude/skills") {
+			if harnessEntries["~/.claude/skills/"+skill] != "../claude/skills/"+skill {
+				out = append(out, domain.Problem{File: harnessFile, Text: "skill without a [dotfiles] entry: " + skill})
+			}
 		}
 	}
+	out = append(out, missingSources(repo, harnessFile, harnessEntries)...)
+	out = append(out, problems...)
+	out = append(out, missingSources(repo, configFile, configEntries)...)
+	return out
+}
+
+// missingSources reports the sources of entries that do not exist, resolved from the directory of file.
+func missingSources(repo fs.FS, file string, entries map[string]string) []domain.Problem {
 	var sources []string
-	for _, entry := range config.Dotfiles {
-		if entry.Source != "" {
-			sources = append(sources, entry.Source)
+	for _, source := range entries {
+		if source != "" {
+			sources = append(sources, source)
 		}
 	}
 	slices.Sort(sources)
+	var out []domain.Problem
 	for _, source := range sources {
-		if _, err := fs.Stat(repo, source); err != nil {
-			out = append(out, domain.Problem{File: "config.toml", Text: "[dotfiles] source does not exist: " + source})
+		if _, err := fs.Stat(repo, path.Clean(path.Join(path.Dir(file), source))); err != nil {
+			out = append(out, domain.Problem{File: file, Text: "[dotfiles] source does not exist: " + source})
 		}
 	}
 	return out

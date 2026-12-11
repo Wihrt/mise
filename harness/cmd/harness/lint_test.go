@@ -35,9 +35,10 @@ func lintRoot(t *testing.T, files map[string]string) string {
 }
 
 func TestRunLintExitCodes(t *testing.T) {
-	clean := lintRoot(t, map[string]string{"config.toml": "[dotfiles]\n"})
+	clean := lintRoot(t, map[string]string{"config.toml": "[dotfiles]\n", "conf.d/harness.toml": "[dotfiles]\n"})
 	broken := lintRoot(t, map[string]string{
 		"config.toml":          "[dotfiles]\n\"~/x\" = { source = \"ghost\" }\n",
+		"conf.d/harness.toml":  "[dotfiles]\n",
 		"claude/settings.json": `{"hooks":{"PreToolUse":[{"hooks":[{"command":"~/.local/bin/harness hook nope"}]}]}}`,
 	})
 	zwsp := lintRoot(t, map[string]string{"docs/a.md": "a\u200bb\n", "docs/b.md": "ok\n"})

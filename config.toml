@@ -6,27 +6,22 @@ rtk = "github:rtk-ai/rtk"
 rtk-proxy = "github:rtk-ai/rtk"
 
 [tools]
-adr-tools = "latest"
 age = "latest"
 ansible = { version = "latest", expose = ["ansible-core"] }
 argo = "latest"
-claude = "latest"
 cocogitto = "latest"
 container-structure-test = "latest"
 dive = "latest"
 fnox = "latest"
-github-cli = "latest"
 # Serveur MCP Kubernetes de Claude Code : binaire Go de la release GitHub,
 # sans Node.js (le paquet npm n'en est qu'une enveloppe).
 "github:containers/kubernetes-mcp-server" = "latest"
 gitleaks = "latest"
-glab = "latest"
 go = "latest"
 hadolint = "latest"
 helm = "latest"
 helm-docs = "latest"
 herdr = "latest"
-jq = "latest"
 kind = "latest"
 kubeconform = "latest"
 kubectl = "latest"
@@ -110,50 +105,16 @@ bash = true
 # avant les blocs d'activation.
 "~/.bash_profile/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
 "~/.bashrc/local-bin" = { line = 'export PATH="$HOME/.local/bin:$PATH"', position = "prepend" }
-# Les worktrees vivent sous .claude/worktrees/ : ignorés dans tout dépôt (spec WTL-005).
-"~/.config/git/ignore/claude-worktrees" = { line = ".claude/worktrees/" }
 # mise exec trouve fnox même si ce bloc précède l'activation de mise.
 "~/.bashrc/fnox" = { block = 'eval "$(mise exec fnox -- fnox activate bash)"' }
 
-# Harnais Claude Code et configuration rtk, posés en liens vers ce dépôt
-# (`mise dot apply`, ou l'étape dotfiles de `mise bootstrap`). Toujours
-# `symlink`, jamais `symlink-each` : un fichier créé sous un vrai dossier
-# sortirait du dépôt. Ce qui n'est pas listé ici (skills synchronisés, mémoire,
-# plugins, état de rtk) n'est pas touché.
-"~/.claude/CLAUDE.md" = { source = "claude/CLAUDE.md", mode = "symlink" }
+# Le harnais (CLAUDE.md, agents, skills, hooks) est posé par conf.d/harness.toml,
+# que mise charge à côté de ce fichier. Ici, ce que le poste ajoute : rtk, et le
+# settings.json du poste, qui remplace celui du harnais (sur une même clé, ce
+# fichier l'emporte). Les hooks `harness hook` et `permissions.deny` des deux
+# settings restent identiques (test SEP-003).
 "~/.claude/RTK.md" = { source = "claude/RTK.md", mode = "symlink" }
 "~/.claude/settings.json" = { source = "claude/settings.json", mode = "symlink" }
-"~/.claude/agents" = { source = "claude/agents", mode = "symlink" }
-# Un skill = une ligne ; `mise run lint:harness` refuse un skill sans entrée.
-"~/.claude/skills/adr" = { source = "claude/skills/adr", mode = "symlink" }
-"~/.claude/skills/cilium-network-policies" = { source = "claude/skills/cilium-network-policies", mode = "symlink" }
-"~/.claude/skills/cnpg-operations" = { source = "claude/skills/cnpg-operations", mode = "symlink" }
-"~/.claude/skills/compose-dev" = { source = "claude/skills/compose-dev", mode = "symlink" }
-"~/.claude/skills/docker-build-strategies" = { source = "claude/skills/docker-build-strategies", mode = "symlink" }
-"~/.claude/skills/dockerfile-restricted" = { source = "claude/skills/dockerfile-restricted", mode = "symlink" }
-"~/.claude/skills/forge-gh" = { source = "claude/skills/forge-gh", mode = "symlink" }
-"~/.claude/skills/forge-glab" = { source = "claude/skills/forge-glab", mode = "symlink" }
-"~/.claude/skills/gitops-flux-argocd" = { source = "claude/skills/gitops-flux-argocd", mode = "symlink" }
-"~/.claude/skills/helm-chart-authoring" = { source = "claude/skills/helm-chart-authoring", mode = "symlink" }
-"~/.claude/skills/helm-render-diff-check" = { source = "claude/skills/helm-render-diff-check", mode = "symlink" }
-"~/.claude/skills/hexagonal-go" = { source = "claude/skills/hexagonal-go", mode = "symlink" }
-"~/.claude/skills/hexagonal-py" = { source = "claude/skills/hexagonal-py", mode = "symlink" }
-"~/.claude/skills/k8s-restricted" = { source = "claude/skills/k8s-restricted", mode = "symlink" }
-"~/.claude/skills/kubernetes-skill" = { source = "claude/skills/kubernetes-skill", mode = "symlink" }
-"~/.claude/skills/opentofu-local" = { source = "claude/skills/opentofu-local", mode = "symlink" }
-"~/.claude/skills/parallel-repo-plan-dispatch" = { source = "claude/skills/parallel-repo-plan-dispatch", mode = "symlink" }
-"~/.claude/skills/readonly-cluster-and-secret-inspection" = { source = "claude/skills/readonly-cluster-and-secret-inspection", mode = "symlink" }
-"~/.claude/skills/renovate-mr-review" = { source = "claude/skills/renovate-mr-review", mode = "symlink" }
-"~/.claude/skills/repo-init" = { source = "claude/skills/repo-init", mode = "symlink" }
-"~/.claude/skills/repo-stack" = { source = "claude/skills/repo-stack", mode = "symlink" }
-"~/.claude/skills/add-harness-tool" = { source = "claude/skills/add-harness-tool", mode = "symlink" }
-"~/.claude/skills/repo-tooling" = { source = "claude/skills/repo-tooling", mode = "symlink" }
-"~/.claude/skills/stack-go-app" = { source = "claude/skills/stack-go-app", mode = "symlink" }
-"~/.claude/skills/stack-py-app" = { source = "claude/skills/stack-py-app", mode = "symlink" }
-"~/.claude/skills/stacked-tdd-mr" = { source = "claude/skills/stacked-tdd-mr", mode = "symlink" }
-"~/.claude/skills/terraform-skill" = { source = "claude/skills/terraform-skill", mode = "symlink" }
-"~/.claude/skills/twelve-factor" = { source = "claude/skills/twelve-factor", mode = "symlink" }
-"~/.claude/skills/vault-kv-guarded-write" = { source = "claude/skills/vault-kv-guarded-write", mode = "symlink" }
 "~/.config/rtk/config.toml" = { source = "rtk/config.toml", mode = "symlink" }
 "~/.config/rtk/filters.toml" = { source = "rtk/filters.toml", mode = "symlink" }
 "~/.config/rtk/pipeline.toml" = { source = "rtk/pipeline.toml", mode = "symlink" }

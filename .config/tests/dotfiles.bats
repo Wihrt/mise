@@ -13,6 +13,7 @@ setup() {
   # Outside the repository, so that only MISE_CONFIG_DIR decides the config (no parent-directory discovery of another checkout).
   cd "$BATS_TEST_TMPDIR"
   mise trust -q "$REPO/config.toml"
+  mise trust -q "$REPO/conf.d/harness.toml"
 }
 
 # deployed <target under HOME> <source under the repository>
@@ -47,12 +48,13 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [ "$status" -eq 0 ]
 
   copy=$BATS_TEST_TMPDIR/copy
-  mkdir -p "$copy/claude/skills/new-skill" "$copy/rtk"
+  mkdir -p "$copy/claude/skills/new-skill" "$copy/rtk" "$copy/conf.d"
   cp "$REPO/config.toml" "$copy/config.toml"
+  cp "$REPO/conf.d/harness.toml" "$copy/conf.d/harness.toml"
   run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$copy"
   [ "$status" -ne 0 ]
   [[ $output == *"skill without a [dotfiles] entry: new-skill"* ]]
-  [[ $output == *"source does not exist: claude/CLAUDE.md"* ]]
+  [[ $output == *"source does not exist: ../claude/CLAUDE.md"* ]]
 }
 
 @test "MUT-005 the harness no longer deploys the mutant-writer agent" {
@@ -76,50 +78,64 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   grep -qxF '**/.claude/settings.local.json' "$HOME/.config/git/ignore"
 }
 
-# Agent profile (config.agent.toml, MISE_ENV=agent): the overrides a container or a sandbox that runs Claude Code gets.
-# Real case: cloud session of 2026-12-10, where a proxy in front of the API cannot be used and no terminal answers the bootstrap task.
+# Harness alone and workstation: conf.d/harness.toml lays the harness down by itself, config.toml adds the workstation.
+# Criteria: claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md.
 
-@test "AGT-001 under the agent profile the settings are the agent ones and rtk is not laid down" {
-  mise trust -q "$REPO/config.agent.toml"
-  MISE_ENV=agent run mise dot apply --yes
+# harness_only: a mise config folder that holds the harness part and nothing of the workstation.
+harness_only() {
+  export MISE_CONFIG_DIR=$BATS_TEST_TMPDIR/harness-only
+  mkdir -p "$MISE_CONFIG_DIR"
+  cp -R "$REPO/conf.d" "$REPO/claude" "$MISE_CONFIG_DIR/"
+  mise trust -q "$MISE_CONFIG_DIR/conf.d/harness.toml"
+}
+
+harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $event, matcher: (.matcher // ""), hooks: .hooks} | select(.hooks[0].command | test("/harness hook "))] | sort_by(.event, .hooks[0].command)'
+
+@test "SEP-001 the harness part is laid down alone" {
+  harness_only
+  run mise dot apply --yes
   [ "$status" -eq 0 ]
-  deployed ".claude/settings.json" "claude/settings.agent.json"
-  deployed ".claude/CLAUDE.md" "claude/CLAUDE.md"
-  deployed ".claude/agents" "claude/agents"
+  [ "$(jq "$harness_hooks | length" "$HOME/.claude/settings.json")" -gt 0 ]
+  jq -e '(.env // {}) | has("ANTHROPIC_BASE_URL") | not' "$HOME/.claude/settings.json" >/dev/null
+  for dir in "$REPO"/claude/skills/*/; do
+    [ -f "$HOME/.claude/skills/$(basename "$dir")/SKILL.md" ]
+  done
+  [ -f "$HOME/.claude/CLAUDE.md" ]
+  [ -d "$HOME/.claude/agents" ]
+  [ ! -e "$HOME/.claude/RTK.md" ]
+  [ ! -e "$HOME/.config/rtk" ]
+  run mise ls --json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e 'length > 0 and ([.[][] | .source.path | endswith("conf.d/harness.toml")] | all)' >/dev/null
+}
+
+@test "SEP-002 the workstation keeps what it had" {
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  deployed ".claude/settings.json" "claude/settings.json"
+  jq -e '.env | has("ANTHROPIC_BASE_URL")' "$HOME/.claude/settings.json" >/dev/null
+  deployed ".claude/RTK.md" "claude/RTK.md"
+  deployed ".config/rtk/config.toml" "rtk/config.toml"
   for dir in "$REPO"/claude/skills/*/; do
     skill=$(basename "$dir")
     deployed ".claude/skills/$skill" "claude/skills/$skill"
   done
-  [ ! -e "$HOME/.claude/RTK.md" ]
-  [ ! -e "$HOME/.config/rtk" ]
-  ! grep -q "fnox activate" "$HOME/.bashrc"
-}
-
-@test "AGT-002 without the profile the deployment is the workstation one" {
-  mise trust -q "$REPO/config.agent.toml"
-  run mise dot apply --yes
-  [ "$status" -eq 0 ]
-  deployed ".claude/settings.json" "claude/settings.json"
-  grep -q "fnox activate" "$HOME/.bashrc"
-}
-
-@test "AGT-003 the agent settings hold every harness hook of the workstation, and nothing of rtk" {
-  hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $event, matcher: (.matcher // ""), hooks: .hooks} | select(.hooks[0].command | test("/harness hook "))] | sort_by(.event, .hooks[0].command)'
-  [ "$(jq -S "$hooks" "$REPO/claude/settings.agent.json")" = "$(jq -S "$hooks" "$REPO/claude/settings.json")" ]
-  [ "$(jq -S .permissions.deny "$REPO/claude/settings.agent.json")" = "$(jq -S .permissions.deny "$REPO/claude/settings.json")" ]
-  run jq -e '[.. | strings | select(test("rtk"))] | length == 0' "$REPO/claude/settings.agent.json"
-  [ "$status" -eq 0 ]
-  run jq -e '.env | has("ANTHROPIC_BASE_URL") | not' "$REPO/claude/settings.agent.json"
-  [ "$status" -eq 0 ]
-}
-
-@test "AGT-004 the agent profile installs neither rtk nor fnox" {
-  mise trust -q "$REPO/config.agent.toml"
   run mise ls --json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e 'has("github:rtk-ai/rtk") or has("rtk")' >/dev/null
-  MISE_ENV=agent run mise ls --json
+  workstation=$output
+  harness_only
+  run mise ls --json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '[keys[] | select(test("rtk|fnox"))] | length == 0' >/dev/null
-  echo "$output" | jq -e 'has("claude") and has("prek") and has("go")' >/dev/null
+  # Every tool of the harness part is still a tool of the workstation, next to those of config.toml.
+  [ "$(jq -n --argjson w "$workstation" --argjson h "$output" '($h | keys) - ($w | keys) | length')" -eq 0 ]
+  echo "$workstation" | jq -e '[.[][] | .source.path | endswith("/config.toml")] | any' >/dev/null
+}
+
+@test "SEP-003 both settings hold the same guards" {
+  [ "$(jq -S "$harness_hooks" "$REPO/claude/settings.harness.json")" = "$(jq -S "$harness_hooks" "$REPO/claude/settings.json")" ]
+  [ "$(jq -S .permissions.deny "$REPO/claude/settings.harness.json")" = "$(jq -S .permissions.deny "$REPO/claude/settings.json")" ]
+  run jq -e '[.. | strings | select(test("rtk"))] | length == 0' "$REPO/claude/settings.harness.json"
+  [ "$status" -eq 0 ]
+  run jq -e '(.env // {}) | has("ANTHROPIC_BASE_URL") | not' "$REPO/claude/settings.harness.json"
+  [ "$status" -eq 0 ]
 }

@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	config = `[dotfiles]
-"~/.claude/skills/s" = { source = "claude/skills/s", mode = "symlink" }
-"~/.claude/agents" = { source = "claude/agents", mode = "symlink" }
+	harnessConf = `[dotfiles]
+"~/.claude/skills/s" = { source = "../claude/skills/s", mode = "symlink" }
+"~/.claude/agents" = { source = "../claude/agents", mode = "symlink" }
 `
+	config   = "[dotfiles]\n"
 	skill    = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md#top) [web](https://x.io) [up](#top) [mail](mailto:a@b.c)\n"
 	agent    = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
 	settings = `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook never-merge"},{"type":"command","command":"echo hi"}]}]}}`
@@ -22,6 +23,7 @@ const (
 func repo() fstest.MapFS {
 	return fstest.MapFS{
 		"config.toml":              {Data: []byte(config)},
+		"conf.d/harness.toml":      {Data: []byte(harnessConf)},
 		"claude/skills/s/SKILL.md": {Data: []byte(skill)},
 		"claude/skills/s/ref.md":   {Data: []byte("ref\n")},
 		"claude/agents/a.md":       {Data: []byte(agent)},
@@ -54,15 +56,25 @@ func TestClaudeEachDefect(t *testing.T) {
 		want  string
 	}{
 		{"skill without entry", map[string]*fstest.MapFile{"claude/skills/new/SKILL.md": file(strings.ReplaceAll(skill, "name: s", "name: new"))},
-			"config.toml: skill without a [dotfiles] entry: new"},
-		{"entry with another source", map[string]*fstest.MapFile{"config.toml": file(strings.ReplaceAll(config, `source = "claude/skills/s"`, `source = "claude/agents"`))},
-			"config.toml: skill without a [dotfiles] entry: s"},
-		{"missing source", map[string]*fstest.MapFile{"config.toml": file(config + `"~/x" = { source = "claude/ghost" }` + "\n")},
+			"conf.d/harness.toml: skill without a [dotfiles] entry: new"},
+		{"entry with another source", map[string]*fstest.MapFile{"conf.d/harness.toml": file(strings.ReplaceAll(harnessConf, `source = "../claude/skills/s"`, `source = "../claude/agents"`))},
+			"conf.d/harness.toml: skill without a [dotfiles] entry: s"},
+		{"entry without the ../ prefix", map[string]*fstest.MapFile{"conf.d/harness.toml": file(strings.ReplaceAll(harnessConf, `source = "../claude/skills/s"`, `source = "claude/skills/s"`))},
+			"conf.d/harness.toml: skill without a [dotfiles] entry: s"},
+		{"entry only in config.toml", map[string]*fstest.MapFile{
+			"conf.d/harness.toml": file("[dotfiles]\n"),
+			"config.toml":         file(`[dotfiles]` + "\n" + `"~/.claude/skills/s" = { source = "claude/skills/s" }` + "\n")},
+			"conf.d/harness.toml: skill without a [dotfiles] entry: s"},
+		{"missing source in harness", map[string]*fstest.MapFile{"conf.d/harness.toml": file(harnessConf + `"~/x" = { source = "../claude/ghost" }` + "\n")},
+			"conf.d/harness.toml: [dotfiles] source does not exist: ../claude/ghost"},
+		{"missing source in config", map[string]*fstest.MapFile{"config.toml": file(config + `"~/x" = { source = "claude/ghost" }` + "\n")},
 			"config.toml: [dotfiles] source does not exist: claude/ghost"},
+		{"invalid harness config", map[string]*fstest.MapFile{"conf.d/harness.toml": file("[dotfiles\n")},
+			"conf.d/harness.toml: toml: "},
+		{"no harness config", map[string]*fstest.MapFile{"conf.d/harness.toml": nil},
+			"conf.d/harness.toml: open conf.d/harness.toml: file does not exist"},
 		{"invalid config", map[string]*fstest.MapFile{"config.toml": file("[dotfiles\n")},
 			"config.toml: toml: "},
-		{"no config", map[string]*fstest.MapFile{"config.toml": nil},
-			"config.toml: open config.toml: file does not exist"},
 		{"test task without unset", map[string]*fstest.MapFile{"mise-tasks/test/t": file("#!/usr/bin/env bash\n")},
 			"mise-tasks/test/t: test task without the git env unset: mise-tasks/test/t"},
 		{"mutation task without unset", map[string]*fstest.MapFile{"mise-tasks/mutation/m": file("# unset $(git rev-parse --local-env-vars) \n")},
@@ -138,17 +150,36 @@ func TestClaudeReportsEachUnknownHookOnce(t *testing.T) {
 }
 
 func TestDotfilesEntryForms(t *testing.T) {
-	full := "[dotfiles.\"~/.claude/skills/s\"]\nsource = \"claude/skills/s\"\nmode = \"symlink\"\n[dotfiles.\"~/.claude/agents\"]\nsource = \"claude/agents\"\n"
+	full := "[dotfiles.\"~/.claude/skills/s\"]\nsource = \"../claude/skills/s\"\nmode = \"symlink\"\n[dotfiles.\"~/.claude/agents\"]\nsource = \"../claude/agents\"\n"
 	fsys := repo()
-	fsys["config.toml"] = &fstest.MapFile{Data: []byte(full)}
+	fsys["conf.d/harness.toml"] = &fstest.MapFile{Data: []byte(full)}
 	if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
 
 func TestClaudeReportsNothingWhenTheTreeIsBare(t *testing.T) {
-	fsys := fstest.MapFS{"config.toml": {Data: []byte("[dotfiles]\n")}}
+	fsys := fstest.MapFS{"conf.d/harness.toml": {Data: []byte("[dotfiles]\n")}}
 	if got := Claude(fsys, nil); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
+	}
+}
+
+func TestClaudeConfigTomlIsOptional(t *testing.T) {
+	fsys := repo()
+	delete(fsys, "config.toml")
+	if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
+		t.Errorf("unexpected problems: %v", texts(got))
+	}
+}
+
+func TestDotfilesProblemsAreSortedHarnessFirst(t *testing.T) {
+	fsys := repo()
+	fsys["conf.d/harness.toml"] = &fstest.MapFile{Data: []byte(harnessConf + `"~/b" = { source = "../zz" }` + "\n" + `"~/c" = { source = "../aa" }` + "\n")}
+	fsys["config.toml"] = &fstest.MapFile{Data: []byte(`[dotfiles]` + "\n" + `"~/d" = { source = "mm" }` + "\n")}
+	got := strings.Join(texts(Claude(fsys, []string{"never-merge"})), "|")
+	want := "conf.d/harness.toml: [dotfiles] source does not exist: ../aa|conf.d/harness.toml: [dotfiles] source does not exist: ../zz|config.toml: [dotfiles] source does not exist: mm"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
