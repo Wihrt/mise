@@ -91,6 +91,7 @@ var usage = strings.Join([]string{
 	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
+	"       harness criteria [--repo <dir>] [--base <rev>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
 	"       harness cleanup",
 	"       harness version",
@@ -189,6 +190,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if len(args) > 0 && args[0] == "diagram" {
 		return runDiagram(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "criteria" {
+		return runCriteria(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "k8s" {
 		return runK8s(args[1:], stdin, stdout, stderr)
