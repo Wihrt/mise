@@ -51,6 +51,7 @@ line_of() { grep -nF -- "$1" <<<"$output" | head -1 | cut -d: -f1; }
 writes() { jq -c 'select(.method != "GET")' "$GL_STATE/calls.jsonl"; }
 merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests/[0-9]+/merge$")))' "$GL_STATE/calls.jsonl"; }
 
+# [FGL-001]
 @test "FGL-001 a GitLab stack is merged bottom first and main holds the code of its top" {
   run harness merge-stack 3
   [ "$status" -eq 0 ]
@@ -61,12 +62,14 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "PASS"
 }
 
+# [FGL-002]
 @test "FGL-002 a single GitLab merge request is merged without the ones above it" {
   run harness merge-stack 1
   [ "$(state_of 1) $(state_of 2) $(state_of 3)" = "merged opened opened" ]
   last_line "PASS"
 }
 
+# [FGL-003]
 @test "FGL-003 nothing is merged when a GitLab merge request has a failed pipeline" {
   set_mr 2 '.head_pipeline.status = "failed"'
   run harness merge-stack 3
@@ -76,6 +79,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-003]
 @test "FGL-003 nothing is merged when the pipeline of a GitLab merge request is on another sha" {
   set_mr 2 '.head_pipeline.sha = "0000000000000000000000000000000000000000"'
   run harness merge-stack 3
@@ -85,6 +89,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-003]
 @test "FGL-003 nothing is merged when a GitLab merge request has conflicts" {
   set_mr 2 '.has_conflicts = true'
   run harness merge-stack 3
@@ -94,6 +99,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-003]
 @test "FGL-003 nothing is merged when GitLab does not say mergeable" {
   set_mr 2 '.detailed_merge_status = "not_approved"'
   run harness merge-stack 3
@@ -103,6 +109,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-003]
 @test "FGL-003 nothing is merged when main has moved under the GitLab stack" {
   git switch -q main
   g commit -q --allow-empty -m "chore: elsewhere"
@@ -114,6 +121,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-004]
 @test "FGL-004 a GitLab merge is frozen on the verified sha and removes the source branch" {
   run harness merge-stack 3
   [ "$(merge_calls | wc -l)" -eq 3 ] || { echo "$output"; cat "$GL_STATE/calls.jsonl"; return 1; }
@@ -125,6 +133,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   [ "$(merge_calls | jq -r '.fields.should_remove_source_branch' | sort -u)" = "true" ] || { merge_calls; return 1; }
 }
 
+# [FGL-005]
 @test "FGL-005 the GitLab merge stops at the request that resists and says what is left" {
   set_mr 2 '.refuse = true'
   run harness merge-stack 3
@@ -136,6 +145,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   [ "$(state_of 1) $(state_of 2) $(state_of 3)" = "merged opened opened" ]
 }
 
+# [FGL-006]
 @test "FGL-006 after a GitLab merge a main that is not the code of the top is reported" {
   touch "$GL_STATE/drift"
   run harness merge-stack 3
@@ -143,6 +153,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL stack merged, main differs from the top of the stack"
 }
 
+# [FGL-007]
 @test "FGL-007 after a GitLab merge a red main is reported" {
   echo fail >"$GL_STATE/main-checks"
   run harness merge-stack 3
@@ -151,6 +162,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL stack merged, main is red"
 }
 
+# [FGL-008]
 @test "FGL-008 without a GitLab pipeline a validation command that succeeds decides" {
   echo none >"$GL_STATE/main-checks"
   run harness merge-stack --validate 'test -f c.txt' 3
@@ -158,6 +170,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "PASS"
 }
 
+# [FGL-008]
 @test "FGL-008 without a GitLab pipeline a validation command that fails decides" {
   echo none >"$GL_STATE/main-checks"
   run harness merge-stack --validate 'test -f absent.txt' 3
@@ -165,6 +178,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL stack merged, main is red"
 }
 
+# [FGL-008]
 @test "FGL-008 without a GitLab pipeline nor a validation command the merge is not verified" {
   echo none >"$GL_STATE/main-checks"
   run harness merge-stack 3
@@ -172,6 +186,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL stack merged, main not verified"
 }
 
+# [FGL-009]
 @test "FGL-009 a GitLab dry run checks the stack and merges nothing" {
   run harness merge-stack --dry-run 3
   has_line "READY"
@@ -182,6 +197,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "PASS nothing merged (dry run)"
 }
 
+# [FGL-013]
 @test "FGL-013 a GitLab merge request is designated by !n or by its URL, not by the URL of another project" {
   run harness merge-stack --dry-run '!3'
   last_line "PASS nothing merged (dry run)"
@@ -192,6 +208,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   [[ "${lines[-1]}" == FAIL* ]] || { echo "last line: ${lines[-1]}"; return 1; }
 }
 
+# [FGL-014]
 @test "FGL-014 on a project with merge request pipelines only a green merge request pipeline counts" {
   set_mr 2 '.pipelines = [{id: 9, sha: .sha, source: "merge_request_event", status: "success"}]'
   run harness merge-stack 3
@@ -200,6 +217,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "FAIL nothing merged"
 }
 
+# [FGL-015]
 @test "FGL-015 after a retarget the GitLab merge waits for GitLab to settle" {
   printf 'checking\nchecking\n' >"$GL_STATE/seq-2"
   run harness merge-stack 3
@@ -210,6 +228,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "PASS"
 }
 
+# [FGL-016]
 @test "FGL-016 before the first merge a transient GitLab status is waited for, not refused" {
   printf 'checking\nchecking\n' >"$GL_STATE/seq-active-2"
   run harness merge-stack 3
@@ -220,6 +239,7 @@ merge_calls() { jq -c 'select(.method == "PUT" and (.path | test("merge_requests
   last_line "PASS"
 }
 
+# [FGL-017]
 @test "FGL-017 a GitLab stack whose branches contain a slash is merged" {
   git switch -q -c feat/a origin/main
   echo a >fa.txt

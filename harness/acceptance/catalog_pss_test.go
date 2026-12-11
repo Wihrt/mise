@@ -29,6 +29,7 @@ func pss(t *testing.T, manifests string) (int, string) {
 	return run(t, dir, nil, harness, "k8s", "pss", "--level", "restricted", file)
 }
 
+// [CAT-015]
 func TestCAT015_RestrictedLevelIsJudgedByKubernetes(t *testing.T) {
 	code, out := pss(t, pssWeb+"---\n"+pssOK)
 	if code != 1 {

@@ -60,6 +60,7 @@ merged_a() {
   add_pr 1 feat/a MERGED 2026-12-01T10:00:00Z
 }
 
+# [CLN-003]
 @test "CLN-003 code merged into a branch that did not reach the default branch is kept, and the command fails" {
   branch_with_worktree feat/a
   branch_with_worktree feat/b feat/a
@@ -75,6 +76,7 @@ merged_a() {
   echo "$output" | grep -E 'NOT LANDED.*#2' >/dev/null || { echo "$output"; return 1; }
 }
 
+# [CLN-004]
 @test "CLN-004 a remote branch that moved after the merged head is kept" {
   merged_a
   g clone -q "$GH_STATE/origin.git" "$BATS_TEST_TMPDIR/other" 2>/dev/null
@@ -89,6 +91,7 @@ merged_a() {
   [ "$(git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify refs/heads/feat/a)" = "$before" ] || { echo "origin feat/a tip changed or branch gone"; return 1; }
 }
 
+# [CLN-005]
 @test "CLN-005 a modified worktree is kept" {
   merged_a
   echo changed >>"$BATS_TEST_TMPDIR/wt-a/a.txt"
@@ -100,6 +103,7 @@ merged_a() {
   echo "$output" | grep -E 'KEPT.*wt-a' >/dev/null || { echo "$output"; return 1; }
 }
 
+# [CLN-006]
 @test "CLN-006 local commits after the merged head are kept" {
   merged_a
   g -C "$BATS_TEST_TMPDIR/wt-a" commit -q --allow-empty -m "local after merge"
@@ -112,6 +116,7 @@ merged_a() {
   echo "$output" | grep -E 'KEPT.*feat/a' >/dev/null || { echo "$output"; return 1; }
 }
 
+# [CLN-007]
 @test "CLN-007 the worktree where the command runs is kept" {
   merged_a
   cd "$BATS_TEST_TMPDIR/wt-a"

@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// [HFP-003]
 func TestHFP003_UntrackedFilesOfTheWorktreeDoNotBlockACommit(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	write(t, dir+"/mise-tasks/test/api", fileTask("API tests", ""))
@@ -12,6 +13,7 @@ func TestHFP003_UntrackedFilesOfTheWorktreeDoNotBlockACommit(t *testing.T) {
 	wantDecision(t, dir, `git commit -m "test(x): acceptance"`, "allow")
 }
 
+// [HFP-004]
 func TestHFP004_AnUntooledIndexIsStillRefused(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	edit(t, dir, "mise.toml", "[tasks.test]", "[tasks.api]\ndescription = \"API tests\"\nrun = \"true\"\n\n[tasks.test]")

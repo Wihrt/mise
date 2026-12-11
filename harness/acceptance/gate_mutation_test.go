@@ -70,6 +70,7 @@ func gateMutation(t *testing.T, args ...string) (int, string) {
 	return code, out + errOut
 }
 
+// [PMU-001]
 func TestPMU001_SkippedMutantOnChangedLineFails(t *testing.T) {
 	r, base := moduleWithChange(t, 12)
 	report := gremlinsReport(t, mutant{"pkg/a.go", "CONDITIONALS_NEGATION", "SKIPPED", 12})
@@ -83,6 +84,7 @@ func TestPMU001_SkippedMutantOnChangedLineFails(t *testing.T) {
 	}
 }
 
+// [PMU-002]
 func TestPMU002_DiffWithoutMutableLinePasses(t *testing.T) {
 	r, base := moduleWithChange(t, 3)
 	report := gremlinsReport(t,
@@ -97,6 +99,7 @@ func TestPMU002_DiffWithoutMutableLinePasses(t *testing.T) {
 	}
 }
 
+// [PMU-003]
 func TestPMU003_LivedAndNotCoveredAreRefusedAndNamed(t *testing.T) {
 	report := gremlinsReport(t,
 		mutant{"pkg/a.go", "CONDITIONALS_NEGATION", "LIVED", 7},
@@ -119,6 +122,7 @@ func TestPMU003_LivedAndNotCoveredAreRefusedAndNamed(t *testing.T) {
 	}
 }
 
+// [PMU-004]
 func TestPMU004_MissingReportIsAnError(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "absent.json")
 	code, out := gateMutation(t, "--report", missing)

@@ -35,6 +35,7 @@ func ruleCovers(rule, tool, path string) bool {
 	return regexp.MustCompile(re.String()).MatchString(path)
 }
 
+// [PRM-001]
 func TestPRM001_SecretFilesAreDeniedForReadAndEdit(t *testing.T) {
 	var settings struct {
 		Permissions struct {
