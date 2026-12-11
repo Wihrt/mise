@@ -71,7 +71,7 @@ func ParseRegistry(text string) Registry {
 
 // normalize cleans a path of an "Implemented by" line: "./a/b.go." becomes "a/b.go".
 func normalize(p string) string {
-	p = strings.TrimRight(strings.TrimSpace(p), ".,;")
+	p = strings.TrimSuffix(strings.TrimSpace(p), ".")
 	if p == "" {
 		return ""
 	}
