@@ -62,6 +62,8 @@ Semble est un outil du poste (décision d'Arnaud, 2026-12-11) : il reste dans `c
 
 `prek`, les linters, `go`, `helm` et les autres sont des outils de projet : chaque dépôt les déclare.
 
+`kubernetes-mcp-server` reste un outil du poste, lancé en local par Claude Code (STDIO). Un agent en image ne l'embarque pas : il joint un serveur hors de l'image, en HTTP, par une URL que son environnement déclare (décision d'Arnaud, 2026-12-11). Les identifiants du cluster restent ainsi hors de la sandbox. Le binaire a les deux modes (`kubernetes-mcp-server --help`, v0.2.0).
+
 ### Deux `settings.json`
 
 - `claude/settings.harness.json` (l'actuel `settings.agent.json`, renommé) : hooks du harnais et `permissions.deny`. `conf.d/harness.toml` le lie à `~/.claude/settings.json`.
@@ -113,12 +115,12 @@ Sur un poste déjà amorcé : `git pull`, puis `mise bootstrap`. Les liens point
 - Volume de cache pour mise dans le conteneur.
 - Les hooks `rtk hook claude` sans proxy.
 - D'autres agents que Claude Code.
+- L'hébergement et la protection du serveur MCP Kubernetes joint en HTTP, et sa déclaration à Claude Code (non essayée).
 
 ## Questions ouvertes
 
 1. Le catalogue du harnais ne voit un `Dockerfile` qu'à la racine : l'image agent échappe aux besoins `docker` (trivy, `test:container`). La déplacer à la racine les lui applique, mais fait de ce dépôt une « application conteneurisée » pour l'audit. Recommandation : la laisser sous `docker/agent/` et garder la vérification du workflow.
-2. `kubernetes-mcp-server` est un outil d'agent qui n'a de sens qu'avec un cluster. Laissé au poste faute de cas réel en sandbox.
-3. `herdr` : laissé au poste, usage non établi.
+2. `herdr` : laissé au poste, usage non établi.
 
 ## Diagramme
 
