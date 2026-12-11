@@ -104,6 +104,48 @@ Ensuite une modification du harnais est une merge request sur ce dépôt, puis
 travail. Un nouveau skill demande sa ligne dans `[dotfiles]` ;
 `mise run lint:harness` refuse un skill qui n'en a pas.
 
+## Profil agent et image
+
+`config.agent.toml` est le profil d'un agent : mise le charge en plus de
+`config.toml` quand `MISE_ENV=agent`. Il ne contient que des surcharges du
+poste :
+
+| Surcharge                                   | Effet                                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| `disable_tools` : `rtk`, `rtk-proxy`, `fnox` | Ni le proxy rtk (une session hébergée fixe l'adresse de l'API), ni le coffre |
+| `~/.claude/settings.json`                   | Lien vers `claude/settings.agent.json` : les hooks du harnais seuls        |
+| `RTK.md`, `~/.config/rtk`                   | Non posés                                                                  |
+| Bloc `fnox` de `~/.bashrc`                  | Remplacé par un commentaire                                                |
+
+Un profil ne peut pas retirer les paquets apt ni la tâche `bootstrap` : l'appel
+les saute.
+
+```sh
+MISE_ENV=agent mise bootstrap --yes --skip packages,task
+```
+
+`claude/settings.agent.json` porte les mêmes hooks `harness hook …` et le même
+`permissions.deny` que `claude/settings.json` ; `mise run test:dotfiles`
+(AGT-003) échoue s'ils divergent.
+
+[`docker/agent/Dockerfile`](docker/agent/Dockerfile) construit une image qui
+lance Claude Code avec ces outils et le harnais, compilé depuis le commit de
+l'image :
+
+```sh
+docker build -f docker/agent/Dockerfile -t mise-agent --build-arg AGENT_UID="$(id -u)" .
+docker run --rm -it -e ANTHROPIC_API_KEY -e GITHUB_TOKEN -v "$PWD:/workspace" mise-agent
+```
+
+- Le contexte de build est la racine du dépôt. `--secret id=github_token,env=GITHUB_TOKEN`
+  évite la limite de l'API GitHub pendant l'installation des outils.
+- L'image n'a ni démon Docker ni skopeo : kind, tilt et les tests de conteneur
+  n'y tournent pas.
+- `/workspace` est une configuration mise de confiance (`MISE_TRUSTED_CONFIG_PATHS`) :
+  n'y monter que des dépôts dont on accepte le `mise.toml`.
+- Le workflow `agent-image` construit l'image sur les merge requests qui la
+  touchent ; il ne la publie pas.
+
 ## Harnais
 
 Les hooks Claude Code, la porte de couverture (`harness gate coverage`)
