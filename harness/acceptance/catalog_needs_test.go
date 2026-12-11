@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// [CAT-020]
 func TestCAT020_ANeedIsDeclaredUnderTheToolThatRequiresIt(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	withStack(t, dir, "tools = [\"go\"]", "tools = [\"go\", \"docker\"]")
@@ -20,6 +21,7 @@ func TestCAT020_ANeedIsDeclaredUnderTheToolThatRequiresIt(t *testing.T) {
 	}
 }
 
+// [CAT-021]
 func TestCAT021_TheOldFormatOfNeedsIsRefusedWithItsTranslation(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	withStack(t, dir, "[tests.go.unit]", "[tests.unit]")
@@ -34,6 +36,7 @@ func TestCAT021_TheOldFormatOfNeedsIsRefusedWithItsTranslation(t *testing.T) {
 	}
 }
 
+// [CAT-022]
 func TestCAT022_ANeedUnderAnUnlistedToolIsRefused(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	withStack(t, dir, "[tests.go.unit]", "[tests.helm.unit]\ntask = \"test:unit\"\n\n[tests.go.unit]")
@@ -48,6 +51,7 @@ func TestCAT022_ANeedUnderAnUnlistedToolIsRefused(t *testing.T) {
 	}
 }
 
+// [CAT-023]
 func TestCAT023_TheCIMustRunMiseRunCheck(t *testing.T) {
 	const workflow = ".github/workflows/ci.yml"
 	dir := tooledRepo(t, "go")
@@ -83,6 +87,7 @@ func TestCAT023_TheCIMustRunMiseRunCheck(t *testing.T) {
 	}
 }
 
+// [CAT-024]
 func TestCAT024_TheCompleteOldFormatIsRefusedWithBothTranslations(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	withStack(t, dir, "tools = [\"go\"]", "languages = [\"go\"]\npackages = [\"docker\"]")

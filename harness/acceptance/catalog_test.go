@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// [CAT-005]
 func TestCAT005_DetectedToolsAreListed(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "go.mod"), "module m\n")
@@ -48,6 +49,7 @@ func copySkills(t *testing.T, root, dst, skip string) {
 	}
 }
 
+// [CAT-008]
 func TestCAT008_CatalogAndSkillsStayAligned(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {

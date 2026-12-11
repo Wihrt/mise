@@ -52,6 +52,7 @@ assert_kept() {
   git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify "refs/heads/feat/$1" >/dev/null || { echo "origin branch feat/$1 gone"; return 1; }
 }
 
+# [CLN-001]
 @test "CLN-001 a pull request merged into the default branch is cleaned up entirely" {
   branch_with_worktree feat/a
   g merge -q --no-ff feat/a -m "Merge pull request #1"
@@ -63,6 +64,7 @@ assert_kept() {
   assert_gone a
 }
 
+# [CLN-002]
 @test "CLN-002 a pull request merged by squash is recognised" {
   branch_with_worktree feat/a
   g merge -q --squash feat/a
@@ -76,6 +78,7 @@ assert_kept() {
   assert_gone a
 }
 
+# [CLN-008]
 @test "CLN-008 a branch without a merged pull request is left alone" {
   branch_with_worktree feat/c
   branch_with_worktree feat/d
@@ -87,6 +90,7 @@ assert_kept() {
   assert_kept d
 }
 
+# [CLN-014]
 @test "CLN-014 an orphan worktree does not block the cleanup" {
   branch_with_worktree feat/a
   g merge -q --no-ff feat/a -m "Merge pull request #1"

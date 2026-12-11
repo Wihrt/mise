@@ -27,6 +27,7 @@ func editInput(t *testing.T, tool, cwd, path string) string {
 	return string(b)
 }
 
+// [CFG-001]
 func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 	dir := t.TempDir()
 	files := []string{
@@ -86,6 +87,7 @@ func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 	}
 }
 
+// [CFG-002]
 func TestCFG002_OtherFilesAndToolsPass(t *testing.T) {
 	dir := t.TempDir()
 	inputs := map[string]string{
@@ -107,6 +109,7 @@ func TestCFG002_OtherFilesAndToolsPass(t *testing.T) {
 	}
 }
 
+// [CFG-003]
 func TestCFG003_HookIsWiredInSettings(t *testing.T) {
 	var settings struct {
 		Hooks struct {

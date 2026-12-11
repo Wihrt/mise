@@ -30,6 +30,7 @@ stub() {
   chmod +x "$1"
 }
 
+# [RNV-001]
 @test "RNV-001 check full starts no test before lint is over, then runs the tests and the mutation" {
   cd "$P"
   run mise run check full

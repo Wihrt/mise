@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// [GRM-001]
 func TestGRM001_ErroredMutantOnChangedLineFails(t *testing.T) {
 	r, base := moduleWithChange(t, 12)
 	report := gremlinsReport(t, mutant{"pkg/a.go", "CONDITIONALS_NEGATION", "ERRORED", 12})
@@ -30,6 +31,7 @@ func TestGRM001_ErroredMutantOnChangedLineFails(t *testing.T) {
 	}
 }
 
+// [GRM-002]
 func TestGRM002_TimedOutMutantOnChangedLineFails(t *testing.T) {
 	r, base := moduleWithChange(t, 12)
 	report := gremlinsReport(t, mutant{"pkg/a.go", "CONDITIONALS_NEGATION", "TIMED OUT", 12})
@@ -43,6 +45,7 @@ func TestGRM002_TimedOutMutantOnChangedLineFails(t *testing.T) {
 	}
 }
 
+// [GRM-003]
 func TestGRM003_ErroredAndTimedOutOffChangedLinesCountOnlyInFullRun(t *testing.T) {
 	report := gremlinsReport(t,
 		mutant{"pkg/a.go", "CONDITIONALS_NEGATION", "ERRORED", 12},

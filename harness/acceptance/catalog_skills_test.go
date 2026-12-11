@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// [CAT-009]
 // CAT-009: the add-harness-tool skill exists and repo-stack points to it.
 func TestCAT009_AddHarnessToolSkillExistsAndRepoStackPointsToIt(t *testing.T) {
 	add := strings.ToLower(read(t, "../../claude/skills/add-harness-tool/SKILL.md"))

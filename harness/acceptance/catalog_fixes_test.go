@@ -8,6 +8,7 @@ import (
 
 const gremlinsDecl = "\"github:go-gremlins/gremlins\" = \"0.5.0\"\n"
 
+// [CAT-016]
 func TestCAT016_AMonorepoServiceWithoutItsDependenciesFails(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing"}, nil)
 	mutate(t, dir, func(dir string) {
@@ -29,11 +30,13 @@ func TestCAT016_AMonorepoServiceWithoutItsDependenciesFails(t *testing.T) {
 	}
 }
 
+// [CAT-017]
 func TestCAT017_PssSaysPassWhenEveryObjectIsAdmitted(t *testing.T) {
 	code, out := pss(t, pssOK)
 	ends(t, code, out, 0, "PASS")
 }
 
+// [CAT-018]
 func TestCAT018_AnUntrackedUvLockFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "tools = [\"python\"]")
@@ -52,6 +55,7 @@ func TestCAT018_AnUntrackedUvLockFailsTheAudit(t *testing.T) {
 	}
 }
 
+// [CAT-019]
 func TestCAT019_AMonorepoRootIgnoresTheToolsOfItsServices(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing"}, nil)
 	mutate(t, dir, func(dir string) {

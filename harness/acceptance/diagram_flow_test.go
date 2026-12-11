@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// [DIA-007]
 // DIA-007: the flow requires and consumes the diagram.
 func TestDIA007_FlowRequiresAndConsumesDiagram(t *testing.T) {
 	claude := read(t, "../../claude/CLAUDE.md")

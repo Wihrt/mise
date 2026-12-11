@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// [BYP-001]
 func TestBYP001_GitHookBypassFormsAreRefused(t *testing.T) {
 	dir := t.TempDir()
 	refused := []struct{ command, form string }{
@@ -56,6 +57,7 @@ func TestBYP001_GitHookBypassFormsAreRefused(t *testing.T) {
 	}
 }
 
+// [BYP-002]
 func TestBYP002_LegitimateGitUsagePasses(t *testing.T) {
 	dir := t.TempDir()
 	allowed := []string{
@@ -82,6 +84,7 @@ func TestBYP002_LegitimateGitUsagePasses(t *testing.T) {
 	}
 }
 
+// [BYP-003]
 func TestBYP003_HookIsWiredInSettings(t *testing.T) {
 	var settings struct {
 		Hooks struct {

@@ -97,6 +97,7 @@ func anyLine(lines []string, all ...string) bool {
 	return false
 }
 
+// [DIA-001]
 func TestDIA001_IdenticalDiagram(t *testing.T) {
 	code, out := diaRunGo(t, diaSpec(diaFlowSame, diaClassSame))
 	if code != 0 {
@@ -110,6 +111,7 @@ func TestDIA001_IdenticalDiagram(t *testing.T) {
 	}
 }
 
+// [DIA-002]
 func TestDIA002_NamedGaps(t *testing.T) {
 	code, out := diaRunGo(t, diaDiffSpec())
 	if code != 1 {
@@ -130,6 +132,7 @@ func TestDIA002_NamedGaps(t *testing.T) {
 	}
 }
 
+// [DIA-006]
 func TestDIA006_UntouchedPackagesAreNotGaps(t *testing.T) {
 	code, out := diaRunGo(t, diaDiffSpec())
 	if code != 1 {

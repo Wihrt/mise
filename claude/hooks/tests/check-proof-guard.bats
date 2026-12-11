@@ -15,6 +15,7 @@ refusal() { # <json> -> prints the hook output, fails unless it is a deny
   printf '%s' "$out"
 }
 
+# [CHK-006]
 @test "CHK-006 an implementer cannot write the check proof, and the refusal names harness check run" {
   run refusal "$(file_json Write "$REPO/.tdd/check-proof.json" "$REPO")"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

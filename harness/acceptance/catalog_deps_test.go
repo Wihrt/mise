@@ -2,6 +2,7 @@ package acceptance
 
 import "testing"
 
+// [CAT-007]
 func TestCAT007_AGoRepoWithoutGremlinsFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	mutate(t, dir, func(dir string) {
@@ -15,6 +16,7 @@ func TestCAT007_AGoRepoWithoutGremlinsFailsTheAudit(t *testing.T) {
 	}
 }
 
+// [CAT-010]
 func TestCAT010_APythonRepoWithoutPytestGremlinsFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "tools = [\"python\"]")
@@ -35,6 +37,7 @@ func TestCAT010_APythonRepoWithoutPytestGremlinsFailsTheAudit(t *testing.T) {
 	}
 }
 
+// [CAT-011]
 func TestCAT011_AChartRepoWhoseSetupLacksHelmUnittestFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "chart")
 	mutate(t, dir, func(dir string) {
@@ -51,6 +54,7 @@ func TestCAT011_AChartRepoWhoseSetupLacksHelmUnittestFailsTheAudit(t *testing.T)
 	}
 }
 
+// [CAT-012]
 func TestCAT012_CheckNotReachingSetupFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	mutate(t, dir, func(dir string) {

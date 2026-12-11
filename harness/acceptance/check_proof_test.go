@@ -25,6 +25,7 @@ func checkCmd(t *testing.T, r *repo, env []string, args ...string) (int, string)
 	return code, out + errOut
 }
 
+// [CHK-001]
 func TestCHK001_ValidProofPasses(t *testing.T) {
 	r, _ := checkRepo(t, "exit 0")
 	code, out := checkCmd(t, r, nil, "run")
@@ -35,6 +36,7 @@ func TestCHK001_ValidProofPasses(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [CHK-002]
 func TestCHK002_ProofOfAnotherCommitIsRefused(t *testing.T) {
 	r, _ := checkRepo(t, "exit 0")
 	checkCmd(t, r, nil, "run")
@@ -44,6 +46,7 @@ func TestCHK002_ProofOfAnotherCommitIsRefused(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [CHK-003]
 func TestCHK003_FailingCheckProvesNothing(t *testing.T) {
 	r, _ := checkRepo(t, "exit 3")
 	code, out := checkCmd(t, r, nil, "run")
@@ -55,6 +58,7 @@ func TestCHK003_FailingCheckProvesNothing(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [CHK-004]
 func TestCHK004_DirtyTreeGivesNoProofAndInvalidatesOne(t *testing.T) {
 	r, marker := checkRepo(t, "exit 0")
 	r.write("a.txt", "changed\n")
@@ -75,6 +79,7 @@ func TestCHK004_DirtyTreeGivesNoProofAndInvalidatesOne(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [CHK-005]
 func TestCHK005_ProofOfAnotherBaseIsRefused(t *testing.T) {
 	r, _ := checkRepo(t, "exit 0")
 	if code, out := checkCmd(t, r, []string{"CHECK_BASE=a"}, "run"); code != 0 {
@@ -85,6 +90,7 @@ func TestCHK005_ProofOfAnotherBaseIsRefused(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [CHK-008]
 func TestCHK008_DirectoryOutsideGitGivesAnErrorNotAPanic(t *testing.T) {
 	dir := t.TempDir()
 	code, out, errOut := runBoth(t, dir, nil, harness, "check", "run", "--repo", dir)
@@ -94,6 +100,7 @@ func TestCHK008_DirectoryOutsideGitGivesAnErrorNotAPanic(t *testing.T) {
 	ends(t, code, out, 2, "FAIL")
 }
 
+// [CHK-010]
 func TestCHK010_ProofWithoutSHAGivesAnErrorNotAPanic(t *testing.T) {
 	r, _ := checkRepo(t, "exit 0")
 	r.write(".tdd/check-proof.json", "{}")

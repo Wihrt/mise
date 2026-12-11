@@ -18,6 +18,7 @@ func diagramRun(t *testing.T, spec string) (int, string) {
 	return run(t, r.dir, nil, harness, "diagram", "--repo", r.dir, "--spec", r.dir+"/spec.md", "--base", "HEAD")
 }
 
+// [DIA-004]
 func TestDIA004_MermaidOutsideSubsetIsAnError(t *testing.T) {
 	const refused = "A -.-> B"
 	spec := "# Spec\n\n## Diagramme\n\n```mermaid\nclassDiagram\n    " + refused + "\n```\n"
@@ -33,6 +34,7 @@ func TestDIA004_MermaidOutsideSubsetIsAnError(t *testing.T) {
 	}
 }
 
+// [DIA-005]
 func TestDIA005_SpecWithoutDiagramSection(t *testing.T) {
 	code, out := diagramRun(t, "# Spec\n\n## Contexte\n\nRien ici.\n")
 	if code != 2 {

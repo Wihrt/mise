@@ -44,6 +44,7 @@ func fakeGremlinsTask(t *testing.T, report string, exit int) (int, string) {
 	return code, out
 }
 
+// [GRM-006]
 // condPos puts Pos on line 5 of calc.go.
 func TestGRM006_NoVerdictCodeLetsTheGateJudge(t *testing.T) {
 	t.Run("only NOT VIABLE on a changed line passes", func(t *testing.T) {
