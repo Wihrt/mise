@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	appcriteria "github.com/Wihrt/mise/harness/internal/app/criteria"
 )
 
 func criteriaRepo(t *testing.T, files map[string]string) string {
@@ -75,26 +73,5 @@ func TestRunCriteriaIgnoresDeletedAndNonRegularFiles(t *testing.T) {
 	var out bytes.Buffer
 	if code := runCriteria([]string{"--repo", dir}, &out, &out); code != 0 {
 		t.Errorf("code = %d, output = %q", code, out.String())
-	}
-}
-
-func TestBoundedReaderReadsAsIsUpToTheLimit(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "f")
-	if err := os.WriteFile(p, []byte("a\xffb"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := boundedReader{}.Read(p)
-	if err != nil || got != "a\xffb" {
-		t.Errorf("Read = %q, %v; want the bytes as they are", got, err)
-	}
-	if err := os.WriteFile(p, bytes.Repeat([]byte("x"), appcriteria.MaxFileSize+100), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err = boundedReader{}.Read(p)
-	if err != nil || len(got) != appcriteria.MaxFileSize+1 {
-		t.Errorf("Read of a large file = %d bytes, %v; want %d", len(got), err, appcriteria.MaxFileSize+1)
-	}
-	if _, err := (boundedReader{}).Read(p + "-none"); err == nil {
-		t.Error("want an error for a missing file")
 	}
 }

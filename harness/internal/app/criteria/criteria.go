@@ -17,9 +17,9 @@ type Tracked interface {
 	TrackedFiles(dir string) ([]string, error)
 }
 
-// Reader reads a file as it is.
+// Reader reads a file as it is, at most max bytes of it.
 type Reader interface {
-	Read(path string) (string, error)
+	ReadRaw(path string, max int64) (string, error)
 }
 
 // Changes lists the files changed since a base revision.
@@ -54,7 +54,7 @@ func (s Service) Run(dir, base string) ([]criteria.Violation, error) {
 			continue
 		}
 		in.Files[p] = true
-		text, err := s.Files.Read(full)
+		text, err := s.Files.ReadRaw(full, MaxFileSize+1)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", p, err)
 		}
