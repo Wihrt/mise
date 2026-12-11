@@ -137,15 +137,7 @@ Un critère qui ne s'applique pas (FAC-001 pour un worker sans port) est écart�
 
 ## Critères d'acceptation
 
-Un seul critère : le chantier 2 n'est fait que de textes. Test dans `harness/acceptance/`, tâche `mise run test`.
-
-### PRV-020 — Un bloc qu'aucun test ne demande n'est plus jugé
-- **Étant donné** un commit d'acceptation, un commit `feat` qui ajoute dans un fichier de production un bloc dont le retrait laisse tous les tests verts, et un dossier de preuves dont le mutant tue le test du critère
-- **Quand** `harness gate green --proofs DIR --no-neutral` est lancé
-- **Alors**
-  - la sortie ne contient aucune ligne `UNNEEDED` ni `MINIMAL`, et se termine par `PASS`
-  - relancé avec `--no-minimal`, `--since`, `--unneeded-ok` ou `--spec`, la porte sort avec le code 2 et nomme l'option refusée
-- **Cas réel** : essai du 13/11 par l'utilisateur : porte « très lente », la preuve relance la suite une fois par bloc ajouté (PRV-018, pile MR 25 à 54)
+Aucun critère n'a de test qui le prouve ; voir TESTS.md.
 
 ## Laissé au constructeur
 

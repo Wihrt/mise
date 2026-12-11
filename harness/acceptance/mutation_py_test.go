@@ -77,6 +77,7 @@ func mutationPy(t *testing.T, change files) (int, string) {
 	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:py")
 }
 
+// [MUT-003]
 func TestMUT003_UncheckedResultFails(t *testing.T) {
 	code, out := mutationPy(t, files{
 		"src/demo/calc.py": pyDouble,
@@ -88,6 +89,7 @@ func TestMUT003_UncheckedResultFails(t *testing.T) {
 	}
 }
 
+// [MUT-003]
 func TestMUT003_UntestedFunctionFails(t *testing.T) {
 	code, out := mutationPy(t, files{"src/demo/calc.py": pyDouble})
 	if code == 0 {
@@ -95,6 +97,7 @@ func TestMUT003_UntestedFunctionFails(t *testing.T) {
 	}
 }
 
+// [MUT-003]
 func TestMUT003_CheckedResultSucceeds(t *testing.T) {
 	code, out := mutationPy(t, files{
 		"src/demo/calc.py": pyDouble,
@@ -106,6 +109,7 @@ func TestMUT003_CheckedResultSucceeds(t *testing.T) {
 	}
 }
 
+// [MUT-003]
 func TestMUT003_NoPythonChangeSucceeds(t *testing.T) {
 	code, out := mutationPy(t, files{"README.md": "hello\n"})
 	if code != 0 {
@@ -113,6 +117,7 @@ func TestMUT003_NoPythonChangeSucceeds(t *testing.T) {
 	}
 }
 
+// [MUT-003]
 func TestMUT003_DeletedFileSucceeds(t *testing.T) {
 	code, out := mutationPy(t, files{"src/demo/extra.py": pyDeleted})
 	if code != 0 {

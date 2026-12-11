@@ -41,6 +41,7 @@ origin_main() { git --git-dir "$GH_STATE/origin.git" rev-parse "main$1"; }
 last_line() { [ "${lines[-1]}" = "$1" ] || { echo "last line: ${lines[-1]}"; return 1; }; }
 has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$output"; return 1; }; }
 
+# [FUS-001]
 @test "FUS-001 a stack is merged bottom first and main holds the code of its top" {
   run harness merge-stack 3
   [ "$status" -eq 0 ]
@@ -52,6 +53,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "PASS"
 }
 
+# [FUS-002]
 @test "FUS-002 a single merge request is merged alone" {
   a_tree=$(git rev-parse 'a^{tree}')
   run harness merge-stack a
@@ -61,6 +63,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "PASS"
 }
 
+# [FUS-003]
 @test "FUS-003 nothing is merged when a merge request of the stack has a red pipeline" {
   set_pr 2 '.checks = "fail"'
   run harness merge-stack 3
@@ -71,6 +74,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   [ "$(state_of 1)" = "OPEN" ]
 }
 
+# [FUS-003]
 @test "FUS-003 nothing is merged when the default branch has moved under the stack" {
   git switch -q main
   g commit -q --allow-empty -m "chore: elsewhere"
@@ -82,6 +86,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   [ "$(state_of 1)" = "OPEN" ]
 }
 
+# [FUS-004]
 @test "FUS-004 the merge stops at the request that resists and says what is left" {
   set_pr 2 '.refuse = true'
   run harness merge-stack 3
@@ -93,6 +98,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   [ "$(state_of 1) $(state_of 2) $(state_of 3)" = "MERGED OPEN OPEN" ]
 }
 
+# [FUS-005]
 @test "FUS-005 a default branch that is not the code of the top is reported" {
   touch "$GH_STATE/drift"
   run harness merge-stack 3
@@ -101,6 +107,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "FAIL stack merged, main differs from the top of the stack"
 }
 
+# [FUS-006]
 @test "FUS-006 a red default branch after the merge is reported" {
   echo fail >"$GH_STATE/main-checks"
   run harness merge-stack 3
@@ -110,6 +117,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "FAIL stack merged, main is red"
 }
 
+# [FUS-007]
 @test "FUS-007 without a pipeline the validation command decides" {
   echo none >"$GH_STATE/main-checks"
   worktrees=$(git worktree list)
@@ -120,6 +128,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   [ "$(git worktree list)" = "$worktrees" ]
 }
 
+# [FUS-007]
 @test "FUS-007 a failing validation command is reported" {
   echo none >"$GH_STATE/main-checks"
   run harness merge-stack --validate 'test -f absent.txt' 3
@@ -128,6 +137,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "FAIL stack merged, main is red"
 }
 
+# [FUS-007]
 @test "FUS-007 without a pipeline nor a validation command the merge is not verified" {
   echo none >"$GH_STATE/main-checks"
   run harness merge-stack 3
@@ -136,6 +146,7 @@ has_line() { grep -qF -- "$1" <<<"$output" || { echo "missing: $1"; echo "$outpu
   last_line "FAIL stack merged, main not verified"
 }
 
+# [FUS-008]
 @test "FUS-008 a dry run checks the stack and merges nothing" {
   run harness merge-stack --dry-run 3
   [ "$status" -eq 0 ]
