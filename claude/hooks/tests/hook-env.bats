@@ -9,6 +9,7 @@ setup() {
   REPO=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)
 }
 
+# [HOOK-001]
 @test "HOOK-001 test:dotfiles run with the environment of a pre-push hook leaves the repository alone" {
   clone=$BATS_TEST_TMPDIR/repo
   git clone -q "$REPO" "$clone"
@@ -34,6 +35,7 @@ setup() {
   [ "$(git -C "$wt" status --short)" = "$before" ]
 }
 
+# [HOOK-002]
 @test "HOOK-002 a test task without the unset line fails lint:harness and names the file" {
   copy=$BATS_TEST_TMPDIR/copy
   mkdir -p "$copy/mise-tasks/test" "$copy/mise-tasks/mutation"

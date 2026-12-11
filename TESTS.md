@@ -1456,3 +1456,17 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When `harness check verify` est lancé
 - Then la sortie finit par `FAIL`, code 1 ou 2, sans `panic`
 - Implemented by: `harness/acceptance/check_proof_test.go`
+
+## `docs/superpowers/plans/2026-12-04-tests-sous-hook-git.md`
+
+**HOOK-001 Les tests lancés depuis un hook git ne touchent pas le vrai dépôt**
+- Given un clone jetable avec un worktree sous `.claude/worktrees/<nom>` et l'environnement d'un hook `pre-push` (`GIT_DIR` = dossier git du worktree)
+- When `mise run test:dotfiles` tourne depuis ce worktree avec cet environnement
+- Then la tâche réussit, `core.bare` vaut toujours `false`, le HEAD et `git status --short` du worktree sont inchangés
+- Implemented by: `claude/hooks/tests/hook-env.bats`
+
+**HOOK-002 Toute tâche de test ou de mutation retire les variables git d'un hook**
+- Given un fichier de tâche sous `mise-tasks/test/` ou `mise-tasks/mutation/` sans `unset $(git rev-parse --local-env-vars)` avant sa première commande
+- When `mise run lint:harness` tourne
+- Then il échoue et nomme ce fichier ; avec la ligne, il ne dit rien de ce fichier
+- Implemented by: `claude/hooks/tests/hook-env.bats`
