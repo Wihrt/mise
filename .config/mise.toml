@@ -2,6 +2,10 @@
 # tool and task; pin versions exactly (check with `mise ls-remote <tool>`).
 min_version = "2026.11.10"  # mise run --affected, which the levels of the check task rely on
 
+[settings]
+# mise's "auto" choice installs npm:bats without linking its executables; npm links them.
+npm.package_manager = "npm"
+
 [tools]
 cocogitto = "7.0.0"
 editorconfig-checker = "4.0.2"
@@ -12,7 +16,10 @@ gotestsum = "1.13.0"
 "github:go-gremlins/gremlins" = "0.8.0"
 jq = "1.8.2"
 actionlint = "1.7.12"
-bats = "1.14.0"
+# bats from npm, not aqua: aqua fetches its tarball through the GitHub API, which cloud sessions
+# cannot reach for a repository they have not attached (bats-core/bats-core cannot be attached).
+"npm:bats" = "1.13.0"
+node = "24.24.0"  # runs npm:bats
 prek = "0.5.12"
 shellcheck = "0.12.0"
 shfmt = "3.14.1"
