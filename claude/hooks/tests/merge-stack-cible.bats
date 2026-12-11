@@ -92,12 +92,14 @@ check_stack_on_dev() {
   last_line "PASS"
 }
 
+# [FGL-011]
 @test "FGL-011 a GitLab stack aimed at dev stops on dev" {
   MERGED=merged
   stack_on_dev glab
   check_stack_on_dev
 }
 
+# [FGL-011]
 @test "FGL-011 a GitHub stack aimed at dev stops on dev" {
   MERGED=MERGED
   stack_on_dev gh
@@ -126,12 +128,14 @@ check_refused_target() {
   [[ "${lines[-1]}" =~ (^|[^[:alnum:]_/.-])a([^[:alnum:]_/.-]|$) ]] || { echo "last line: ${lines[-1]}"; return 1; }
 }
 
+# [FGL-012]
 @test "FGL-012 a GitLab target that was the source branch of a closed request is refused" {
   CLOSED=closed OPEN=opened
   stack_on_closed_head glab
   check_refused_target
 }
 
+# [FGL-012]
 @test "FGL-012 a GitHub target that was the source branch of a closed request is refused" {
   CLOSED=CLOSED OPEN=OPEN
   stack_on_closed_head gh

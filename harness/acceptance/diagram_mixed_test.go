@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// [DIA-008]
 func TestDIA008_GoAndPythonExtractionsAreMerged(t *testing.T) {
 	r := newRepo(t)
 	base := r.commit(files{

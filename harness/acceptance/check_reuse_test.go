@@ -29,6 +29,7 @@ func reuseGate(t *testing.T, r *repo) (int, string) {
 	return code, out + errOut
 }
 
+// [CHK-007]
 func TestCHK007_ReuseJudgesTheExistingReportWithoutRunningTheTask(t *testing.T) {
 	r, marker := reuseRepo(t)
 	if code, out := checkCmd(t, r, nil, "run"); code != 0 {
@@ -42,6 +43,7 @@ func TestCHK007_ReuseJudgesTheExistingReportWithoutRunningTheTask(t *testing.T) 
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [CHK-007]
 func TestCHK007_ReuseRefusesAProofThatDoesNotHoldForHead(t *testing.T) {
 	r, _ := reuseRepo(t)
 	if code, out := checkCmd(t, r, nil, "run"); code != 0 {
@@ -55,6 +57,7 @@ func TestCHK007_ReuseRefusesAProofThatDoesNotHoldForHead(t *testing.T) {
 	}
 }
 
+// [CHK-009]
 func TestCHK009_ServiceGateFindsTheProofOfTheRepositoryRoot(t *testing.T) {
 	r := newRepo(t)
 	r.wiring = files{}

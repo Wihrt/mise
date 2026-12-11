@@ -38,6 +38,7 @@ junit_stub() {
     "'<testsuite tests=\"1\"><testcase name=\"t\" classname=\"c\"/></testsuite>'" "${2//:/-}" >>"$1"
 }
 
+# [RNV-001]
 @test "RNV-001 check full starts no test before lint is over, then runs the tests and the mutation" {
   cd "$P"
   export CHECK_HARNESS="$HARNESS" # the gate of the tests needs a working harness

@@ -41,6 +41,7 @@ local_branch() { git rev-parse -q --verify "refs/heads/feat/$1" >/dev/null; }
 origin_branch() { git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify "refs/heads/feat/$1" >/dev/null; }
 listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
 
+# [CLN-009]
 @test "CLN-009 merge-stack tidies the stack it merged" {
   run harness merge-stack 2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -56,6 +57,7 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
   git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify refs/heads/main >/dev/null
 }
 
+# [CLN-010]
 @test "CLN-010 a failing merge-stack tidies nothing" {
   echo fail >"$GH_STATE/main-checks"
   run harness merge-stack 2
@@ -69,6 +71,7 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
   done
 }
 
+# [CLN-012]
 @test "CLN-012 a stack aimed at another branch than the default one is tidied nothing and passes" {
   local b
   for b in dev fix; do
@@ -92,6 +95,7 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
   last_line "PASS"
 }
 
+# [CLN-013]
 @test "CLN-013 a stack branch without a local branch has only its remote branch tidied" {
   git worktree remove --force "$BATS_TEST_TMPDIR/wt-a"
   git branch -q -D feat/a
@@ -102,6 +106,7 @@ listed() { git worktree list --porcelain | grep -qF "wt-$1"; }
   last_line "PASS"
 }
 
+# [CLN-015]
 @test "CLN-015 merge-stack prints a single verdict, the last line" {
   run harness merge-stack 2
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

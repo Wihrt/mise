@@ -10,6 +10,7 @@ import (
 // Slug gremlins-080: GRM-004. Same fixture as PMU-005: a spy gremlins records its arguments
 // then runs the real one.
 
+// [GRM-004]
 func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 	spy := t.TempDir()
 	argsFile := filepath.Join(spy, "args")

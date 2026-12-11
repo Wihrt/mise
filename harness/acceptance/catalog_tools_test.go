@@ -19,6 +19,7 @@ func withStack(t *testing.T, dir, old, repl string) {
 	mutate(t, dir, func(dir string) { edit(t, dir, "stack.toml", old, repl) })
 }
 
+// [CAT-001]
 func TestCAT001_ADetectedToolAbsentFromToolsFailsTheAudit(t *testing.T) {
 	dir := tooledRepo(t, "go")
 	mutate(t, dir, func(dir string) { write(t, dir+"/Dockerfile", "FROM scratch\n") })
@@ -30,6 +31,7 @@ func TestCAT001_ADetectedToolAbsentFromToolsFailsTheAudit(t *testing.T) {
 	}
 }
 
+// [CAT-002]
 func TestCAT002_AToolAddedByHandImposesItsNeeds(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "tools = [\"helm\"]")
@@ -45,6 +47,7 @@ func TestCAT002_AToolAddedByHandImposesItsNeeds(t *testing.T) {
 	}
 }
 
+// [CAT-003]
 func TestCAT003_TheOldFormatIsRefusedWithItsTranslation(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "languages = [\"go\"]\npackages = [\"docker\"]")
@@ -58,6 +61,7 @@ func TestCAT003_TheOldFormatIsRefusedWithItsTranslation(t *testing.T) {
 	}
 }
 
+// [CAT-004]
 func TestCAT004_AnUnknownIdentifierIsNamed(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "tools = [\"cobol\"]")
@@ -68,6 +72,7 @@ func TestCAT004_AnUnknownIdentifierIsNamed(t *testing.T) {
 	}
 }
 
+// [CAT-006]
 func TestCAT006_ACompleteGoRepoKeepsPassing(t *testing.T) {
 	dir := tooledRepo(t, "go")
 
@@ -75,6 +80,7 @@ func TestCAT006_ACompleteGoRepoKeepsPassing(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [CAT-013]
 func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 	dir := tooledRepo(t, "none")
 	withStack(t, dir, "tools = []", "tools = [\"docker\"]")
@@ -92,6 +98,7 @@ func TestCAT013_ADockerfileRepoMustWireImageHardening(t *testing.T) {
 	}
 }
 
+// [CAT-014]
 func TestCAT014_AChartRepoMustWireHelmHardening(t *testing.T) {
 	dir := tooledRepo(t, "chart")
 	withStack(t, dir, "[tests.helm.architecture]\ntask = \"test:architecture\"\n\n[tests.helm.sast]\ntask = \"test:sast\"\n\n", "")

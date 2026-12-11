@@ -24,6 +24,7 @@ setup() {
   git remote add origin git@inconnu.example.test:grp/proj.git
 }
 
+# [FGL-010]
 @test "FGL-010 an unknown forge host is refused before any forge tool is called" {
   run harness merge-stack 1
   [ "$status" -eq 1 ]

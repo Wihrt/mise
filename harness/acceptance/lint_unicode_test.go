@@ -10,6 +10,7 @@ import (
 
 const uniSkill = "claude/skills/x/SKILL.md"
 
+// [UNI-001]
 func TestUNI001_InvisibleCharactersAreRefusedAndLocated(t *testing.T) {
 	cases := []struct {
 		name string
@@ -39,6 +40,7 @@ func TestUNI001_InvisibleCharactersAreRefusedAndLocated(t *testing.T) {
 	}
 }
 
+// [UNI-002]
 func TestUNI002_OrdinaryTextPasses(t *testing.T) {
 	dir := lntBuild(t, files{
 		uniSkill:                  "\ufeff# Été\n\nÀ très bientôt, ça va déjà mieux.\nEspace\u00a0insécable.\nEmojis \u2764\ufe0f \U0001f600 \U0001f468\u200d\U0001f469\u200d\U0001f467\n",
@@ -51,6 +53,7 @@ func TestUNI002_OrdinaryTextPasses(t *testing.T) {
 	}
 }
 
+// [UNI-003]
 func TestUNI003_TheCheckIsWired(t *testing.T) {
 	root, err := os.Getwd()
 	if err != nil {

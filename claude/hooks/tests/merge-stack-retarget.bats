@@ -40,6 +40,7 @@ setup() {
 last_line() { [ "${lines[-1]}" = "$1" ] || { echo "last line: ${lines[-1]}"; return 1; }; }
 origin_branch() { git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 
+# [FSC-001]
 @test "FSC-001 merge-stack retargets an open pull request based on the merged branch before deleting it" {
   run harness merge-stack 1
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -51,6 +52,7 @@ origin_branch() { git --git-dir "$GH_STATE/origin.git" rev-parse -q --verify "re
   last_line "PASS"
 }
 
+# [FSC-002]
 @test "FSC-002 a refused retarget keeps the remote branch" {
   export GH_FAKE_EDIT_FAIL=1
   run harness merge-stack 1

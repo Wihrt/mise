@@ -36,6 +36,7 @@ setup() {
 }
 
 # #1 (a -> main) and #2 (b -> a) are both merged on the forge.
+# [FSC-003]
 @test "FSC-003 merge-stack on an already merged stack passes with nothing to merge" {
   jq 'map(.state = "MERGED" | .mergedAt = "2026-12-02T10:00:00Z")' "$GH_STATE/prs.json" >"$GH_STATE/prs.tmp"
   mv "$GH_STATE/prs.tmp" "$GH_STATE/prs.json"
