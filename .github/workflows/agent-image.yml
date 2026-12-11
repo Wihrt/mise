@@ -1,14 +1,15 @@
 name: agent-image
 
-# Builds the agent image (Claude Code, the workstation tools and the harness, laid down by the agent profile of mise)
-# when what it is made of changes. It publishes nothing.
+# Builds the agent image (mise, Claude Code and the harness, nothing of the workstation) when what it is made of
+# changes, and checks SEP-006 and SEP-007 on it. It publishes nothing.
 on:
   pull_request:
     paths:
       - docker/agent/**
-      - config.toml
-      - config.agent.toml
-      - claude/settings.agent.json
+      - conf.d/**
+      - claude/settings.harness.json
+      - harness/**
+      - .config/mise.toml
       - .github/workflows/agent-image.yml
   workflow_dispatch:
 
@@ -28,21 +29,36 @@ jobs:
           # Read by the build as a secret: mise asks the GitHub API for each tool, 60 anonymous calls an hour are not enough.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/agent/Dockerfile -t mise-agent .
-      - name: Check what the image holds
+      - name: SEP-006 the image holds the harness and nothing of the workstation
         run: |
           docker run --rm --entrypoint bash mise-agent -euc '
+            test "$(id -u)" != 0
             claude --version
-            "$HOME/.local/bin/harness" version
-            prek --version
+            harness version
+            mise --version
             gh --version
-            test "$(id -u)" = 10001
-            test "$MISE_ENV" = agent
-            test "$(readlink "$HOME/.claude/settings.json")" = "$HOME/.config/mise/claude/settings.agent.json"
-            test ! -e "$HOME/.claude/RTK.md"
-            test ! -e "$HOME/.config/rtk"
+            glab --version
+            git --version
+            jq -e "[.hooks[][] | .hooks[].command | select(test(\"/harness hook \"))] | length > 0" "$HOME/.claude/settings.json"
+            for program in semble rtk rtk-proxy fnox; do
+              if command -v "$program"; then echo "$program is in the image"; exit 1; fi
+            done
+            test ! -e "$HOME/.config/mise/config.toml"
             missing="$(mise ls --missing)"
             test -z "$missing" || { echo "missing tools: $missing"; exit 1; }
-            ! mise ls | grep -E "^(rtk|rtk-proxy|fnox) "
+            ls /lib/ld-musl-*.so.1
+          '
+      - name: SEP-007 a mounted repository brings its tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          workspace="$(mktemp -d)"
+          chmod 755 "$workspace"
+          printf '[tools]\nyq = "latest"\n' >"$workspace/mise.toml"
+          docker run --rm -e GITHUB_TOKEN -v "$workspace:/workspace" --entrypoint bash mise-agent -euc '
+            if command -v yq; then echo "yq is in the image"; exit 1; fi
+            mise install
+            mise exec -- yq --version
           '
       - name: Size of the image
         run: docker image inspect mise-agent --format '{{.Size}}' | numfmt --to=iec

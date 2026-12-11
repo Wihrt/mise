@@ -83,7 +83,8 @@ une version déjà installée ; la commande est idempotente.
 ## Déployer le harnais
 
 `claude/` et `rtk/` sont posés dans `~/.claude` et `~/.config/rtk` par des
-liens, déclarés dans `[dotfiles]` : un par fichier (`CLAUDE.md`, `RTK.md`,
+liens, déclarés dans les `[dotfiles]` de `conf.d/harness.toml` (le harnais) et
+de `config.toml` (rtk, `RTK.md`, le `settings.json` du poste) : un par fichier (`CLAUDE.md`, `RTK.md`,
 `settings.json`, les trois fichiers rtk), un par dossier (`agents`,
 `pipelines`), un par skill. L'étape dotfiles de `mise bootstrap` les pose ;
 `mise dot apply` le fait seul. Ce qui n'est pas listé (skills synchronisés,
@@ -101,35 +102,31 @@ mise bootstrap --update           # compile ~/.local/bin/harness, appelé par se
 
 Ensuite une modification du harnais est une merge request sur ce dépôt, puis
 `git pull` dans `~/.config/mise` : les liens pointent déjà vers la copie de
-travail. Un nouveau skill demande sa ligne dans `[dotfiles]` ;
+travail. Un nouveau skill demande sa ligne dans `conf.d/harness.toml` ;
 `mise run lint:harness` refuse un skill qui n'en a pas.
 
-## Profil agent et image
+## Harnais seul et image
 
-`config.agent.toml` est le profil d'un agent : mise le charge en plus de
-`config.toml` quand `MISE_ENV=agent`. Il ne contient que des surcharges du
-poste :
+Le dépôt sert deux usages, tenus par deux fichiers (ADR 0013) :
 
-| Surcharge                                   | Effet                                                                      |
-| ------------------------------------------- | -------------------------------------------------------------------------- |
-| `disable_tools` : `rtk`, `rtk-proxy`, `fnox` | Ni le proxy rtk (une session hébergée fixe l'adresse de l'API), ni le coffre |
-| `~/.claude/settings.json`                   | Lien vers `claude/settings.agent.json` : les hooks du harnais seuls        |
-| `RTK.md`, `~/.config/rtk`                   | Non posés                                                                  |
-| Bloc `fnox` de `~/.bashrc`                  | Remplacé par un commentaire                                                |
+| Fichier               | Usage   | Contenu                                                                                  |
+| --------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `conf.d/harness.toml` | harnais | `claude`, `gh`, `glab`, `jq`, `adr-tools` ; les liens vers `~/.claude`                   |
+| `config.toml`         | poste   | le reste : outils humains et de projet, paquets, rtk, fnox, Semble, `settings.json` du poste |
 
-Un profil ne peut pas retirer les paquets apt ni la tâche `bootstrap` : l'appel
-les saute.
+mise charge `conf.d/harness.toml` à côté de `config.toml`. Un poste a les deux ;
+une machine d'agent ne reçoit que le premier, avec `claude/` et le binaire
+`harness`. Les outils d'un projet viennent du `mise.toml` du projet.
 
-```sh
-MISE_ENV=agent mise bootstrap --yes --skip packages,task
-```
+Le harnais lie `~/.claude/settings.json` à `claude/settings.harness.json` (les
+hooks du harnais et `permissions.deny`). `config.toml` redéclare ce lien vers
+`claude/settings.json`, qui ajoute le proxy rtk et les préférences : sur une
+même clé, `config.toml` l'emporte. Les deux fichiers portent les mêmes hooks
+`harness hook …` et le même `permissions.deny` ; `mise run test:dotfiles`
+(SEP-003) échoue s'ils divergent.
 
-`claude/settings.agent.json` porte les mêmes hooks `harness hook …` et le même
-`permissions.deny` que `claude/settings.json` ; `mise run test:dotfiles`
-(AGT-003) échoue s'ils divergent.
-
-[`docker/agent/Dockerfile`](docker/agent/Dockerfile) construit une image qui
-lance Claude Code avec ces outils et le harnais, compilé depuis le commit de
+[`docker/agent/Dockerfile`](docker/agent/Dockerfile) construit une image Alpine
+qui lance Claude Code avec le harnais seul, compilé depuis le commit de
 l'image :
 
 ```sh
@@ -139,8 +136,11 @@ docker run --rm -it -e ANTHROPIC_API_KEY -e GITHUB_TOKEN -v "$PWD:/workspace" mi
 
 - Le contexte de build est la racine du dépôt. `--secret id=github_token,env=GITHUB_TOKEN`
   évite la limite de l'API GitHub pendant l'installation des outils.
-- L'image n'a ni démon Docker ni skopeo : kind, tilt et les tests de conteneur
-  n'y tournent pas.
+- L'image n'a aucun outil de projet : dans le conteneur, `mise install` pose
+  ceux du `mise.toml` du dépôt monté. Il faut du réseau, et `GITHUB_TOKEN` pour
+  les outils `github:`.
+- Semble n'y est pas (pas de paquet musl) : l'agent cherche au grep, et le hook
+  `search-hint` se tait.
 - `/workspace` est une configuration mise de confiance (`MISE_TRUSTED_CONFIG_PATHS`) :
   n'y monter que des dépôts dont on accepte le `mise.toml`.
 - Le workflow `agent-image` construit l'image sur les merge requests qui la
