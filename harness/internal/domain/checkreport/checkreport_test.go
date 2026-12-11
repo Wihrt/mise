@@ -397,6 +397,7 @@ func TestAnnotationsStopAtTenSuites(t *testing.T) {
 	}
 }
 
+// [RES-029]
 func TestNoQuotedLineIsLongerThanTheCap(t *testing.T) {
 	huge := strings.Repeat("z", 4_000_000)
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Class: huge, Name: huge, Status: testreport.Failed, Detail: huge}}}}
@@ -453,6 +454,7 @@ func TestMarkdownKeepsABlockThatFitsExactly(t *testing.T) {
 	}
 }
 
+// [RES-031]
 func TestMarkdownCountsTheTestsOfASuiteAndLeavesTheOthersEmpty(t *testing.T) {
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{
 		"b": {{Name: "t1", Status: testreport.Passed}, {Name: "t2", Status: testreport.Failed}, {Name: "t3", Status: testreport.Skipped}},

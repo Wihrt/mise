@@ -110,6 +110,7 @@ func TestReadLimitedRefusesAFileOverTheLimitWithoutReadingIt(t *testing.T) {
 	}
 }
 
+// [RES-029]
 func TestReadTailKeepsTheEndFromTheStartOfALine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "check.log")
 	if err := os.WriteFile(path, []byte("first line\nsecond line\nthird line\n"), 0o600); err != nil {

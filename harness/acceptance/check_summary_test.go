@@ -72,6 +72,7 @@ func line(out, name string) string {
 	return ""
 }
 
+// [RES-001]
 func TestRES001_AFailedSuiteIsNamedAndThePassKeepsItsExitCode(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -101,6 +102,7 @@ func TestRES001_AFailedSuiteIsNamedAndThePassKeepsItsExitCode(t *testing.T) {
 	}
 }
 
+// [RES-002]
 func TestRES002_AGreenPassListsOnlyTheSuitesItPlayed(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -121,6 +123,7 @@ func TestRES002_AGreenPassListsOnlyTheSuitesItPlayed(t *testing.T) {
 	}
 }
 
+// [RES-003]
 func TestRES003_APassThatSelectsNothingSaysSo(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -135,6 +138,7 @@ func TestRES003_APassThatSelectsNothingSaysSo(t *testing.T) {
 	}
 }
 
+// [RES-004]
 func TestRES004_ADependencyIsMarked(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -153,6 +157,7 @@ func TestRES004_ADependencyIsMarked(t *testing.T) {
 	}
 }
 
+// [RES-005]
 func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -183,6 +188,7 @@ func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 	}
 }
 
+// [RES-006]
 func TestRES006_TheErrorAnnotationAppearsOnlyUnderGitHubActions(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -199,6 +205,7 @@ func TestRES006_TheErrorAnnotationAppearsOnlyUnderGitHubActions(t *testing.T) {
 	}
 }
 
+// [RES-007]
 func TestRES007_WithoutHarnessThePassKeepsItsExitCode(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -219,6 +226,7 @@ func TestRES007_WithoutHarnessThePassKeepsItsExitCode(t *testing.T) {
 	}
 }
 
+// [RES-008]
 func TestRES008_TheTemporaryReportIsRemoved(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -237,6 +245,7 @@ func TestRES008_TheTemporaryReportIsRemoved(t *testing.T) {
 	}
 }
 
+// [RES-009]
 func TestRES009_LiteAndPlanProduceNoSummary(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -270,6 +279,7 @@ func summarizeWith(t *testing.T, content string, more []string, env ...string) (
 	return runBoth(t, filepath.Dir(path), env, harness, args...)
 }
 
+// [RES-010]
 func TestRES010_AnUnreadableReportFailsTheSummary(t *testing.T) {
 	for name, content := range map[string]string{"not json": "{nope", "no tasks": `{"version":1,"status":"passed"}`, "empty": ""} {
 		code, out, errOut := summarize(t, content)
@@ -283,6 +293,7 @@ func TestRES010_AnUnreadableReportFailsTheSummary(t *testing.T) {
 	}
 }
 
+// [RES-011]
 func TestRES011_DurationsAreReadableFailuresComeFirstUnknownStatusesStay(t *testing.T) {
 	report := `{"version":1,"status":"failed","duration_ms":210000,"tasks":[
 {"name":"t1","status":"passed","exit_code":0,"duration_ms":400},
@@ -341,6 +352,7 @@ func readJUnit(t *testing.T, path string) junitSuite {
 	return doc.Suites[0]
 }
 
+// [RES-012]
 func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -367,6 +379,7 @@ func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
 	}
 }
 
+// [RES-013]
 func TestRES013_NoJUnitFileOutsideGitLabCIUnlessAskedFor(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -396,6 +409,7 @@ func TestRES013_NoJUnitFileOutsideGitLabCIUnlessAskedFor(t *testing.T) {
 	}
 }
 
+// [RES-014]
 func TestRES014_TheJUnitFileIsEscapedAndKeepsTheMiseStatus(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "j.xml")
 	if code, _, errOut := summarizeWith(t, junitReport, []string{"--junit", path}); code != 0 {
@@ -413,6 +427,7 @@ func TestRES014_TheJUnitFileIsEscapedAndKeepsTheMiseStatus(t *testing.T) {
 	}
 }
 
+// [RES-015]
 func TestRES015_AJUnitFileLeftByAPreviousPassDoesNotDirtyTheTree(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -438,6 +453,7 @@ const (
 // reportsDir is the report folder of the fixture, away from the repository.
 func (l *levels) reportsDir() string { return filepath.Join(l.parent, "reports") }
 
+// [RES-016]
 func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -474,6 +490,8 @@ func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	}
 }
 
+// [RES-031]
+// [RES-017]
 func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -506,6 +524,7 @@ func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testin
 	}
 }
 
+// [RES-018]
 func TestRES018_AFailedSuiteWithoutAReportFileSaysSo(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -518,6 +537,7 @@ func TestRES018_AFailedSuiteWithoutAReportFileSaysSo(t *testing.T) {
 	}
 }
 
+// [RES-019]
 func TestRES019_AMalformedReportFileIsOneWarningAndTheOthersStay(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -528,6 +548,7 @@ func TestRES019_AMalformedReportFileIsOneWarningAndTheOthersStay(t *testing.T) {
 	}
 }
 
+// [RES-020]
 func TestRES020_NoReportFilesLeavesTheSuiteLevelAlone(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -538,6 +559,7 @@ func TestRES020_NoReportFilesLeavesTheSuiteLevelAlone(t *testing.T) {
 	}
 }
 
+// [RES-021]
 func TestRES021_AFileIsAttributedByItsNameAndTheOthersAreListedApart(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -556,6 +578,7 @@ func TestRES021_AFileIsAttributedByItsNameAndTheOthersAreListedApart(t *testing.
 	}
 }
 
+// [RES-022]
 func TestRES022_TheSuiteJUnitSitsNextToTheSuitesOwnFiles(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -579,6 +602,7 @@ func bigOut(prefix string) string {
 	return b.String() + `\033[31m` + prefix + ` error TS2322: bad type\033[0m`
 }
 
+// [RES-023]
 func TestRES023_AFailedSuiteWithoutReportShowsTheEndOfItsOwnOutput(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -613,6 +637,7 @@ func TestRES023_AFailedSuiteWithoutReportShowsTheEndOfItsOwnOutput(t *testing.T)
 	}
 }
 
+// [RES-024]
 func TestRES024_TheTailIsNotShownWhenTheReportNamesTheFailedTests(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -628,6 +653,7 @@ func TestRES024_TheTailIsNotShownWhenTheReportNamesTheFailedTests(t *testing.T) 
 	}
 }
 
+// [RES-025]
 func TestRES025_TheSuiteJUnitCarriesTheTailAndThePassKeepsItsOutputAndStatus(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -653,6 +679,7 @@ func TestRES025_TheSuiteJUnitCarriesTheTailAndThePassKeepsItsOutputAndStatus(t *
 	}
 }
 
+// [RES-026]
 func TestRES026_TheSummaryAttributesTheLogAndCapsTheTail(t *testing.T) {
 	report := `{"version":1,"status":"failed","duration_ms":1,"tasks":[
 {"name":"quiet","status":"failed","exit_code":1,"duration_ms":1},
@@ -679,6 +706,7 @@ func TestRES026_TheSummaryAttributesTheLogAndCapsTheTail(t *testing.T) {
 	}
 }
 
+// [RES-027]
 func TestRES027_APassNeverDeletesWhatItDidNotWrite(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -718,6 +746,7 @@ func TestRES027_APassNeverDeletesWhatItDidNotWrite(t *testing.T) {
 	}
 }
 
+// [RES-028]
 func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -744,6 +773,7 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 	}
 }
 
+// [RES-030]
 func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()

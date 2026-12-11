@@ -91,6 +91,7 @@ func TestLNT002_EachDefectIsNamed(t *testing.T) {
 	}
 }
 
+// [SEP-004]
 func TestSEP004_ASkillWithoutALinkInTheHarnessPartIsRefused(t *testing.T) {
 	lint := func(dir string) (int, string) {
 		return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
