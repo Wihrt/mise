@@ -1,13 +1,11 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
+	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	appcriteria "github.com/Wihrt/mise/harness/internal/app/criteria"
 )
@@ -22,14 +20,12 @@ func runCriteria(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	repoGit := git.NewRepo()
+	files := fsys.New()
 	service := appcriteria.Service{
 		Tracked: repoGit,
-		Files:   boundedReader{},
+		Files:   files,
 		Changes: repoGit,
-		IsFile: func(p string) bool {
-			info, err := os.Stat(p)
-			return err == nil && info.Mode().IsRegular()
-		},
+		IsFile:  files.IsFile,
 	}
 	violations, err := service.Run(*repo, *base)
 	if err != nil {
@@ -45,17 +41,4 @@ func runCriteria(args []string, stdout, stderr io.Writer) int {
 	}
 	_, _ = fmt.Fprintln(stdout, "FAIL")
 	return 1
-}
-
-// boundedReader reads a file as it is, at most one byte over the size the service reads.
-type boundedReader struct{}
-
-func (boundedReader) Read(path string) (text string, err error) {
-	f, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return "", err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	data, err := io.ReadAll(io.LimitReader(f, appcriteria.MaxFileSize+1))
-	return string(data), err
 }

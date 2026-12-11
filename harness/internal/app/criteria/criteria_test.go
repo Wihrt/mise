@@ -19,10 +19,12 @@ type fakeReader struct {
 	content map[string]string
 	err     error
 	read    []string
+	max     []int64
 }
 
-func (f *fakeReader) Read(p string) (string, error) {
+func (f *fakeReader) ReadRaw(p string, max int64) (string, error) {
 	f.read = append(f.read, p)
+	f.max = append(f.max, max)
 	return f.content[p], f.err
 }
 
@@ -188,5 +190,13 @@ func TestRunWrapsPortErrors(t *testing.T) {
 	changes.err = boom
 	if _, err := s.Run("/r", "base"); !errors.Is(err, boom) || !strings.Contains(err.Error(), "base") {
 		t.Errorf("changes: %v", err)
+	}
+}
+
+func TestRunAsksTheReaderForOneByteOverTheLimit(t *testing.T) {
+	s, reader, _ := tree(map[string]string{"TESTS.md": registryText})
+	lines(t, s, "")
+	if len(reader.max) != 1 || reader.max[0] != MaxFileSize+1 {
+		t.Errorf("read bounds = %v, want [%d]", reader.max, MaxFileSize+1)
 	}
 }
