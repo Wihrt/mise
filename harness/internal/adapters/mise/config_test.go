@@ -22,6 +22,7 @@ func TestDecodeTools(t *testing.T) {
 		"  \"jq\":   [{\"version\": \"1.8.2\", \"requested_version\": \"1.8.2\", \"installed\": false, \"source\": {\"path\": \"/repo/.config/mise.toml\"}}],\n" +
 		"  \"global\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/root/.config/mise/config.toml\"}}],\n" +
 		"  \"template\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/repo/config.toml\"}}],\n" +
+		"  \"dropin\": [{\"version\": \"1\", \"requested_version\": \"latest\", \"installed\": true, \"source\": {\"path\": \"/repo/conf.d/harness.toml\"}}],\n" +
 		"  \"nested\": [{\"version\": \"3\", \"requested_version\": \"3\", \"installed\": true, \"source\": {\"path\": \"/repo/mise/config.toml\"}}],\n" +
 		"  \"sibling\": [{\"version\": \"1\", \"requested_version\": \"1\", \"installed\": true, \"source\": {\"path\": \"/repo-other/mise.toml\"}}],\n" +
 		"  \"linked\": [{\"version\": \"2\", \"requested_version\": \"2\", \"installed\": true, \"source\": {\"path\": \"/real/repo/mise.toml\"}}]\n" +

@@ -234,13 +234,16 @@ func DecodeTools(data []byte, dirs []string) ([]tooling.Tool, error) {
 	return tools, nil
 }
 
-// globalConfig tells whether source is the config.toml at the root of the folder.
-// mise reads it only when the folder is named mise, as ~/.config/mise is: that is
-// the user's global configuration (this very repository holds its template), not
-// a configuration of the repository.
+// globalConfig tells whether source is the config.toml at the root of the folder, or
+// a drop-in of its conf.d. mise reads them only when the folder is named mise, as
+// ~/.config/mise is: that is the user's global configuration (this very repository
+// holds its template, conf.d/harness.toml included), not a configuration of the repository.
 func globalConfig(source string, dirs []string) bool {
 	source = filepath.Clean(source)
-	return slices.ContainsFunc(dirs, func(dir string) bool { return source == filepath.Join(dir, "config.toml") })
+	return slices.ContainsFunc(dirs, func(dir string) bool {
+		dropIn := filepath.Dir(source) == filepath.Join(dir, "conf.d") && filepath.Ext(source) == ".toml"
+		return source == filepath.Join(dir, "config.toml") || dropIn
+	})
 }
 
 func underAny(file string, dirs []string) bool {
