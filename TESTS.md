@@ -451,3 +451,253 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on y lance `mise install`, puis l'outil
 - Then l'outil démarre, et avant `mise install` il est introuvable
 - Implemented by: `.github/workflows/agent-image.yml`
+
+## `claude/docs/specs/2026-11-10-harnais-deterministe-design.md`
+
+**LOC-001 Un hôte déclaré en local donne son outil de forge**
+- Étant donné un dépôt dont `origin` est `https://forge.exemple.test/groupe/depot.git` et un `forges` local contenant `forge.exemple.test glab`
+- Quand `harness local forge --repo <dépôt>` est lancé
+- Alors la sortie est `glab` et le code de sortie est 0
+- Implemented by: `harness/acceptance/local_test.go`
+
+**LOC-002 Sans fichier local, seuls les hôtes publics sont connus**
+- Étant donné un dossier local vide (`CLAUDE_LOCAL_DIR`)
+- Quand `harness local forge --repo <dépôt>` est lancé
+- Alors github.com donne `gh`, gitlab.com donne `glab` (code 0), un hôte inconnu donne le code 1 et `hôte forge.exemple.test inconnu`
+- Implemented by: `harness/acceptance/local_test.go`
+
+**LOC-003 Un cas réel local affine une règle sans être versionné**
+- Étant donné un `cas-reels.md` local contenant une ligne qui nomme `PRV-015`
+- Quand `harness local cas-reels PRV-015` est lancé
+- Alors la sortie contient la ligne qui nomme `PRV-015` (code 0) ; sans fichier, sortie vide et code 0
+- Implemented by: `harness/acceptance/local_test.go`
+
+## `claude/docs/specs/2026-11-13-fusion-de-pile-design.md`, `claude/docs/specs/2026-11-13-recherche-semble-design.md`
+
+**FUS-001 Une pile se fusionne du bas vers le haut et la branche par défaut porte le code du haut**
+- Given une pile de trois MR ouvertes a <- b <- c, au pipeline vert
+- When `harness merge-stack 3` est lancé
+- Then les trois MR sont fusionnées, l'arbre de `main` est celui du haut de la pile, sortie `TREE IDENTICAL`, `CHECKS PASS main`, `PASS`, code 0
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-002 Une MR seule se fusionne sans celles du dessus**
+- Given la même pile
+- When `harness merge-stack a` est lancé
+- Then seule la MR du bas est fusionnée, `main` porte la branche `a`, sortie `PASS`
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-003 Rien n'est fusionné tant qu'une MR de la pile n'est pas prête**
+- Given la même pile, avec soit un pipeline rouge au milieu, soit un commit sur `main` absent de la pile
+- When `harness merge-stack 3` est lancé
+- Then la sortie nomme l'obstacle (`CHECKS FAIL #2` ou `OUTDATED #1`), `FAIL nothing merged`, code 1, aucune MR fusionnée
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-004 La fusion s'arrête à la MR qui résiste et dit ce qui reste**
+- Given la même pile, dont la forge refuse de fusionner la MR du milieu
+- When `harness merge-stack 3` est lancé
+- Then `STOPPED #2`, `MERGED: #1`, `REMAINING: #2 #3`, `FAIL stack partly merged`, code 1
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-005 Une branche par défaut qui n'est pas le code du haut de la pile est signalée**
+- Given la même pile, et un tiers qui pousse un commit sur `main` pendant la fusion
+- When `harness merge-stack 3` est lancé
+- Then `TREE DIFFERS` avec le fichier en écart, `FAIL stack merged, main differs from the top of the stack`, code 1
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-006 Une branche par défaut rouge après la fusion est signalée**
+- Given la même pile, et un pipeline de `main` qui échoue sur le commit fusionné
+- When `harness merge-stack 3` est lancé
+- Then `TREE IDENTICAL` puis `CHECKS FAIL main`, `FAIL stack merged, main is red`, code 1
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-007 Sans pipeline, la commande de validation fait foi**
+- Given la même pile, sur un dépôt dont `main` n'a aucun pipeline
+- When `harness merge-stack 3` est lancé avec `--validate '<commande>'`, puis sans
+- Then commande qui réussit : `VALIDATION PASS`, `PASS`, code 0 ; qui échoue : `VALIDATION FAIL`, `FAIL stack merged, main is red` ; sans commande : `CHECKS NONE`, `FAIL stack merged, main not verified`
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-008 Un essai à blanc vérifie la pile sans rien fusionner**
+- Given la même pile
+- When `harness merge-stack --dry-run 3` est lancé
+- Then `READY`, `PASS nothing merged (dry run)`, code 0, rien de fusionné
+- Implemented by: `claude/hooks/tests/merge-stack.bats`
+
+**FUS-009 Fusionner une pile passe par l'accord de l'utilisateur**
+- Given le hook `never-merge`
+- When il juge un appel Bash
+- Then `harness merge-stack` reçoit `ask`, `--dry-run` passe, `gh pr merge` et `glab mr merge` reçoivent `deny`
+- Implemented by: `claude/hooks/tests/never-merge-stack.bats`
+
+**RCH-001 Une recherche qui se lit comme une question passe avec un rappel de Semble**
+- Given un appel Grep ou Bash dont le motif se lit comme une question
+- When le hook `search-hint` le juge
+- Then `additionalContext` nomme `semble search`, sans `permissionDecision`
+- Implemented by: `claude/hooks/tests/search-hint.bats`
+
+**RCH-002 Une recherche exacte passe en silence**
+- Given un appel Grep ou Bash dont le motif est exact (identifiant, `git log`)
+- When le hook `search-hint` le juge
+- Then il n'écrit rien et sort à 0
+- Implemented by: `claude/hooks/tests/search-hint.bats`
+
+## `claude/docs/specs/2026-11-16-couverture-de-frontiere-design.md`
+
+**COV-001 Un bloc Go jamais exécuté fait échouer la porte**
+- Étant donné un dépôt Go dont le profil porte un bloc à compteur 0 et les autres positifs
+- Quand `harness gate coverage` est lancé avec ce profil
+- Alors `UNCOVERED` nomme le fichier et les lignes, `FAIL` ; tout positif : `PASS` et `ERROR RETURNS IGNORED 0` ; un bloc sans instruction n'est pas jugé
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-002 Une ligne ou une branche Python jamais exécutée fait échouer la porte**
+- Étant donné un fichier Python et un rapport LCOV avec des lignes à 0 qui se suivent et une branche jamais prise sur une ligne exécutée
+- Quand `harness gate coverage` est lancé avec ce rapport
+- Alors une seule ligne `UNCOVERED` pour l'intervalle, `UNCOVERED BRANCH` pour la ligne exécutée, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-003 Les rapports de plusieurs suites se complètent**
+- Étant donné deux rapports et trois blocs : exécuté dans le premier seulement, dans le second seulement, à 0 dans les deux
+- Quand `harness gate coverage` est lancé avec `--coverage` deux fois
+- Alors seul le troisième bloc est `UNCOVERED`, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-004 Une remontée d'erreur Go est écartée et comptée**
+- Étant donné deux blocs jamais exécutés : `if err != nil { return }` et `if rc != 0 { return }`
+- Quand `harness gate coverage` est lancé
+- Alors le premier est écarté (`ERROR RETURNS IGNORED 1`), le second est `UNCOVERED`, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-005 Une exception écrite est acceptée, une exception périmée fait échouer**
+- Étant donné un bloc jamais exécuté et une entrée `COVERAGE.md` pour son fichier
+- Quand `harness gate coverage` est lancé
+- Alors `ACCEPTED` avec fichier, lignes et raison, `PASS` ; si le bloc est exécuté, `STALE EXCEPTION`, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-006 Un fichier Go ou Python que nul rapport ne mesure est signalé**
+- Étant donné des fichiers suivis absents de tout rapport : Python de production, Python de test, Go sans fonction, YAML
+- Quand `harness gate coverage` est lancé
+- Alors `NOT MEASURED` pour le seul fichier de production, `NOT JUDGED` compte le YAML, `FAIL` ; avec une entrée `fichier entier` : `ACCEPTED`, `PASS`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-007 Un rapport non écrit ou une suite en échec ne passent pas**
+- Étant donné un rapport resté d'une exécution précédente, tout couvert
+- Quand `harness gate coverage` est lancé avec une tâche qui ne l'écrit pas, puis avec une tâche qui l'écrit et échoue
+- Alors `COVERAGE missing` puis `TASK FAILED`, chaque fois `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-008 `# pragma: no cover` est refusé**
+- Étant donné un fichier Python avec `# pragma: no cover` et `# pragma: no branch`, tout le mesuré couvert
+- Quand `harness gate coverage` est lancé
+- Alors `PRAGMA` nomme le fichier et chacune des deux lignes, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-009 `--baseline` écrit la dette de départ**
+- Étant donné un dépôt avec deux blocs jamais exécutés et sans `COVERAGE.md`
+- Quand `harness gate coverage --baseline` est lancé, puis sans l'option
+- Alors `COVERAGE.md` porte une entrée `dette initiale` par bloc, `PASS` ; le second lancement imprime `ACCEPTED` pour chacun, `PASS`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-010 Un `return` qui avale l'erreur est jugé**
+- Étant donné deux blocs `if err != nil { return }` : l'un rend l'erreur testée, l'autre ne la nomme pas
+- Quand `harness gate coverage` est lancé
+- Alors le premier est écarté (`ERROR RETURNS IGNORED 1`), le second est `UNCOVERED`, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-011 Les écritures de pragma que coverage.py reconnaît sont refusées**
+- Étant donné un fichier Python avec `# pragma no cover`, `# PRAGMA: NO COVER`, `#  pragma:no branch`
+- Quand `harness gate coverage` est lancé
+- Alors `PRAGMA` nomme le fichier et chacune des trois lignes, `FAIL`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-012 Un fichier Go dont les fonctions sont vides est mesuré**
+- Étant donné un fichier Go dont la seule fonction a un corps vide et un profil à un seul bloc sans instruction
+- Quand `harness gate coverage` est lancé avec ce profil
+- Alors aucune ligne `NOT MEASURED` ni `UNCOVERED`, `PASS`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-013 Une clé d'exclusion dans `.coveragerc` est refusée**
+- Étant donné un `.coveragerc` suivi dont `[report]` porte `exclude_lines` et `partial_branches_always`
+- Quand `harness gate coverage` est lancé
+- Alors `PRAGMA` nomme `.coveragerc` et chaque ligne, `FAIL` ; avec la seule section `[run]` : aucun `PRAGMA`, `PASS`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+**COV-014 Les autres fichiers de configuration de coverage.py sont lus**
+- Étant donné `pyproject.toml` (`exclude_also`), `setup.cfg` (`partial_branches`) et `tox.ini` (`partial_also`) suivis
+- Quand `harness gate coverage` est lancé
+- Alors `PRAGMA` nomme chaque fichier et sa ligne, `FAIL` ; sans table `tool.coverage` ni autres fichiers : aucun `PRAGMA`, `PASS`
+- Implemented by: `harness/acceptance/couverture_test.go`
+
+## `claude/docs/specs/2026-11-27-monorepo-design.md`, `claude/docs/specs/2026-11-30-lint-prek-design.md`
+
+**MNR-001 `harness local stack` nomme la pile de chaque service d'un monorepo**
+- Étant donné un dépôt jetable avec `monorepo_root = true` et `config_roots` (service Go, service Python, chart)
+- Quand on lance `harness local stack --repo <dépôt>`
+- Alors la sortie est exactement `services/a stack=stack-go-app image=yes`, `services/b stack=stack-py-app image=no`, `charts/c stack=none`, et la commande réussit
+- Implemented by: `harness/acceptance/local_stack_test.go`
+
+**MNR-002 `harness local stack` garde le comportement d'un dépôt simple**
+- Étant donné un dépôt jetable sans `monorepo_root`, avec `go.mod` et `internal/` à la racine
+- Quand on lance `harness local stack --repo <dépôt>`
+- Alors la sortie est exactement `. stack=stack-go-app image=no` ; `monorepo_root` sans `config_roots` ou avec un dossier absent sort en erreur sur stderr
+- Implemented by: `harness/acceptance/local_stack_test.go`
+
+**MNR-004 `mise run check` à la racine d'un monorepo lance la mutation de chaque service**
+- Étant donné un dépôt jetable construit des gabarits (`monorepo.toml`, un service Go, un service Python, une fonction ajoutée dans chacun)
+- Quand on lance `mise run check` à la racine
+- Alors succès si les tests unitaires des deux services vérifient leurs résultats, échec si celui du service Python ou celui du service Go ne vérifie pas le résultat
+- Implemented by: `harness/acceptance/monorepo_tooling_test.go`
+
+**PRK-001 Le lint d'un dépôt construit depuis les gabarits valide la config Renovate sans Node épinglé**
+- Étant donné un dépôt jetable dont `mise.toml`, `.pre-commit-config.yaml` et `renovate.json` viennent des gabarits de `repo-tooling`
+- Quand on lance `mise run lint` à la racine
+- Alors succès avec le `renovate.json` du gabarit, échec avec une option de type invalide, et le `[tools]` du gabarit ne contient pas `node`
+- Implemented by: `harness/acceptance/lint_prek_test.go`
+
+**PRK-002 Le lint d'un service de monorepo ne lance que les hooks du service**
+- Étant donné un monorepo jetable construit depuis les gabarits (`monorepo.toml`, un service)
+- Quand on lance `mise run lint` dans le dossier du service
+- Alors succès sur un service propre, échec avec des espaces en fin de ligne, et le hook `renovate-config-validator` ne s'exécute pas
+- Implemented by: `harness/acceptance/lint_prek_test.go`
+
+## `claude/docs/specs/2026-11-27-mutation-outillee-design.md`, `docs/superpowers/plans/2026-11-27-mutation-outillee.md`
+
+**MUT-001 Les commandes de preuve TDD n'existent plus**
+- Étant donné le binaire `harness` construit depuis la branche
+- Quand on lance `harness gate red`, `green`, `characterize` puis `replay`
+- Alors chacune sort avec le code d'une sous-commande inconnue et le dit sur stderr ; `harness gate coverage` reste disponible
+- Implemented by: `harness/acceptance/gate_coverage_seul_test.go`
+
+**MUT-002 `mutation:go` échoue sur un mutant Go survivant ou non couvert par un test unitaire**
+- Étant donné un dépôt Go jetable avec le fragment `mutation-go.toml` et une fonction ajoutée depuis `MUTATION_BASE`
+- Quand on lance `mise run mutation:go`
+- Alors échec si le test unitaire n'en vérifie pas le résultat ou si seul un test du binaire compilé l'appelle ; succès si le résultat est vérifié ou si aucun fichier Go n'a changé
+- Implemented by: `harness/acceptance/mutation_go_test.go`
+
+**MUT-003 `mutation:py` échoue sur un mutant Python survivant ou non couvert par un test unitaire**
+- Étant donné un dépôt Python jetable avec le fragment `mutation-py.toml` et un fichier du paquet modifié depuis `MUTATION_BASE`
+- Quand on lance `mise run mutation:py`
+- Alors échec si `tests/unit` n'en vérifie pas le résultat ou ne teste aucune fonction du fichier ; succès si les résultats sont vérifiés ou si aucun fichier Python n'a changé
+- Implemented by: `harness/acceptance/mutation_py_test.go`
+
+**MUT-004 `mutation:helm:<chart>` échoue sur un mutant Helm survivant ou non rendu**
+- Étant donné un chart jetable avec une suite helm-unittest, le fragment `mutation-helm.toml` et un template modifié depuis `MUTATION_BASE`
+- Quand on lance `mise run mutation:helm:<chart>`
+- Alors échec si la suite ne vérifie pas le champ modifié ou ne rend pas le template ; succès si chaque champ du template modifié est vérifié
+- Implemented by: `harness/acceptance/mutation_helm_test.go`
+
+**MUT-005 Le harnais ne déploie plus l'agent `mutant-writer`**
+- Étant donné la configuration `[dotfiles]` de la branche
+- Quand `test:dotfiles` déploie le harnais dans un HOME jetable
+- Alors `mutant-writer.md` n'existe pas, `acceptance-writer.md` et `implementer.md` existent
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**MUT-006 `mutation:go` mute le code changé d'un module Go placé dans un sous-répertoire**
+- Étant donné un dépôt jetable dont le module Go est dans `svc/`, le fragment `mutation-go.toml` avec `dir = "svc"` et une fonction ajoutée dans `svc/` depuis `MUTATION_BASE`
+- Quand on lance `mise run mutation:go`
+- Alors échec si le test unitaire ne vérifie pas le résultat, succès s'il le vérifie
+- Implemented by: `harness/acceptance/mutation_go_sous_module_test.go`
+
+**MUT-007 `MUTATION_FULL=1` mute tout le code, pas seulement le diff**
+- Étant donné pour chacun des fragments Go, Python et Helm, un dépôt jetable dont le code non vérifié est déjà dans `MUTATION_BASE`, sans changement depuis
+- Quand on lance la tâche `mutation:*` sans puis avec `MUTATION_FULL=1`
+- Alors sans `MUTATION_FULL` succès, avec `MUTATION_FULL=1` échec
+- Implemented by: `harness/acceptance/mutation_full_test.go`

@@ -12,6 +12,7 @@ func stack(t *testing.T, dir string) (int, string, string) {
 	return runBoth(t, dir, nil, harness, "local", "stack", "--repo", dir)
 }
 
+// [MNR-001]
 func TestMNR001_MonorepoNamesTheStackOfEachService(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "mise.toml"), "monorepo_root = true\n\n[monorepo]\nconfig_roots = [\"services/a\", \"services/b\", \"charts/c\"]\n")
@@ -36,6 +37,7 @@ func TestMNR001_MonorepoNamesTheStackOfEachService(t *testing.T) {
 	}
 }
 
+// [MNR-002]
 func TestMNR002_SimpleRepoKeepsItsBehaviour(t *testing.T) {
 	t.Run("one line for the root", func(t *testing.T) {
 		dir := t.TempDir()

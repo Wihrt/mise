@@ -127,9 +127,6 @@ Frontière : la ligne de commande `harness`, et les tâches mise des fragments `
   - la sortie est exactement `. stack=stack-go-app image=no`
   - avec `monorepo_root = true` sans `config_roots`, ou avec un dossier listé absent, la commande sort en erreur et le dit sur la sortie d'erreur
 
-### MNR-003 — retiré le 2026-11-27
-Il reposait sur un faux vert de la porte à la racine qui n'existe pas (voir « Contraintes »). La porte n'est pas modifiée.
-
 ### MNR-004 — `mise run check` à la racine d'un monorepo lance la mutation de chaque service
 - **Étant donné** un dépôt jetable construit uniquement à partir des gabarits, comme la section « Monorepo » de `repo-tooling` l'indique : `monorepo.toml` à la racine, un service Go `services/a` et un service Python `services/b` dont le `mise.toml` (tâches `check`, `mutation` et fragment de mutation compris) vient des gabarits, sans tâche écrite à la main, et une fonction ajoutée dans chaque service depuis `MUTATION_BASE`
 - **Quand** on lance `mise run check` à la racine

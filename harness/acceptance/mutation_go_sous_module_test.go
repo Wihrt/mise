@@ -25,6 +25,7 @@ func mutationGoSvc(t *testing.T, change files) (int, string) {
 	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:go")
 }
 
+// [MUT-006]
 func TestMUT006_SubModuleUncheckedResultFails(t *testing.T) {
 	code, out := mutationGoSvc(t, files{
 		"svc/calc.go":      calcDbl,
@@ -35,6 +36,7 @@ func TestMUT006_SubModuleUncheckedResultFails(t *testing.T) {
 	}
 }
 
+// [MUT-006]
 func TestMUT006_SubModuleCheckedResultSucceeds(t *testing.T) {
 	code, out := mutationGoSvc(t, files{
 		"svc/calc.go":      calcDbl,

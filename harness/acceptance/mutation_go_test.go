@@ -58,6 +58,7 @@ func mutationGo(t *testing.T, change files) (int, string) {
 	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:go")
 }
 
+// [MUT-002]
 func TestMUT002_UncheckedResultFails(t *testing.T) {
 	code, out := mutationGo(t, files{
 		"calc.go":      calcDbl,
@@ -68,6 +69,7 @@ func TestMUT002_UncheckedResultFails(t *testing.T) {
 	}
 }
 
+// [MUT-002]
 func TestMUT002_BinaryOnlyFails(t *testing.T) {
 	code, out := mutationGo(t, files{
 		"calc.go": calcDbl,
@@ -84,6 +86,7 @@ func TestMUT002_BinaryOnlyFails(t *testing.T) {
 	}
 }
 
+// [MUT-002]
 func TestMUT002_CheckedResultSucceeds(t *testing.T) {
 	code, out := mutationGo(t, files{
 		"calc.go":      calcDbl,
@@ -94,6 +97,7 @@ func TestMUT002_CheckedResultSucceeds(t *testing.T) {
 	}
 }
 
+// [MUT-002]
 func TestMUT002_NoGoChangeSucceeds(t *testing.T) {
 	code, out := mutationGo(t, files{"README.md": "hello\n"})
 	if code != 0 {

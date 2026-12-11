@@ -41,22 +41,27 @@ func forge(t *testing.T, origin string, f files, wantCode int, want string) {
 	}
 }
 
+// [LOC-001]
 func TestLOC001_DeclaredHostGivesItsForgeTool(t *testing.T) {
 	forge(t, "https://forge.example.test/groupe/depot.git", files{"forges": "forge.example.test glab\n"}, 0, "glab")
 }
 
+// [LOC-002]
 func TestLOC002_GithubHostIsGh(t *testing.T) {
 	forge(t, "git@github.com:groupe/depot.git", nil, 0, "gh")
 }
 
+// [LOC-002]
 func TestLOC002_GitlabHostIsGlab(t *testing.T) {
 	forge(t, "https://gitlab.com/groupe/depot.git", nil, 0, "glab")
 }
 
+// [LOC-002]
 func TestLOC002_UnknownHostExits1AndIsNamed(t *testing.T) {
 	forge(t, "https://forge.example.test/groupe/depot.git", nil, 1, "hôte forge.example.test inconnu")
 }
 
+// [LOC-003]
 func TestLOC003_RealCaseLineNamingTheIDIsPrinted(t *testing.T) {
 	const line = "| PRV-015 | dépôt interne, critère X-103 |"
 	code, out := local(t, files{"cas-reels.md": "| PRV-014 | autre |\n" + line + "\n"}, "cas-reels", "PRV-015")
@@ -65,6 +70,7 @@ func TestLOC003_RealCaseLineNamingTheIDIsPrinted(t *testing.T) {
 	}
 }
 
+// [LOC-003]
 func TestLOC003_MissingFileGivesEmptyOutput(t *testing.T) {
 	if code, out := local(t, nil, "cas-reels", "PRV-015"); code != 0 || out != "" {
 		t.Errorf("exit %d, output %q", code, out)

@@ -78,6 +78,11 @@ func testMUT007(t *testing.T, lang string) {
 	})
 }
 
-func TestMUT007_FullModeGo(t *testing.T)   { testMUT007(t, "go") }
-func TestMUT007_FullModePy(t *testing.T)   { testMUT007(t, "py") }
+// [MUT-007]
+func TestMUT007_FullModeGo(t *testing.T) { testMUT007(t, "go") }
+
+// [MUT-007]
+func TestMUT007_FullModePy(t *testing.T) { testMUT007(t, "py") }
+
+// [MUT-007]
 func TestMUT007_FullModeHelm(t *testing.T) { testMUT007(t, "helm") }
