@@ -75,3 +75,51 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [ "$status" -eq 0 ]
   grep -qxF '**/.claude/settings.local.json' "$HOME/.config/git/ignore"
 }
+
+# Agent profile (config.agent.toml, MISE_ENV=agent): the overrides a container or a sandbox that runs Claude Code gets.
+# Real case: cloud session of 2026-12-10, where a proxy in front of the API cannot be used and no terminal answers the bootstrap task.
+
+@test "AGT-001 under the agent profile the settings are the agent ones and rtk is not laid down" {
+  mise trust -q "$REPO/config.agent.toml"
+  MISE_ENV=agent run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  deployed ".claude/settings.json" "claude/settings.agent.json"
+  deployed ".claude/CLAUDE.md" "claude/CLAUDE.md"
+  deployed ".claude/agents" "claude/agents"
+  for dir in "$REPO"/claude/skills/*/; do
+    skill=$(basename "$dir")
+    deployed ".claude/skills/$skill" "claude/skills/$skill"
+  done
+  [ ! -e "$HOME/.claude/RTK.md" ]
+  [ ! -e "$HOME/.config/rtk" ]
+  ! grep -q "fnox activate" "$HOME/.bashrc"
+}
+
+@test "AGT-002 without the profile the deployment is the workstation one" {
+  mise trust -q "$REPO/config.agent.toml"
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  deployed ".claude/settings.json" "claude/settings.json"
+  grep -q "fnox activate" "$HOME/.bashrc"
+}
+
+@test "AGT-003 the agent settings hold every harness hook of the workstation, and nothing of rtk" {
+  hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $event, matcher: (.matcher // ""), hooks: .hooks} | select(.hooks[0].command | test("/harness hook "))] | sort_by(.event, .hooks[0].command)'
+  [ "$(jq -S "$hooks" "$REPO/claude/settings.agent.json")" = "$(jq -S "$hooks" "$REPO/claude/settings.json")" ]
+  [ "$(jq -S .permissions.deny "$REPO/claude/settings.agent.json")" = "$(jq -S .permissions.deny "$REPO/claude/settings.json")" ]
+  run jq -e '[.. | strings | select(test("rtk"))] | length == 0' "$REPO/claude/settings.agent.json"
+  [ "$status" -eq 0 ]
+  run jq -e '.env | has("ANTHROPIC_BASE_URL") | not' "$REPO/claude/settings.agent.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "AGT-004 the agent profile installs neither rtk nor fnox" {
+  mise trust -q "$REPO/config.agent.toml"
+  run mise ls --json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e 'has("github:rtk-ai/rtk") or has("rtk")' >/dev/null
+  MISE_ENV=agent run mise ls --json
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '[keys[] | select(test("rtk|fnox"))] | length == 0' >/dev/null
+  echo "$output" | jq -e 'has("claude") and has("prek") and has("go")' >/dev/null
+}
