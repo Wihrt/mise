@@ -164,6 +164,7 @@ func TestFirstLinesAndLabelCapTheLineLength(t *testing.T) {
 	}
 }
 
+// [RES-029]
 func TestParseClampsDurationsThatAreNotAFiniteNonNegativeNumber(t *testing.T) {
 	for _, secs := range []string{"Inf", "-Inf", "NaN", "1e400", "-3", "1e300", "1e9", "abc", ""} {
 		cases, err := Parse(`<testsuite><testcase name="x" time="` + secs + `"/></testsuite>`)

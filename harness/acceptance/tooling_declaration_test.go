@@ -16,6 +16,7 @@ const (
 	mutationEntry     = "[tests.go.mutation]\ntask = \"mutation\"\n"
 )
 
+// [OUT-001]
 func TestOUT001_RepoWithoutDeclarationIsNotTooled(t *testing.T) {
 	dir := gitRepo(t, files{"README.md": "x\n"})
 
@@ -26,6 +27,7 @@ func TestOUT001_RepoWithoutDeclarationIsNotTooled(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [OUT-004]
 func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 	dir := gitRepo(t, files{
 		"go.mod":     "module x\n",
@@ -39,6 +41,7 @@ func TestOUT004_RemovingANeedFromTheDeclarationDoesNotPass(t *testing.T) {
 	}
 }
 
+// [OUT-005]
 func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 	dir := gitRepo(t, files{
 		"go.mod":        "module x\n",
@@ -53,6 +56,7 @@ func TestOUT005_DeclarationContradictingTheRepoIsRefused(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [OUT-006]
 func TestOUT006_ExceptionIsVisibleAndOnlyForARequiredNeed(t *testing.T) {
 	const reason = "bibliotheque a paquets racine"
 	exception := "\n[exceptions.go]\narchitecture = \"" + reason + "\"\n"
@@ -88,6 +92,7 @@ func TestOUT006_ExceptionIsVisibleAndOnlyForARequiredNeed(t *testing.T) {
 	})
 }
 
+// [OUT-007]
 func TestOUT007_NeedIsFilledByAnyTool(t *testing.T) {
 	build := func(tool string) (int, string) {
 		dir := gitRepo(t, files{

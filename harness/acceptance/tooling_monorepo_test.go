@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// [OUT-010]
 func TestOUT010_MonorepoIsJudgedFolderByFolder(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing", "orders"}, map[string]string{"orders": "mutation"})
 
@@ -29,6 +30,7 @@ func TestOUT010_MonorepoIsJudgedFolderByFolder(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [OUT-012]
 func TestOUT012_AFolderOutsideConfigRootsIsReported(t *testing.T) {
 	dir := monorepoTooled(t, []string{"billing", "orders"}, nil)
 	mutate(t, dir, func(dir string) {
@@ -86,6 +88,7 @@ func noMissing(t *testing.T, out, prefix string) {
 	}
 }
 
+// [OUT-017]
 func TestOUT017_EachFolderOfAMonorepoWiresItsOwnTaskFiles(t *testing.T) {
 	t.Run("root and services all wired", func(t *testing.T) {
 		dir := monorepoTooled(t, []string{"billing", "orders"}, nil)

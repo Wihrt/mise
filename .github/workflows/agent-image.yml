@@ -29,6 +29,7 @@ jobs:
           # Read by the build as a secret: mise asks the GitHub API for each tool, 60 anonymous calls an hour are not enough.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: docker build --secret id=github_token,env=GITHUB_TOKEN -f docker/agent/Dockerfile -t mise-agent .
+      # [SEP-006]
       - name: SEP-006 the image holds the harness and nothing of the workstation
         run: |
           docker run --rm --entrypoint bash mise-agent -euc '
@@ -48,6 +49,7 @@ jobs:
             test -z "$missing" || { echo "missing tools: $missing"; exit 1; }
             ls /lib/ld-musl-*.so.1
           '
+      # [SEP-007]
       - name: SEP-007 a mounted repository brings its tools
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

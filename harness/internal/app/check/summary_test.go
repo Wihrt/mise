@@ -287,6 +287,7 @@ func TestSummarizeQuotesThirtyLinesByDefaultAndToleratesAMissingLog(t *testing.T
 	}
 }
 
+// [RES-029]
 func TestSummarizeSkipsAJUnitFileOverTheLimitWithOneWarning(t *testing.T) {
 	files := withReports(map[string]string{"rep/b.xml": goJUnit + strings.Repeat(" ", maxReportBytes)})
 	code, out, _ := summarizeWith(files, nil, SummaryOptions{Report: "r.json", Level: "full", ReportsDir: "rep"})

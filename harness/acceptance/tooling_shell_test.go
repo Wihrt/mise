@@ -15,6 +15,7 @@ func shellMissing(out string) string {
 	return ""
 }
 
+// [OUT-017]
 func TestOUT017_TaskFilesPassShellcheckAndShfmt(t *testing.T) {
 	t.Run("both tools pinned and reached by a hook", func(t *testing.T) {
 		dir := tooledRepo(t, "go")
@@ -144,6 +145,7 @@ func withoutTool(t *testing.T, dir, tool string) {
 	regenDocs(t, dir)
 }
 
+// [OUT-017]
 func TestOUT017_AnUpstreamHookCountsForItsTool(t *testing.T) {
 	// onlyShellcheck leaves shellcheck to the case: it is neither pinned nor run by a task.
 	shellcheckAlone := func(t *testing.T, mutateHooks func(t *testing.T, dir string)) string {

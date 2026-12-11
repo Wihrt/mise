@@ -94,6 +94,7 @@ func untrustedRepo(t *testing.T) (dir, marker string) {
 	return dir, marker
 }
 
+// [OUT-015]
 func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 	dir, marker := untrustedRepo(t)
 	state := t.TempDir()
