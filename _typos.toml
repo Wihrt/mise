@@ -5,6 +5,7 @@
 extend-exclude = [
   "README.md",
   "config.toml",
+  "conf.d/",
   "tasks/",
   "docs/",
   ".superpowers/",

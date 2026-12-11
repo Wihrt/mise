@@ -8,12 +8,13 @@ import (
 )
 
 const (
-	lntConfig = `[dotfiles]
-"~/.claude/skills/s" = { source = "claude/skills/s", mode = "symlink" }
-"~/.claude/agents" = { source = "claude/agents", mode = "symlink" }
+	lntHarnessConfig = `[dotfiles]
+"~/.claude/skills/s" = { source = "../claude/skills/s", mode = "symlink" }
+"~/.claude/agents" = { source = "../claude/agents", mode = "symlink" }
 `
-	lntSkill = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md)\n"
-	lntAgent = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
+	lntConfig = "[dotfiles]\n"
+	lntSkill  = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md)\n"
+	lntAgent  = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
 )
 
 func lntSettings(hook string) string {
@@ -24,6 +25,7 @@ func lntSettings(hook string) string {
 func lntRepo() files {
 	return files{
 		"config.toml":              lntConfig,
+		"conf.d/harness.toml":      lntHarnessConfig,
 		"claude/skills/s/SKILL.md": lntSkill,
 		"claude/skills/s/ref.md":   "ref\n",
 		"claude/agents/a.md":       lntAgent,
@@ -86,6 +88,36 @@ func TestLNT002_EachDefectIsNamed(t *testing.T) {
 				t.Fatalf("no line starting %q with %q:\n%s", prefix, c.words, out)
 			}
 		})
+	}
+}
+
+func TestSEP004_ASkillWithoutALinkInTheHarnessPartIsRefused(t *testing.T) {
+	lint := func(dir string) (int, string) {
+		return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+	}
+	unlinked := lntRepo()
+	unlinked["claude/skills/new/SKILL.md"] = strings.ReplaceAll(lntSkill, "name: s", "name: new")
+	dir := lntBuild(t, unlinked)
+	code, out := lint(dir)
+	if code != 1 || !hasLine(out, "lint:claude: conf.d/harness.toml", "skill without a [dotfiles] entry: new") {
+		t.Fatalf("exit %d, want 1 naming the skill:\n%s", code, out)
+	}
+
+	linked := lntRepo()
+	linked["claude/skills/new/SKILL.md"] = unlinked["claude/skills/new/SKILL.md"]
+	linked["claude/skills/new/ref.md"] = "ref\n"
+	linked["conf.d/harness.toml"] = lntHarnessConfig + `"~/.claude/skills/new" = { source = "../claude/skills/new", mode = "symlink" }` + "\n"
+	dir = lntBuild(t, linked)
+	if code, out := lint(dir); code != 0 {
+		t.Fatalf("entry restored: exit %d, want 0:\n%s", code, out)
+	}
+
+	ghost := lntRepo()
+	ghost["config.toml"] = lntConfig + `"~/.claude/x" = { source = "claude/ghost", mode = "symlink" }` + "\n"
+	dir = lntBuild(t, ghost)
+	code, out = lint(dir)
+	if code != 1 || !hasLine(out, "lint:claude: config.toml", "[dotfiles] source does not exist: claude/ghost") {
+		t.Fatalf("exit %d, want 1 naming the missing source:\n%s", code, out)
 	}
 }
 

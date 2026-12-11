@@ -1,0 +1,8 @@
+# Le contexte est la racine du dépôt : tout ce qui n'est pas la configuration.
+.git
+.tdd
+.claude
+dist
+**/__pycache__
+*.local.toml
+.config/harness-denylist.local

@@ -51,6 +51,13 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
+			if strings.Contains(tt.name, "hinted call") {
+				bin := t.TempDir()
+				if err := os.WriteFile(filepath.Join(bin, "semble"), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // G306: a fake executable
+					t.Fatal(err)
+				}
+				t.Setenv("PATH", bin)
+			}
 			code := run(tt.args, strings.NewReader(tt.stdin), &stdout, &stderr, noEnv)
 			if code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d (stderr: %s)", code, tt.wantCode, stderr.String())

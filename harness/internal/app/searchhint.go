@@ -9,11 +9,19 @@ import (
 // SearchHint reminds the model of semantic search when a text search reads
 // like a question about the code. It never refuses a call.
 type SearchHint struct {
-	parser CommandParser
+	parser   CommandParser
+	programs ProgramFinder
 }
 
-// NewSearchHint builds the policy.
-func NewSearchHint(parser CommandParser) *SearchHint { return &SearchHint{parser: parser} }
+// ProgramFinder tells whether a program is installed, that is found on the PATH.
+type ProgramFinder interface {
+	Has(name string) bool
+}
+
+// NewSearchHint builds the policy. The note is given only when semble is installed.
+func NewSearchHint(parser CommandParser, programs ProgramFinder) *SearchHint {
+	return &SearchHint{parser: parser, programs: programs}
+}
 
 const searchNote = "This search reads like a question about the code, not like a string to find. " +
 	"For \"how does X work\" or \"where is Y handled\", use `semble search \"<question>\"` (agent `semble-search`); " +
@@ -31,6 +39,9 @@ var (
 
 // Evaluate implements Policy.
 func (p *SearchHint) Evaluate(req domain.Request) domain.Decision {
+	if !p.programs.Has("semble") {
+		return domain.Allowed()
+	}
 	switch req.Tool {
 	case "Grep":
 		if domain.Exploratory(req.Pattern) {

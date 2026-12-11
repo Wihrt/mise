@@ -62,7 +62,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	case "guard-subagent-model":
 		return app.NewSubagentModel(agentfile.NewDir(agents), getenv("CLAUDE_CODE_SUBAGENT_MODEL"))
 	case "search-hint":
-		return app.NewSearchHint(parser)
+		return app.NewSearchHint(parser, shell.NewPrograms())
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
 	case "tooling-guard":
