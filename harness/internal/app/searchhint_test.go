@@ -6,8 +6,12 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
+type fakePrograms map[string]bool
+
+func (f fakePrograms) Has(name string) bool { return f[name] }
+
 func TestSearchHint(t *testing.T) {
-	p := NewSearchHint(fieldsParser{})
+	p := NewSearchHint(fieldsParser{}, fakePrograms{"semble": true})
 	cases := []struct {
 		name string
 		req  domain.Request
@@ -29,5 +33,17 @@ func TestSearchHint(t *testing.T) {
 				t.Errorf("verdict %v, want %v", got.Verdict, c.want)
 			}
 		})
+	}
+}
+
+func TestSearchHintIsSilentWithoutSemble(t *testing.T) {
+	p := NewSearchHint(fieldsParser{}, fakePrograms{})
+	for _, req := range []domain.Request{
+		{Tool: "Grep", Pattern: "where are tokens refreshed"},
+		{Tool: "Bash", Command: "grep -rn -e auth|login|session src"},
+	} {
+		if got := p.Evaluate(req); got.Verdict != domain.Allow || got.Reason != "" {
+			t.Errorf("%+v: verdict %v reason %q, want a plain allow", req, got.Verdict, got.Reason)
+		}
 	}
 }
