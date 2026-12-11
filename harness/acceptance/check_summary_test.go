@@ -58,7 +58,7 @@ func pathWithoutHarness(t *testing.T) string {
 func (l *levels) split(base string, extra []string, args ...string) (code int, out, errOut string) {
 	l.t.Helper()
 	l.reset()
-	env := append([]string{"CHECK_BASE=" + base, "JOURNAL=" + l.journal}, extra...)
+	env := append(checkEnv(base, l.journal), extra...)
 	return runBoth(l.t, l.dir, env, "mise", append([]string{"run", "check"}, args...)...)
 }
 
@@ -206,22 +206,19 @@ func TestRES006_TheErrorAnnotationAppearsOnlyUnderGitHubActions(t *testing.T) {
 }
 
 // [RES-007]
-func TestRES007_WithoutHarnessThePassKeepsItsExitCode(t *testing.T) {
+func TestRES007_WithoutHarnessThePassFailsAtTheCriteriaCheck(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 	noHarness := []string{"PATH=" + pathWithoutHarness(t)}
 
-	code, out, errOut := l.split("HEAD", append(noHarness, "FAIL=suite-a"), "full")
-	if code == 0 || strings.Contains(out, "SUITE") || !strings.Contains(errOut, "check: no summary") {
+	code, out, errOut := l.split("HEAD", noHarness, "full")
+	if code == 0 || !strings.Contains(out+errOut, "harness") {
 		t.Errorf("full without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
-	}
-	if n := strings.Count(errOut, "no summary"); n != 1 {
-		t.Errorf("want one line about the missing summary, got %d:\n%s", n, errOut)
 	}
 
 	l.change(files{"a/x.txt": "a2\n"})
 	code, out, errOut = l.split(l.base, noHarness, "normal")
-	if code != 0 || !strings.Contains(errOut, "check: no summary") {
+	if code == 0 || !strings.Contains(out+errOut, "harness") {
 		t.Errorf("normal without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 }
@@ -774,7 +771,7 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 }
 
 // [RES-030]
-func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *testing.T) {
+func TestRES030_TheHarnessCommandIsCHECK_HARNESSAndItsFailureFailsThePass(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 	stubs := filepath.Join(l.parent, "stubs", "mise-tasks") // write makes files under mise-tasks executable
@@ -782,31 +779,29 @@ func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *tes
 	write(t, filepath.Join(broken, "harness"), "#!/bin/sh\necho 'shim: no version is set' >&2\nexit 1\n")
 	recorder := filepath.Join(stubs, "recorder", "harness")
 	args := filepath.Join(l.parent, "args")
-	write(t, recorder, "#!/bin/sh\necho \"$@\" >"+args+"\n")
+	write(t, recorder, "#!/bin/sh\necho \"$@\" >>"+args+"\n")
 	onPath := "PATH=" + broken + string(os.PathListSeparator) + os.Getenv("PATH")
 
-	// A harness on the PATH that fails (a mise shim with no version): one line of check, the reason of the command stays, the status is the suites'.
+	// A harness on the PATH that fails (a mise shim with no version) fails the pass, even when the suites pass.
 	code, _, errOut := l.split("HEAD", []string{onPath, "FAIL=suite-a"}, "full")
-	if code == 0 || strings.Count(errOut, "check: no summary of the suites") != 1 ||
-		!strings.Contains(errOut, "harness check summary failed (exit 1)") || !strings.Contains(errOut, "shim: no version is set") {
+	if code == 0 {
 		t.Errorf("failing harness, suite failing: exit %d\n%s", code, errOut)
 	}
 	code, _, errOut = l.split("HEAD", []string{onPath}, "full")
-	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 {
+	if code == 0 {
 		t.Errorf("failing harness, suites passing: exit %d\n%s", code, errOut)
 	}
 
 	// CHECK_HARNESS wins over the PATH and receives the summary command.
-	code, _, errOut = l.split("HEAD", []string{onPath, "CHECK_HARNESS=" + recorder}, "full")
+	l.split("HEAD", []string{onPath, "CHECK_HARNESS=" + recorder}, "full")
 	got, err := os.ReadFile(args) //nolint:gosec // G304: a file of the test's own temporary folder
-	if code != 0 || strings.Contains(errOut, "no summary") || err != nil || !strings.HasPrefix(string(got), "check summary --report ") ||
-		!strings.Contains(string(got), "--level full") {
-		t.Errorf("CHECK_HARNESS: exit %d, args %q, err %v\n%s", code, got, err, errOut)
+	if err != nil || !strings.Contains(string(got), "check summary --report ") || !strings.Contains(string(got), "--level full") {
+		t.Errorf("CHECK_HARNESS: args %q, err %v", got, err)
 	}
 
-	// A CHECK_HARNESS that does not exist is said once, and the pass keeps its status.
-	code, _, errOut = l.split("HEAD", []string{"CHECK_HARNESS=" + filepath.Join(l.parent, "absent")}, "full")
-	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 || !strings.Contains(errOut, "absent") {
-		t.Errorf("absent CHECK_HARNESS: exit %d\n%s", code, errOut)
+	// A CHECK_HARNESS that does not exist fails the pass, and the output names it.
+	code, out, errOut := l.split("HEAD", []string{"CHECK_HARNESS=" + filepath.Join(l.parent, "absent")}, "full")
+	if code == 0 || !strings.Contains(out+errOut, "absent") {
+		t.Errorf("absent CHECK_HARNESS: exit %d\n%s%s", code, out, errOut)
 	}
 }
