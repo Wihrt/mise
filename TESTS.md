@@ -268,7 +268,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **RES-017 Le test en échec est nommé sous sa suite, dans le résumé GitHub et en annotation**
 - Given le dépôt de RES-001, dont la première suite échoue après avoir écrit un JUnit avec un test en échec, la seconde un JUnit sans échec, `GITHUB_ACTIONS=true` et `GITHUB_STEP_SUMMARY`
 - When on lance `mise run check full`
-- Then sur la sortie standard, la ligne de la suite en échec est suivie de `FAIL classe › nom (durée)` puis du début du message ; les lignes des suites portent leur décompte (`2 tests, 1 failed`, `1 test`) ; le fichier de `GITHUB_STEP_SUMMARY` a une section `Failed tests of <suite>` avec le test dans un `<
+- Then sur la sortie standard, la ligne de la suite en échec est suivie de `FAIL classe › nom (durée)` puis du début du message ; les lignes des suites portent leur décompte (`2 tests, 1 failed`, `1 test`) ; le fichier de `GITHUB_STEP_SUMMARY` a une section `Failed tests of <suite>` avec le test dans un `<details>` ; une annotation `::error file=…,line=…` nomme le test ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-018 Une suite en échec sans fichier de rapport le dit**
@@ -304,7 +304,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **RES-023 Une suite en échec sans rapport montre la fin de sa propre sortie, et rien de celle d'une autre**
 - Given le dépôt de RES-001, hors terminal, dont les deux suites impriment quarante lignes (stdout, puis une dernière sur stderr, la dernière ligne de stdout en couleur) et dont la première échoue sans JUnit ; `GITHUB_STEP_SUMMARY`
 - When on lance `mise run check full`
-- Then sous la ligne de la première suite : `last 30 lines of its output:` puis ses 30 dernières lignes, sans séquence d'échappement, la ligne de stderr en dernier ; aucune ligne de la seconde suite n'y figure, et la suite réussie n'a pas de fin de sortie ; la sortie des suites est toujours affichée au fur
+- Then sous la ligne de la première suite : `last 30 lines of its output:` puis ses 30 dernières lignes, sans séquence d'échappement, la ligne de stderr en dernier ; aucune ligne de la seconde suite n'y figure, et la suite réussie n'a pas de fin de sortie ; la sortie des suites est toujours affichée au fur et à mesure ; le résumé de job a un `<details>` « Output of <suite> » avec ces lignes ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-024 Pas de fin de sortie quand le rapport nomme les tests en échec**
@@ -316,7 +316,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **RES-025 Le JUnit du niveau suite porte la fin de la sortie, et la passe garde sortie et code**
 - Given le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR`, une suite qui échoue en imprimant une ligne
 - When on lance `mise run check full`, puis sans échec
-- Then `check.xml` a, pour cette suite, `<failure message="exit 1">` dont le corps est la ligne ; `check.log` du dossier contient la sortie de la passe, avec les lignes de tâche ; la sortie standard montre la ligne au fur et à mesure et la passe sort en échec ; la passe verte sort en succès et sans fin de
+- Then `check.xml` a, pour cette suite, `<failure message="exit 1">` dont le corps est la ligne ; `check.log` du dossier contient la sortie de la passe, avec les lignes de tâche ; la sortie standard montre la ligne au fur et à mesure et la passe sort en échec ; la passe verte sort en succès et sans fin de sortie
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-026 Attribution et fin de sortie, au niveau du binaire**
@@ -328,7 +328,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **RES-027 Une passe ne supprime jamais ce qu'elle n'a pas écrit**
 - Given le dépôt de RES-001, et `CHECK_REPORT_DIR` qui nomme un dossier contenant un `x.xml` et un `check.log` qui ne sont pas de la passe, sans marqueur
 - When on lance `mise run check full` avec une suite qui échoue
-- Then `x.xml` et `check.log` existent encore, inchangés ; les suites voient `CHECK_REPORT_DIR` vide ; une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec ; un dossier vide est adopté (un JUnit de suite y est écrit), puis
+- Then `x.xml` et `check.log` existent encore, inchangés ; les suites voient `CHECK_REPORT_DIR` vide ; une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec ; un dossier vide est adopté (un JUnit de suite y est écrit), puis nettoyé par la passe suivante
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-028 La mécanique du résumé ne change jamais l'état de la passe**
@@ -340,19 +340,19 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **RES-029 Les bornes du résumé**
 - Given des rapports qui valent des lignes de plusieurs mégaoctets, des milliers de suites en échec, 3 suites en échec avec 12 tests en échec, des durées `Inf` ou négatives, un fichier JUnit au-delà de la borne de lecture
 - When le résumé est rendu (tests unitaires du domaine, de `app/check` et de l'adaptateur de fichiers)
-- Then aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux ; il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés ; les durées illisibles valent 0 ; le fichier trop gros
+- Then aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux ; il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés ; les durées illisibles valent 0 ; le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite ; seule la fin d'un journal trop gros est lue
 - Implemented by: `harness/internal/domain/checkreport/checkreport_test.go`, `harness/internal/domain/checkreport/log_test.go`, `harness/internal/domain/testreport/testreport_test.go`, `harness/internal/app/check/summary_test.go`, `harness/internal/adapters/fsys/files_test.go`
 
 **RES-030 La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne**
 - Given le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
 - When on lance `mise run check full`, une suite en échec puis aucune
-- Then sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --r
+- Then sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-031 Le tableau Markdown compte les tests de chaque suite**
 - Given une passe dont les suites écrivent du JUnit dans `CHECK_REPORT_DIR`, et `GITHUB_STEP_SUMMARY`
 - When le résumé est rendu
-- Then le tableau a une colonne `Tests` : `2 tests, 1 failed` pour une suite en échec, `1 test` pour une suite verte, vide pour une suite sans JUnit ; le tableau texte donne déjà ces comptes ; les suites `test:go`, `test:hooks` et `test:dotfiles` de ce dépôt copient leur JUnit dans `CHECK_REPORT_DIR`, sans
+- Then le tableau a une colonne `Tests` : `2 tests, 1 failed` pour une suite en échec, `1 test` pour une suite verte, vide pour une suite sans JUnit ; le tableau texte donne déjà ces comptes ; les suites `test:go`, `test:hooks` et `test:dotfiles` de ce dépôt copient leur JUnit dans `CHECK_REPORT_DIR`, sans changer leur état ; la CI du dépôt envoie le dossier, avec `check.xml`, en artefact `check-report`
 - Implemented by: `harness/acceptance/check_summary_test.go`, `harness/internal/domain/checkreport/checkreport_test.go`
 
 ## `claude/docs/specs/2026-12-11-registre-criteres-design.md`
