@@ -405,6 +405,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then 1 et l'ID nommé si un ID est défini deux fois, s'il est à la fois entrée et remplacé, ou si `Implemented by:` nomme un dossier
 - Implemented by: `harness/acceptance/criteria_test.go`
 
+**CRT-008 `check` joue le contrôle à `normal` et à `full`, pas à `lite`**
+- Given un dépôt jetable outillé avec le gabarit `mise-tasks/check`, des suites qui passent, et une citation orpheline commise
+- When on lance `mise run check normal`, `mise run check full` et `mise run check lite`
+- Then `normal` et `full` échouent et la sortie nomme l'ID orphelin ; `lite` ne joue pas le contrôle
+- Implemented by: `harness/acceptance/criteria_check_test.go`
+
 ## `claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md`
 
 **SEP-001 La partie harnais se pose seule**
