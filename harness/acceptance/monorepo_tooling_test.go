@@ -102,6 +102,7 @@ func monorepoCheckIn(t *testing.T, goUnit, pyUnitTest string) (string, int, stri
 	return r.dir, c, o + e
 }
 
+// [MNR-004]
 func TestMNR004_CheckedResultsSucceed(t *testing.T) {
 	code, out := monorepoCheck(t, monoGoUnit, monoPyUnit)
 	if code != 0 {
@@ -109,6 +110,7 @@ func TestMNR004_CheckedResultsSucceed(t *testing.T) {
 	}
 }
 
+// [MNR-004]
 func TestMNR004_PythonUncheckedResultFails(t *testing.T) {
 	code, out := monorepoCheck(t, monoGoUnit, monoPyBare)
 	if code == 0 {
@@ -116,6 +118,7 @@ func TestMNR004_PythonUncheckedResultFails(t *testing.T) {
 	}
 }
 
+// [MNR-004]
 func TestMNR004_GoUncheckedResultFails(t *testing.T) {
 	code, out := monorepoCheck(t, monoGoBare, monoPyUnit)
 	if code == 0 {

@@ -9,6 +9,7 @@ decision() {
     jq -r '.hookSpecificOutput.permissionDecision // "allow"' | grep . || echo allow
 }
 
+# [FUS-009]
 @test "FUS-009 merging a stack goes through the user's go" {
   [ "$(decision 'harness merge-stack 3')" = ask ]
   [ "$(decision '~/.local/bin/harness merge-stack --validate "mise run check" c')" = ask ]

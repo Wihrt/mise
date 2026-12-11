@@ -48,6 +48,7 @@ const (
 	miss = "0"
 )
 
+// [COV-001]
 func TestCOV001_UncoveredGoBlockFails(t *testing.T) {
 	r := covRepo(t, covFiles(false), files{covReport: profile(false, hit, miss, hit)}, 0)
 	code, out := r.coverage()
@@ -70,6 +71,7 @@ func TestCOV001_EmptyBlockIsNotJudged(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [COV-012]
 // The Go file of a marker method and its profile as the toolchain writes it
 // (go test -coverprofile, go1.27.4): the only function has an empty body, so
 // the only block has no statement, starts and ends at the same position.
@@ -84,6 +86,7 @@ func TestCOV012_FileOfEmptyFunctionsIsMeasured(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [COV-003]
 func TestCOV003_ReportsComplementEachOther(t *testing.T) {
 	r := covRepo(t, covFiles(false), files{
 		".tdd/cover/a.txt": profile(false, hit, miss, miss),
@@ -95,6 +98,7 @@ func TestCOV003_ReportsComplementEachOther(t *testing.T) {
 	ends(t, code, out, 1, "FAIL")
 }
 
+// [COV-007]
 func TestCOV007_ReportNotWrittenFails(t *testing.T) {
 	r := covRepo(t, covFiles(false), files{covReport: ""}, 0)
 	r.write(covReport, profile(false, hit, hit, hit))
@@ -219,6 +223,7 @@ end_of_record
 `
 )
 
+// [COV-002]
 func TestCOV002_UncoveredPythonLinesAndBranch(t *testing.T) {
 	r := covRepo(t, files{covPy: covPySrc}, files{covPyLcov: covPyRec}, 0)
 	code, out := r.coverage()
@@ -234,6 +239,7 @@ const (
 	covPragmaRec = "SF:app/util.py\nDA:1,1\nDA:2,1\nDA:3,1\nDA:4,1\nDA:5,1\nDA:6,1\nBRDA:2,0,jump to line 3,1\nBRDA:2,0,jump to line 4,1\nBRDA:4,0,jump to line 5,1\nBRDA:4,0,jump to line 6,1\nend_of_record\n"
 )
 
+// [COV-008]
 func TestCOV008_PragmaIsRefused(t *testing.T) {
 	r := covRepo(t, files{covPragmaPy: covPragmaSrc}, files{covPyLcov: covPragmaRec}, 0)
 	code, out := r.coverage()
@@ -284,6 +290,7 @@ func codeFiles(extra files) files {
 	return merge(files{covModule: covGoMod, covApp: covCodeSrc}, extra)
 }
 
+// [COV-005]
 func TestCOV005_WrittenExceptionIsAccepted(t *testing.T) {
 	r := covRepo(t, codeFiles(files{"COVERAGE.md": covCodeMD}), files{covReport: codeProfile(hit, miss)}, 0)
 	code, out := r.coverage()
@@ -334,6 +341,7 @@ func judgedCount(t *testing.T, out string) int {
 	return n
 }
 
+// [COV-006]
 func TestCOV006_UnmeasuredFileFails(t *testing.T) {
 	r := covRepo(t, unmeasuredFiles(true, nil), files{covReport: profile(false, hit, hit, hit)}, 0)
 	code, out := r.coverage()
@@ -356,6 +364,7 @@ func TestCOV006_WholeFileExceptionIsAccepted(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [COV-009]
 func TestCOV009_BaselineWritesTheDebt(t *testing.T) {
 	r := covRepo(t, codeFiles(nil), files{covReport: codeProfile(miss, miss)}, 0)
 	code, out := r.coverage("--baseline")
@@ -406,6 +415,7 @@ const covLoadProfile = "mode: set\n" +
 	"example.test/app/internal/app/app.go:15.3,16.1 1 0\n" +
 	"example.test/app/internal/app/app.go:17.2,17.26 1 1\n"
 
+// [COV-004]
 func TestCOV004_ErrorReturnIsIgnoredAndCounted(t *testing.T) {
 	r := covRepo(t, files{covModule: covGoMod, covApp: covLoadSrc}, files{covReport: covLoadProfile}, 0)
 	code, out := r.coverage()
@@ -441,6 +451,7 @@ const covSwallowProfile = "mode: set\n" +
 	"example.test/app/internal/app/app.go:13.3,14.1 1 0\n" +
 	"example.test/app/internal/app/app.go:15.2,15.26 1 1\n"
 
+// [COV-010]
 func TestCOV010_ReturnSwallowingTheErrorIsJudged(t *testing.T) {
 	r := covRepo(t, files{covModule: covGoMod, covApp: covSwallowSrc}, files{covReport: covSwallowProfile}, 0)
 	code, out := r.coverage()
@@ -457,6 +468,7 @@ const (
 	covSpellRec = "SF:app/spell.py\nDA:1,1\nDA:2,1\nDA:3,1\nDA:4,1\nDA:5,1\nDA:6,1\nDA:7,1\nBRDA:2,0,jump to line 3,1\nBRDA:2,0,jump to line 5,1\nBRDA:5,0,jump to line 6,1\nBRDA:5,0,jump to line 7,1\nend_of_record\n"
 )
 
+// [COV-011]
 func TestCOV011_RecognizedPragmaSpellingsAreRefused(t *testing.T) {
 	r := covRepo(t, files{covSpellPy: covSpellSrc}, files{covPyLcov: covSpellRec}, 0)
 	code, out := r.coverage()
@@ -484,6 +496,7 @@ const (
 	covToxIni   = "[tox]\nenvlist = py\n\n[coverage:report]\npartial_also =\n    if x:\n"
 )
 
+// [COV-013]
 func TestCOV013_ExclusionKeysInCoveragercAreRefused(t *testing.T) {
 	r := covRepo(t, files{covCleanPy: covCleanSrc, ".coveragerc": covRcRun + covRcReport}, files{covPyLcov: covCleanRec}, 0)
 	code, out := r.coverage()
@@ -498,6 +511,7 @@ func TestCOV013_RunOnlyCoveragercIsAccepted(t *testing.T) {
 	ends(t, code, out, 0, "PASS")
 }
 
+// [COV-014]
 func TestCOV014_OtherConfigurationFilesAreRead(t *testing.T) {
 	r := covRepo(t, files{
 		covCleanPy:       covCleanSrc,

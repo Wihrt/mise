@@ -19,6 +19,7 @@ func lintRun(t *testing.T, dir string) (int, string) {
 	return c, o + e
 }
 
+// [PRK-001]
 func TestPRK001_LintValidatesRenovateConfigWithoutPinnedNode(t *testing.T) {
 	r := newRepo(t)
 	fromTemplates(t, r.dir)
@@ -58,6 +59,7 @@ func TestPRK001_LintValidatesRenovateConfigWithoutPinnedNode(t *testing.T) {
 	}
 }
 
+// [PRK-002]
 func TestPRK002_ServiceLintRunsOnlyServiceHooks(t *testing.T) {
 	root := regexp.MustCompile(`(?m)^(\s*config_roots\s*=\s*)\[[^\]]*\]`).
 		ReplaceAllString(monoTemplate(t, "monorepo.toml"), `${1}["services/a"]`)

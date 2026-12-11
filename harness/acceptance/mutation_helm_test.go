@@ -49,6 +49,7 @@ func mutationHelm(t *testing.T, change files) (int, string) {
 	return run(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "mutation:helm:demo")
 }
 
+// [MUT-004]
 func TestMUT004_UncheckedFieldFails(t *testing.T) {
 	code, out := mutationHelm(t, files{"charts/demo/templates/cm.yaml": helmCMPort})
 	if code == 0 {
@@ -56,6 +57,7 @@ func TestMUT004_UncheckedFieldFails(t *testing.T) {
 	}
 }
 
+// [MUT-004]
 func TestMUT004_UnrenderedTemplateFails(t *testing.T) {
 	code, out := mutationHelm(t, files{"charts/demo/templates/extra.yaml": helmExtra})
 	if code == 0 {
@@ -63,6 +65,7 @@ func TestMUT004_UnrenderedTemplateFails(t *testing.T) {
 	}
 }
 
+// [MUT-004]
 // helm-mutation-test mutates the whole touched template, so the success suite checks every field of it.
 func TestMUT004_CheckedFieldSucceeds(t *testing.T) {
 	code, out := mutationHelm(t, files{
@@ -74,6 +77,7 @@ func TestMUT004_CheckedFieldSucceeds(t *testing.T) {
 	}
 }
 
+// [MUT-004]
 func TestMUT004_NoChartChangeSucceeds(t *testing.T) {
 	code, out := mutationHelm(t, files{"README.md": "hello\n"})
 	if code != 0 {

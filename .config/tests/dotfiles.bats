@@ -57,6 +57,7 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [[ $output == *"source does not exist: ../claude/CLAUDE.md"* ]]
 }
 
+# [MUT-005]
 @test "MUT-005 the harness no longer deploys the mutant-writer agent" {
   run mise dot apply --yes
   [ "$status" -eq 0 ]
