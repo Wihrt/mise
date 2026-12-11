@@ -16,7 +16,7 @@ ARG MISE_VERSION=v2026.12.6
 
 # The harness binary, built from this commit with the Go of the repository (.config/mise.toml): the hooks of
 # settings.harness.json and the binary change together.
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS build
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS build
 ARG MISE_VERSION
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3018 # the base is pinned by digest, the packages follow its release
@@ -31,7 +31,7 @@ COPY harness harness
 WORKDIR /src/harness
 RUN CGO_ENABLED=0 mise exec go -- go build -trimpath -ldflags="-s -w" -o /out/harness ./cmd/harness
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG MISE_VERSION
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
