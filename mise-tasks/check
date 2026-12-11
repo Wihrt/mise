@@ -22,9 +22,10 @@ set -euo pipefail
 #   it itself, and the diff it judges is exactly base..HEAD.
 # The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
 # are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
-# The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr (and the
-# command's own stderr). CHECK_HARNESS (default `harness`) is the command that summarizes: a repo whose PATH holds no working
-# harness, a mise shim with no version for one, names its own binary there, and builds it before the pass (a dependency of setup).
+# CHECK_HARNESS (default `harness`) is the harness command used for the criteria control and for the summary: a repo whose
+# PATH holds no working harness, a mise shim with no version for one, names its own binary there, and builds it before the pass
+# (a dependency of setup). The summary never changes the status of the pass, but the criteria control does: a missing or
+# failing harness fails `normal` and `full` at the criteria step (`lite` does not run it).
 # CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
 # its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
 # .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
@@ -90,9 +91,10 @@ tasks() {
 # plan says what the level would run, and why, without launching a suite or what a suite depends on.
 plan() {
   if [ "$level" = full ]; then
-    echo "check full runs lint, then every task of CHECK_TASKS:"
+    echo "check full runs lint, harness criteria, then every task of CHECK_TASKS:"
     printf '  %s\n' "${names[@]}"
   else
+    echo "check normal runs prek, harness criteria, then the suites the diff selects:"
     # --affected-head HEAD: on a CI mise would otherwise take the commit the CI announces (GITHUB_SHA) as the head.
     mise run --affected --affected-base "$CHECK_BASE" --affected-head HEAD --affected-json "${suites[@]}"
   fi
@@ -176,12 +178,20 @@ down() {
   exit "$status"
 }
 
+# criteria plays the registry check (harness criteria). The registry read is the same with or without a base; given a base,
+# only the violations involving a file changed since that base are reported.
+criteria() {
+  local harness="${CHECK_HARNESS:-harness}"
+  "$harness" criteria --repo . ${1:+--base "$1"}
+}
+
 normal() {
   if git diff --quiet "$CHECK_BASE"...HEAD; then
     echo "check normal: nothing changed since $CHECK_BASE, nothing to check"
     return 0
   fi
   prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
+  criteria "$CHECK_BASE"
   trap down EXIT
   # --affected-head HEAD: see plan.
   run_suites --affected --affected-base "$CHECK_BASE" --affected-head HEAD
@@ -189,6 +199,7 @@ normal() {
 
 full() {
   mise run lint
+  criteria
   trap down EXIT
   run_suites --continue-on-error
 }

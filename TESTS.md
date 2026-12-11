@@ -205,10 +205,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then avec : une ligne `::error title=check full::suite-a failed (exit 1, …)` pour la suite en échec, aucune pour la réussie ; sans : aucune ligne `::error`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
-**RES-007 Sans `harness`, la passe garde son code de sortie**
-- Given le dépôt de RES-001, `harness` absent du `PATH`
+**RES-007 Sans `harness`, la passe échoue au contrôle des critères**
+- Given le dépôt de RES-001, `harness` absent du `PATH` et pas de `CHECK_HARNESS`
 - When on lance `mise run check full`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
-- Then la première commande sort en échec, la seconde en succès, comme sans résumé ; chacune écrit une ligne sur la sortie d'erreur qui dit qu'il n'y a pas de résumé
+- Then les deux commandes sortent en échec et la sortie nomme `harness`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-008 Le rapport temporaire est supprimé**
@@ -343,10 +343,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux ; il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés ; les durées illisibles valent 0 ; le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite ; seule la fin d'un journal trop gros est lue
 - Implemented by: `harness/internal/domain/checkreport/checkreport_test.go`, `harness/internal/domain/checkreport/log_test.go`, `harness/internal/domain/testreport/testreport_test.go`, `harness/internal/app/check/summary_test.go`, `harness/internal/adapters/fsys/files_test.go`
 
-**RES-030 La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne**
-- Given le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
+**RES-030 La commande du harnais est `CHECK_HARNESS`, et son échec fait échouer la passe**
+- Given le dépôt de RES-001, un `harness` sur le PATH qui échoue, et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
 - When on lance `mise run check full`, une suite en échec puis aucune
-- Then sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
+- Then sans `CHECK_HARNESS`, le `harness` du PATH qui échoue fait échouer la passe, même quand les suites passent ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable fait échouer la passe, et la sortie le nomme ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-031 Le tableau Markdown compte les tests de chaque suite**
@@ -404,6 +404,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `harness criteria --repo .`
 - Then 1 et l'ID nommé si un ID est défini deux fois, s'il est à la fois entrée et remplacé, ou si `Implemented by:` nomme un dossier
 - Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-008 `check` joue le contrôle à `normal` et à `full`, pas à `lite`**
+- Given un dépôt jetable outillé avec le gabarit `mise-tasks/check`, des suites qui passent, et une citation orpheline commise
+- When on lance `mise run check normal`, `mise run check full` et `mise run check lite`
+- Then `normal` et `full` échouent et la sortie nomme l'ID orphelin ; `lite` ne joue pas le contrôle
+- Implemented by: `harness/acceptance/criteria_check_test.go`
 
 ## `claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md`
 

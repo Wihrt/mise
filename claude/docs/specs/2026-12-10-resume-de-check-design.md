@@ -177,12 +177,12 @@ classDiagram
   - sans : aucune ligne `::error`
 - **Frontière** : `mise run check` dans un dépôt git jetable
 
-### RES-007 — Sans `harness`, la passe garde son code de sortie
-- **Étant donné** le dépôt de RES-001, `harness` absent du `PATH`
+### RES-007 — Sans `harness`, la passe échoue au contrôle des critères
+- **Étant donné** le dépôt de RES-001, `harness` absent du `PATH` et pas de `CHECK_HARNESS`
 - **Quand** on lance `mise run check full`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
 - **Alors**
-  - la première commande sort en échec, la seconde en succès, comme sans résumé
-  - chacune écrit une ligne sur la sortie d'erreur qui dit qu'il n'y a pas de résumé
+  - les deux commandes sortent en échec : le contrôle des critères ne peut pas tourner (ADR 0014 : un harnais absent ou trop ancien fait échouer `check`)
+  - la sortie nomme `harness`
 - **Frontière** : `mise run check` dans un dépôt git jetable
 
 ### RES-008 — Le rapport temporaire est supprimé
@@ -374,13 +374,13 @@ classDiagram
   - seule la fin d'un journal trop gros est lue
 - **Frontière** : tests unitaires (pas de processus)
 
-### RES-030 — La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne
+### RES-030 — La commande du harnais est `CHECK_HARNESS`, et son échec fait échouer la passe
 - **Étant donné** le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
 - **Quand** on lance `mise run check full`, une suite en échec puis aucune
 - **Alors**
-  - sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites
+  - sans `CHECK_HARNESS`, le `harness` du PATH qui échoue fait échouer la passe, même quand les suites passent
   - avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full`
-  - un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe
+  - un `CHECK_HARNESS` introuvable fait échouer la passe, et la sortie le nomme
   - ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - **Frontière** : `mise run check` dans un dépôt git jetable
 
