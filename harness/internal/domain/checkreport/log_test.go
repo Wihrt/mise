@@ -74,6 +74,7 @@ func TestWithTailsOfASuiteWithNoOutputOrNoLog(t *testing.T) {
 	}
 }
 
+// [RES-029]
 func TestWithTailsTruncatesVeryLongLinesAndKeepsAllLinesWhenNIsLarge(t *testing.T) {
 	long := strings.Repeat("x", 1000)
 	got := tailsOf(t, "[b] $ x\n"+long+"\nshort\n", 30)["b"]

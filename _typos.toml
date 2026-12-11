@@ -4,6 +4,7 @@
 [files]
 extend-exclude = [
   "README.md",
+  "TESTS.md",
   "config.toml",
   "conf.d/",
   "tasks/",
