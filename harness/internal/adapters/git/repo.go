@@ -113,3 +113,20 @@ func (r *Repo) ChangedFiles(dir, base string) ([]string, error) {
 	}
 	return strings.Fields(out), nil
 }
+
+// TrackedFiles lists the files git tracks under dir, relative to dir, the deleted ones included.
+func (r *Repo) TrackedFiles(dir string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z").Output() //nolint:gosec // G204: fixed subcommand
+	if err != nil {
+		return nil, fmt.Errorf("git ls-files in %s: %w", dir, err)
+	}
+	var files []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}

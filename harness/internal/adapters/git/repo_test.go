@@ -132,3 +132,31 @@ func TestChangedFilesRejectsNonAncestor(t *testing.T) {
 		t.Error("want an error for an unknown base")
 	}
 }
+
+func TestTrackedFiles(t *testing.T) {
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	if err := os.MkdirAll(filepath.Join(repo, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"a.txt", "sub/b c.txt", "untracked.txt"} {
+		if err := os.WriteFile(filepath.Join(repo, f), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, repo, "add", "a.txt", "sub/b c.txt")
+	got, err := NewRepo().TrackedFiles(repo)
+	if err != nil || len(got) != 2 || got[0] != "a.txt" || got[1] != "sub/b c.txt" {
+		t.Errorf("TrackedFiles = %q, %v; want [a.txt sub/b c.txt]", got, err)
+	}
+	got, err = NewRepo().TrackedFiles(filepath.Join(repo, "sub"))
+	if err != nil || len(got) != 1 || got[0] != "b c.txt" {
+		t.Errorf("TrackedFiles(sub) = %q, %v; want [b c.txt] relative to the directory", got, err)
+	}
+}
+
+func TestTrackedFilesOutsideARepository(t *testing.T) {
+	if _, err := NewRepo().TrackedFiles(t.TempDir()); err == nil {
+		t.Error("want an error outside a git repository")
+	}
+}
