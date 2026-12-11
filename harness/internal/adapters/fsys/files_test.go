@@ -139,3 +139,20 @@ func TestReadTailOfAFileOfExactlyTheLimitIsWhole(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+func TestReadRawKeepsInvalidUTF8AndStopsAtTheLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bin")
+	if err := os.WriteFile(path, []byte("ab\xffcd"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := New()
+	if got, err := f.ReadRaw(path, 100); err != nil || got != "ab\xffcd" {
+		t.Errorf("the bytes as they are: %q, %v", got, err)
+	}
+	if got, err := f.ReadRaw(path, 3); err != nil || got != "ab\xff" {
+		t.Errorf("the first 3 bytes: %q, %v", got, err)
+	}
+	if _, err := f.ReadRaw(path+".absent", 10); err == nil {
+		t.Error("an absent file was read")
+	}
+}

@@ -23,6 +23,17 @@ func (*Files) Read(path string) (string, error) {
 	return strings.ToValidUTF8(string(data), "�"), err
 }
 
+// ReadRaw returns the first max bytes of a file as they are, invalid UTF-8 kept: the caller judges what it reads.
+func (*Files) ReadRaw(path string, max int64) (text string, err error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the gate reads the files of the repository it judges
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	data, err := io.ReadAll(io.LimitReader(f, max))
+	return string(data), err
+}
+
 // ErrTooLarge is the error of ReadLimited for a file over the limit.
 var ErrTooLarge = errors.New("file too large")
 
