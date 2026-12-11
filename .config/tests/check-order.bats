@@ -19,6 +19,8 @@ setup() {
   cp "$REPO/mise-tasks/check" "$P/mise-tasks/check"
   stub "$P/mise-tasks/setup" setup 0.1
   stub "$P/mise-tasks/lint/_default" lint 2
+  # check full also plays `harness criteria`: a stub that passes stands for the harness.
+  printf '#!/usr/bin/env bash\n' >"$P/harness"; chmod +x "$P/harness"; export CHECK_HARNESS="$P/harness"
   stub "$P/mise-tasks/test/one" test:one 0.2
   stub "$P/mise-tasks/test/two" test:two 0.2
   stub "$P/mise-tasks/mutation/one" mutation:one 0.2
