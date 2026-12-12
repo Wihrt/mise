@@ -4,4 +4,4 @@ version = "1.2.0"
 
 # harness: the restricted PSS check of the rendered charts.
 [tools."github:Wihrt/mise"]
-version = "0.1.0"
+version = "0.11.0"

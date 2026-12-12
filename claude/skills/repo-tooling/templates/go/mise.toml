@@ -7,4 +7,4 @@ version = "0.8.0"
 
 # harness: the verdict of the mutation gate
 [tools."github:Wihrt/mise"]
-version = "0.3.0"
+version = "0.11.0"
