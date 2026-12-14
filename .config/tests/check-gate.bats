@@ -17,7 +17,7 @@ setup() {
   printf '#!/usr/bin/env bash\n#MISE sources=["change.txt"]\ntrue\n' >"$P/mise-tasks/test/one"
   chmod +x "$P/mise-tasks/test/one"
   # The fake harness: `gate tests` exits with $GATE_EXIT and prints a line, the summary does nothing.
-  printf '#!/usr/bin/env bash\n[ "$1 $2" != "gate tests" ] || { echo "gate said $GATE_EXIT"; exit "$GATE_EXIT"; }\n' >"$BATS_TEST_TMPDIR/harness"
+  printf '#!/usr/bin/env bash\n[ "$1 $2" != "gate tests" ] || [ "$3" = --help ] || { echo "gate said $GATE_EXIT"; exit "$GATE_EXIT"; }\n' >"$BATS_TEST_TMPDIR/harness"
   chmod +x "$BATS_TEST_TMPDIR/harness"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/usr/bin/env bash\ntrue\n' >"$BATS_TEST_TMPDIR/bin/prek" # normal runs prek on the commits
@@ -49,4 +49,17 @@ setup() {
   GATE_EXIT=2 CHECK_BASE=HEAD~1 run mise run check normal
   [ "$status" -eq 0 ]
   [[ "$output" == *"check: no gate on the tests"* ]]
+}
+
+@test "a harness that exits 1 on every call is no refusal of the gate" {
+  cd "$P"
+  printf '#!/usr/bin/env bash\necho "broken shim" >&2\nexit 1\n' >"$BATS_TEST_TMPDIR/harness"
+  run mise run check full
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no gate on the tests"* ]]
+  git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base
+  echo x >change.txt && git add -A && git -c user.name=t -c user.email=t@t commit -qm change
+  CHECK_BASE=HEAD~1 run mise run check normal
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no gate on the tests"* ]]
 }
