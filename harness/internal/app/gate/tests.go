@@ -36,11 +36,20 @@ func (g *Gate) Tests(o TestsOptions) int {
 		r.out("FAIL")
 		return 2
 	}
+	rules := r.ruleChanges(o)
+	for _, f := range rules {
+		r.out(f.Line())
+	}
 	pass := true
+	var blocking []evidence.Finding
 	for _, f := range findings {
 		r.out(f.Line())
-		pass = pass && !f.Blocking()
+		if f.Blocking() {
+			pass = false
+			blocking = append(blocking, f)
+		}
 	}
+	r.summarize(o.Summary, rules, blocking)
 	if pass {
 		r.out("PASS")
 		return 0
@@ -138,4 +147,50 @@ func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testrepo
 		}
 	}
 	return evidence.Criteria(commits, known, tests)
+}
+
+// ruleChanges shows what Base..HEAD changes to the rule of the pass. No base, or one git does not know: none.
+func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
+	if o.Base == "" {
+		return nil
+	}
+	dir := r.g.files.Resolve(o.Repo)
+	code, diff := r.g.git.Run(dir, "diff", "--name-status", o.Base+"...HEAD")
+	if code != 0 {
+		return nil
+	}
+	var changes []evidence.FileChange
+	for _, line := range strings.Split(diff, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 2 {
+			continue
+		}
+		file := fields[len(fields)-1]
+		_, before := r.g.git.Run(dir, "show", o.Base+":"+file)
+		_, after := r.g.git.Run(dir, "show", "HEAD:"+file)
+		changes = append(changes, evidence.FileChange{Path: file, Deleted: strings.HasPrefix(fields[0], "D"), Before: before, After: after})
+	}
+	return evidence.RuleChanges(changes)
+}
+
+// summarize appends the rule changes and the blocking lines to the job summary. No summary file, or nothing to say:
+// nothing.
+func (r *run) summarize(summary string, rules, blocking []evidence.Finding) {
+	if summary == "" || (len(rules) == 0 && len(blocking) == 0) {
+		return
+	}
+	text, _ := r.g.files.Read(summary)
+	text += section("La règle a changé", rules) + section("La porte des tests", blocking)
+	_ = r.g.files.Write(summary, text)
+}
+
+func section(title string, findings []evidence.Finding) string {
+	if len(findings) == 0 {
+		return ""
+	}
+	text := "\n## " + title + "\n\n"
+	for _, f := range findings {
+		text += "- " + f.Line() + "\n"
+	}
+	return text
 }

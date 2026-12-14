@@ -169,6 +169,19 @@ EXCEPTION` en `full` pour une exception devenue inutile). Sans `harness` (ou ave
 porte), `check full` échoue avec `check: no gate on the tests`, `check normal`
 avertit seulement.
 
+Avec une base, la porte juge aussi les commits de `<base>..HEAD` : un commit
+d'acceptation (`test(<slug>): acceptance`) porte une ligne `Criteres: <IDs>`
+(`Criteres: PRF-001, PRF-002`). Lignes qui refusent la passe : `UNKNOWN CRITERION`
+(aucune spec suivie ne l'a), `NO TEST FOR` (aucun test passé dont le nom contient
+l'ID), `NO CRITERION` (un commit `feat` sans `Criteres:` dans la plage),
+`ACCEPTANCE TOUCHED` (un commit suivant touche un fichier d'un commit
+d'acceptation ; le registre `TESTS.md` est hors de cette règle). Ces lignes
+bloquantes vont aussi dans `GITHUB_STEP_SUMMARY`, section « La porte des tests ».
+
+La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
+et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
+`[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.
+
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
 après un changement de hook, relancez `mise bootstrap --update`
 **depuis un terminal, avant la prochaine session Claude** : un binaire plus ancien

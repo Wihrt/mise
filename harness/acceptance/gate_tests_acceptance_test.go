@@ -38,3 +38,17 @@ func TestPRF004_AnAcceptanceTestTouchedByACodeCommitFailsThePass(t *testing.T) {
 		}
 	}
 }
+
+// [PRF-004]
+func TestPRF004_ADocsCommitMayTouchTESTSmdAfterTheAcceptanceCommit(t *testing.T) {
+	l := gateRepo(t)
+	l.commit(files{"a_test": "one\n", "TESTS.md": "one\n"}, "test(x): acceptance")
+	l.commit(files{"TESTS.md": "two\n"}, "docs(x): y")
+	code, out, errOut := gatePass(l, "normal", junitOnePassed)
+	if code != 0 {
+		t.Errorf("want success, got exit %d\n%s%s", code, out, errOut)
+	}
+	if strings.Contains(out+errOut, "ACCEPTANCE TOUCHED TESTS.md") {
+		t.Errorf("output names ACCEPTANCE TOUCHED TESTS.md:\n%s%s", out, errOut)
+	}
+}
