@@ -149,6 +149,17 @@ Sous GitHub Actions, ces lignes forment une section « La règle a changé » du
 
 La spec du résumé (`claude/docs/specs/2026-12-10-resume-de-check-design.md`) promet qu'une passe garde son code de sortie sans `harness` (RES-007, RES-030 : `check full` avec un `CHECK_HARNESS` absent sort 0, `harness/acceptance/check_summary_test.go:777-780`). Avec la porte, ce n'est plus vrai en `full` : le résumé reste sans effet, mais la porte absente fait échouer. De même, des tests d'acceptation existants jouent `check full` sur des suites `test:*` qui n'écrivent aucun JUnit et attendent un succès.
 
+Inventaire fait à la tâche 1 du plan (2026-12-14, `mise run test:go` et `mise run test:dotfiles` après le commit `13b5b0b`) ; arbitrage de l'orchestrateur pour chacun :
+
+| Critère | Test | Ce qui change |
+|---|---|---|
+| NIV-003 | `check_levels_test.go:185` | montage seul : la passe reçoit un `harness` ; le critère (« `full` joue tout ») ne visait pas l'absence de `harness` |
+| RES-028 | `check_summary_test.go:742` | sans fichier de rapport de mise, `full` échoue avec `no gate on the tests` ; `normal` garde son statut |
+| RES-030 | `check_summary_test.go:766`, `:780` | un `harness` qui échoue ou absent fait échouer `full` ; le résumé coûte toujours une seule ligne |
+| RNV-001 | `.config/tests/check-order.bats:36` | montage seul : la passe reçoit un `harness`, et ses suites `test:*` écrivent un JUnit |
+
+RES-007 n'a pas changé : il joue une passe `normal`.
+
 Ce sont des changements de critère, à traiter comme tels (`stacked-tdd-mr`, étape 5) : inventaire en tête de la première tâche du plan, nouveau commit d'acceptation pour chaque test concerné, bloc « Critères modifiés » de la merge request.
 
 ## Migration
@@ -161,6 +172,7 @@ Ce sont des changements de critère, à traiter comme tels (`stacked-tdd-mr`, é
 - **Une merge request sans ligne `Criteres:` ne prouve aucun critère.** C'est le cas voulu pour `chore`, `docs` et le correctif direct, mais un `feat` peut aussi l'oublier. Voir la question ouverte 1.
 - **Tests sautés nombreux dans un dépôt existant.** Le premier relevé le dira ; au-delà d'une poignée, une option `--baseline` comme pour la couverture.
 - **Identifiant de critère absent du nom des tests** pour un outil du catalogue (Bruno, helm-unittest). Le second relevé le dira ; l'outil concerné reçoit alors une règle de nommage dans `acceptance-writer`.
+- **OpenTofu.** `test:tofu` écrit `.tdd/tofu.json`, pas un JUnit (`claude/agents/acceptance-writer.md`, formats par défaut) : dans un dépôt OpenTofu la porte dira `NO REPORT test:tofu`. À sa migration, ce dépôt pose l'exception de suite `"test:tofu"`, ou la porte apprend ce format ; à trancher sur le premier dépôt concerné.
 - **Dépendance à HOR.** L'audit d'outillage ne tourne toujours que sous les hooks Claude : `CHECK_TASKS` peut perdre une suite sans que la CI le refuse. La section « La règle a changé » le montre ; le refus viendra de `lint:tooling` (HOR-008).
 
 ## Hors périmètre
