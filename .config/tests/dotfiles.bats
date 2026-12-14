@@ -136,6 +136,7 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   echo "$workstation" | jq -e '[.[][] | .source.path | endswith("/config.toml")] | any' >/dev/null
 }
 
+# [RCT-001]
 @test "RCT-001 the workstation does not redirect Claude's API and runs rtk around tool calls" {
   run mise dot apply --yes
   [ "$status" -eq 0 ]

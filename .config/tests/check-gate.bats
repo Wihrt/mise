@@ -53,7 +53,8 @@ setup() {
 
 @test "a harness that exits 1 on every call is no refusal of the gate" {
   cd "$P"
-  printf '#!/usr/bin/env bash\necho "broken shim" >&2\nexit 1\n' >"$BATS_TEST_TMPDIR/harness"
+  # It passes `criteria`, which runs before the suites and would stop the pass before the gate (RES-030).
+  printf '#!/usr/bin/env bash\n[ "$1" != criteria ] || exit 0\necho "broken shim" >&2\nexit 1\n' >"$BATS_TEST_TMPDIR/harness"
   run mise run check full
   [ "$status" -ne 0 ]
   [[ "$output" == *"no gate on the tests"* ]]

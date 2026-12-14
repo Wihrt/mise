@@ -98,7 +98,7 @@ func monorepoCheckIn(t *testing.T, goUnit, pyUnitTest string) (string, int, stri
 	r.write("services/b/tests/unit/test_calc.py", pyUnitTest)
 	r.sh("git", "add", "-A")
 	r.sh("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "change")
-	c, o, e := runBoth(t, r.dir, []string{"CHECK_BASE=" + base}, "mise", "run", "check")
+	c, o, e := runBoth(t, r.dir, []string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH"), "CHECK_BASE=" + base}, "mise", "run", "check")
 	return r.dir, c, o + e
 }
 

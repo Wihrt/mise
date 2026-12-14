@@ -19,6 +19,8 @@ setup() {
   cp "$REPO/mise-tasks/check" "$P/mise-tasks/check"
   stub "$P/mise-tasks/setup" setup 0.1
   stub "$P/mise-tasks/lint/_default" lint 2
+  # check full also plays `harness criteria`: a stub that passes stands for the harness.
+  printf '#!/usr/bin/env bash\n' >"$P/harness"; chmod +x "$P/harness"; export CHECK_HARNESS="$P/harness"
   stub "$P/mise-tasks/test/one" test:one 0.2
   junit_stub "$P/mise-tasks/test/one" test:one
   stub "$P/mise-tasks/test/two" test:two 0.2
@@ -42,6 +44,7 @@ junit_stub() {
 @test "RNV-001 check full starts no test before lint is over, then runs the tests and the mutation" {
   cd "$P"
   export CHECK_HARNESS="$HARNESS" # the gate of the tests needs a working harness
+  git init -q . # the real harness also plays `criteria`, which reads a git repository
   run mise run check full
   [ "$status" -eq 0 ]
   lint_end=$(grep -n '^lint end$' "$LOG" | cut -d: -f1)

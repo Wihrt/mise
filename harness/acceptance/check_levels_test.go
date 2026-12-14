@@ -96,12 +96,19 @@ func (l *levels) reset() {
 	}
 }
 
+// checkEnv is the environment every run of the template `check` starts from: the harness built for the test run
+// comes first on the PATH, so that `harness criteria` is never an older one installed on the workstation. A test
+// that removes or replaces the harness puts its own PATH in extra, which comes last and wins.
+func checkEnv(base, journal string) []string {
+	return []string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH"), "CHECK_BASE=" + base, "JOURNAL=" + journal}
+}
+
 // check runs `mise run check <args>` against the base, with a fresh journal, and returns the exit code and the
 // output of both streams. extra is added to the environment of the caller.
 func (l *levels) check(base string, extra []string, args ...string) (int, string) {
 	l.t.Helper()
 	l.reset()
-	env := append([]string{"CHECK_BASE=" + base, "JOURNAL=" + l.journal}, extra...)
+	env := append(checkEnv(base, l.journal), extra...)
 	code, out, errOut := runBoth(l.t, l.dir, env, "mise", append([]string{"run", "check"}, args...)...)
 	return code, out + errOut
 }

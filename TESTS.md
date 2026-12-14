@@ -205,10 +205,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then avec : une ligne `::error title=check full::suite-a failed (exit 1, …)` pour la suite en échec, aucune pour la réussie ; sans : aucune ligne `::error`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
-**RES-007 Sans `harness`, la passe garde son code de sortie**
-- Given le dépôt de RES-001, `harness` absent du `PATH`
+**RES-007 Sans `harness`, la passe échoue au contrôle des critères**
+- Given le dépôt de RES-001, `harness` absent du `PATH` et pas de `CHECK_HARNESS`
 - When on lance `mise run check full`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
-- Then la première commande sort en échec, la seconde en succès, comme sans résumé ; chacune écrit une ligne sur la sortie d'erreur qui dit qu'il n'y a pas de résumé
+- Then les deux commandes sortent en échec et la sortie nomme `harness`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-008 Le rapport temporaire est supprimé**
@@ -343,10 +343,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux ; il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés ; les durées illisibles valent 0 ; le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite ; seule la fin d'un journal trop gros est lue
 - Implemented by: `harness/internal/domain/checkreport/checkreport_test.go`, `harness/internal/domain/checkreport/log_test.go`, `harness/internal/domain/testreport/testreport_test.go`, `harness/internal/app/check/summary_test.go`, `harness/internal/adapters/fsys/files_test.go`
 
-**RES-030 La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne**
-- Given le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
+**RES-030 La commande du harnais est `CHECK_HARNESS`, et son échec fait échouer la passe**
+- Given le dépôt de RES-001, un `harness` sur le PATH qui échoue, et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
 - When on lance `mise run check full`, une suite en échec puis aucune
-- Then sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
+- Then sans `CHECK_HARNESS`, le `harness` du PATH qui échoue fait échouer la passe, même quand les suites passent ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable fait échouer la passe, et la sortie le nomme ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-031 Le tableau Markdown compte les tests de chaque suite**
@@ -404,6 +404,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `harness criteria --repo .`
 - Then 1 et l'ID nommé si un ID est défini deux fois, s'il est à la fois entrée et remplacé, ou si `Implemented by:` nomme un dossier
 - Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-008 `check` joue le contrôle à `normal` et à `full`, pas à `lite`**
+- Given un dépôt jetable outillé avec le gabarit `mise-tasks/check`, des suites qui passent, et une citation orpheline commise
+- When on lance `mise run check normal`, `mise run check full` et `mise run check lite`
+- Then `normal` et `full` échouent et la sortie nomme l'ID orphelin ; `lite` ne joue pas le contrôle
+- Implemented by: `harness/acceptance/criteria_check_test.go`
 
 ## `claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md`
 
@@ -1471,7 +1477,45 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then il échoue et nomme ce fichier ; avec la ligne, il ne dit rien de ce fichier
 - Implemented by: `claude/hooks/tests/hook-env.bats`
 
+## `docs/superpowers/specs/2026-12-14-rtk-sans-proxy-design.md`
+
+**RCT-001 Le poste ne redirige pas l'API de Claude**
+- Given un `HOME` jetable
+- When la configuration du poste est posée (`mise dot apply`)
+- Then `~/.claude/settings.json` n'a pas de `env.ANTHROPIC_BASE_URL` ; `~/.claude/settings.json` lance `rtk hook claude` avant les appels `Bash` et `Read` ; `~/.claude/settings.json` lance `rtk hook claude` après les appels `Bash`, `Grep` et `WebFetch`
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**RCT-002 Le bootstrap migre la clé de délégation sans question**
+- Given un fnox global qui a `ANTHROPIC_API_KEY=<v>` et pas `RTK_ANTHROPIC_API_KEY`, sans terminal
+- When la tâche `bootstrap` tourne
+- Then fnox a `RTK_ANTHROPIC_API_KEY=<v>` ; fnox n'a plus `ANTHROPIC_API_KEY`
+- Implemented by: `.config/tests/rtk-bootstrap.bats`
+
+**RCT-003 La délégation lit la clé que le bootstrap range**
+- Given le nom de secret que la tâche `bootstrap` range pour rtk
+- When on lit chaque fichier de pipeline rtk du dépôt
+- Then chaque `upstream` Anthropic lit la clé dans une variable de ce nom ; ce nom n'est pas `ANTHROPIC_API_KEY`
+- Implemented by: `.config/tests/rtk-bootstrap.bats`
+
+**RCT-004 Une lecture entière d'image ou de PDF n'est pas renvoyée vers bulk-read**
+- Given la configuration rtk du poste posée dans un `HOME` jetable, un fichier `.png` et un fichier `.go` de plus de 350 lignes
+- When `rtk hook claude` reçoit un `PreToolUse` `Read` sans `offset` ni `limit` sur chacun
+- Then la lecture du `.png` n'est pas refusée ; la lecture du `.go` est refusée
+- Implemented by: `.config/tests/rtk-hooks.bats`
+
+**RCT-005 Une longue sortie de commande arrive condensée, et reste récupérable**
+- Given la configuration rtk du poste posée dans un `HOME` jetable, et une commande Bash non réécrite par rtk dont la sortie fait 1 000 lignes
+- When `rtk hook claude` reçoit le `PostToolUse` `Bash` de cette sortie
+- Then la sortie renvoyée à Claude est plus courte que l'originale ; elle garde la première et la dernière ligne de l'originale ; `rtk recall` sur la référence qu'elle indique rend la sortie complète
+- Implemented by: `.config/tests/rtk-hooks.bats`
+
 ## `docs/superpowers/specs/2026-12-14-preuve-jugee-en-ci-design.md`
+
+**PRF-001 Une suite de tests qui ne joue aucun test fait échouer `check full`**
+- Given un dépôt jetable construit depuis les gabarits, avec une suite `test:a` dans `CHECK_TASKS`
+- When on lance `mise run check full`
+- Then quand `test:a` réussit et écrit un JUnit d'au moins un test réussi, la passe réussit ; quand `test:a` réussit et écrit un JUnit sans aucun test, la passe échoue et la sortie contient `NO TESTS test:a` ; quand `test:a` réussit sans écrire de JUnit, la passe échoue et la sortie contient `NO REPORT test:a`
+- Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
 **PRF-002 Un test sauté fait échouer `check full`, sauf exception motivée**
 - Given le même dépôt, dont `test:a` écrit un JUnit avec un test réussi et un test sauté `T2`
@@ -1496,6 +1540,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then la sortie contient une ligne `RULE CHANGED` qui nomme `CHECK_TASKS` ; la sortie contient une ligne `RULE CHANGED` qui nomme `stack.toml` ; ces lignes seules ne font pas échouer la passe ; avec `GITHUB_STEP_SUMMARY` défini, le fichier porte une section « La règle a changé » avec ces deux lignes
 - Implemented by: `harness/acceptance/gate_tests_rule_test.go`
+
+**PRF-006 La porte ne rend jamais verte une passe rouge**
+- Given le même dépôt, dont `test:a` échoue
+- When on lance `mise run check full`
+- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` et `check normal` échouent (à l'étape `harness criteria`, RES-030) ; quand `CHECK_HARNESS` nomme une commande qui passe `criteria` et sort en code 1 à tout autre appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
+- Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
 **PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
 - Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
