@@ -48,11 +48,12 @@ Cas réel : mise#211 (2026-12-14), cinq checks verts. Aucun fichier Go n'y chang
 - Les tests portent l'identifiant de leur critère dans leur nom : `TestSEP004_…` en Go (`harness/acceptance/lint_claude_test.go`), `SEP-001 …` et `[WTL-005] …` en bats (`.config/tests/dotfiles.bats`).
 - Ce dépôt a un test sauté selon l'environnement : `t.Skip("mise is not on PATH")` (`harness/internal/adapters/mise/config_test.go:191`).
 
-Non vérifié :
-- combien de tests sont sautés en CI aujourd'hui, ici et dans les dépôts outillés ;
-- la forme des noms de tests dans les JUnit de pytest, helm-unittest, Bruno et Playwright, donc si l'identifiant de critère s'y retrouve tel quel.
+Relevés du 2026-12-14 (tâche 0 du plan) :
 
-Le premier lot du plan commence par ces deux relevés.
+- **Tests sautés en CI : aucun.** Passe `tooling` verte sur `main` (`2a4f9bd`, run 49258071896), tableau du résumé dans le journal du job : `test:go` 2510 tests, `test:dotfiles` 15 tests, `test:hooks` 218 tests, aucun « skipped », aucune ligne `# skip` de bats. Le test sauté sans `mise` sur le `PATH` (`config_test.go:191`) ne l'est donc pas en CI. Ce dépôt ne demande aucune exception. L'artefact `check-report` lui-même n'a pas pu être lu depuis la session (hôte de stockage refusé par le réseau de la session) ; le journal du job porte les mêmes nombres.
+- **Noms de tests par outil** (`claude/agents/acceptance-writer.md:79-86`, `:52`, `:62`) : l'identifiant vient en premier dans le nom du test, pour chaque outil du catalogue. Go `TestCALC003_…` ; pytest `test_CALC003_…` ou `test_CALC_003_…` ; helm-unittest `it: "[CALC-003] …"` ; Bruno `test("[<ID>] …")`, dont le JUnit reprend le titre (prouvé le 12/11, Bruno CLI 4.3.0) ; bats `SEP-001 …` ou `[WTL-005] …` ; un outil dont le rapport nomme autre chose passe par un test pytest `test_<ID>_…` qui l'enveloppe. La comparaison « lettres et chiffres seuls, sans la casse » retrouve l'identifiant dans toutes ces formes.
+
+Non relevé : les noms que Playwright écrit dans son JUnit (`pytest-playwright` passe par pytest, donc par la forme pytest ; aucun exemple de rapport dans le dépôt), et le nombre de tests sautés dans les autres dépôts outillés, à lire au moment de leur migration.
 
 ## Approches
 
