@@ -163,7 +163,9 @@ binaire et le lancent sur des dépôts git jetables).
 `mise run check normal|full` appelle aussi `harness gate tests` après les suites :
 la passe échoue quand une suite de `CHECK_TASKS` nommée `test:*` n'a pas tourné
 (`NOT RUN`, en `full`), n'a écrit aucun JUnit (`NO REPORT`) ou n'y a joué aucun
-test (`NO TESTS`). Sans `harness` (ou avec un `harness` qui ne connaît pas la
+test (`NO TESTS`), et, en `full`, quand un test est sauté (`SKIPPED`) ; la table
+`[exceptions.tests]` de `stack.toml` excuse une suite ou un test sauté (`STALE
+EXCEPTION` en `full` pour une exception devenue inutile). Sans `harness` (ou avec un `harness` qui ne connaît pas la
 porte), `check full` échoue avec `check: no gate on the tests`, `check normal`
 avertit seulement.
 
