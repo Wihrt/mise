@@ -83,7 +83,9 @@ Dernière ligne `PASS` ou `FAIL`, codes 0, 1, et 2 pour une erreur d'usage, comm
 
 `STALE EXCEPTION` n'est jugée qu'en `full` : en `normal`, une suite que le diff ne touche pas ne tourne pas, et son exception paraîtrait inutile.
 
-Quand la commande ne peut pas tourner (pas de `harness`, ou un `harness` qui ne connaît pas `gate tests`), `check full` échoue avec une ligne qui le dit ; `check normal` continue avec un avertissement sur stderr, comme pour le résumé (choix de Claude). Une preuve absente ne doit pas passer pour une preuve en CI ; en local, un `harness` en retard ne bloque pas le travail.
+Un code de sortie 1 ne suffit pas à dire que la porte a refusé : un `harness` cassé sort aussi en 1. Cas réel : en CI, la mutation rejoue les tests d'acceptation avec, sur le `PATH`, un shim mise de `harness` sans version, qui sort en 1 à tout appel (`No version is set for shim: harness`, run 49269776986 du 2026-12-14) ; la première version de la porte lisait ce 1 comme un refus et faisait échouer `check normal`. `check` demande donc d'abord à la commande si elle connaît la porte (`gate tests --help`, code 0), et ne lit son verdict qu'ensuite.
+
+Quand la commande ne peut pas tourner (pas de `harness`, un `harness` qui ne connaît pas `gate tests`, ou un `harness` qui échoue à tout appel), `check full` échoue avec une ligne qui le dit ; `check normal` continue avec un avertissement sur stderr, comme pour le résumé (choix de Claude). Une preuve absente ne doit pas passer pour une preuve en CI ; en local, un `harness` en retard ne bloque pas le travail.
 
 La plage lue est celle des commits atteignables depuis `HEAD` et pas depuis `CHECK_BASE`, sans les commits de fusion : en CI GitHub, `HEAD` est le commit de fusion de la merge request (`.github/workflows/ci.yml`), qui n'est pas jugé. Dans une pile, chaque merge request ne prouve que ses propres commits.
 
@@ -276,7 +278,10 @@ flowchart LR
   - le résumé de la passe nomme `test:a` en échec
   - quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` échoue et stderr contient `no gate on the tests`
   - dans ce même cas, `check normal` réussit et stderr contient `no gate on the tests`
+  - quand `CHECK_HARNESS` nomme une commande qui sort en code 1 à tout appel, `check normal` réussit et stderr contient `no gate on the tests`
+  - dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
 - **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
+- **Cas réel** : shim mise de `harness` sans version en CI (run 49269776986, check `tooling` de Wihrt/mise#212)
 - **Remplace** : la clause « `CHECK_HARNESS` absent, `full` sort 0 » de RES-007 et de RES-030
 
 ### PRF-007 — Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`
