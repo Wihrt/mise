@@ -17,6 +17,7 @@ config_roots = ["<service>"]
 
 [tools]
 jq = "1.8.2"
+"conda:git" = "2.56.1"  # prek 0.6 needs git >= 2.54 for worktree-scoped hooks; the system git is older
 prek = "0.6.1"
 
 [env]
