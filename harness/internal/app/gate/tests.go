@@ -72,7 +72,11 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	findings := evidence.Suites(report, tests, suites, full)
 	if full {
 		findings = append(findings, evidence.Skips(tests, suites)...)
-		findings = append(findings, r.criteria(o, tests)...)
+	}
+	commits := r.history(o)
+	findings = append(findings, evidence.Acceptance(commits)...)
+	if full {
+		findings = append(findings, r.criteria(o, commits, tests)...)
 	}
 	return evidence.Excuse(findings, exceptions, full), nil
 }
@@ -99,23 +103,33 @@ func (r *run) testExceptions(repo string) (evidence.Exceptions, error) {
 	return stack.Exceptions.Tests, nil
 }
 
-// criteria judges the criteria the commits of Base..HEAD declare against the specs the repository tracks. No base, or
-// one git does not know: no line.
-func (r *run) criteria(o TestsOptions, tests testreport.Set) []evidence.Finding {
+// history reads the commits of Base..HEAD, oldest first, with the files each touches. No base, or one git does not
+// know: none.
+func (r *run) history(o TestsOptions) []evidence.Commit {
 	if o.Base == "" {
 		return nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--format=%x1e%H%x1f%B", o.Base+"..HEAD")
+	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%B%x1f", o.Base+"..HEAD")
 	if code != 0 {
 		return nil
 	}
 	var commits []evidence.Commit
 	for _, rec := range strings.Split(log, "\x1e")[1:] {
-		sha, msg, _ := strings.Cut(rec, "\x1f")
+		sha, rest, _ := strings.Cut(rec, "\x1f")
+		msg, files, _ := strings.Cut(rest, "\x1f")
 		subject, _, _ := strings.Cut(msg, "\n")
-		commits = append(commits, evidence.Commit{SHA: sha, Subject: subject, Criteria: evidence.ParseCriteria(msg)})
+		commits = append(commits, evidence.Commit{SHA: sha, Subject: subject, Criteria: evidence.ParseCriteria(msg), Files: strings.Split(strings.TrimSpace(files), "\n")})
 	}
+	return commits
+}
+
+// criteria judges the criteria the commits declare against the specs the repository tracks.
+func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testreport.Set) []evidence.Finding {
+	if o.Base == "" {
+		return nil
+	}
+	dir := r.g.files.Resolve(o.Repo)
 	var known []string
 	_, listed := r.g.git.Run(dir, "ls-files", "*.md")
 	for _, f := range strings.Fields(listed) {

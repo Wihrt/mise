@@ -19,6 +19,7 @@ const (
 type Commit struct {
 	SHA, Subject string
 	Criteria     []string
+	Files        []string // the files the commit touches
 }
 
 // ParseCriteria returns the identifiers of the `Criteres:` lines of a commit message, separated by spaces or commas.
