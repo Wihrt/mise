@@ -3,7 +3,7 @@
 set -euo pipefail
 # Only the root of the git repository installs the hooks: the services of a monorepo are set up concurrently and prek refuses concurrent installs.
 if [ "$PWD" = "$(git rev-parse --show-toplevel)" ]; then
-  prek install "$@"
+  prek install --scope repo "$@" # one set of shims in the common .git/hooks, shared by every worktree
 fi
 # One idempotent line per dependency outside mise (see the skill of the tool), e.g.:
 #   helm plugin list | grep -q unittest || helm plugin install <url> --version <v>
