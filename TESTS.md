@@ -1477,7 +1477,45 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then il échoue et nomme ce fichier ; avec la ligne, il ne dit rien de ce fichier
 - Implemented by: `claude/hooks/tests/hook-env.bats`
 
+## `docs/superpowers/specs/2026-12-14-rtk-sans-proxy-design.md`
+
+**RCT-001 Le poste ne redirige pas l'API de Claude**
+- Given un `HOME` jetable
+- When la configuration du poste est posée (`mise dot apply`)
+- Then `~/.claude/settings.json` n'a pas de `env.ANTHROPIC_BASE_URL` ; `~/.claude/settings.json` lance `rtk hook claude` avant les appels `Bash` et `Read` ; `~/.claude/settings.json` lance `rtk hook claude` après les appels `Bash`, `Grep` et `WebFetch`
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**RCT-002 Le bootstrap migre la clé de délégation sans question**
+- Given un fnox global qui a `ANTHROPIC_API_KEY=<v>` et pas `RTK_ANTHROPIC_API_KEY`, sans terminal
+- When la tâche `bootstrap` tourne
+- Then fnox a `RTK_ANTHROPIC_API_KEY=<v>` ; fnox n'a plus `ANTHROPIC_API_KEY`
+- Implemented by: `.config/tests/rtk-bootstrap.bats`
+
+**RCT-003 La délégation lit la clé que le bootstrap range**
+- Given le nom de secret que la tâche `bootstrap` range pour rtk
+- When on lit chaque fichier de pipeline rtk du dépôt
+- Then chaque `upstream` Anthropic lit la clé dans une variable de ce nom ; ce nom n'est pas `ANTHROPIC_API_KEY`
+- Implemented by: `.config/tests/rtk-bootstrap.bats`
+
+**RCT-004 Une lecture entière d'image ou de PDF n'est pas renvoyée vers bulk-read**
+- Given la configuration rtk du poste posée dans un `HOME` jetable, un fichier `.png` et un fichier `.go` de plus de 350 lignes
+- When `rtk hook claude` reçoit un `PreToolUse` `Read` sans `offset` ni `limit` sur chacun
+- Then la lecture du `.png` n'est pas refusée ; la lecture du `.go` est refusée
+- Implemented by: `.config/tests/rtk-hooks.bats`
+
+**RCT-005 Une longue sortie de commande arrive condensée, et reste récupérable**
+- Given la configuration rtk du poste posée dans un `HOME` jetable, et une commande Bash non réécrite par rtk dont la sortie fait 1 000 lignes
+- When `rtk hook claude` reçoit le `PostToolUse` `Bash` de cette sortie
+- Then la sortie renvoyée à Claude est plus courte que l'originale ; elle garde la première et la dernière ligne de l'originale ; `rtk recall` sur la référence qu'elle indique rend la sortie complète
+- Implemented by: `.config/tests/rtk-hooks.bats`
+
 ## `docs/superpowers/specs/2026-12-14-preuve-jugee-en-ci-design.md`
+
+**PRF-001 Une suite de tests qui ne joue aucun test fait échouer `check full`**
+- Given un dépôt jetable construit depuis les gabarits, avec une suite `test:a` dans `CHECK_TASKS`
+- When on lance `mise run check full`
+- Then quand `test:a` réussit et écrit un JUnit d'au moins un test réussi, la passe réussit ; quand `test:a` réussit et écrit un JUnit sans aucun test, la passe échoue et la sortie contient `NO TESTS test:a` ; quand `test:a` réussit sans écrire de JUnit, la passe échoue et la sortie contient `NO REPORT test:a`
+- Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
 **PRF-002 Un test sauté fait échouer `check full`, sauf exception motivée**
 - Given le même dépôt, dont `test:a` écrit un JUnit avec un test réussi et un test sauté `T2`
@@ -1503,6 +1541,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then la sortie contient une ligne `RULE CHANGED` qui nomme `CHECK_TASKS` ; la sortie contient une ligne `RULE CHANGED` qui nomme `stack.toml` ; ces lignes seules ne font pas échouer la passe ; avec `GITHUB_STEP_SUMMARY` défini, le fichier porte une section « La règle a changé » avec ces deux lignes
 - Implemented by: `harness/acceptance/gate_tests_rule_test.go`
 
+**PRF-006 La porte ne rend jamais verte une passe rouge**
+- Given le même dépôt, dont `test:a` échoue
+- When on lance `mise run check full`
+- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` échoue et stderr contient `no gate on the tests` ; dans ce même cas, `check normal` réussit et stderr contient `no gate on the tests` ; quand `CHECK_HARNESS` nomme une commande qui sort en code 1 à tout appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
+- Implemented by: `harness/acceptance/gate_tests_suites_test.go`
+
 **PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
 - Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
 - When on lance `mise run check full`
@@ -1514,3 +1558,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then la passe échoue ; le fichier du résumé contient une section `## La porte des tests` ; cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
 - Implemented by: `harness/acceptance/gate_tests_summary_test.go`
+

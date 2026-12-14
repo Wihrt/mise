@@ -37,6 +37,7 @@ func gatePass(l *levels, level, junit string, extra ...string) (code int, out, e
 	return l.split(l.base, env, level)
 }
 
+// [PRF-001]
 func TestPRF001_ASuiteThatPlaysNoTestFailsCheckFull(t *testing.T) {
 	l := gateRepo(t)
 
@@ -56,6 +57,7 @@ func TestPRF001_ASuiteThatPlaysNoTestFailsCheckFull(t *testing.T) {
 	}
 }
 
+// [PRF-006]
 func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 	l := gateRepo(t)
 

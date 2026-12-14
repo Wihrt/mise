@@ -28,6 +28,7 @@ read_hook() {
   jq -nc --arg f "$1" '{hook_event_name:"PreToolUse", tool_name:"Read", tool_input:{file_path:$f}}' | "$RTK" hook claude
 }
 
+# [RCT-004]
 @test "RCT-004 a whole-file read of an image is not refused, one of a long source file is" {
   # PNG signature then 400 newline-bearing lines: over 350 lines, so only its extension can spare it.
   { printf '\x89PNG\r\n\x1a\n'; for i in $(seq 1 400); do printf '\x00\x01\x02\n'; done; } >"$BATS_TEST_TMPDIR/pic.png"
@@ -42,6 +43,7 @@ read_hook() {
   [ "$(jq -r '.hookSpecificOutput.permissionDecision // "none"' <<<"$output")" != deny ]
 }
 
+# [RCT-005]
 @test "RCT-005 a long command output comes back condensed and recoverable with rtk recall" {
   original=$(seq 1 1000)
   out=$(jq -nc --arg o "$original" '{hook_event_name:"PostToolUse", tool_name:"Bash", tool_input:{command:"seq 1 1000"},

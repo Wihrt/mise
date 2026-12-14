@@ -11,6 +11,7 @@ setup_file() {
   export FNOX_DIR AGE_DIR
 }
 
+# [RCT-002]
 @test "RCT-002 the bootstrap moves the delegation key to its rtk name without a prompt" {
   export HOME=$BATS_TEST_TMPDIR/home
   unset XDG_CONFIG_HOME XDG_DATA_HOME
@@ -47,6 +48,7 @@ TOML
   [ -z "$(fnox get ANTHROPIC_API_KEY 2>/dev/null)" ]
 }
 
+# [RCT-003]
 @test "RCT-003 every Anthropic upstream of the rtk pipelines reads the key the bootstrap stores for rtk" {
   # The bootstrap's rtk-delegation secret: the ensure_secret call whose description names rtk.
   name=$(sed -nE 's/^ensure_secret ([A-Z0-9_]+) ".*rtk.*"$/\1/p' "$REPO/tasks/bootstrap")
