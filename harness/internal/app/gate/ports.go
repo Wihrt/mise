@@ -17,6 +17,10 @@ type Files interface {
 	Remove(path string)
 	// Resolve makes a path absolute, symbolic links followed.
 	Resolve(path string) string
+	// List names the .xml files of a folder, sorted; a folder that does not exist has none.
+	List(dir string) ([]string, error)
+	// ReadLimited returns a file of at most max bytes, and an error for a larger one.
+	ReadLimited(path string, max int64) (string, error)
 }
 
 // TaskResult is the outcome of one `mise run`.

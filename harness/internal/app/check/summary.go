@@ -156,34 +156,13 @@ func (s *Summarizer) withTails(report checkreport.Report, o SummaryOptions) chec
 	return report.WithTails(log, cmp.Or(o.Tail, DefaultTail))
 }
 
-// tests reads the JUnit files the suites wrote and attributes them to the tasks of the report. A folder that cannot
-// be listed or a file that cannot be read is a warning, never a failure of the summary.
+// tests reads the JUnit files the suites wrote and attributes them to the tasks of the report.
 func (s *Summarizer) tests(dir string, report checkreport.Report) testreport.Set {
-	if dir == "" {
-		return testreport.Set{}
-	}
-	names, err := s.files.List(dir)
-	var files []testreport.File
-	var warnings []string
-	if err != nil {
-		warnings = append(warnings, fmt.Sprintf("%s: %v", dir, err))
-	}
-	for _, name := range names {
-		data, err := s.files.ReadLimited(name, maxReportBytes)
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("%s: %v", path.Base(name), err))
-			continue
-		}
-		files = append(files, testreport.File{Name: name, Data: data})
-	}
 	tasks := make([]string, 0, len(report.Tasks))
 	for _, t := range report.Tasks {
 		tasks = append(tasks, t.Name)
 	}
-	set := testreport.Build(files, tasks)
-	set.Enabled = set.Enabled || len(warnings) > 0
-	set.Warnings = append(warnings, set.Warnings...)
-	return set
+	return testreport.Load(s.files, dir, tasks, maxReportBytes)
 }
 
 // renderers are the outputs this run asks for, the text table first.

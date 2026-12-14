@@ -2,6 +2,8 @@ package gate
 
 import (
 	"errors"
+	"sort"
+	"strings"
 )
 
 // The fakes below stand for git, the file system and mise: the use cases run
@@ -22,3 +24,14 @@ func (f fakeFiles) Write(path, content string) error {
 func (f fakeFiles) IsFile(path string) bool    { _, ok := f[path]; return ok }
 func (f fakeFiles) Remove(path string)         { delete(f, path) }
 func (f fakeFiles) Resolve(path string) string { return path }
+func (f fakeFiles) List(dir string) ([]string, error) {
+	var names []string
+	for name := range f {
+		if strings.HasPrefix(name, dir+"/") && strings.HasSuffix(name, ".xml") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+func (f fakeFiles) ReadLimited(path string, _ int64) (string, error) { return f.Read(path) }

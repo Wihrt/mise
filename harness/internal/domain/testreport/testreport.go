@@ -205,3 +205,37 @@ func Build(files []File, tasks []string) Set {
 
 // empty is a set with no case.
 func empty(enabled bool) Set { return Set{Enabled: enabled, ByTask: map[string][]Case{}} }
+
+// Source is the folder the JUnit files are read from.
+type Source interface {
+	// List names the .xml files of a folder, sorted; a folder that does not exist has none.
+	List(dir string) ([]string, error)
+	// ReadLimited returns a file of at most max bytes, and an error for a larger one.
+	ReadLimited(path string, max int64) (string, error)
+}
+
+// Load reads the JUnit files of a folder and attributes them to the tasks. A folder that cannot be listed or a file
+// that cannot be read is a warning, never a failure; an empty dir means no folder, a file over maxReportBytes is a warning.
+func Load(src Source, dir string, tasks []string, maxReportBytes int64) Set {
+	if dir == "" {
+		return Set{}
+	}
+	names, err := src.List(dir)
+	var files []File
+	var warnings []string
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("%s: %v", dir, err))
+	}
+	for _, name := range names {
+		data, err := src.ReadLimited(name, maxReportBytes)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: %v", path.Base(name), err))
+			continue
+		}
+		files = append(files, File{Name: name, Data: data})
+	}
+	set := Build(files, tasks)
+	set.Enabled = set.Enabled || len(warnings) > 0
+	set.Warnings = append(warnings, set.Warnings...)
+	return set
+}

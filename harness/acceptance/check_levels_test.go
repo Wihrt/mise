@@ -179,12 +179,14 @@ func TestNIV002_ADeletionAloneSelectsTheSuite(t *testing.T) {
 func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
+	// The gate of the tests needs a working harness: the built binary.
+	working := []string{"CHECK_HARNESS=" + harness}
 
-	code, out := l.check("HEAD", nil, "full")
+	code, out := l.check("HEAD", working, "full")
 	if code != 0 {
 		t.Fatalf("first check full exit %d:\n%s", code, out)
 	}
-	code, out = l.check("HEAD", nil, "full")
+	code, out = l.check("HEAD", working, "full")
 	if code != 0 {
 		t.Fatalf("second check full exit %d:\n%s", code, out)
 	}
@@ -196,7 +198,7 @@ func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 		t.Errorf("the second suite did not run again: journal %q\n%s", got, out)
 	}
 
-	code, out = l.check("HEAD", []string{"FAIL=suite-a"}, "full")
+	code, out = l.check("HEAD", append([]string{"FAIL=suite-a"}, working...), "full")
 	if got := l.ran(); count(got, "suite-b") != 1 {
 		t.Errorf("a failed first suite stopped the second: journal %q\n%s", got, out)
 	}

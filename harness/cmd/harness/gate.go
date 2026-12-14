@@ -18,6 +18,7 @@ import (
 var gateUsage = strings.Join([]string{
 	"usage:",
 	"  harness gate mutation --report REPORT [--base REV] [--repo DIR]",
+	"  harness gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
 	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
@@ -35,7 +36,7 @@ func (l list) Set(v string) error {
 // parseGate reads the command line of `harness gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
-		return gate.Options{}, errors.New("a mode is required: coverage or mutation")
+		return gate.Options{}, errors.New("a mode is required: coverage, mutation or tests")
 	}
 	var o gate.Options
 	if args[0] != "coverage" {
@@ -65,6 +66,31 @@ func parseGate(args []string) (gate.Options, error) {
 	return o, nil
 }
 
+// parseTests reads the command line of `harness gate tests`.
+func parseTests(args []string) (gate.TestsOptions, error) {
+	var o gate.TestsOptions
+	fs := flag.NewFlagSet("harness gate tests", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.Report, "report", "", "mise report file of the pass")
+	fs.StringVar(&o.Level, "level", "", "level of the pass: normal or full")
+	fs.StringVar(&o.Reports, "reports", "", "folder of the JUnit files of the pass")
+	fs.StringVar(&o.Base, "base", "", "git revision the merge request starts from")
+	fs.StringVar(&o.Repo, "repo", ".", "repository")
+	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if o.Report == "" {
+		return o, errors.New("--report is required")
+	}
+	if o.Level != "normal" && o.Level != "full" {
+		return o, errors.New("--level is required: normal or full")
+	}
+	return o, nil
+}
+
 // parseMutation reads the command line of `harness gate mutation`.
 func parseMutation(args []string) (gate.MutationOptions, error) {
 	var o gate.MutationOptions
@@ -85,14 +111,21 @@ func parseMutation(args []string) (gate.MutationOptions, error) {
 	return o, nil
 }
 
-func runGate(args []string, stdout, stderr io.Writer) int {
+func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	var run func() int
 	var err error
-	if len(args) > 0 && args[0] == "mutation" {
+	switch {
+	case len(args) > 0 && args[0] == "tests":
+		var o gate.TestsOptions
+		o, err = parseTests(args[1:])
+		o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
+		o.Summary = getenv("GITHUB_STEP_SUMMARY")
+		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o) }
+	case len(args) > 0 && args[0] == "mutation":
 		var o gate.MutationOptions
 		o, err = parseMutation(args[1:])
 		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o) }
-	} else {
+	default:
 		var o gate.Options
 		o, err = parseGate(args)
 		run = func() int {

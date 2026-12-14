@@ -1,0 +1,92 @@
+package acceptance
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Slug preuve: PRF-001, PRF-006. A throwaway repository is built from the templates (levelRepo) with CHECK_TASKS
+// reduced to one test suite, test:a, a task file that can fail (FAIL=test:a) and writes the JUnit of JUNIT_A to
+// $CHECK_REPORT_DIR/test-a.xml. `mise run check` runs with the built harness given through CHECK_HARNESS.
+
+const (
+	suiteTestA = "#!/usr/bin/env bash\n#MISE description=\"Fake test suite\"\n#MISE sources=[\"a/**\"]\n" +
+		"JUNIT_NAME_A=test-a\n" + "[ -z \"${JUNIT_A:-}\" ] || printf '%s' \"$JUNIT_A\" > \"$CHECK_REPORT_DIR/test-a.xml\"\n" +
+		"[ \"${FAIL:-}\" != test:a ]\n"
+	junitOnePassed = `<testsuites><testsuite name="s" tests="1" failures="0" skipped="0"><testcase classname="c" name="T1"/></testsuite></testsuites>` //nolint:gosec // G101: a JUnit fixture, not a credential
+	junitNoTest    = `<testsuites><testsuite name="s" tests="0" failures="0" skipped="0"></testsuite></testsuites>`
+)
+
+// gateRepo is a levelRepo whose only suite is test:a, with a change under a/ so that `normal` selects it.
+func gateRepo(t *testing.T) *levels {
+	t.Helper()
+	l := levelRepo(t, "")
+	mergeMise(t, l.dir, "[env]\nCHECK_TASKS = \"test:a\"\n")
+	l.change(files{"mise-tasks/test/a": suiteTestA, "mise.toml": read(t, filepath.Join(l.dir, "mise.toml"))})
+	l.change(files{"a/x.txt": "a2\n"})
+	return l
+}
+
+// gatePass runs `mise run check <level>` with the harness under test as CHECK_HARNESS, JUNIT_A as the report of test:a.
+func gatePass(l *levels, level, junit string, extra ...string) (code int, out, errOut string) {
+	l.t.Helper()
+	env := summaryEnv(append([]string{"CHECK_HARNESS=" + harness, "JUNIT_A=" + junit}, extra...)...)
+	return l.split(l.base, env, level)
+}
+
+func TestPRF001_ASuiteThatPlaysNoTestFailsCheckFull(t *testing.T) {
+	l := gateRepo(t)
+
+	code, out, errOut := gatePass(l, "full", junitOnePassed)
+	if code != 0 {
+		t.Errorf("test:a wrote one passed test: exit %d\n%s%s", code, out, errOut)
+	}
+
+	code, out, errOut = gatePass(l, "full", junitNoTest)
+	if code == 0 || !strings.Contains(out+errOut, "NO TESTS test:a") {
+		t.Errorf("test:a wrote a JUnit without test: exit %d\n%s%s", code, out, errOut)
+	}
+
+	code, out, errOut = gatePass(l, "full", "")
+	if code == 0 || !strings.Contains(out+errOut, "NO REPORT test:a") {
+		t.Errorf("test:a wrote no JUnit: exit %d\n%s%s", code, out, errOut)
+	}
+}
+
+func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
+	l := gateRepo(t)
+
+	code, out, errOut := gatePass(l, "full", junitOnePassed, "FAIL=test:a")
+	if code == 0 {
+		t.Errorf("check full succeeded although test:a failed:\n%s%s", out, errOut)
+	}
+	if got := line(out, "test:a"); !regexp.MustCompile(`^test:a\s+failed\b`).MatchString(got) {
+		t.Errorf("the summary does not name test:a as failed, line %q in:\n%s", got, out)
+	}
+
+	failing := filepath.Join(t.TempDir(), "failing-harness")
+	if err := os.WriteFile(failing, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { //nolint:gosec // G306: an executable fixture script
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, harness string }{
+		{"an absent", filepath.Join(l.parent, "absent")},
+		{"a failing", failing},
+	} {
+		run := func(level string) (int, string) {
+			env := summaryEnv("JUNIT_A="+junitOnePassed, "CHECK_HARNESS="+c.harness)
+			code, _, e := l.split(l.base, env, level)
+			return code, e
+		}
+		code, errOut := run("full")
+		if code == 0 || !strings.Contains(errOut, "no gate on the tests") {
+			t.Errorf("full with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+		}
+		code, errOut = run("normal")
+		if code != 0 || !strings.Contains(errOut, "no gate on the tests") {
+			t.Errorf("normal with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+		}
+	}
+}
