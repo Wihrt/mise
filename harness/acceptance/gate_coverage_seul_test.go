@@ -12,6 +12,7 @@ func gateMode(t *testing.T, mode string) (int, string) {
 	return code, stderr
 }
 
+// [MUT-001]
 func TestMUT001_RemovedGateSubcommandsAreUnknown(t *testing.T) {
 	wantCode, wantErr := gateMode(t, "nosuchmode")
 	if wantCode == 0 || !strings.Contains(wantErr, "unknown mode") {
@@ -30,6 +31,7 @@ func TestMUT001_RemovedGateSubcommandsAreUnknown(t *testing.T) {
 	}
 }
 
+// [MUT-001]
 func TestMUT001_CoverageSubcommandRemains(t *testing.T) {
 	_, stderr := gateMode(t, "coverage")
 	if strings.Contains(stderr, "unknown mode") {
