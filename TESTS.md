@@ -1488,7 +1488,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **PRF-004 Un test d'acceptation retouché par un commit de code fait échouer la passe**
 - Given le même dépôt, un commit `test(x): acceptance` qui ajoute `a_test`, puis un commit `feat(x): y`
 - When on lance `mise run check`
-- Then quand le commit `feat` ne touche pas `a_test`, la passe réussit ; quand le commit `feat` modifie `a_test`, la passe échoue et la sortie contient `ACCEPTANCE TOUCHED a_test` ; quand c'est un second commit `test(x): acceptance` qui modifie `a_test`, la passe réussit
+- Then quand le commit `feat` ne touche pas `a_test`, la passe réussit ; quand le commit `feat` modifie `a_test`, la passe échoue et la sortie contient `ACCEPTANCE TOUCHED a_test` ; quand c'est un second commit `test(x): acceptance` qui modifie `a_test`, la passe réussit ; quand le commit d'acceptation modifie aussi `TESTS.md` et qu'un commit `docs(x): y` modifie ensuite `TESTS.md`, la passe réussit et la sortie ne contient pas `ACCEPTANCE TOUCHED TESTS.md`
 - Implemented by: `harness/acceptance/gate_tests_acceptance_test.go`
 
 **PRF-005 La passe montre ce que la merge request change à sa règle, sans refuser**
@@ -1502,3 +1502,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then quand la plage porte un commit `feat(x): y` et aucune ligne `Criteres:`, la passe échoue et la sortie contient `NO CRITERION` ; quand la plage porte ce commit `feat` et un commit `test(x): acceptance` qui déclare `Criteres: ABC-001`, avec un test réussi à cet identifiant, la passe réussit ; quand la plage ne porte qu'un commit `fix(x): y`, la passe réussit ; quand la plage ne porte qu'un commit `chore(tooling): y`, la passe réussit
 - Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
+
+**PRF-008 Les lignes bloquantes de la porte sont écrites dans le résumé du job**
+- Given le même dépôt, dont `test:a` écrit un JUnit d'un test sauté sans exception, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
+- When on lance `mise run check full`
+- Then la passe échoue ; le fichier du résumé contient une section `## La porte des tests` ; cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
+- Implemented by: `harness/acceptance/gate_tests_summary_test.go`
