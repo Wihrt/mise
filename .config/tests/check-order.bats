@@ -20,7 +20,9 @@ setup() {
   stub "$P/mise-tasks/setup" setup 0.1
   stub "$P/mise-tasks/lint/_default" lint 2
   stub "$P/mise-tasks/test/one" test:one 0.2
+  junit_stub "$P/mise-tasks/test/one" test:one
   stub "$P/mise-tasks/test/two" test:two 0.2
+  junit_stub "$P/mise-tasks/test/two" test:two
   stub "$P/mise-tasks/mutation/one" mutation:one 0.2
 }
 
@@ -30,8 +32,15 @@ stub() {
   chmod +x "$1"
 }
 
+# A suite named test:* of a full pass must leave a one-test JUnit file in the report folder.
+junit_stub() {
+  printf 'mkdir -p "$CHECK_REPORT_DIR"\nprintf %%s %s >"$CHECK_REPORT_DIR/%s.xml"\n' \
+    "'<testsuite tests=\"1\"><testcase name=\"t\" classname=\"c\"/></testsuite>'" "${2//:/-}" >>"$1"
+}
+
 @test "RNV-001 check full starts no test before lint is over, then runs the tests and the mutation" {
   cd "$P"
+  export CHECK_HARNESS="$HARNESS" # the gate of the tests needs a working harness
   run mise run check full
   [ "$status" -eq 0 ]
   lint_end=$(grep -n '^lint end$' "$LOG" | cut -d: -f1)

@@ -738,7 +738,14 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 			t.Errorf("%s (suite failing): exit %d, journal %q\n%s%s", name, code, l.ran(), out, errOut)
 		}
 		code, out, errOut = l.split("HEAD", summaryEnv(env...), "full")
-		if code != 0 || count(l.ran(), "suite-a") != 1 {
+		if name == "folder under a file" {
+			if code != 0 || count(l.ran(), "suite-a") != 1 {
+				t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
+			}
+			continue
+		}
+		// Without a mise report file the gate of the tests cannot run: in full the pass fails and says so.
+		if code == 0 || count(l.ran(), "suite-a") != 1 || !strings.Contains(errOut, "no gate on the tests") {
 			t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
 		}
 	}
@@ -761,8 +768,9 @@ func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *tes
 		!strings.Contains(errOut, "harness check summary failed (exit 1)") || !strings.Contains(errOut, "shim: no version is set") {
 		t.Errorf("failing harness, suite failing: exit %d\n%s", code, errOut)
 	}
+	// The gate fails with it (exit 1), so the pass fails too.
 	code, _, errOut = l.split("HEAD", []string{onPath}, "full")
-	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 {
+	if code == 0 || strings.Count(errOut, "check: no summary of the suites") != 1 {
 		t.Errorf("failing harness, suites passing: exit %d\n%s", code, errOut)
 	}
 
@@ -774,9 +782,10 @@ func TestRES030_TheSummaryCommandIsCHECK_HARNESSAndItsFailureCostsOneLine(t *tes
 		t.Errorf("CHECK_HARNESS: exit %d, args %q, err %v\n%s", code, got, err, errOut)
 	}
 
-	// A CHECK_HARNESS that does not exist is said once, and the pass keeps its status.
+	// A CHECK_HARNESS that does not exist is said once for the summary; the gate cannot run either, so the pass fails.
 	code, _, errOut = l.split("HEAD", []string{"CHECK_HARNESS=" + filepath.Join(l.parent, "absent")}, "full")
-	if code != 0 || strings.Count(errOut, "check: no summary of the suites") != 1 || !strings.Contains(errOut, "absent") {
+	if code == 0 || strings.Count(errOut, "check: no summary of the suites") != 1 || !strings.Contains(errOut, "absent") ||
+		!strings.Contains(errOut, "no gate on the tests") {
 		t.Errorf("absent CHECK_HARNESS: exit %d\n%s", code, errOut)
 	}
 }
