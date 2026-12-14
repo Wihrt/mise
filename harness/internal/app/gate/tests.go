@@ -176,7 +176,7 @@ func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
 // summarize appends the rule changes and the blocking lines to the job summary. No summary file, or nothing to say:
 // nothing.
 func (r *run) summarize(summary string, rules, blocking []evidence.Finding) {
-	if summary == "" || len(rules)+len(blocking) == 0 {
+	if summary == "" || (len(rules) == 0 && len(blocking) == 0) {
 		return
 	}
 	text, _ := r.g.files.Read(summary)
