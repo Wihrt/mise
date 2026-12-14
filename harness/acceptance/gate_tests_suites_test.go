@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -66,18 +67,26 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 		t.Errorf("the summary does not name test:a as failed, line %q in:\n%s", got, out)
 	}
 
-	absent := "CHECK_HARNESS=" + filepath.Join(l.parent, "absent")
-	run := func(level string) (int, string) {
-		env := summaryEnv("JUNIT_A="+junitOnePassed, absent)
-		c, _, e := l.split(l.base, env, level)
-		return c, e
+	failing := filepath.Join(t.TempDir(), "failing-harness")
+	if err := os.WriteFile(failing, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { //nolint:gosec // G306: an executable fixture script
+		t.Fatal(err)
 	}
-	code, errOut = run("full")
-	if code == 0 || !strings.Contains(errOut, "no gate on the tests") {
-		t.Errorf("full with an absent CHECK_HARNESS: exit %d\n%s", code, errOut)
-	}
-	code, errOut = run("normal")
-	if code != 0 || !strings.Contains(errOut, "no gate on the tests") {
-		t.Errorf("normal with an absent CHECK_HARNESS: exit %d\n%s", code, errOut)
+	for _, c := range []struct{ name, harness string }{
+		{"an absent", filepath.Join(l.parent, "absent")},
+		{"a failing", failing},
+	} {
+		run := func(level string) (int, string) {
+			env := summaryEnv("JUNIT_A="+junitOnePassed, "CHECK_HARNESS="+c.harness)
+			code, _, e := l.split(l.base, env, level)
+			return code, e
+		}
+		code, errOut := run("full")
+		if code == 0 || !strings.Contains(errOut, "no gate on the tests") {
+			t.Errorf("full with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+		}
+		code, errOut = run("normal")
+		if code != 0 || !strings.Contains(errOut, "no gate on the tests") {
+			t.Errorf("normal with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+		}
 	}
 }
