@@ -40,12 +40,16 @@ func (g *Gate) Tests(o TestsOptions) int {
 	for _, f := range rules {
 		r.out(f.Line())
 	}
-	r.summarize(o.Summary, rules)
 	pass := true
+	var blocking []evidence.Finding
 	for _, f := range findings {
 		r.out(f.Line())
-		pass = pass && !f.Blocking()
+		if f.Blocking() {
+			pass = false
+			blocking = append(blocking, f)
+		}
 	}
+	r.summarize(o.Summary, rules, blocking)
 	if pass {
 		r.out("PASS")
 		return 0
@@ -169,15 +173,24 @@ func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
 	return evidence.RuleChanges(changes)
 }
 
-// summarize appends the rule changes to the job summary. No summary file, or no change: nothing.
-func (r *run) summarize(summary string, rules []evidence.Finding) {
-	if summary == "" || len(rules) == 0 {
+// summarize appends the rule changes and the blocking lines to the job summary. No summary file, or nothing to say:
+// nothing.
+func (r *run) summarize(summary string, rules, blocking []evidence.Finding) {
+	if summary == "" || len(rules)+len(blocking) == 0 {
 		return
 	}
 	text, _ := r.g.files.Read(summary)
-	text += "\n## La règle a changé\n\n"
-	for _, f := range rules {
+	text += section("La règle a changé", rules) + section("La porte des tests", blocking)
+	_ = r.g.files.Write(summary, text)
+}
+
+func section(title string, findings []evidence.Finding) string {
+	if len(findings) == 0 {
+		return ""
+	}
+	text := "\n## " + title + "\n\n"
+	for _, f := range findings {
 		text += "- " + f.Line() + "\n"
 	}
-	_ = r.g.files.Write(summary, text)
+	return text
 }
