@@ -44,6 +44,7 @@ junit_stub() {
 @test "RNV-001 check full starts no test before lint is over, then runs the tests and the mutation" {
   cd "$P"
   export CHECK_HARNESS="$HARNESS" # the gate of the tests needs a working harness
+  git init -q . # the real harness also plays `criteria`, which reads a git repository
   run mise run check full
   [ "$status" -eq 0 ]
   lint_end=$(grep -n '^lint end$' "$LOG" | cut -d: -f1)
