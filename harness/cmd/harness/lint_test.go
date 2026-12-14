@@ -56,6 +56,7 @@ func TestRunLintExitCodes(t *testing.T) {
 		{"unicode problem", []string{"unicode", "--root", zwsp}, 1, "", "",
 			[]string{"lint:unicode: docs/a.md:1:2: U+200B ZERO WIDTH SPACE"}},
 		{"unicode explicit clean path", []string{"unicode", "--root", zwsp, "docs/b.md"}, 0, "", "", nil},
+		{"unicode without flag", []string{"unicode"}, 0, "", "", nil},
 		{"unknown subcommand", []string{"nope"}, 2, "", "usage:", nil},
 		{"no subcommand", nil, 2, "", "usage:", nil},
 		{"bad flag", []string{"claude", "--bogus"}, 2, "", "usage:", nil},
