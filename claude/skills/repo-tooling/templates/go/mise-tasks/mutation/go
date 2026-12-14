@@ -4,6 +4,9 @@
 set -euo pipefail
 # A Go module not at the repo root: add `#MISE dir="{{config_root}}/<module>"` above, and write `{{config_root}}/mise.toml` in sources.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the module, as gremlins expects
+# Go 1.26 no longer ships covdata prebuilt: each package without tests of `go test -cover` builds it on demand into the
+# build cache, and on a cold cache (CI) one run execs it while another still writes it ("text file busy"). Build it once first.
+go tool -n covdata >/dev/null
 mkdir -p .tdd
 # gremlins exits 19 when no mutant was killed or lived (only timed out, errored or not viable): the report is written, harness gate mutation judges.
 if [ "${MUTATION_FULL:-}" = 1 ]; then
