@@ -16,6 +16,7 @@ const (
 	exceptionT2 = "[exceptions.tests]\n\"test:a T2\" = \"needs a service absent from the CI\"\n"
 )
 
+// [PRF-002]
 func TestPRF002_ASkippedTestFailsCheckFullUnlessExcepted(t *testing.T) {
 	l := gateRepo(t)
 

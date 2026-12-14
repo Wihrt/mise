@@ -1470,3 +1470,11 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When `mise run lint:harness` tourne
 - Then il échoue et nomme ce fichier ; avec la ligne, il ne dit rien de ce fichier
 - Implemented by: `claude/hooks/tests/hook-env.bats`
+
+## `docs/superpowers/specs/2026-12-14-preuve-jugee-en-ci-design.md`
+
+**PRF-002 Un test sauté fait échouer `check full`, sauf exception motivée**
+- Given le même dépôt, dont `test:a` écrit un JUnit avec un test réussi et un test sauté `T2`
+- When on lance `mise run check full`
+- Then la passe échoue et la sortie contient `SKIPPED test:a T2` ; avec `"test:a T2" = "<raison>"` sous `[exceptions.tests]` de `stack.toml`, la passe réussit ; avec cette exception et un JUnit où `T2` n'est plus sauté, la passe échoue et la sortie contient `STALE EXCEPTION`
+- Implemented by: `harness/acceptance/gate_tests_skipped_test.go`
