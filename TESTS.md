@@ -1491,6 +1491,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then quand le commit `feat` ne touche pas `a_test`, la passe réussit ; quand le commit `feat` modifie `a_test`, la passe échoue et la sortie contient `ACCEPTANCE TOUCHED a_test` ; quand c'est un second commit `test(x): acceptance` qui modifie `a_test`, la passe réussit
 - Implemented by: `harness/acceptance/gate_tests_acceptance_test.go`
 
+**PRF-005 La passe montre ce que la merge request change à sa règle, sans refuser**
+- Given le même dépôt, dont un commit de la plage retire une suite de `CHECK_TASKS` et ajoute une entrée sous `[exceptions]` de `stack.toml`
+- When on lance `mise run check full`
+- Then la sortie contient une ligne `RULE CHANGED` qui nomme `CHECK_TASKS` ; la sortie contient une ligne `RULE CHANGED` qui nomme `stack.toml` ; ces lignes seules ne font pas échouer la passe ; avec `GITHUB_STEP_SUMMARY` défini, le fichier porte une section « La règle a changé » avec ces deux lignes
+- Implemented by: `harness/acceptance/gate_tests_rule_test.go`
+
 **PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
 - Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
 - When on lance `mise run check full`
