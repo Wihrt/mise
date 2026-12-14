@@ -182,7 +182,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		return 0
 	}
 	if len(args) > 0 && args[0] == "gate" {
-		return runGate(args[1:], stdout, stderr)
+		return runGate(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "check" {
 		return runCheck(args[1:], stdout, stderr, getenv)

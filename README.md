@@ -160,6 +160,13 @@ Ses tests sont en Go : tests unitaires à côté du code, tests d'acceptation en
 boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
+`mise run check normal|full` appelle aussi `harness gate tests` après les suites :
+la passe échoue quand une suite de `CHECK_TASKS` nommée `test:*` n'a pas tourné
+(`NOT RUN`, en `full`), n'a écrit aucun JUnit (`NO REPORT`) ou n'y a joué aucun
+test (`NO TESTS`). Sans `harness` (ou avec un `harness` qui ne connaît pas la
+porte), `check full` échoue avec `check: no gate on the tests`, `check normal`
+avertit seulement.
+
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
 après un changement de hook, relancez `mise bootstrap --update`
 **depuis un terminal, avant la prochaine session Claude** : un binaire plus ancien

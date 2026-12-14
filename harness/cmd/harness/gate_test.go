@@ -29,7 +29,7 @@ func TestParseGateUsageErrors(t *testing.T) {
 	}
 	for _, argv := range bad {
 		var stdout, stderr bytes.Buffer
-		if code := runGate(argv, &stdout, &stderr); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "harness gate:") {
+		if code := runGate(argv, &stdout, &stderr, noEnv); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "harness gate:") {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", argv, code, stdout.String(), stderr.String())
 		}
 	}
@@ -37,7 +37,7 @@ func TestParseGateUsageErrors(t *testing.T) {
 
 func TestRunGateHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runGate([]string{"coverage", "-h"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "harness gate coverage") {
+	if code := runGate([]string{"coverage", "-h"}, &stdout, &stderr, noEnv); code != 0 || !strings.Contains(stdout.String(), "harness gate coverage") {
 		t.Errorf("exit %d, stdout %q", code, stdout.String())
 	}
 }
@@ -87,7 +87,7 @@ func TestParseMutation(t *testing.T) {
 
 func TestRunGateMutationUsageError(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := runGate([]string{"mutation"}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "--report is required") {
+	if code := runGate([]string{"mutation"}, &out, &errOut, noEnv); code != 2 || !strings.Contains(errOut.String(), "--report is required") {
 		t.Errorf("code %d, stderr %q", code, errOut.String())
 	}
 }
@@ -103,5 +103,59 @@ func TestProofVerifierGivesTheReasonsOfARefusal(t *testing.T) {
 	ok, reasons := proofVerifier{}.Verify(gitDir(t))
 	if ok || !strings.HasPrefix(reasons, "MISSING ") || strings.Contains(reasons, "FAIL") {
 		t.Errorf("ok = %v, reasons = %q", ok, reasons)
+	}
+}
+
+func TestParseGateTests(t *testing.T) {
+	o, err := parseTests([]string{"--report", "r", "--level", "full", "--reports", "d", "--base", "origin/main", "--repo", "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Report != "r" || o.Level != "full" || o.Reports != "d" || o.Base != "origin/main" || o.Repo != "x" {
+		t.Errorf("options = %+v", o)
+	}
+	if o, err = parseTests([]string{"--report", "r", "--level", "normal"}); err != nil || o.Repo != "." || o.Reports != "" || o.Base != "" {
+		t.Errorf("defaults: options = %+v, err = %v", o, err)
+	}
+}
+
+func TestParseGateTestsUsageErrors(t *testing.T) {
+	bad := map[string][]string{
+		"--report is required": {"--level", "full"},
+		"--level is required":  {"--report", "r"},
+		"unrecognized":         {"--report", "r", "--level", "full", "extra"},
+	}
+	for want, argv := range bad {
+		if _, err := parseTests(argv); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: err = %v, want %q", argv, err, want)
+		}
+	}
+	if _, err := parseTests([]string{"--report", "r", "--level", "lite"}); err == nil {
+		t.Error("level lite accepted")
+	}
+}
+
+func TestRunGateTestsReadsCheckTasksFromTheEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	report := dir + "/report.json"
+	if err := os.WriteFile(report, []byte(`{"version":1,"status":"passed","tasks":[{"name":"test:a","status":"passed"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	getenv := func(k string) string { return map[string]string{"CHECK_TASKS": "lint test:a"}[k] }
+	var out, errOut bytes.Buffer
+	code := runGate([]string{"tests", "--report", report, "--level", "full"}, &out, &errOut, getenv)
+	if code != 1 || out.String() != "NO REPORT test:a\nFAIL\n" {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	if code = runGate([]string{"tests", "--report", report, "--level", "full"}, &out, &errOut, noEnv); code != 0 || out.String() != "PASS\n" {
+		t.Errorf("no CHECK_TASKS: exit %d, stdout %q", code, out.String())
+	}
+}
+
+func TestRunGateTestsUsageError(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runGate([]string{"tests"}, &out, &errOut, noEnv); code != 2 || !strings.Contains(errOut.String(), "--report is required") {
+		t.Errorf("code %d, stderr %q", code, errOut.String())
 	}
 }

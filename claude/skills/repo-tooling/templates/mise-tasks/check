@@ -22,6 +22,10 @@ set -euo pipefail
 #   it itself, and the diff it judges is exactly base..HEAD.
 # The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
 # are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
+# Between the suites and the summary `harness gate tests` judges what the suites proved (a suite that did not run, wrote no
+# JUnit file or played no test); this script only passes it the report and reads its exit code, to fail a pass that succeeded: 1
+# fails it, never turns a failed pass green. A harness that is absent or exits 2 (an older one that does not know the gate) fails
+# a full pass with `check: no gate on the tests: <reason>` on stderr; a normal pass prints the same line and keeps its status.
 # The summary never changes the status of the pass: a missing harness or a failing summary costs one line on stderr (and the
 # command's own stderr). CHECK_HARNESS (default `harness`) is the command that summarizes: a repo whose PATH holds no working
 # harness, a mise shim with no version for one, names its own binary there, and builds it before the pass (a dependency of setup).
@@ -138,8 +142,28 @@ summarize() {
   return 0
 }
 
-# run_suites plays the suites with the given mise flags, then summarizes the pass; its status is the one of mise. Everything
-# that serves the summary is best effort: without a report file or a folder the suites run all the same.
+# judge runs the gate on the tests and returns 1 when it fails the pass. A gate that cannot run (no report of the pass, no
+# harness, an exit other than 0 and 1) fails the pass in full, and only warns in normal. The gate's own output is on stdout.
+judge() {
+  local harness="${CHECK_HARNESS:-harness}" status=0 reason=""
+  if [ -z "$report" ]; then
+    reason="no report of the pass"
+  elif ! command -v "$harness" >/dev/null 2>&1; then
+    reason="$harness is not on the PATH (name its binary in CHECK_HARNESS)"
+  else
+    "$harness" gate tests --report "$report" --level "$level" --base "$CHECK_BASE" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} || status=$?
+    [ "$status" -ne 1 ] || return 1
+    [ "$status" -eq 0 ] && return 0
+    reason="$harness gate tests failed (exit $status)"
+  fi
+  echo "check: no gate on the tests: $reason" >&2
+  [ "$level" = full ] && return 1
+  return 0
+}
+
+# run_suites plays the suites with the given mise flags, judges then summarizes the pass; its status is the one of mise, or 1
+# when the gate fails a pass that succeeded. Everything that serves the summary is best effort: without a report file or a
+# folder the suites run all the same.
 run_suites() {
   local status=0 flags=()
   if report="$(mktemp 2>/dev/null)"; then
@@ -160,6 +184,7 @@ run_suites() {
       status=${PIPESTATUS[0]}
     fi
   fi
+  judge || [ "$status" -ne 0 ] || status=1
   summarize
   return "$status"
 }

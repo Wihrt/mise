@@ -1,0 +1,62 @@
+package gate
+
+import (
+	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
+	"github.com/Wihrt/mise/harness/internal/domain/evidence"
+	"github.com/Wihrt/mise/harness/internal/domain/testreport"
+)
+
+// maxReportBytes is the largest JUnit file read; a larger one counts as no report.
+const maxReportBytes = 20 << 20
+
+// TestsOptions are the arguments of one tests gate run.
+type TestsOptions struct {
+	Repo    string
+	Report  string // the report of the pass, as `mise run --report-file` wrote it
+	Reports string // the folder of the JUnit files of the pass; empty: none
+	Level   string // normal or full
+	// Base is the git revision the commits of the merge request start from; empty: none.
+	Base       string
+	CheckTasks []string // CHECK_TASKS: the tasks of the pass
+	// Summary is the file of the job summary of GitHub Actions (GITHUB_STEP_SUMMARY); empty outside it.
+	Summary string
+}
+
+// Tests judges what the pass proves and returns the exit code: 0 PASS, 1 FAIL, 2 usage or environment error.
+func (g *Gate) Tests(o TestsOptions) int {
+	r := &run{g: g}
+	findings, err := r.judgeTests(o)
+	if err != nil {
+		r.out("ERROR: " + err.Error())
+		r.out("FAIL")
+		return 2
+	}
+	pass := true
+	for _, f := range findings {
+		r.out(f.Line())
+		pass = pass && !f.Blocking()
+	}
+	if pass {
+		r.out("PASS")
+		return 0
+	}
+	r.out("FAIL")
+	return 1
+}
+
+func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
+	data, err := r.g.files.Read(o.Report)
+	if err != nil {
+		return nil, failf("cannot read the report %s: %v", o.Report, err)
+	}
+	report, err := checkreport.Parse(data)
+	if err != nil {
+		return nil, failf("%s: %v", o.Report, err)
+	}
+	tasks := make([]string, 0, len(report.Tasks))
+	for _, t := range report.Tasks {
+		tasks = append(tasks, t.Name)
+	}
+	tests := testreport.Load(r.g.files, o.Reports, tasks, maxReportBytes)
+	return evidence.Suites(report, tests, evidence.TestSuites(o.CheckTasks), o.Level == "full"), nil
+}
