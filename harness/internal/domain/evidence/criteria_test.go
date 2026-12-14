@@ -11,7 +11,9 @@ func setOf(cases ...testreport.Case) testreport.Set {
 	return testreport.Set{ByTask: map[string][]testreport.Case{"test:a": cases}}
 }
 
-func passed(name string) testreport.Case { return testreport.Case{Name: name, Status: testreport.Passed} }
+func passed(name string) testreport.Case {
+	return testreport.Case{Name: name, Status: testreport.Passed}
+}
 
 func TestParseCriteriaReadsEveryCriteresLine(t *testing.T) {
 	got := ParseCriteria("test(x): a\n\nCriteres: ABC-001 ABC-002, ABC-003\nnote\nCriteres: ABC-004")
