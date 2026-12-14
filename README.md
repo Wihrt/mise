@@ -51,7 +51,7 @@ mise bootstrap --update
 | shell          | Ajoute l'activation de mise : complète dans `~/.bashrc`, par shims dans `~/.bash_profile`                                        |
 | packages       | Installe Docker (`docker.io`, Compose, Buildx) et `skopeo` avec apt (sudo)                                                                         |
 | tools          | Installe les outils de `[tools]`                                                                                                 |
-| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic, identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
+| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic `RTK_ANTHROPIC_API_KEY` (la tâche déplace une clé stockée sous l'ancien nom `ANTHROPIC_API_KEY` vers `RTK_ANTHROPIC_API_KEY`), identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
 
 Chaque étape ne modifie que ce qui diffère de la configuration, et la tâche
 peut être relancée sans effet de bord.
@@ -66,10 +66,10 @@ autre.
 La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 `fnox activate` exporte dans chaque shell :
 
-| Secret              | Usage                                                |
-| ------------------- | ---------------------------------------------------- |
-| `GITHUB_TOKEN`      | `gh`, et mise pour éviter la limite de l'API GitHub  |
-| `ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
+| Secret                  | Usage                                                |
+| ----------------------- | ---------------------------------------------------- |
+| `GITHUB_TOKEN`          | `gh`, et mise pour éviter la limite de l'API GitHub  |
+| `RTK_ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
 
@@ -79,6 +79,9 @@ Le `postinstall` de `rtk` lance `rtk init --global --auto-patch` à chaque
 nouvelle version : hook Claude Code dans `~/.claude/settings.json` et
 `~/.claude/RTK.md`, sans question. La tâche `bootstrap` le relance aussi pour
 une version déjà installée ; la commande est idempotente.
+
+Lancer `claude` : Remote Control et hooks rtk. Lancer `rtk claude` : proxy rtk
+(-56 % mesuré), sans Remote Control.
 
 ## Déployer le harnais
 
@@ -120,7 +123,7 @@ une machine d'agent ne reçoit que le premier, avec `claude/` et le binaire
 
 Le harnais lie `~/.claude/settings.json` à `claude/settings.harness.json` (les
 hooks du harnais et `permissions.deny`). `config.toml` redéclare ce lien vers
-`claude/settings.json`, qui ajoute le proxy rtk et les préférences : sur une
+`claude/settings.json`, qui ajoute les hooks rtk et les préférences : sur une
 même clé, `config.toml` l'emporte. Les deux fichiers portent les mêmes hooks
 `harness hook …` et le même `permissions.deny` ; `mise run test:dotfiles`
 (SEP-003) échoue s'ils divergent.
@@ -163,7 +166,7 @@ après un changement de hook, relancez `mise bootstrap --update`
 que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
 la tentative de l'agent de le recompiler comprise.
 
-Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `SessionStart`. Avant chaque appel d'outil (`PreToolUse`) :
+Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `PostToolUse`. Avant chaque appel d'outil (`PreToolUse`) :
 - `require-worktree` : refuse les éditions et les commits du checkout principal ;
 - `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
 - `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
