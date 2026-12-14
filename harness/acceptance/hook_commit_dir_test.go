@@ -16,6 +16,7 @@ func worktreeRepo(t *testing.T) (clone, worktree string) {
 	return r.dir, worktree
 }
 
+// [HFP-001]
 func TestHFP001_ACommitAfterACdToAWorktreePasses(t *testing.T) {
 	clone, worktree := worktreeRepo(t)
 
@@ -26,6 +27,7 @@ func TestHFP001_ACommitAfterACdToAWorktreePasses(t *testing.T) {
 	}
 }
 
+// [HFP-002]
 func TestHFP002_ACommitAfterACdToTheCloneIsStillRefused(t *testing.T) {
 	clone, worktree := worktreeRepo(t)
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// [REL-002]
 func TestREL002_UnversionedBinaryReportsDev(t *testing.T) {
 	out, err := exec.CommandContext(context.Background(), harness, "version").Output()
 	if err != nil {

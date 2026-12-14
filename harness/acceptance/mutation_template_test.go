@@ -16,6 +16,7 @@ const (
 	condTest = unitBase + "\nfunc TestPos(t *testing.T) {\n\tif !Pos(1) || Pos(0) || Pos(-1) {\n\t\tt.Fatal(\"pos\")\n\t}\n}\n"
 )
 
+// [PMU-005]
 func TestPMU005_TemplatePassesTheGateAndSetsTheTimeout(t *testing.T) {
 	spy := t.TempDir()
 	argsFile := filepath.Join(spy, "args")

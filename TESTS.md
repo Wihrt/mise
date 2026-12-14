@@ -701,3 +701,758 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand on lance la tâche `mutation:*` sans puis avec `MUTATION_FULL=1`
 - Alors sans `MUTATION_FULL` succès, avec `MUTATION_FULL=1` échec
 - Implemented by: `harness/acceptance/mutation_full_test.go`
+
+## `docs/superpowers/specs/2026-11-06-harness-in-mise-design.md`, `docs/superpowers/specs/2026-12-03-never-merge-api-design.md`, `docs/superpowers/specs/2026-12-03-renovate-unblock-design.md`, `docs/superpowers/specs/2026-12-03-worktree-location-design.md`
+
+**HAR-001 Poste vierge : le harness est posé en liens vers le dépôt**
+- Given un `HOME` vide et le dépôt installé comme config globale mise
+- When `mise dot apply` est lancé
+- Then chaque cible du périmètre existe et se résout vers le fichier ou dossier du dépôt, et `settings.json` est un JSON valide
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**HAR-003 Les contenus tiers de `~/.claude` et `~/.config/rtk` restent intacts**
+- Given un `HOME` avec `.claude/skills/synced/x/SKILL.md`, un lien `.claude/skills/curl-md` et `.config/rtk/llm-proxy/rtk-proxy.db`
+- When `mise dot apply` est lancé
+- Then ces trois chemins existent toujours, avec le même contenu et la même cible de lien
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**HAR-004 Un skill sans entrée de déploiement fait échouer le contrôle**
+- Given le dépôt avec un dossier `claude/skills/<nouveau>/` sans entrée `[dotfiles]`, ou une entrée dont la source n'existe pas
+- When le contrôle du harness (`lint claude`) est lancé
+- Then il échoue en nommant le skill ou la source en cause ; sur le dépôt cohérent il réussit
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**NMA-001 La fusion d'une MR par l'API GitLab est refusée**
+- Given une commande Bash `glab api -X PUT projects/1/merge_requests/2/merge` (et variantes de méthode, sans méthode avec merge_when_pipeline_succeeds, chemin encodé)
+- When `harness hook never-merge` la juge
+- Then la décision est `deny` et le message renvoie à `harness merge-stack`
+- Implemented by: `claude/hooks/tests/never-merge-api.bats`
+
+**NMA-002 La fusion d'une PR par l'API REST GitHub est refusée**
+- Given une commande Bash `gh api -X PUT repos/o/r/pulls/1/merge` (et variantes : `--method`, `-XPUT`, slash initial, `-R` avant `api`)
+- When `harness hook never-merge` la juge
+- Then la décision est `deny` et le message renvoie à `harness merge-stack`
+- Implemented by: `claude/hooks/tests/never-merge-api.bats`
+
+**NMA-003 La fusion ou la fusion automatique par GraphQL est refusée**
+- Given une commande `gh api graphql` avec `mergePullRequest` (`-f`) ou `enablePullRequestAutoMerge` (`-F`), ou `glab api graphql` avec `mergeRequestAccept`
+- When `harness hook never-merge` la juge
+- Then la décision est `deny`
+- Implemented by: `claude/hooks/tests/never-merge-api.bats`
+
+**NMA-004 Les lectures et les autres appels d'API passent**
+- Given une commande Bash de lecture ou d'un autre appel d'API (`gh api -X GET .../merge`, `glab api` lecture, fermeture de MR, requête GraphQL de lecture, `gh api --help`)
+- When `harness hook never-merge` la juge
+- Then aucune décision `deny` n'est rendue
+- Implemented by: `claude/hooks/tests/never-merge-api.bats`
+
+**RNV-001 `check` ne lance aucun test avant la fin du lint**
+- Given le dépôt, sa tâche `check` et ses tâches `lint` et `test:*`
+- When `mise run check` est lancé
+- Then aucune tâche `test:*` ne démarre avant la fin de `lint`, et `test:*` et `mutation:*` sont lancées quand `lint` réussit
+- Implemented by: `.config/tests/check-order.bats`
+
+**WTL-001 Édition refusée dans un worktree hors de `.claude/worktrees/`**
+- Given un dépôt avec `origin` et un worktree lié créé à côté du clone
+- When un outil d'édition vise un fichier de ce worktree
+- Then refus, le message nomme `<checkout principal>/.claude/worktrees/` et donne une commande `git worktree add` vers ce chemin
+- Implemented by: `claude/hooks/tests/worktree-location.bats`
+
+**WTL-002 Commit refusé dans un worktree hors de `.claude/worktrees/`**
+- Given le même worktree mal placé
+- When `git commit` est lancé depuis ce worktree, ou `git -C <ce worktree> commit` d'ailleurs
+- Then refus dans les deux cas, le message nomme `<checkout principal>/.claude/worktrees/`
+- Implemented by: `claude/hooks/tests/worktree-location.bats`
+
+**WTL-003 Édition et commit autorisés dans un worktree sous `.claude/worktrees/`**
+- Given un dépôt avec `origin` et un worktree lié sous `<checkout principal>/.claude/worktrees/<nom>`
+- When un outil d'édition vise un fichier de ce worktree, puis `git commit` est lancé depuis lui
+- Then l'édition et le commit sont autorisés
+- Implemented by: `claude/hooks/tests/worktree-location.bats`
+
+**WTL-004 Dépôt sans `origin` : emplacement libre**
+- Given un dépôt sans remote, avec un worktree lié créé à côté du clone
+- When un outil d'édition vise un fichier de ce worktree, puis `git commit` est lancé depuis lui
+- Then l'édition et le commit sont autorisés
+- Implemented by: `claude/hooks/tests/worktree-location.bats`
+
+**WTL-005 `.claude/worktrees/` ignoré par git après déploiement**
+- Given un `HOME` jetable dont `~/.config/git/ignore` contient déjà `**/.claude/settings.local.json`
+- When `mise dot apply` est lancé avec ce dépôt comme configuration globale
+- Then `git check-ignore` reconnaît `.claude/worktrees/x/f` dans un dépôt neuf et la ligne existante est conservée
+- Implemented by: `.config/tests/dotfiles.bats`
+
+**WTL-006 Le refus propose de déplacer le worktree mal placé**
+- Given un dépôt avec `origin` et un worktree lié mal placé dont la branche est extraite
+- When un outil d'édition vise un fichier de ce worktree
+- Then le refus donne la commande `git worktree move <racine du worktree> <checkout principal>/.claude/worktrees/<nom du dossier>`
+- Implemented by: `claude/hooks/tests/worktree-location.bats`
+
+## `docs/superpowers/specs/2026-11-19-merge-stack-gitlab-design.md`
+
+**FGL-001 Une pile GitLab se fusionne du bas vers le haut et la cible porte le code du haut**
+- Given une pile !1 ← !2 ← !3 sur main, ouvertes, vertes, mergeable, forge glab
+- When harness merge-stack 3
+- Then MERGED #1, #2, #3 dans l'ordre, MR merged, arbre de main = tête de !3, PASS, code 0
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-002 Une MR GitLab seule se fusionne sans celles du dessus**
+- Given la pile de FGL-001
+- When harness merge-stack 1
+- Then !1 merged, !2 et !3 opened, PASS
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-003 Rien n'est fusionné tant qu'une MR GitLab n'est pas prête**
+- Given la pile de FGL-001 avec !2 en pipeline failed, pipeline sur un autre sha, conflits, not_approved, ou main qui a avancé
+- When harness merge-stack 3
+- Then aucune MR fusionnée, la sortie nomme la MR et la cause, FAIL nothing merged, code 1
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-004 La fusion GitLab est figée sur le sha vérifié et supprime la branche source**
+- Given la pile de FGL-001
+- When harness merge-stack 3
+- Then chaque appel de fusion porte sha = sha de tête lu avant et should_remove_source_branch=true
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-005 La fusion GitLab s'arrête à la MR qui résiste et dit ce qui reste**
+- Given la pile de FGL-001 et le faux glab refuse la fusion de !2
+- When harness merge-stack 3
+- Then STOPPED #2, MERGED: #1, REMAINING: #2 #3, FAIL stack partly merged, code 1
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-006 Après fusion GitLab, une cible qui n'est pas le code du haut est signalée**
+- Given la pile de FGL-001 et un commit d'un tiers sur main pendant la fusion
+- When harness merge-stack 3
+- Then TREE DIFFERS puis FAIL stack merged, main differs from the top of the stack
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-007 Après fusion GitLab, une cible rouge est signalée**
+- Given la pile de FGL-001 et le pipeline du commit de fusion sur main en failed
+- When harness merge-stack 3
+- Then CHECKS FAIL main puis FAIL stack merged, main is red, code 1
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-008 Sans pipeline GitLab, la commande de validation fait foi**
+- Given la pile de FGL-001 et aucun pipeline sur main après fusion
+- When harness merge-stack --validate <commande> 3 (réussit, échoue, absent)
+- Then VALIDATION PASS puis PASS ; VALIDATION FAIL puis FAIL main is red ; CHECKS NONE puis FAIL main not verified
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-009 Un essai à blanc GitLab vérifie la pile sans rien fusionner**
+- Given la pile de FGL-001
+- When harness merge-stack --dry-run 3
+- Then READY, aucune fusion ni repointage, PASS nothing merged (dry run)
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-010 Un hôte de forge inconnu est refusé**
+- Given un origin sur inconnu.example.test, absent de forges
+- When harness merge-stack 1
+- Then FAIL nommant l'hôte et le fichier forges, code 1, ni gh ni glab appelés
+- Implemented by: `claude/hooks/tests/merge-stack-forge.bats`
+
+**FGL-011 Une pile qui vise une autre branche que la branche par défaut s'arrête sur elle**
+- Given une MR !1 de fix vers dev (gitlab puis github), main branche par défaut
+- When harness merge-stack 1
+- Then !1 fusionnée dans dev, main inchangée, TREE IDENTICAL dev, CHECKS PASS dev, PASS
+- Implemented by: `claude/hooks/tests/merge-stack-cible.bats`
+
+**FGL-012 Une cible qui a été la branche source d'une MR est refusée**
+- Given une pile !1 (a vers main) fermée sans fusion ← !2 (b vers a), branche a existante (gitlab puis github)
+- When harness merge-stack 2
+- Then aucune MR fusionnée, FAIL nommant la branche a et la MR #1, code 1
+- Implemented by: `claude/hooks/tests/merge-stack-cible.bats`
+
+**FGL-013 Une MR GitLab se désigne par !n ou par son URL, pas par l'URL d'un autre projet**
+- Given la pile de FGL-001
+- When harness merge-stack --dry-run avec !3, l'URL de !3, l'URL d'un autre projet
+- Then PASS nothing merged (dry run) pour les deux premiers, FAIL code 1 pour le dernier
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-014 Sur un projet à pipelines de MR, seul un pipeline de MR vert compte**
+- Given la pile de FGL-001, pipelines de MR actifs et head_pipeline de !2 de source push en success
+- When harness merge-stack 3
+- Then aucune fusion, CHECKS FAIL ou UNKNOWN #2, FAIL nothing merged
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-015 Après un repointage, la fusion GitLab attend que GitLab se prononce**
+- Given la pile de FGL-001 et detailed_merge_status checking pour !2 deux fois après la fusion de !1
+- When harness merge-stack 3
+- Then trois MR merged, pas de fusion de !2 pendant checking, PASS
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-016 Avant la première fusion, un statut GitLab transitoire est attendu, pas refusé**
+- Given la pile de FGL-001 et detailed_merge_status checking pour !2 deux fois
+- When harness merge-stack 3
+- Then trois MR merged, pas de NOT MERGEABLE, PASS
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+**FGL-017 Une pile GitLab dont les branches contiennent / se fusionne**
+- Given une pile !1 ← !2 sur main, branches feat/a et feat/b, liste sans head_pipeline
+- When harness merge-stack 2
+- Then !1 et !2 merged, arbre de main = tête de !2, PASS
+- Implemented by: `claude/hooks/tests/merge-stack-gitlab.bats`
+
+## `docs/superpowers/specs/2026-12-02-harness-cleanup-design.md`, `docs/superpowers/plans/2026-12-02-harness-cleanup.md`
+
+**CLN-001 Une PR fusionnée dans la branche par défaut est rangée entièrement**
+- Given un worktree sur feat/a propre, PR MERGED dans main à la pointe locale, feat/a sur origin à cette pointe
+- When harness cleanup depuis le worktree principal
+- Then worktree, branche locale et branche distante de feat/a supprimés, code 0
+- Implemented by: `claude/hooks/tests/cleanup.bats`
+
+**CLN-002 Une fusion par squash est reconnue**
+- Given CLN-001, PR fusionnée par squash (feat/a non ancêtre de main)
+- When harness cleanup
+- Then worktree, branche locale et distante de feat/a supprimés
+- Implemented by: `claude/hooks/tests/cleanup.bats`
+
+**CLN-003 Un code fusionné qui n'a pas atteint la branche par défaut n'est pas rangé, et la commande échoue**
+- Given feat/b dont la PR est MERGED dans feat/a, PR de feat/a squashée dans main avant celle de feat/b
+- When harness cleanup
+- Then feat/b conservée (worktree, locale, distante), sortie nomme la PR non arrivée sur main, code 1
+- Implemented by: `claude/hooks/tests/cleanup-garde.bats`
+
+**CLN-004 Une branche distante qui a bougé après la tête fusionnée est gardée**
+- Given CLN-001 mais feat/a sur origin porte un commit de plus que la tête fusionnée
+- When harness cleanup
+- Then feat/a reste sur origin à sa pointe, sortie la nomme gardée sur la forge
+- Implemented by: `claude/hooks/tests/cleanup-garde.bats`
+
+**CLN-005 Un worktree modifié est gardé**
+- Given CLN-001 et un fichier modifié non commité dans le worktree
+- When harness cleanup
+- Then worktree, fichier et branche locale conservés, sortie nomme le worktree gardé, code 0
+- Implemented by: `claude/hooks/tests/cleanup-garde.bats`
+
+**CLN-006 Des commits locaux après la tête fusionnée sont gardés**
+- Given CLN-001 et un commit local sur feat/a après la tête fusionnée
+- When harness cleanup
+- Then branche locale à sa pointe et worktree conservés, sortie nomme feat/a gardée
+- Implemented by: `claude/hooks/tests/cleanup-garde.bats`
+
+**CLN-007 Le worktree où la commande tourne est gardé**
+- Given CLN-001
+- When harness cleanup lancé depuis le worktree de feat/a
+- Then ce worktree existe toujours, sortie le nomme gardé
+- Implemented by: `claude/hooks/tests/cleanup-garde.bats`
+
+**CLN-008 Une branche sans PR fusionnée n'est pas touchée**
+- Given feat/c avec worktree et PR OPEN, feat/d sans PR
+- When harness cleanup
+- Then worktrees, branches locales et distantes de feat/c et feat/d intacts
+- Implemented by: `claude/hooks/tests/cleanup.bats`
+
+**CLN-009 merge-stack range la pile qu'il a fusionnée**
+- Given pile de deux PR avec worktrees, merge-stack lancé depuis le worktree principal
+- When harness merge-stack <haut> finit par PASS
+- Then worktrees, branches locales et distantes des deux PR supprimés
+- Implemented by: `claude/hooks/tests/merge-stack-cleanup.bats`
+
+**CLN-010 merge-stack en échec ne range rien**
+- Given pile de CLN-009, pipeline de main en échec après fusion
+- When harness merge-stack <haut> finit par FAIL
+- Then worktrees et branches locales des deux PR existent toujours
+- Implemented by: `claude/hooks/tests/merge-stack-cleanup.bats`
+
+**CLN-011 Sur GitLab, une branche source déjà supprimée n'est pas une erreur**
+- Given CLN-001 sur GitLab (faux glab, MR merged), feat/a absente de origin
+- When harness cleanup
+- Then worktree et branche locale supprimés, code 0
+- Implemented by: `claude/hooks/tests/cleanup-gitlab.bats`
+
+**CLN-012 merge-stack vers une autre branche que la branche par défaut ne range rien et réussit**
+- Given PR #1 de fix vers dev, main branche par défaut, fix avec worktree
+- When harness merge-stack 1 finit sa preuve
+- Then worktree et branche locale de fix conservés, sortie finit par PASS
+- Implemented by: `claude/hooks/tests/merge-stack-cleanup.bats`
+
+**CLN-013 merge-stack : une branche de la pile sans branche locale, seule sa branche distante est rangée**
+- Given pile de CLN-009, worktree et branche locale de feat/a supprimés avant la fusion
+- When harness merge-stack 2
+- Then feat/a n'existe plus sur origin, sortie finit par PASS
+- Implemented by: `claude/hooks/tests/merge-stack-cleanup.bats`
+
+**CLN-014 Un worktree orphelin ne bloque pas le rangement**
+- Given CLN-001 plus un second worktree dont le dossier a été supprimé (prunable)
+- When harness cleanup
+- Then worktree, branche locale et distante de feat/a supprimés, code 0
+- Implemented by: `claude/hooks/tests/cleanup.bats`
+
+**CLN-015 merge-stack n'imprime qu'un verdict, le dernier**
+- Given CLN-009
+- When harness merge-stack 2
+- Then une seule ligne PASS, la dernière
+- Implemented by: `claude/hooks/tests/merge-stack-cleanup.bats`
+
+
+## `docs/superpowers/specs/2026-12-04-catalogue-des-outils-design.md`, `docs/superpowers/plans/2026-12-04-ancien-format-complet.md`, `docs/superpowers/plans/2026-12-04-catalogue-des-outils.md`
+
+**CAT-001 Un outil détecté absent de `tools` fait échouer l'audit**
+- Given un dépôt Go avec un `Dockerfile` dont le `stack.toml` déclare `tools = ["go"]`, besoins de `go` branchés
+- When `harness local tooling --repo .` est lancé
+- Then code 1, dernière ligne `FAIL`, une ligne `MISSING` nomme `docker`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-002 Un outil ajouté à la main impose ses besoins**
+- Given un dépôt sans `Chart.yaml` dont le `stack.toml` déclare `tools = ["helm"]` sans `[tests.unit]` ni `[tests.mutation]`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, des lignes `MISSING` nomment `unit` et `mutation`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-003 L'ancien format est refusé avec sa traduction**
+- Given un `stack.toml` avec `languages = ["go"]` et `packages = ["docker"]`
+- When `harness local tooling --repo .` est lancé
+- Then code 2, `ERROR`, la sortie contient `tools = ["go", "docker"]`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-004 Identifiant inconnu**
+- Given un `stack.toml` avec `tools = ["cobol"]`
+- When `harness local tooling --repo .` est lancé
+- Then code 2 et la sortie nomme `cobol`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-005 Les outils détectés sont listés**
+- Given un dossier avec `go.mod`, `internal/` et un `Dockerfile`
+- When `harness local tools --repo .` est lancé
+- Then code 0, la sortie est exactement `go` puis `docker`
+- Implemented by: `harness/acceptance/catalog_test.go`
+
+**CAT-006 Comportement préservé pour un dépôt Go complet**
+- Given un dépôt Go avec `tools = ["go"]`, `unit`, `architecture`, `acceptance`, `mutation` branchés et dépendances déclarées
+- When `harness local tooling --repo .` est lancé
+- Then code 0, dernière ligne `PASS`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-007 Un outil listé sans ses dépendances fait échouer l'audit**
+- Given le dépôt de CAT-006 dont la configuration mise ne déclare pas `gremlins`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, une ligne `MISSING` nomme `gremlins` et `go`
+- Implemented by: `harness/acceptance/catalog_deps_test.go`
+
+**CAT-010 Les dépendances de test d'un projet Python sont exigées**
+- Given un dépôt Python avec `tools = ["python"]`, `uv`/`ruff`/`ty` déclarés, sans `pytest-gremlins` dans `[dependency-groups]`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, une ligne `MISSING` nomme `pytest-gremlins` et `python`
+- Implemented by: `harness/acceptance/catalog_deps_test.go`
+
+**CAT-011 Une dépendance installée par une tâche est exigée**
+- Given un dépôt `tools = ["helm"]` dont la tâche `setup` n'installe pas `helm-unittest`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, une ligne `MISSING` nomme `helm-unittest` et `helm`
+- Implemented by: `harness/acceptance/catalog_deps_test.go`
+
+**CAT-008 Catalogue et skills restent alignés**
+- Given le dépôt harnais, puis une copie sans `claude/skills/stack-go-app/SKILL.md`
+- When `harness local catalog --repo <racine>` est lancé
+- Then code 0 avec une ligne par entrée (`go`, `python`, `docker`, `helm`) et son skill ; sur la copie, code 1 et la sortie nomme `stack-go-app`
+- Implemented by: `harness/acceptance/catalog_test.go`
+
+**CAT-009 Le skill d'ajout existe et `repo-stack` y renvoie**
+- Given les fichiers `add-harness-tool/SKILL.md` et `repo-stack/SKILL.md`
+- When on les lit
+- Then `add-harness-tool` nomme catalogue, skill, table, critères d'acceptation et `harness local tools` ; `repo-stack` nomme `add-harness-tool`
+- Implemented by: `harness/acceptance/catalog_skills_test.go`
+
+**CAT-012 `setup` installe et `check` l'atteint**
+- Given le dépôt de CAT-006 dont `check` ne dépend pas de `setup`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, une ligne `MISSING` nomme `setup`
+- Implemented by: `harness/acceptance/catalog_deps_test.go`
+
+**CAT-013 Un dépôt avec Dockerfile doit brancher le durcissement de l'image**
+- Given un dépôt avec `Dockerfile`, `tools = ["docker"]`, `hadolint` et `trivy` déclarés, sans `[tests.vuln]`, `[tests.secrets]` ni `[tests.acceptance]`
+- When `harness local tooling --repo .` est lancé
+- Then code 1, des lignes `MISSING` nomment `vuln`, `secrets` et `acceptance`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-014 Un dépôt de charts doit brancher le durcissement Helm**
+- Given un dépôt avec `Chart.yaml`, `tools = ["helm"]`, dépendances déclarées, seuls `[tests.unit]` et `[tests.mutation]` branchés
+- When `harness local tooling --repo .` est lancé
+- Then code 1, des lignes `MISSING` nomment `architecture` et `sast`
+- Implemented by: `harness/acceptance/catalog_tools_test.go`
+
+**CAT-015 Le niveau « restricted » est jugé par le code officiel de Kubernetes**
+- Given un flux de deux Deployments : `web` sans `allowPrivilegeEscalation: false` et `ok` conforme
+- When `harness k8s pss --level restricted` le lit
+- Then code 1, `DENY` nomme `Deployment/web` et `allowPrivilegeEscalation`, aucun `DENY` pour `Deployment/ok` ; `ok` seul donne le code 0
+- Implemented by: `harness/acceptance/catalog_pss_test.go`
+
+**CAT-020 Un besoin est déclaré sous l'outil qui l'exige**
+- Given un dépôt `tools = ["go", "docker"]` dont `[tests.go.vuln]` est atteinte par `check`, sans `[tests.docker.vuln]`
+- When `harness local tooling` l'audite
+- Then code 1, dernière ligne `FAIL`, une ligne `MISSING` nomme `docker` et `vuln`
+- Implemented by: `harness/acceptance/catalog_needs_test.go`
+
+**CAT-021 L'ancien format des besoins est refusé avec sa traduction**
+- Given un dépôt avec `tools = ["go"]` et une table `[tests.unit]`
+- When `harness local tooling` l'audite
+- Then code 2 et la sortie contient `[tests.go.unit]`
+- Implemented by: `harness/acceptance/catalog_needs_test.go`
+
+**CAT-022 Un besoin sous un outil non listé est refusé**
+- Given un dépôt avec `tools = ["go"]` et une table `[tests.helm.unit]`
+- When `harness local tooling` l'audite
+- Then code 2 et la sortie nomme `helm`
+- Implemented by: `harness/acceptance/catalog_needs_test.go`
+
+**CAT-023 La CI doit lancer `mise run check`**
+- Given un dépôt Go outillé dont le seul workflow lance `mise run lint` et `mise run test`
+- When `harness local tooling` l'audite
+- Then code 1, `FAIL`, `MISSING` nomme `ci` ; aucun `MISSING ci` quand un `run:` GitHub ou un `script:` GitLab lance `mise run check`
+- Implemented by: `harness/acceptance/catalog_needs_test.go`
+
+**CAT-024 L'ancien format complet est refusé avec ses deux traductions**
+- Given un dépôt Go avec `languages = ["go"]`, `packages = ["docker"]` et `[tests.unit]`
+- When `harness local tooling --repo .` l'audite
+- Then code 2, `ERROR`, la sortie contient `tools = ["go", "docker"]` et `[tests.go.unit]`
+- Implemented by: `harness/acceptance/catalog_needs_test.go`
+
+
+**CAT-016 Un service de monorepo sans ses dépendances échoue**
+- Given un monorepo dont un service Go ne déclare pas `gremlins`, ni à la racine
+- When on lance `harness local tooling --repo <racine>`
+- Then une ligne `MISSING` nomme `gremlins` et `go`, verdict `FAIL` ; avec `gremlins` déclaré à la racine, pas de ligne
+- Implemented by: `harness/acceptance/catalog_fixes_test.go`
+
+**CAT-017 `harness k8s pss` dit PASS**
+- Given un manifeste dont tous les objets sont admis au niveau `restricted`
+- When on lance `harness k8s pss --level restricted <fichier>`
+- Then la dernière ligne est `PASS` et l'exit vaut 0
+- Implemented by: `harness/acceptance/catalog_fixes_test.go`
+
+**CAT-018 `uv.lock` non suivi**
+- Given un dépôt Python outillé dont `uv.lock` n'est pas suivi par git
+- When on lance l'audit
+- Then une ligne `MISSING` nomme `uv.lock` et le verdict est `FAIL`
+- Implemented by: `harness/acceptance/catalog_fixes_test.go`
+
+**CAT-019 La racine d'un monorepo ignore les outils de ses services**
+- Given un monorepo dont un service contient un chart Helm et liste `tools = ["helm"]`, la racine `tools = []`
+- When on lance `harness local tooling --repo <racine>`
+- Then aucune ligne `MISSING` ne demande `helm` pour la racine
+- Implemented by: `harness/acceptance/catalog_fixes_test.go`
+
+## `docs/superpowers/specs/2026-12-04-diagrammes-de-changement-design.md`, `docs/superpowers/plans/2026-12-04-diagrammes-de-changement.md`, `docs/superpowers/specs/2026-12-07-publication-harness-design.md`, `docs/superpowers/specs/2026-12-08-faux-positifs-des-hooks-design.md`, `docs/superpowers/specs/2026-12-08-fusion-sans-casse-design.md`
+
+**DIA-001 Diagramme identique : verdict `IDENTICAL`**
+- Given un dépôt Go dont les packages et types du domaine correspondent exactement aux blocs Mermaid de la spec
+- When `harness diagram --repo --spec --base` est lancé
+- Then code 0, sortie `IDENTICAL` avec le diagramme réel (`flowchart` et `classDiagram`)
+- Implemented by: `harness/acceptance/diagram_go_test.go`
+
+**DIA-002 Écarts nommés : verdict `DIFF`**
+- Given le même dépôt où la spec nomme un package absent et omet une arête d'import et une arête de domaine du code
+- When `harness diagram --repo --spec --base` est lancé
+- Then code 1, `DIFF`, une ligne par écart (package manquant, arête d'import en trop, arête de domaine en trop)
+- Implemented by: `harness/acceptance/diagram_go_test.go`
+
+**DIA-003 Dépôt Python**
+- Given un dépôt Python avec une classe héritant d'une autre et un champ annoté, décrits exactement par la spec
+- When `harness diagram --repo --spec --base` est lancé
+- Then code 0, `IDENTICAL`, le diagramme réel contient `<|--` et `-->`
+- Implemented by: `harness/acceptance/diagram_py_test.go`
+
+**DIA-004 Mermaid hors sous-ensemble : erreur, jamais `IDENTICAL`**
+- Given une spec dont un bloc Mermaid contient une ligne hors du sous-ensemble (ex. `A -.-> B`)
+- When `harness diagram --spec` est lancé
+- Then code 2, `ERROR` et la ligne refusée citée
+- Implemented by: `harness/acceptance/diagram_spec_test.go`
+
+**DIA-005 Spec sans section `## Diagramme`**
+- Given une spec sans section `## Diagramme`
+- When `harness diagram --spec` est lancé
+- Then code 2 et la sortie nomme la section manquante
+- Implemented by: `harness/acceptance/diagram_spec_test.go`
+
+**DIA-006 Périmètre : le reste du dépôt n'est pas un écart**
+- Given un package non nommé par la spec et non modifié depuis `--base`
+- When `harness diagram --spec --base` est lancé
+- Then ce package n'apparaît dans aucune ligne d'écart
+- Implemented by: `harness/acceptance/diagram_go_test.go`
+
+**DIA-007 Le flux impose et consomme le diagramme**
+- Given `claude/CLAUDE.md` et `claude/skills/stacked-tdd-mr/SKILL.md`
+- When on les lit
+- Then CLAUDE.md (Development) exige `## Diagramme` pour un dépôt Go ou Python ; l'étape End de stacked-tdd-mr lance `harness diagram --spec` et verse la sortie au rapport et à la revue finale
+- Implemented by: `harness/acceptance/diagram_flow_test.go`
+
+**DIA-008 Dossier Go et Python : les deux extractions sont réunies**
+- Given un dossier avec `go.mod` (package `internal/domain/order`, `Order`) et `pyproject.toml` (classe `Invoice`), la spec ne nommant que le package Go et `Order`
+- When `harness diagram --repo --spec --base` est lancé
+- Then code 1, `DIFF`, deux lignes `EXTRA` nomment `app.domain.invoice` et `app.domain.invoice.Invoice`
+- Implemented by: `harness/acceptance/diagram_mixed_test.go`
+
+**REL-002 Un binaire compilé sans version se dit `dev`**
+- Given le binaire `harness` compilé sans `-X main.version`
+- When `harness version` est lancé
+- Then la sortie est `dev`, code 0
+- Implemented by: `harness/acceptance/release_build_test.go`
+
+**REL-005 Un dépôt de charts sans harness déclaré échoue à l'audit**
+- Given un dépôt avec un `Chart.yaml` et un outillage complet hormis `harness`
+- When `harness local tooling --repo` est lancé
+- Then une ligne `MISSING` nomme `github:Wihrt/mise` et le verdict est `FAIL`
+- Implemented by: `harness/acceptance/release_audit_test.go`
+
+**REL-006 Avec harness déclaré, l'audit ne le réclame plus**
+- Given le même dépôt dont le `mise.toml` déclare `"github:Wihrt/mise" = "0.1.0"`
+- When `harness local tooling --repo` est lancé
+- Then aucune ligne ne nomme `github:Wihrt/mise`
+- Implemented by: `harness/acceptance/release_audit_test.go`
+
+**HFP-001 Un commit précédé d'un `cd` vers un worktree passe**
+- Given un worktree lié sous `<clone>/.claude/worktrees/<nom>` et un appel Bash dont le dossier courant est le clone principal
+- When l'appel est `cd <worktree> && git commit -m "fix: x"`
+- Then le commit est autorisé
+- Implemented by: `harness/acceptance/hook_commit_dir_test.go`
+
+**HFP-002 Un commit précédé d'un `cd` vers le clone principal reste refusé**
+- Given le même dépôt et un appel Bash dont le dossier courant est le worktree lié
+- When l'appel est `cd <clone> && git commit -m "fix: x"`
+- Then le commit est refusé et le refus nomme le clone principal
+- Implemented by: `harness/acceptance/hook_commit_dir_test.go`
+
+**HFP-003 Les fichiers non suivis du worktree ne bloquent pas un commit**
+- Given un dépôt outillé sur HEAD, auquel le worktree ajoute un fichier de tâche non suivi `mise-tasks/test/api`
+- When l'appel est `git commit -m "test(x): acceptance"`
+- Then le commit est autorisé
+- Implemented by: `harness/acceptance/tooling_index_test.go`
+
+**HFP-004 Un index non outillé reste refusé**
+- Given un dépôt outillé sur HEAD dont l'index ajoute une tâche `mise.toml` lançant une commande, hors `mise-tasks/`
+- When l'appel est `git commit -m "feat(x): y"`
+- Then le commit est refusé, cite la ligne MISSING de la tâche et `harness local tooling --repo <racine>`
+- Implemented by: `harness/acceptance/tooling_index_test.go`
+
+**FSC-001 Une MR ouverte basée sur une branche fusionnée n'est pas fermée**
+- Given une pile d'une MR #1 (`a` → défaut) prête à fusionner et une MR ouverte #2 (`b` → `a`) hors de la pile
+- When `harness merge-stack 1` est lancé
+- Then #2 est retargetée avant la suppression de `a`, `RETARGETED #2 -> <défaut>`, `a` supprimée, dernière ligne `PASS`
+- Implemented by: `claude/hooks/tests/merge-stack-retarget.bats`
+
+**FSC-002 Un retarget qui échoue garde la branche**
+- Given la même situation, le retarget de #2 refusé par la forge
+- When `harness merge-stack 1` est lancé
+- Then la branche distante `a` n'est pas supprimée, sortie `KEPT remote a`
+- Implemented by: `claude/hooks/tests/merge-stack-retarget.bats`
+
+**FSC-003 Une pile déjà fusionnée ne donne pas de fausse alerte**
+- Given une MR du haut #2 déjà fusionnée
+- When `harness merge-stack 2` est lancé
+- Then `ALREADY MERGED #2`, ni `NOT OPEN` ni `OUTDATED`, dernière ligne `PASS nothing to merge`, code 0
+- Implemented by: `claude/hooks/tests/merge-stack-rerun.bats`
+
+
+## `docs/superpowers/specs/2026-12-07-garde-fous-ecc-design.md`, `docs/superpowers/specs/2026-12-08-gremlins-080-design.md`, `docs/superpowers/specs/2026-12-08-porte-de-mutation-design.md`
+
+**BYP-001 Les formes de contournement des hooks git sont refusées**
+- Given le binaire `harness`
+- When `harness hook git-bypass-guard` reçoit un appel Bash dont la commande est une forme de contournement des hooks git (`--no-verify`, `core.hooksPath`, `SKIP=`, `prek uninstall`, etc.)
+- Then la sortie porte `"permissionDecision":"deny"` et la raison nomme la forme refusée
+- Implemented by: `harness/acceptance/git_bypass_test.go`
+
+**BYP-002 Les usages légitimes de git passent**
+- Given le binaire `harness`
+- When `harness hook git-bypass-guard` reçoit des commandes git légitimes (`git commit -m x`, `git push -n`, `git config -l`, etc.)
+- Then la sortie est vide et le code de sortie 0
+- Implemented by: `harness/acceptance/git_bypass_test.go`
+
+**BYP-003 Le hook est branché**
+- Given `claude/settings.json` du dépôt
+- When on lit ses hooks PreToolUse
+- Then une entrée de matcher `Bash` lance `~/.local/bin/harness hook git-bypass-guard`
+- Implemented by: `harness/acceptance/git_bypass_test.go`
+
+**PRM-001 Les fichiers de secrets du poste sont refusés en lecture et en écriture**
+- Given `claude/settings.json` du dépôt
+- When on lit `permissions.deny`
+- Then il contient une règle `Read` et une règle `Edit` pour chaque fichier de secrets (`~/.ssh/`, `~/.aws/`, `~/.config/fnox/age.txt`, `~/.config/fnox/bw_session`) et aucune règle `allow` ne les recouvre
+- Implemented by: `harness/acceptance/deny_secrets_test.go`
+
+**CFG-001 Écrire une configuration de qualité demande confirmation**
+- Given le binaire `harness`
+- When `harness hook config-guard` reçoit un `Edit`, `Write` ou `NotebookEdit` sur un fichier de configuration de qualité (au moins un par famille, chemin absolu ou relatif, racine ou sous-dossier)
+- Then la sortie porte `"permissionDecision":"ask"` et la raison nomme le fichier
+- Implemented by: `harness/acceptance/config_guard_test.go`
+
+**CFG-002 Les autres fichiers et outils passent**
+- Given le binaire `harness`
+- When `harness hook config-guard` reçoit un `Edit` de `main.go`, `docs/mise.md`, `harness/go.mod`, ou un appel `Bash` quelconque
+- Then la sortie est vide et le code de sortie 0
+- Implemented by: `harness/acceptance/config_guard_test.go`
+
+**CFG-003 Le hook est branché**
+- Given `claude/settings.json` du dépôt
+- When on lit ses hooks PreToolUse
+- Then une entrée dont le matcher couvre `Edit`, `Write` et `NotebookEdit` lance `~/.local/bin/harness hook config-guard`
+- Implemented by: `harness/acceptance/config_guard_test.go`
+
+**LNT-001 Un dépôt conforme passe**
+- Given un dépôt de test avec une skill, un agent, un `config.toml` et un `claude/settings.json` conformes
+- When `harness lint claude --root <dépôt>` est lancé
+- Then le code de sortie est 0 et la sortie est vide
+- Implemented by: `harness/acceptance/lint_claude_test.go`
+
+**LNT-002 Chaque défaut est nommé**
+- Given un dépôt de test portant, dans des cas séparés, un défaut (entrée `[dotfiles]` manquante, frontmatter absent, `name` faux, agent `opus`, lien cassé, hook inconnu, etc.)
+- When `harness lint claude --root <dépôt>` est lancé
+- Then le code de sortie est 1 et une ligne `lint:claude:` nomme le fichier fautif et le défaut
+- Implemented by: `harness/acceptance/lint_claude_test.go`
+
+**LNT-003 Le dépôt lui-même passe, par la tâche de lint**
+- Given ce dépôt
+- When `mise run lint:harness` est lancé
+- Then il lance `harness lint claude`, sort en 0, et `.config/lint-harness` n'existe plus
+- Implemented by: `harness/acceptance/lint_claude_test.go`
+
+**UNI-001 Les caractères invisibles sont refusés et situés**
+- Given un dossier de test dont un `SKILL.md` contient, dans des cas séparés, un caractère invisible (U+200B, U+202E, U+2066, U+FEFF, U+E0041, U+200D entre lettres)
+- When `harness lint unicode --root <dossier>` est lancé
+- Then le code de sortie est 1 et la sortie contient `lint:unicode: <fichier>:<ligne>:<colonne>: U+<code>`
+- Implemented by: `harness/acceptance/lint_unicode_test.go`
+
+**UNI-002 Le texte ordinaire passe**
+- Given un dossier de test avec accents, emojis (dont U+200D entre pictogrammes), U+00A0, un BOM en début de fichier et un fichier binaire
+- When `harness lint unicode --root <dossier>` est lancé
+- Then le code de sortie est 0 et la sortie est vide
+- Implemented by: `harness/acceptance/lint_unicode_test.go`
+
+**UNI-003 Le contrôle est branché**
+- Given ce dépôt
+- When on lit `mise-tasks/lint/unicode` et `.pre-commit-config.yaml`
+- Then la tâche `lint:unicode` lance `harness lint unicode`, un hook prek `lint-unicode` lance `mise run lint:unicode`, et celle-ci sort en 0 sur ce dépôt
+- Implemented by: `harness/acceptance/lint_unicode_test.go`
+
+**GRM-001 Un mutant ERRORED sur une ligne changée fait échouer la porte**
+- Given un rapport gremlins avec un mutant `ERRORED` sur une ligne changée et aucun `LIVED` ni `NOT COVERED`
+- When `harness gate mutation --report <rapport> --base <base>` est lancé
+- Then la sortie contient `ERRORED <file>:<line> <type>`, `errored=1`, et la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/gate_errored_test.go`
+
+**GRM-002 Un mutant TIMED OUT sur une ligne changée fait échouer la porte**
+- Given un rapport avec un mutant `TIMED OUT` sur une ligne changée, et aucun autre constat
+- When `harness gate mutation --report <rapport> --base <base>` est lancé
+- Then la sortie contient `TIMED OUT <file>:<line> <type>` et la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/gate_errored_test.go`
+
+**GRM-003 Hors des lignes changées, ERRORED et TIMED OUT ne comptent qu'en exécution complète**
+- Given un rapport avec un mutant `ERRORED` et un `TIMED OUT` sur des lignes non changées
+- When la porte est lancée avec `--base`, puis sans `--base`
+- Then avec `--base` la dernière ligne est `PASS` ; sans `--base` la sortie contient `ERRORED` et `TIMED OUT` et la dernière ligne est `FAIL`
+- Implemented by: `harness/acceptance/gate_errored_test.go`
+
+**GRM-004 Le modèle Go n'élargit les tests qu'en exécution complète**
+- Given un module construit depuis le modèle Go, un `gremlins` espion et une ligne Go changée depuis `MUTATION_BASE`
+- When `mise run mutation:go` est lancé, puis `MUTATION_FULL=1 mise run mutation:go`
+- Then `--cross-package` n'apparaît qu'au second appel, `--test-selection` jamais, et la dernière ligne de chaque exécution est celle de la porte
+- Implemented by: `harness/acceptance/mutation_selection_test.go`
+
+**GRM-005 Un monorepo à deux services passe son check avec prek 0.6.1**
+- Given un monorepo construit depuis les modèles (prek 0.6.1) avec deux services
+- When `mise run check` est lancé à la racine
+- Then il réussit, la sortie ne contient pas `prek-install.lock`, et le hook `pre-commit` est installé
+- Implemented by: `harness/acceptance/grm005_prek_test.go`
+
+**GRM-006 Le code « sans verdict » de gremlins laisse juger la porte**
+- Given un module construit depuis le modèle Go et un `gremlins` qui écrit son rapport puis sort en code 19
+- When `mise run mutation:go` est lancé sur diff (`MUTATION_BASE`)
+- Then seuls des NOT VIABLE sur lignes changées : PASS de la porte ; un TIMED OUT sur ligne changée : FAIL de la porte ; tout autre code non nul de gremlins fait échouer la tâche
+- Implemented by: `harness/acceptance/mutation_nonverdict_test.go`
+
+**PMU-001 Un mutant ignoré sur une ligne changée fait échouer la porte**
+- Given un module Go dont le diff modifie `pkg/a.go:12` et un rapport où le mutant de cette ligne est `SKIPPED`, sans `LIVED` ni `NOT COVERED`
+- When `harness gate mutation --report <rapport> --base <base> --repo <module>` est lancé
+- Then la sortie contient `SKIPPED ON CHANGED LINE pkg/a.go:12`, la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/gate_mutation_test.go`
+
+**PMU-002 Un diff sans ligne mutable passe**
+- Given un module Go dont le diff ne touche que des lignes sans mutant, et un rapport dont tous les mutants sont `SKIPPED` ailleurs
+- When la porte est lancée avec `--base <base>`
+- Then la dernière ligne est `PASS`, code 0
+- Implemented by: `harness/acceptance/gate_mutation_test.go`
+
+**PMU-003 Survivants et non couverts restent refusés et sont nommés**
+- Given un rapport avec un mutant `LIVED` en `pkg/a.go:7` et un `NOT COVERED` en `pkg/b.go:3`
+- When la porte est lancée, avec ou sans `--base`
+- Then la sortie contient `LIVED pkg/a.go:7` et `NOT COVERED pkg/b.go:3`, la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/gate_mutation_test.go`
+
+**PMU-004 Un rapport illisible est une erreur, pas un verdict**
+- Given un chemin de rapport qui n'existe pas
+- When la porte est lancée
+- Then la sortie contient une ligne `ERROR:`, la dernière ligne est `FAIL`, code 2
+- Implemented by: `harness/acceptance/gate_mutation_test.go`
+
+**PMU-005 Le modèle Go passe par la porte et règle le délai**
+- Given le modèle `mutation/go` copié dans un module Go dont le diff modifie une ligne conditionnelle couverte par un test qui la tue
+- When `mise run mutation:go` est lancé avec `MUTATION_BASE` et `MUTATION_TIMEOUT_COEFFICIENT=7`
+- Then gremlins reçoit `--timeout-coefficient 7` et la dernière ligne est le `PASS` de `harness gate mutation`
+- Implemented by: `harness/acceptance/mutation_template_test.go`
+
+**PMU-006 Le test d'architecture refuse un paquet nommé autrement que son dossier**
+- Given le modèle `hexagonal-go/templates/arch_test.go` dans un module dont `internal/adapters/http` déclare `package httpadapter`
+- When `go test` lance le test d'architecture
+- Then le test échoue et le message nomme `internal/adapters/http` et `httpadapter`
+- Implemented by: `harness/acceptance/arch_pkgdir_test.go`
+
+## `docs/superpowers/specs/2026-12-08-preuve-de-check-design.md`
+
+**CHK-001 Une preuve valide passe la vérification**
+- Given un dépôt propre dont `mise run check` réussit
+- When `harness check run` puis `harness check verify` sont lancés
+- Then `check run` sort 0 avec une dernière ligne `PROOF`, `check verify` imprime `PASS` et sort 0
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-002 Une preuve faite sur un autre commit est refusée**
+- Given une preuve valide, puis un nouveau commit
+- When `harness check verify` est lancé
+- Then la sortie contient `STALE` et la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-003 Un `check` qui échoue ne prouve rien**
+- Given un dépôt propre dont `mise run check` échoue
+- When `harness check run` puis `harness check verify` sont lancés
+- Then `check run` sort avec le code du `check`, `check verify` imprime `CHECK FAILED` et `FAIL`, code 1
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-004 Un arbre modifié ne produit pas de preuve et en invalide une**
+- Given un dépôt avec un fichier suivi modifié et non commité (ou une preuve valide puis un fichier modifié)
+- When `harness check run` (ou `check verify`) est lancé
+- Then `mise run check` n'est pas lancé, la sortie contient `DIRTY` et finit par `FAIL`, code 1
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-005 Une preuve faite contre une autre base de mutation est refusée**
+- Given une preuve valide écrite avec `MUTATION_BASE=a`
+- When `harness check verify --mutation-base b` est lancé
+- Then la sortie contient `BASE` et la dernière ligne est `FAIL`, code 1
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-006 Un sous-agent ne peut pas écrire la preuve**
+- Given le hook `harness hook agent-guard implementer`
+- When il reçoit un Write sur `.tdd/check-proof.json` ou un Bash `echo '{}' > .tdd/check-proof.json`
+- Then les deux appels sont refusés et le refus cite `harness check run`
+- Implemented by: `claude/hooks/tests/check-proof-guard.bats`
+
+**CHK-007 Le gate de couverture réutilise les rapports d'un `check` prouvé**
+- Given un dépôt dont la preuve vaut pour HEAD, un rapport de couverture déjà écrit et une tâche `--task` qui écrirait un fichier témoin
+- When `harness gate coverage --reuse-check --task test --coverage <rapport>` est lancé
+- Then le fichier témoin n'existe pas et le verdict porte sur le rapport existant ; si la preuve ne vaut pas pour HEAD : `ERROR: no valid check proof`, code 2
+- Implemented by: `harness/acceptance/check_reuse_test.go`
+
+**CHK-008 Un dossier hors git donne une erreur, pas une panique**
+- Given un dossier qui n'est pas un dépôt git
+- When `harness check run --repo <dossier>` est lancé
+- Then la sortie contient `ERROR:` et finit par `FAIL`, code 2, sans `panic`
+- Implemented by: `harness/acceptance/check_proof_test.go`
+
+**CHK-009 Le gate d'un service de monorepo trouve la preuve de la racine**
+- Given un service dans `services/a`, une preuve valide écrite à la racine et le rapport de couverture du service déjà écrit
+- When `harness gate coverage --reuse-check --repo <racine>/services/a --task test --coverage <rapport>` est lancé
+- Then la sortie ne contient pas `no valid check proof` et le verdict porte sur le rapport existant
+- Implemented by: `harness/acceptance/check_reuse_test.go`
+
+**CHK-010 Une preuve sans SHA donne une erreur, pas une panique**
+- Given un dépôt dont `.tdd/check-proof.json` vaut `{}`
+- When `harness check verify` est lancé
+- Then la sortie finit par `FAIL`, code 1 ou 2, sans `panic`
+- Implemented by: `harness/acceptance/check_proof_test.go`

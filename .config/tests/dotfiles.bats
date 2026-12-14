@@ -19,6 +19,7 @@ setup() {
 # deployed <target under HOME> <source under the repository>
 deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "$1 is not $2"; return 1; }; }
 
+# [HAR-001]
 @test "HAR-001 on an empty home the harness is laid down as links to the repository" {
   run mise dot apply --yes
   [ "$status" -eq 0 ]
@@ -31,6 +32,7 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   jq -e . "$HOME/.claude/settings.json" >/dev/null
 }
 
+# [HAR-003]
 @test "HAR-003 third-party content of ~/.claude and ~/.config/rtk is left alone" {
   mkdir -p "$HOME/.claude/skills/synced/x" "$HOME/.config/rtk/llm-proxy" "$HOME/elsewhere"
   echo synced >"$HOME/.claude/skills/synced/x/SKILL.md"
@@ -43,6 +45,7 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   [ "$(cat "$HOME/.config/rtk/llm-proxy/rtk-proxy.db")" = db ]
 }
 
+# [HAR-004]
 @test "HAR-004 a skill without a deployment entry fails the check" {
   run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$REPO"
   [ "$status" -eq 0 ]

@@ -24,6 +24,7 @@ setup() {
   echo '[]' >"$GL_STATE/mrs.json"
 }
 
+# [CLN-011]
 @test "CLN-011 on GitLab, a source branch already deleted from origin is not an error" {
   g switch -q -c feat/a
   echo a >a.txt

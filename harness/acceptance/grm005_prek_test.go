@@ -26,6 +26,7 @@ func gitAtLeast(t *testing.T, major, minor int) bool {
 	return maj > major || (maj == major && min >= minor)
 }
 
+// [GRM-005]
 // Slug prek-monorepo: GRM-005. A monorepo of the templates (prek 0.6.1) with two services passes `mise run check`.
 func TestGRM005_MonorepoCheckWithPrek(t *testing.T) {
 	dir, code, out := monorepoCheckIn(t, monoGoUnit, monoPyUnit)

@@ -148,12 +148,6 @@ n'existe avant, donc rien à protéger plus tôt.
 - **Alors** chaque cible du périmètre (fichiers, `agents`, `hooks`, chaque skill, fichiers et `pipelines` rtk) existe et se résout (`realpath`) vers le fichier ou dossier correspondant du dépôt, et `HOME/.claude/settings.json` est un JSON valide
 - **Frontière** : CLI mise sur un `HOME` temporaire
 
-### HAR-002 — Une édition via un lien vers le main checkout est refusée
-- **Étant donné** un dépôt avec un commit, et dans un dossier hors dépôt un lien fichier et un lien dossier vers des fichiers de son main checkout
-- **Quand** `require-worktree.sh` reçoit un `Edit` ou un `Write` dont `file_path` passe par l'un de ces liens
-- **Alors** il refuse ; il accepte le même chemin passant par un lien vers un worktree lié, et un fichier ordinaire hors dépôt
-- **Frontière** : entrée JSON / sortie du hook
-
 ### HAR-003 — Les contenus tiers de `~/.claude` et `~/.config/rtk` restent intacts
 - **Étant donné** un `HOME` contenant `.claude/skills/synced/x/SKILL.md`, un lien `.claude/skills/curl-md` vers un autre dossier, et `.config/rtk/llm-proxy/rtk-proxy.db`
 - **Quand** `mise dot apply` est lancé
@@ -164,16 +158,4 @@ n'existe avant, donc rien à protéger plus tôt.
 - **Étant donné** le dépôt avec un dossier `claude/skills/<nouveau>/` sans entrée `[dotfiles]`, ou une entrée `[dotfiles]` dont la source n'existe pas
 - **Quand** `mise run lint:harness` est lancé
 - **Alors** il échoue (code non nul) en nommant le skill ou la source en cause ; sur le dépôt cohérent il réussit
-- **Frontière** : tâche mise
-
-### HAR-005 — Le plugin superpowers est installé s'il manque, et seulement alors
-- **Étant donné** un `claude` factice sur le `PATH` dont `plugin list` omet (ou contient) `superpowers@anthropic-plugin-directory`
-- **Quand** la tâche `claude-plugins` s'exécute
-- **Alors** `claude plugin install superpowers@anthropic-plugin-directory` est appelé exactement une fois (ou jamais) ; sans `claude` sur le `PATH`, la tâche réussit sans l'appeler
-- **Frontière** : tâche `claude-plugins`, `claude` simulé
-
-### HAR-006 — Rien de personnel ni d'interne versionné
-- **Étant donné**, sous `claude/` ou `rtk/`, un fichier `*.bak*`, un fichier contenant `/home/arnaud` hors `claude/skills/*/references/`, ou un fichier contenant un motif listé dans le fichier local non versionné `.config/harness-denylist.local` (un motif par ligne)
-- **Quand** `mise run lint:harness` est lancé
-- **Alors** il échoue en nommant le fichier (sans afficher le motif) ; sans ces fichiers il réussit ; sans `.config/harness-denylist.local`, seuls les deux premiers contrôles s'appliquent et la tâche le signale sur une ligne
 - **Frontière** : tâche mise

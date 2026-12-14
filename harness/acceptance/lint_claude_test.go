@@ -44,6 +44,7 @@ func lntBuild(t *testing.T, f files) string {
 	return dir
 }
 
+// [LNT-001]
 func TestLNT001_ACompliantRepositoryPasses(t *testing.T) {
 	dir := lntBuild(t, lntRepo())
 	code, stdout, stderr := runBoth(t, dir, nil, harness, "lint", "claude", "--root", dir)
@@ -52,6 +53,7 @@ func TestLNT001_ACompliantRepositoryPasses(t *testing.T) {
 	}
 }
 
+// [LNT-002]
 func TestLNT002_EachDefectIsNamed(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -122,6 +124,7 @@ func TestSEP004_ASkillWithoutALinkInTheHarnessPartIsRefused(t *testing.T) {
 	}
 }
 
+// [LNT-003]
 func TestLNT003_TheRepositoryPassesThroughTheLintTask(t *testing.T) {
 	root, err := os.Getwd()
 	if err != nil {
