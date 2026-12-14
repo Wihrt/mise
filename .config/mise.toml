@@ -19,7 +19,7 @@ actionlint = "1.7.12"
 # bats from npm, not aqua: aqua fetches its tarball through the GitHub API, which cloud sessions
 # cannot reach for a repository they have not attached (bats-core/bats-core cannot be attached).
 "npm:bats" = "1.13.0"
-node = "24.24.0"  # runs npm:bats
+node = "26.15.0"  # runs npm:bats
 prek = "0.5.12"
 shellcheck = "0.12.0"
 shfmt = "3.14.1"
