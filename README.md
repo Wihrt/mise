@@ -169,6 +169,10 @@ EXCEPTION` en `full` pour une exception devenue inutile). Sans `harness` (ou ave
 porte), `check full` échoue avec `check: no gate on the tests`, `check normal`
 avertit seulement.
 
+La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
+et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
+`[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.
+
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
 après un changement de hook, relancez `mise bootstrap --update`
 **depuis un terminal, avant la prochaine session Claude** : un binaire plus ancien

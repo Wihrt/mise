@@ -180,3 +180,47 @@ func TestTestsRefusesAnAcceptanceFileTouchedByLaterCodeAtTheNormalLevel(t *testi
 		t.Errorf("exit %d, output %q", code, out)
 	}
 }
+
+// ruleGit answers git diff with a changed mise.toml and a deleted test, and git show with the file at each side.
+type ruleGit struct{}
+
+func (ruleGit) Run(_ string, args ...string) (int, string) {
+	switch {
+	case args[0] == "diff" && args[2] == "main...HEAD":
+		return 0, "M\tmise.toml\nD\ta/b_test.go\nR100\told.md\tnew.md\n"
+	case args[0] == "show" && args[1] == "main:mise.toml":
+		return 0, "CHECK_TASKS = \"a\"\n"
+	case args[0] == "show" && args[1] == "HEAD:mise.toml":
+		return 0, "CHECK_TASKS = \"b\"\n"
+	case args[0] == "show" && args[1] == "main:a/b_test.go":
+		return 0, "package a\n"
+	}
+	return 128, ""
+}
+
+func TestTestsShowsRuleChangesWithoutRefusingAndWritesThemToTheSummary(t *testing.T) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne, "s.md": "# Job\n"}
+	o := fullOptions()
+	o.Base, o.Summary = "main", "s.md"
+	var buf bytes.Buffer
+	code := New(ruleGit{}, files, nil, &buf).Tests(o)
+	want := "RULE CHANGED CHECK_TASKS mise.toml\nRULE CHANGED test a/b_test.go\nPASS\n"
+	if code != 0 || buf.String() != want {
+		t.Errorf("exit %d, output %q", code, buf.String())
+	}
+	wantSummary := "# Job\n\n## La règle a changé\n\n- RULE CHANGED CHECK_TASKS mise.toml\n- RULE CHANGED test a/b_test.go\n"
+	if files["s.md"] != wantSummary {
+		t.Errorf("summary %q", files["s.md"])
+	}
+}
+
+func TestTestsWritesNoSummaryWithoutRuleChange(t *testing.T) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}
+	o := fullOptions()
+	o.Base, o.Summary = "main", "s.md"
+	var buf bytes.Buffer
+	New(&logGit{}, files, nil, &buf).Tests(o)
+	if _, ok := files["s.md"]; ok {
+		t.Errorf("summary written: %q", files["s.md"])
+	}
+}
