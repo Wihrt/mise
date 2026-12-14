@@ -69,7 +69,7 @@ La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 | Secret              | Usage                                                |
 | ------------------- | ---------------------------------------------------- |
 | `GITHUB_TOKEN`      | `gh`, et mise pour éviter la limite de l'API GitHub  |
-| `ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
+| `RTK_ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
 

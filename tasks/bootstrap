@@ -44,7 +44,18 @@ ensure_secret() {
 }
 
 ensure_secret GITHUB_TOKEN "Token GitHub"
-ensure_secret ANTHROPIC_API_KEY "Clé API Anthropic (délégation rtk)"
+
+# Ancien nom de la clé de délégation rtk : `claude` lit ANTHROPIC_API_KEY, d'où le renommage.
+# La valeur passe sous le nouveau nom, l'ancien secret est retiré, sans question.
+if [[ -z "$(fnox get RTK_ANTHROPIC_API_KEY 2>/dev/null)" ]]; then
+  old_key="$(fnox get ANTHROPIC_API_KEY 2>/dev/null || true)"
+  if [[ -n $old_key ]]; then
+    printf '%s' "$old_key" | fnox set --global RTK_ANTHROPIC_API_KEY --provider age
+    fnox set --global RTK_ANTHROPIC_API_KEY --description "Clé API Anthropic (délégation rtk)" </dev/null
+    fnox remove --global ANTHROPIC_API_KEY
+  fi
+fi
+ensure_secret RTK_ANTHROPIC_API_KEY "Clé API Anthropic (délégation rtk)"
 
 # Identité git : reprise du compte GitHub si elle n'est pas déjà définie.
 # Un e-mail GitHub privé est remplacé par l'adresse noreply du compte.

@@ -11,7 +11,7 @@ use = ["ansi", "progress", "dedup", "ccr"]
 [upstream.haiku]
 provider    = "anthropic"
 model       = "claude-haiku-5-5"
-api_key_env = "ANTHROPIC_API_KEY"
+api_key_env = "RTK_ANTHROPIC_API_KEY"
 
 [task.bulk-read]
 kind     = "summarize"
