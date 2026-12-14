@@ -43,8 +43,8 @@ TOML
   [ "$status" -eq 0 ]
   [ "$output" = "sk-ant-value-42" ]
 
-  run fnox get ANTHROPIC_API_KEY
-  [ -z "$output" ]
+  # stdout only: fnox reports an absent secret on stderr, which `run` would merge.
+  [ -z "$(fnox get ANTHROPIC_API_KEY 2>/dev/null)" ]
 }
 
 @test "RCT-003 every Anthropic upstream of the rtk pipelines reads the key the bootstrap stores for rtk" {
