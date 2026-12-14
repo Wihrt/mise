@@ -4,6 +4,7 @@ auto_update = true
 [tool_alias]
 rtk = "github:rtk-ai/rtk"
 rtk-proxy = "github:rtk-ai/rtk"
+orca = "github:stablyai/orca"
 
 [tools]
 age = "latest"
@@ -72,6 +73,15 @@ linux-x64   = { asset_pattern = "rtk-proxy-x86_64-unknown-linux-musl.tar.gz" }
 linux-arm64 = { asset_pattern = "rtk-proxy-aarch64-unknown-linux-gnu.tar.gz" }
 macos-x64   = { asset_pattern = "rtk-proxy-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "rtk-proxy-aarch64-apple-darwin.tar.gz" }
+
+# Orca en serveur headless (CLI `orca-ide`) : l'application de bureau tourne
+# côté Windows et prend la distro WSL comme hôte. La release ne publie le
+# serveur que pour Linux.
+[tools.orca]
+version = "latest"
+[tools.orca.platforms]
+linux-x64   = { asset_pattern = "orca-server-linux-x64.tar.gz" }
+linux-arm64 = { asset_pattern = "orca-server-linux-arm64.tar.gz" }
 
 [env]
 # Claude Code : réduction des tokens.
