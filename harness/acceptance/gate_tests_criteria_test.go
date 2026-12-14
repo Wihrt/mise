@@ -13,15 +13,18 @@ const (
 	junitNamed      = `<testsuites><testsuite name="s" tests="1" failures="0" skipped="0"><testcase classname="c" name="%s"/></testsuite></testsuites>`
 	acceptanceABC1  = "test(x): acceptance\n\nCriteres: ABC-001"
 	acceptanceABC99 = "test(x): acceptance\n\nCriteres: ABC-999"
+	// The registry of the throwaway repository: `harness criteria` runs before the suites and wants ABC-001 registered (RES-030).
+	criteriaRegistry = "# Registry\n\n## `docs/specs/x-design.md`\n\n**ABC-001 x**\n- Given a\n- Implemented by: `docs/specs/x-proof.txt`\n"
+	criteriaProof    = "[ABC-001]\n"
 )
 
 func junitOf(name string) string { return strings.Replace(junitNamed, "%s", name, 1) }
 
-// specRepo is a gateRepo whose range carries a spec with ABC-001.
+// specRepo is a gateRepo whose range carries a spec with ABC-001 and its registry entry.
 func specRepo(t *testing.T) *levels {
 	t.Helper()
 	l := gateRepo(t)
-	l.commit(files{"docs/specs/x-design.md": criteriaSpec}, "docs(x): spec")
+	l.commit(files{"docs/specs/x-design.md": criteriaSpec, "docs/specs/x-proof.txt": criteriaProof, "TESTS.md": criteriaRegistry}, "docs(x): spec")
 	return l
 }
 

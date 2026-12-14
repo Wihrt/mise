@@ -1558,4 +1558,3 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then la passe échoue ; le fichier du résumé contient une section `## La porte des tests` ; cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
 - Implemented by: `harness/acceptance/gate_tests_summary_test.go`
-
