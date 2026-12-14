@@ -1,7 +1,8 @@
 schema_version = 1
 
 [pipeline]
-extends = ["rtk:proxy", "rtk:delegate-reads"]
+# rtk:posthook condense les sorties d'outils (hook PostToolUse) ; rtk:proxy ne sert qu'à `rtk claude`.
+extends = ["rtk:proxy", "rtk:posthook", "rtk:delegate-reads"]
 
 # CCR : compression réversible des résultats d'outils (le modèle peut redemander le contenu élidé)
 [override.normalize]
@@ -24,4 +25,5 @@ upstream = "haiku"
 # Lectures entières > 350 lignes : refusées, renvoyées vers bulk-read (Haiku).
 # Les lectures avec offset/limit passent toujours (whole_file = false).
 [override.shunt-large-read]
-when = { file_lines_gt = 350, whole_file = true }
+when.file_lines_gt = 350
+when.whole_file = true
