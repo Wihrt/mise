@@ -69,8 +69,9 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 		t.Errorf("the summary does not name test:a as failed, line %q in:\n%s", got, out)
 	}
 
+	// The failing harness passes `criteria`, which runs before the suites (RES-030), and exits 1 on every other call.
 	failing := filepath.Join(t.TempDir(), "failing-harness")
-	if err := os.WriteFile(failing, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { //nolint:gosec // G306: an executable fixture script
+	if err := os.WriteFile(failing, []byte("#!/bin/sh\n[ \"$1\" != criteria ] || exit 0\nexit 1\n"), 0o700); err != nil { //nolint:gosec // G306: an executable fixture script
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ name, harness string }{
@@ -81,6 +82,15 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 			env := summaryEnv("JUNIT_A="+junitOnePassed, "CHECK_HARNESS="+c.harness)
 			code, _, e := l.split(l.base, env, level)
 			return code, e
+		}
+		if c.name == "an absent" {
+			// An absent harness fails both levels at the criteria step (RES-030).
+			for _, level := range []string{"full", "normal"} {
+				if code, errOut := run(level); code == 0 {
+					t.Errorf("%s with %s CHECK_HARNESS: exit %d\n%s", level, c.name, code, errOut)
+				}
+			}
+			continue
 		}
 		code, errOut := run("full")
 		if code == 0 || !strings.Contains(errOut, "no gate on the tests") {

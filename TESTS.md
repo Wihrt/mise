@@ -1544,7 +1544,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **PRF-006 La porte ne rend jamais verte une passe rouge**
 - Given le même dépôt, dont `test:a` échoue
 - When on lance `mise run check full`
-- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` échoue et stderr contient `no gate on the tests` ; dans ce même cas, `check normal` réussit et stderr contient `no gate on the tests` ; quand `CHECK_HARNESS` nomme une commande qui sort en code 1 à tout appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
+- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` et `check normal` échouent (à l'étape `harness criteria`, RES-030) ; quand `CHECK_HARNESS` nomme une commande qui passe `criteria` et sort en code 1 à tout autre appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
 - Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
 **PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**

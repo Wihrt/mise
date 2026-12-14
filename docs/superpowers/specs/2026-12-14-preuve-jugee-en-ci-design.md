@@ -277,9 +277,8 @@ flowchart LR
 - **Alors**
   - la passe échoue
   - le résumé de la passe nomme `test:a` en échec
-  - quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` échoue et stderr contient `no gate on the tests`
-  - dans ce même cas, `check normal` réussit et stderr contient `no gate on the tests`
-  - quand `CHECK_HARNESS` nomme une commande qui sort en code 1 à tout appel, `check normal` réussit et stderr contient `no gate on the tests`
+  - quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` et `check normal` échouent (à l'étape `harness criteria`, RES-030)
+  - quand `CHECK_HARNESS` nomme une commande qui passe `criteria` et sort en code 1 à tout autre appel, `check normal` réussit et stderr contient `no gate on the tests`
   - dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
 - **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
 - **Cas réel** : shim mise de `harness` sans version en CI (run 49269776986, check `tooling` de Wihrt/mise#212)
