@@ -1478,3 +1478,15 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then la passe échoue et la sortie contient `SKIPPED test:a T2` ; avec `"test:a T2" = "<raison>"` sous `[exceptions.tests]` de `stack.toml`, la passe réussit ; avec cette exception et un JUnit où `T2` n'est plus sauté, la passe échoue et la sortie contient `STALE EXCEPTION`
 - Implemented by: `harness/acceptance/gate_tests_skipped_test.go`
+
+**PRF-003 Un critère livré sans test réussi fait échouer `check full`**
+- Given le même dépôt, une spec suivie par git qui porte le critère `ABC-001`, et un commit `test(x): acceptance` dont le message finit par `Criteres: ABC-001`
+- When on lance `mise run check full`
+- Then quand le JUnit de la passe porte un test réussi nommé `TestABC001_x`, la passe réussit ; quand il porte un test réussi nommé `ABC-001 x`, la passe réussit ; quand aucun test réussi ne porte l'identifiant, la passe échoue et la sortie contient `NO TEST FOR ABC-001` ; quand le message déclare `ABC-999`, absent de toute spec, la passe échoue et la sortie contient `UNKNOWN CRITERION ABC-999`
+- Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
+
+**PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
+- Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
+- When on lance `mise run check full`
+- Then quand la plage porte un commit `feat(x): y` et aucune ligne `Criteres:`, la passe échoue et la sortie contient `NO CRITERION` ; quand la plage porte ce commit `feat` et un commit `test(x): acceptance` qui déclare `Criteres: ABC-001`, avec un test réussi à cet identifiant, la passe réussit ; quand la plage ne porte qu'un commit `fix(x): y`, la passe réussit ; quand la plage ne porte qu'un commit `chore(tooling): y`, la passe réussit
+- Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
