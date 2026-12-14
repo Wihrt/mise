@@ -64,6 +64,11 @@ func TestValidate(t *testing.T) {
 			d.Exceptions["docker"] = exceptions("docker", Unit)["docker"]
 		}), "stale exception: docker does not require unit"},
 		{"required exception", with(func(d *Declaration) { d.Exceptions = exceptions("go", Architecture) }), ""},
+		{"tests exception with free keys", with(func(d *Declaration) { d.Exceptions = exceptions(Tests, "test:a T2", "test:b") }), ""},
+		{"tests exception without reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions(Tests, "test:a T2")
+			d.Exceptions[Tests]["test:a T2"] = " "
+		}), "[exceptions.tests]: test:a T2: a reason is required"},
 		{"ci exception", with(func(d *Declaration) { d.Exceptions = exceptions(CI, CheckException) }), ""},
 		{"ci exception for another need", with(func(d *Declaration) { d.Exceptions = exceptions(CI, Unit) }), "[exceptions.ci]: unit: unknown need"},
 		{"ci exception without reason", with(func(d *Declaration) {

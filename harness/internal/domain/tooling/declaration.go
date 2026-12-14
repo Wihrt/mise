@@ -48,6 +48,9 @@ type Entry struct {
 // CI is the name under which [exceptions.ci] dispenses the CI from running check.
 const CI = "ci"
 
+// Tests is the name under which [exceptions.tests] dispenses a suite or a skipped test from the tests gate.
+const Tests = "tests"
+
 // CheckException is the key of the [exceptions.ci] table.
 const CheckException Need = "check"
 
@@ -95,11 +98,13 @@ func (d Declaration) Validate() error {
 }
 
 func (d Declaration) validateException(id string, need Need) error {
-	if id == CI {
+	switch id {
+	case CI:
 		if need != CheckException {
 			return fmt.Errorf("[exceptions.ci]: %s: unknown need", need)
 		}
-	} else {
+	case Tests: // the keys are `<task>` or `<task> <test>`: free
+	default:
 		if !slices.Contains(d.Tools, id) {
 			return fmt.Errorf("[exceptions.%s.%s]: %s is not in tools", id, need, id)
 		}

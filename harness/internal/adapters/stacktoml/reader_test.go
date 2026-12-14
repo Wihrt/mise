@@ -30,6 +30,9 @@ architecture = "why"
 
 [exceptions.ci]
 check = "included pipeline"
+
+[exceptions.tests]
+"test:go T2" = "needs a service"
 `
 
 func write(t *testing.T, content string) string {
@@ -53,7 +56,7 @@ func TestReadFull(t *testing.T) {
 			"go":     {"unit": {Task: "test:go", Tool: "gotestsum"}},
 			"docker": {"vuln": {Task: "test:image"}},
 		},
-		Exceptions: map[string]map[tooling.Need]string{"go": {"architecture": "why"}, "ci": {"check": "included pipeline"}},
+		Exceptions: map[string]map[tooling.Need]string{"go": {"architecture": "why"}, "ci": {"check": "included pipeline"}, "tests": {"test:go T2": "needs a service"}},
 	}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("got %+v, want %+v", d, want)

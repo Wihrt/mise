@@ -1,6 +1,10 @@
 package gate
 
 import (
+	"path"
+
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
@@ -58,5 +62,37 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 		tasks = append(tasks, t.Name)
 	}
 	tests := testreport.Load(r.g.files, o.Reports, tasks, maxReportBytes)
-	return evidence.Suites(report, tests, evidence.TestSuites(o.CheckTasks), o.Level == "full"), nil
+	exceptions, err := r.testExceptions(o.Repo)
+	if err != nil {
+		return nil, err
+	}
+	full := o.Level == "full"
+	suites := evidence.TestSuites(o.CheckTasks)
+	findings := evidence.Suites(report, tests, suites, full)
+	if full {
+		findings = append(findings, evidence.Skips(tests, suites)...)
+	}
+	return evidence.Excuse(findings, exceptions, full), nil
+}
+
+// testExceptions reads the [exceptions.tests] table of the stack.toml at the root of the repository, and nothing else
+// of the file: the gate does not judge the rest of the declaration. No file, no exception.
+func (r *run) testExceptions(repo string) (evidence.Exceptions, error) {
+	file := path.Join(repo, "stack.toml")
+	if !r.g.files.IsFile(file) {
+		return nil, nil
+	}
+	data, err := r.g.files.Read(file)
+	if err != nil {
+		return nil, failf("cannot read %s: %v", file, err)
+	}
+	var stack struct {
+		Exceptions struct {
+			Tests map[string]string `toml:"tests"`
+		} `toml:"exceptions"`
+	}
+	if err := toml.Unmarshal([]byte(data), &stack); err != nil {
+		return nil, failf("%s: %v", file, err)
+	}
+	return stack.Exceptions.Tests, nil
 }
