@@ -1,6 +1,6 @@
 # La preuve d'une merge request est jugée en CI, et elle dit ce qui a tourné
 
-Date : 2026-12-14. Statut : proposé. Suite de `2026-12-08-preuve-de-check-design.md` et de `claude/docs/specs/2026-12-10-regles-hors-de-claude-design.md` (HOR, non implémentée à ce jour).
+Date : 2026-12-14. Statut : proposé. ADR : `docs/adr/0014-la-preuve-d-une-merge-request-est-ce-que-la-ci-a-juge.md`. Plan : `docs/superpowers/plans/2026-12-14-preuve-jugee-en-ci.md`. Suite de `2026-12-08-preuve-de-check-design.md` et de `claude/docs/specs/2026-12-10-regles-hors-de-claude-design.md` (HOR, non implémentée à ce jour).
 
 ## Intention
 
@@ -64,7 +64,7 @@ Le premier lot du plan commence par ces deux relevés.
 
 ### La porte des tests
 
-À la fin d'une passe `normal` ou `full`, après le résumé, `check` appelle `harness gate tests` avec le rapport de mise, le dossier des JUnit, le niveau et `CHECK_BASE`. Son code de sortie fait échouer une passe qui réussissait ; il ne rend jamais verte une passe rouge.
+À la fin d'une passe `normal` ou `full`, après les suites et avant le résumé, `check` appelle `harness gate tests` avec le rapport de mise, le dossier des JUnit, le niveau et `CHECK_BASE`. Son code de sortie fait échouer une passe qui réussissait ; il ne rend jamais verte une passe rouge.
 
 Une **suite de tests** est une tâche de `CHECK_TASKS` dont le nom commence par `test:` (choix de Claude : la convention de `repo-tooling` nomme déjà ainsi toutes les suites).
 
@@ -75,6 +75,7 @@ Une **suite de tests** est une tâche de `CHECK_TASKS` dont le nom commence par 
 | `NO TESTS <tâche>` | son JUnit ne contient aucun test | `normal`, `full` |
 | `SKIPPED <tâche> <test>` | un test sauté, sans exception | `full` |
 | `NO TEST FOR <ID>` | un critère livré n'a aucun test réussi | `full` |
+| `NO CRITERION` | la plage porte un commit `feat` et aucune ligne `Criteres:` | `full` |
 | `ACCEPTANCE TOUCHED <fichier> <sha>` | voir plus bas | `normal`, `full` |
 
 Dernière ligne `PASS` ou `FAIL`, codes 0, 1, et 2 pour une erreur d'usage, comme les autres portes.
@@ -133,7 +134,7 @@ Un changement de critère reste possible : c'est un nouveau commit d'acceptation
 - `.pre-commit-config.yaml` ou un fichier de CI ;
 - un fichier de test supprimé.
 
-Sous GitHub Actions, ces lignes forment une section « La règle a changé » en tête du résumé du job. Elles ne refusent rien : un commit `chore(tooling)` les produit légitimement.
+Sous GitHub Actions, ces lignes forment une section « La règle a changé » du résumé du job, écrite avant le tableau des suites. Elles ne refusent rien : un commit `chore(tooling)` les produit légitimement.
 
 ### Ce qui change dans ce dépôt
 
@@ -142,6 +143,12 @@ Sous GitHub Actions, ces lignes forment une section « La règle a changé » en
 - `claude/agents/acceptance-writer.md`, `claude/skills/stacked-tdd-mr/SKILL.md`, `claude/skills/repo-tooling/SKILL.md`, `README.md`.
 - `stack.toml` : les exceptions que le premier relevé aura justifiées.
 - Un ADR, dans la même merge request : la preuve d'une merge request est ce que la CI a jugé, et le commit d'acceptation déclare les critères livrés.
+
+### Critères antérieurs que cette spec change
+
+La spec du résumé (`claude/docs/specs/2026-12-10-resume-de-check-design.md`) promet qu'une passe garde son code de sortie sans `harness` (RES-007, RES-030 : `check full` avec un `CHECK_HARNESS` absent sort 0, `harness/acceptance/check_summary_test.go:777-780`). Avec la porte, ce n'est plus vrai en `full` : le résumé reste sans effet, mais la porte absente fait échouer. De même, des tests d'acceptation existants jouent `check full` sur des suites `test:*` qui n'écrivent aucun JUnit et attendent un succès.
+
+Ce sont des changements de critère, à traiter comme tels (`stacked-tdd-mr`, étape 5) : inventaire en tête de la première tâche du plan, nouveau commit d'acceptation pour chaque test concerné, bloc « Critères modifiés » de la merge request.
 
 ## Migration
 
@@ -164,10 +171,12 @@ Lots suivants, chacun avec sa spec :
 - **HOR-001 à HOR-010**, déjà spécifiés.
 - **rtk dans le socle** (décision d'Arnaud, 2026-12-14) : spec à part.
 
-## Questions ouvertes
+## Décisions
 
-1. Une merge request qui porte un commit `feat` et aucune ligne `Criteres:` : refusée (`NO CRITERION`), ou seulement signalée ? Proposition : refusée, sauf quand un message de la plage commence par `fix` et que la merge request ne porte aucun `feat`, ce qui laisse passer le correctif direct.
-2. Les tests sautés : refus dès `full` (proposé), ou d'abord signalés le temps de mesurer ?
+Les deux questions laissées ouvertes à la première écriture sont tranchées par les propositions de Claude, sur l'accord donné par Arnaud le 2026-12-14 ; à confirmer à la relecture de ce document.
+
+1. Une plage qui porte un commit `feat` et aucune ligne `Criteres:` est refusée en `full` : `NO CRITERION`. Une plage sans `feat` (`fix`, `chore`, `docs`, `refactor`) n'est pas concernée, ce qui laisse passer le correctif direct et `chore(tooling)`.
+2. Un test sauté est refusé dès `full`, sans période d'observation. Le relevé qui ouvre le plan dit combien il y en a ; les exceptions justifiées sont posées dans la même merge request que la porte.
 
 ## Diagramme
 
@@ -252,4 +261,18 @@ flowchart LR
 - **Alors**
   - la passe échoue
   - le résumé de la passe nomme `test:a` en échec
+  - quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` échoue et stderr contient `no gate on the tests`
+  - dans ce même cas, `check normal` réussit et stderr contient `no gate on the tests`
 - **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
+- **Remplace** : la clause « `CHECK_HARNESS` absent, `full` sort 0 » de RES-007 et de RES-030
+
+### PRF-007 — Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`
+- **Étant donné** le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - quand la plage porte un commit `feat(x): y` et aucune ligne `Criteres:`, la passe échoue et la sortie contient `NO CRITERION`
+  - quand la plage porte ce commit `feat` et un commit `test(x): acceptance` qui déclare `Criteres: ABC-001`, avec un test réussi à cet identifiant, la passe réussit
+  - quand la plage ne porte qu'un commit `fix(x): y`, la passe réussit
+  - quand la plage ne porte qu'un commit `chore(tooling): y`, la passe réussit
+- **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
+- **Cas réel** : `claude/skills/stacked-tdd-mr/SKILL.md:49` (correctif direct, sans test d'acceptation)
