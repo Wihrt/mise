@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// [OUT-002]
 func TestOUT002_ToolledRepoPasses(t *testing.T) {
 	for _, profile := range []string{"go", "chart", "none"} {
 		t.Run(profile, func(t *testing.T) {
@@ -22,6 +23,7 @@ func TestOUT002_ToolledRepoPasses(t *testing.T) {
 	}
 }
 
+// [OUT-003]
 func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -130,6 +132,7 @@ func TestOUT003_EachMissingRequirementIsNamed(t *testing.T) {
 	}
 }
 
+// [OUT-006]
 func TestOUT006_PASS_ExceptionOfARequiredNeedIsAcceptedWithItsReason(t *testing.T) {
 	const reason = "bibliotheque a paquets racine"
 	dir := tooledRepo(t, "go")
@@ -148,6 +151,7 @@ func TestOUT006_PASS_ExceptionOfARequiredNeedIsAcceptedWithItsReason(t *testing.
 	ends(t, code, out, 0, "PASS")
 }
 
+// [OUT-014]
 func TestOUT014_AnUntrackedToolingFileDoesNotCount(t *testing.T) {
 	for _, name := range []string{"stack.toml", "MISE.md", "docs/README.md"} {
 		t.Run(name, func(t *testing.T) {

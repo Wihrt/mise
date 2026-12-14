@@ -32,6 +32,7 @@ func wantDecision(t *testing.T, cwd, command, want string) string {
 	return out
 }
 
+// [OUT-008]
 func TestOUT008_OnlyToolingIsCommittedWhileTheAuditFails(t *testing.T) {
 	dir := failingRepo(t)
 
@@ -49,6 +50,7 @@ func TestOUT008_OnlyToolingIsCommittedWhileTheAuditFails(t *testing.T) {
 	wantDecision(t, dir, `git commit -m "feat: x"`, "allow")
 }
 
+// [OUT-009]
 func TestOUT009_ACommitWithoutMessageOptionIsRefused(t *testing.T) {
 	dir := failingRepo(t)
 

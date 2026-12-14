@@ -28,6 +28,7 @@ func searchHintRun(t *testing.T, path string) (int, string) {
 	return code, out.String()
 }
 
+// [SEP-005]
 func TestSEP005_SearchNoteIsSilentWithoutSemble(t *testing.T) {
 	withSemble := t.TempDir()
 	if err := os.WriteFile(filepath.Join(withSemble, "semble"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil { //nolint:gosec // G306: a fake executable

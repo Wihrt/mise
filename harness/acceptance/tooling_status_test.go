@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// [OUT-011]
 func TestOUT011_SessionStartShowsTheMissingRequirements(t *testing.T) {
 	dir := failingRepo(t)
 	code, audit := tooling(t, dir)

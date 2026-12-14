@@ -91,6 +91,7 @@ harness_only() {
 
 harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $event, matcher: (.matcher // ""), hooks: .hooks} | select(.hooks[0].command | test("/harness hook "))] | sort_by(.event, .hooks[0].command)'
 
+# [SEP-001]
 @test "SEP-001 the harness part is laid down alone" {
   harness_only
   run mise dot apply --yes
@@ -109,6 +110,7 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   echo "$output" | jq -e 'length > 0 and ([.[][] | .source.path | endswith("conf.d/harness.toml")] | all)' >/dev/null
 }
 
+# [SEP-002]
 @test "SEP-002 the workstation keeps what it had" {
   run mise dot apply --yes
   [ "$status" -eq 0 ]
@@ -142,6 +144,7 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   for tool in Bash Grep WebFetch; do runs_rtk PostToolUse "$tool" || { echo "no rtk hook after $tool"; return 1; }; done
 }
 
+# [SEP-003]
 @test "SEP-003 both settings hold the same guards" {
   [ "$(jq -S "$harness_hooks" "$REPO/claude/settings.harness.json")" = "$(jq -S "$harness_hooks" "$REPO/claude/settings.json")" ]
   [ "$(jq -S .permissions.deny "$REPO/claude/settings.harness.json")" = "$(jq -S .permissions.deny "$REPO/claude/settings.json")" ]

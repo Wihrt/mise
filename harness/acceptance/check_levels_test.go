@@ -136,6 +136,7 @@ func count(journal []string, line string) int {
 	return n
 }
 
+// [NIV-001]
 func TestNIV001_NormalRunsOnlyTheSuitesTheDiffTouches(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -162,6 +163,7 @@ func TestNIV001_NormalRunsOnlyTheSuitesTheDiffTouches(t *testing.T) {
 	}
 }
 
+// [NIV-002]
 func TestNIV002_ADeletionAloneSelectsTheSuite(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -176,6 +178,7 @@ func TestNIV002_ADeletionAloneSelectsTheSuite(t *testing.T) {
 	}
 }
 
+// [NIV-003]
 func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -207,6 +210,7 @@ func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 	}
 }
 
+// [NIV-004]
 func TestNIV004_NormalRefusesToJudgeWhatItCannotSee(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -236,6 +240,7 @@ func TestNIV004_NormalRefusesToJudgeWhatItCannotSee(t *testing.T) {
 	}
 }
 
+// [NIV-005]
 func TestNIV005_PlanSaysWhatThePassWouldRunWithoutRunningIt(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
@@ -269,6 +274,7 @@ func TestNIV005_PlanSaysWhatThePassWouldRunWithoutRunningIt(t *testing.T) {
 	}
 }
 
+// [NIV-006]
 func TestNIV006_WhatASuiteAsksForStartsOnlyIfChosenAndAlwaysStops(t *testing.T) {
 	l := levelRepo(t, "CHECK_DOWN = \"down\"\n")
 	l.sound()
@@ -306,6 +312,7 @@ func TestNIV006_WhatASuiteAsksForStartsOnlyIfChosenAndAlwaysStops(t *testing.T) 
 	}
 }
 
+// [NIV-007]
 func TestNIV007_ThePassStackDoesNotDependOnTheCallersEnvironment(t *testing.T) {
 	l := levelRepo(t, "CHECK_ENV = \"FAKE_SERVICE=fake\"\n")
 	l.sound()

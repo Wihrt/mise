@@ -2,6 +2,7 @@ package acceptance
 
 import "testing"
 
+// [OUT-016]
 func TestOUT016_ATaskThatRunsACommandIsAFileUnderMiseTasks(t *testing.T) {
 	t.Run("a command in mise.toml is reported", func(t *testing.T) {
 		dir := tooledRepo(t, "go")
@@ -27,6 +28,7 @@ func TestOUT016_ATaskThatRunsACommandIsAFileUnderMiseTasks(t *testing.T) {
 	})
 }
 
+// [OUT-016]
 // TestOUT016_TheTemplatesFollowTheTaskFileRule assembles a Go repository from the template tree, as the skill tells
 // a user to, adds what the user writes (the declaration, the first decision record, docs/README.md) and
 // generates MISE.md. The need rows depend on the code of the user and are not asserted.

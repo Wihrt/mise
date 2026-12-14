@@ -1,0 +1,453 @@
+# Registre des critères d'acceptation
+
+Ce fichier est le registre des critères d'acceptation du dépôt (ADR 0014, spec `claude/docs/specs/2026-12-11-registre-criteres-design.md`). Une spec ou un plan peut définir ou recopier un critère ; il doit exister ici, ou être nommé dans le `Replaces:` d'une entrée.
+
+Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme les fichiers qui la prouvent (chemins depuis la racine, entre backticks) ; chacun cite `[<ID>]`. `- Replaces:` (facultatif) nomme les critères qu'elle remplace. `harness criteria` vérifie ces liens.
+
+## `claude/docs/specs/2026-12-01-outillage-impose-design.md`
+
+**OUT-001 Un dépôt sans déclaration est dit non outillé**
+- Étant donné un dépôt git sans `stack.toml`
+- Quand `harness local tooling --repo .` est lancé
+- Alors la sortie nomme `stack.toml` comme manquant, la dernière ligne est `FAIL`, le code de sortie est 1
+- Implemented by: `harness/acceptance/tooling_declaration_test.go`
+
+**OUT-002 Un dépôt outillé passe**
+- Étant donné un dépôt qui porte le socle et chaque besoin exigé servi par une tâche atteinte par `check`
+- Quand l'audit est lancé
+- Alors aucune ligne `MISSING`, dernière ligne `PASS`, code 0 (profils Go, chart seul, socle seul)
+- Implemented by: `harness/acceptance/tooling_socle_test.go`
+
+**OUT-003 Chaque exigence manquante est nommée**
+- Étant donné un dépôt outillé auquel on retire une exigence à la fois
+- Quand l'audit est lancé
+- Alors une ligne `MISSING` nomme cette exigence et la dernière ligne est `FAIL`
+- Implemented by: `harness/acceptance/tooling_socle_test.go`
+
+**OUT-004 Retirer un besoin de la déclaration ne fait pas passer l'audit**
+- Étant donné un dépôt de code Go dont `stack.toml` n'a pas d'entrée `[tests.mutation]`
+- Quand l'audit est lancé
+- Alors une ligne `MISSING` nomme `mutation`, bien que la déclaration n'en parle pas
+- Implemented by: `harness/acceptance/tooling_declaration_test.go`
+
+**OUT-005 Une déclaration qui contredit le dépôt est refusée**
+- Étant donné un dépôt avec un `go.mod` et `languages = []`
+- Quand l'audit est lancé
+- Alors une ligne `MISSING` nomme l'incohérence entre `go.mod` et `languages`, dernière ligne `FAIL`
+- Implemented by: `harness/acceptance/tooling_declaration_test.go`
+
+**OUT-006 Une dispense est visible et ne vaut que pour un besoin exigé**
+- Étant donné un dépôt de code Go sans test d'architecture, avec `architecture` dans `[exceptions]` et sa raison
+- Quand l'audit est lancé
+- Alors une ligne `ACCEPTED` porte `architecture` et la raison, dernière ligne `PASS` ; la même dispense dans un dépôt sans code sort en erreur (code 2) et nomme la dispense périmée
+- Implemented by: `harness/acceptance/tooling_declaration_test.go`, `harness/acceptance/tooling_socle_test.go`
+
+**OUT-007 Un besoin se remplit par n'importe quel outil**
+- Étant donné deux dépôts identiques dont `[tests.unit]` nomme deux outils différents avec la même tâche
+- Quand l'audit est lancé sur chacun
+- Alors les deux sorties sont identiques
+- Implemented by: `harness/acceptance/tooling_declaration_test.go`
+
+**OUT-008 Tant que l'audit échoue, seul l'outillage se committe**
+- Étant donné un dépôt dont l'audit est `FAIL`
+- Quand le hook `tooling-guard` reçoit un `git commit -m "<message>"`
+- Alors `feat: x` est refusé en citant une exigence manquante, `chore(tooling): x` et `docs: x` passent ; une fois `PASS`, `feat: x` passe
+- Implemented by: `harness/acceptance/tooling_guard_test.go`
+
+**OUT-009 Un message que le hook ne lit pas ne passe pas**
+- Étant donné un dépôt dont l'audit est `FAIL`
+- Quand le hook reçoit un `git commit` sans `-m`
+- Alors le commit est refusé et le refus demande `-m`
+- Implemented by: `harness/acceptance/tooling_guard_test.go`
+
+**OUT-010 Un monorepo est jugé dossier par dossier**
+- Étant donné un monorepo de deux services dont un seul est outillé
+- Quand l'audit est lancé à la racine
+- Alors les lignes `MISSING` portent le dossier du service non outillé et pas l'autre, dernière ligne `FAIL`
+- Implemented by: `harness/acceptance/tooling_monorepo_test.go`
+
+**OUT-011 Le début de session montre l'état**
+- Étant donné un dépôt dont l'audit est `FAIL`
+- Quand le hook `tooling-status` est lancé dans ce dépôt
+- Alors sa sortie porte les lignes `MISSING` de l'audit
+- Implemented by: `harness/acceptance/tooling_status_test.go`
+
+**OUT-012 Un dossier configuré hors de `config_roots` est signalé**
+- Étant donné un monorepo outillé et un dossier de plus avec un `stack.toml` suivi par git, absent de `config_roots`
+- Quand l'audit est lancé à la racine
+- Alors une ligne `MISSING` porte ce dossier et `config_roots`, dernière ligne `FAIL`
+- Implemented by: `harness/acceptance/tooling_monorepo_test.go`
+
+**OUT-013 Un shell lancé pour exécuter une chaîne est refusé**
+- Étant donné un appel de l'outil Bash
+- Quand le hook `shell-guard` reçoit un shell qui exécute une chaîne ou un script lu sur son entrée, seul ou derrière un lanceur
+- Alors la décision est un refus qui dit de lancer la commande directement ou d'en faire une tâche mise, avec l'alternative selon le cas ; les formes légitimes (`bash script.sh`, `bash -n`, shells d'autres environnements) sont permises
+- Implemented by: `harness/acceptance/shell_guard_test.go`
+
+**OUT-014 Un fichier d'outillage non suivi par git ne compte pas**
+- Étant donné un dépôt outillé dont `stack.toml` (ou `MISE.md`, ou `docs/README.md`) est sur le disque mais pas suivi par git
+- Quand l'audit est lancé
+- Alors la ligne de l'exigence correspondante est `MISSING` et la dernière ligne est `FAIL`
+- Implemented by: `harness/acceptance/tooling_socle_test.go`
+
+**OUT-015 L'audit n'accorde pas la confiance de mise à la place de l'utilisateur**
+- Étant donné un dépôt outillé que mise ne tient pas pour sûr, dont le `mise.toml` écrirait un fichier témoin s'il était évalué
+- Quand l'audit, `tooling-guard` ou `tooling-status` est lancé, sans confiance préalable ni CI
+- Alors une ligne `ERROR` nomme le dossier et `mise trust`, sortie 2, pas de fichier témoin, aucune confiance enregistrée
+- Implemented by: `harness/acceptance/tooling_trust_test.go`
+
+**OUT-016 Une tâche qui lance une commande est un fichier sous `mise-tasks/`**
+- Étant donné un dépôt outillé dont une tâche de `mise.toml` porte une commande dans `run`
+- Quand l'audit est lancé
+- Alors une ligne `MISSING` nomme cette tâche et `mise-tasks`, dernière ligne `FAIL` ; un dépôt dont les tâches à commande sont des fichiers sous `mise-tasks/` passe
+- Implemented by: `harness/acceptance/tooling_tasks_test.go`
+
+**OUT-017 Les fichiers de tâche passent shellcheck et shfmt**
+- Étant donné un dossier outillé dont au moins une tâche est un fichier suivi par git
+- Quand l'audit est lancé
+- Alors la ligne `shell` est `OK` si shellcheck et shfmt sont lancés par un hook prek non manuel qui sélectionne les fichiers de tâche, sinon `MISSING` avec la cause ; chaque dossier d'un monorepo est jugé pour lui-même
+- Implemented by: `harness/acceptance/tooling_shell_test.go`, `harness/acceptance/tooling_monorepo_test.go`
+
+## `claude/docs/specs/2026-12-09-niveaux-de-check-design.md`
+
+**NIV-001 `check normal` ne joue que les suites que le diff touche**
+- Étant donné un dépôt jetable avec deux suites dans `CHECK_TASKS` aux `sources` disjointes et un commit qui ne change qu'un fichier de la première
+- Quand on lance `mise run check normal` avec `CHECK_BASE` sur le commit d'avant
+- Alors seule la première suite tourne, et un commit hors de toute `source` ne fait tourner aucune suite
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-002 Une suppression seule sélectionne la suite**
+- Étant donné le même dépôt et un commit qui ne fait que supprimer un fichier des `sources` d'une suite
+- Quand on lance `mise run check normal`
+- Alors cette suite tourne
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-003 `check full` joue tout, même ce qui vient de passer**
+- Étant donné le même dépôt, sans commit depuis `CHECK_BASE`, juste après un `check full` réussi
+- Quand on relance `mise run check full`
+- Alors chaque suite retourne, une suite en échec n'empêche pas les suivantes, et la commande sort en échec
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-004 `check normal` refuse de juger ce qu'il ne peut pas voir**
+- Étant donné le même dépôt
+- Quand on lance `mise run check normal` avec un fichier suivi modifié non commité, ou un `CHECK_BASE` irrésolu
+- Alors la commande sort en échec sans lancer de suite
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-005 `--plan` annonce ce que la passe jouerait, sans rien lancer**
+- Étant donné le dépôt de NIV-001 et son commit
+- Quand on lance `mise run check normal --plan`, puis `mise run check normal`
+- Alors le plan nomme exactement les suites lancées ensuite et ne lance ni suite ni démarrage
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-006 Ce qu'une suite demande ne démarre que si elle est choisie, et s'arrête toujours**
+- Étant donné le dépôt de NIV-001, dont la seconde suite dépend d'une tâche de démarrage
+- Quand on lance `mise run check normal`
+- Alors le démarrage ne tourne que si la seconde suite est choisie, avant elle, et est arrêté à la fin, succès ou échec
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-007 La pile d'une passe ne dépend pas de l'environnement de l'appelant**
+- Étant donné un dépôt dont le démarrage lit une variable qui choisit un service payant
+- Quand on lance `mise run check normal` avec cette variable exportée sur la valeur payante
+- Alors le démarrage reçoit la valeur factice
+- Implemented by: `harness/acceptance/check_levels_test.go`
+
+**NIV-008 L'audit refuse un dépôt dont une suite échappe aux niveaux**
+- Étant donné un dépôt construit depuis les gabarits, qui passe l'audit
+- Quand on lance `harness local tooling --repo .`
+- Alors l'audit échoue si une tâche requise n'est ni dans `CHECK_TASKS` ni dans un hook pre-commit, si une tâche de `CHECK_TASKS` n'a aucune `source`, ou si elle nomme une tâche inexistante
+- Implemented by: `harness/acceptance/tooling_levels_test.go`
+
+## `claude/docs/specs/2026-12-10-regles-hors-de-claude-design.md`
+
+**HOR-010 Un dépôt construit depuis les gabarits passe l'audit sans exception**
+- Given un dépôt jetable construit depuis les gabarits de `repo-tooling`, sans tâche écrite à la main
+- When on lance `harness local tooling --repo .`
+- Then l'audit sort en succès et aucune ligne n'est `ACCEPTED`
+- Implemented by: `harness/acceptance/tooling_levels_test.go`
+- Replaces: NIV-009
+
+## `claude/docs/specs/2026-12-10-resume-de-check-design.md`
+
+**RES-001 Une suite en échec est nommée, et le code de sortie de la passe ne change pas**
+- Given un dépôt jetable construit depuis les gabarits, avec deux suites dont la première échoue, et `harness` sur le `PATH`
+- When on lance `mise run check full`
+- Then la sortie standard contient une ligne par suite, avec son statut (`failed` pour la première, `passed` pour la seconde) ; la ligne de la suite en échec porte son code de sortie et précède celle de la suite réussie ; la commande sort en échec, comme sans résumé
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-002 Une passe verte est résumée, et ne joue que les suites sélectionnées**
+- Given le même dépôt, et un commit qui ne touche que les `sources` de la première suite
+- When on lance `mise run check normal`
+- Then la commande sort en succès ; le résumé liste la première suite en `passed` ; la seconde, non sélectionnée, n'y figure pas ; la ligne de total dit que la passe a réussi
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-003 Une passe qui ne sélectionne rien le dit**
+- Given le même dépôt, et un commit qui ne touche aucune `source`
+- When on lance `mise run check normal`
+- Then la commande sort en succès ; le résumé dit qu'aucune tâche n'a tourné et ne liste aucune suite
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-004 Une dépendance est marquée comme telle**
+- Given le même dépôt, dont la seconde suite dépend d'une tâche de démarrage absente de `CHECK_TASKS`
+- When on lance `mise run check full`
+- Then la ligne de la tâche de démarrage est marquée `dependency`, celles des suites ne le sont pas
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-005 `GITHUB_STEP_SUMMARY` reçoit un tableau Markdown**
+- Given le dépôt de RES-001, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
+- When on lance `mise run check full`
+- Then le fichier contient un titre qui nomme le niveau `full` et un tableau d'en-tête `Suite | Result | Duration` ; le tableau a une ligne par tâche, la suite en échec marquée `failed` ; ce qui était déjà dans le fichier est conservé ; sans `GITHUB_STEP_SUMMARY`, aucun fichier n'est écrit
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-006 L'annotation `::error` n'apparaît que sous GitHub Actions**
+- Given le dépôt de RES-001
+- When on lance `mise run check full` avec `GITHUB_ACTIONS=true`, puis sans
+- Then avec : une ligne `::error title=check full::suite-a failed (exit 1, …)` pour la suite en échec, aucune pour la réussie ; sans : aucune ligne `::error`
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-007 Sans `harness`, la passe garde son code de sortie**
+- Given le dépôt de RES-001, `harness` absent du `PATH`
+- When on lance `mise run check full`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
+- Then la première commande sort en échec, la seconde en succès, comme sans résumé ; chacune écrit une ligne sur la sortie d'erreur qui dit qu'il n'y a pas de résumé
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-008 Le rapport temporaire est supprimé**
+- Given le dépôt de RES-001, avec un `TMPDIR` vide qui lui est propre
+- When on lance `mise run check full` (échec), puis `mise run check normal` (succès)
+- Then le `TMPDIR` est vide après chacune
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-009 `lite` et `--plan` ne produisent pas de résumé**
+- Given le dépôt de RES-001, avec `GITHUB_STEP_SUMMARY`
+- When on lance `mise run check lite`, puis `mise run check normal --plan`
+- Then ni la sortie ni le fichier de `GITHUB_STEP_SUMMARY` ne contiennent de résumé
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-010 Un rapport illisible fait échouer le résumé, pas la passe**
+- Given un fichier qui n'est pas un rapport (JSON invalide, ou un rapport sans liste de tâches), ou qui n'existe pas
+- When on lance `harness check summary --report <fichier> --level full`
+- Then la commande sort avec un code non nul ; la sortie d'erreur nomme le fichier et la raison ; la sortie standard est vide
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-011 Durées lisibles, échecs d'abord, statut inconnu conservé**
+- Given un rapport avec des tâches de 400 ms, 194 s et 4 s, une en échec placée la dernière, une `cancelled` et une dont le statut est `exotic`
+- When on lance `harness check summary --report <fichier> --level full`
+- Then les durées s'écrivent `0.4s`, `3m14s` et `4.0s` ; la tâche en échec est la première ligne ; le statut `exotic` est imprimé tel quel ; la commande sort avec le code 0
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-012 Sous GitLab CI, un rapport JUnit a un cas par tâche et un échec sur la tâche en échec**
+- Given le dépôt de RES-001, `GITLAB_CI=true`
+- When on lance `mise run check full` avec une suite qui échoue
+- Then `.tdd/check-report/check.xml` existe, XML bien formé, avec une `testsuite` nommée `check full` ; elle a un `testcase` par tâche du rapport, et un `failure message="exit 1"` sur la suite en échec seulement ; le tableau de texte est aussi sur la sortie standard ; la passe sort en échec
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-013 Pas de JUnit hors GitLab CI, sauf demande explicite**
+- Given le dépôt de RES-001
+- When on lance `mise run check full` sans `GITLAB_CI` (puis avec `GITHUB_ACTIONS=true`), puis avec `CHECK_JUNIT=<chemin>`, puis `harness check summary --junit <chemin>`
+- Then sans demande, `.tdd/check-report/check.xml` n'existe pas ; avec `CHECK_JUNIT` ou `--junit`, le fichier est écrit à ce chemin (dossier créé), et pas au défaut
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-014 Le JUnit est échappé et garde le statut de mise**
+- Given un rapport dont une tâche s'appelle `lint & <fmt>`, une est `failed` (exit 2) et une `not_run`
+- When on lance `harness check summary --junit <chemin>`
+- Then le fichier est du XML bien formé où le nom de la première tâche est relu à l'identique, avec `time="0.400"` ; la tâche en échec a `failure message="exit 2"` ; la tâche `not_run` a `skipped message="not_run"`
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-015 Un JUnit laissé par une passe précédente ne salit pas l'arbre**
+- Given le dépôt de RES-001, `GITLAB_CI=true`, un commit qui touche la première suite
+- When on lance `mise run check normal` deux fois de suite
+- Then les deux passes réussissent (la seconde ne refuse pas un arbre sale) et le fichier existe
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-016 Chaque passe a un dossier de rapports neuf, que les suites voient**
+- Given le dépôt de RES-001, et un fichier `stale.xml` laissé par une passe précédente dans `.tdd/check-report`, le dossier par défaut, sans marqueur
+- When on lance `mise run check full`, puis avec `CHECK_REPORT_DIR=<autre chemin>`, puis `mise run check lite`
+- Then une suite voit `CHECK_REPORT_DIR` égal au chemin absolu de `.tdd/check-report`, et `stale.xml` a disparu ; `git status --porcelain` reste vide ; avec la variable, la suite voit ce chemin et le dossier existe ; `lite` ne lance aucune suite
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-017 Le test en échec est nommé sous sa suite, dans le résumé GitHub et en annotation**
+- Given le dépôt de RES-001, dont la première suite échoue après avoir écrit un JUnit avec un test en échec, la seconde un JUnit sans échec, `GITHUB_ACTIONS=true` et `GITHUB_STEP_SUMMARY`
+- When on lance `mise run check full`
+- Then sur la sortie standard, la ligne de la suite en échec est suivie de `FAIL classe › nom (durée)` puis du début du message ; les lignes des suites portent leur décompte (`2 tests, 1 failed`, `1 test`) ; le fichier de `GITHUB_STEP_SUMMARY` a une section `Failed tests of <suite>` avec le test dans un `<details>` ; une annotation `::error file=…,line=…` nomme le test ; la passe sort en échec
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-018 Une suite en échec sans fichier de rapport le dit**
+- Given le dépôt de RES-001, dont la seconde suite écrit un JUnit et la première, en échec, n'en écrit pas
+- When on lance `mise run check full`
+- Then la ligne de la première suite est suivie de `no test report: see the log`
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-019 Un fichier mal formé est une ligne d'avertissement, les autres restent**
+- Given le dépôt de RES-001, dont une suite écrit un JUnit valide avec un test en échec, une autre un fichier tronqué
+- When on lance `mise run check full`
+- Then une seule ligne `warning: <fichier>: …` nomme le fichier tronqué ; le test en échec du fichier valide est rendu ; la passe sort en échec
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-020 Sans fichier de rapport, le résumé reste au niveau des suites**
+- Given le dépôt de RES-001, dont aucune suite n'écrit de rapport
+- When on lance `mise run check full` avec une suite qui échoue
+- Then la sortie ne contient ni `no test report`, ni décompte de tests, ni `warning`
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-021 Un fichier est attribué par son nom, les autres sont rangés à part**
+- Given le dépôt de RES-001, dont une suite écrit `suite-a-chromium.xml` et l'autre `elsewhere.xml`
+- When on lance `mise run check full`
+- Then les tests de `suite-a-chromium.xml` sont sous `suite-a` ; ceux d'`elsewhere.xml` figurent sur une ligne `other reports: …` et ne sont comptés pour aucune suite
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-022 Le JUnit du niveau suite est dans le dossier des rapports, avec ceux des suites**
+- Given le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR` vers un dossier, et une suite qui y écrit un JUnit
+- When on lance `mise run check full`
+- Then le dossier contient le fichier de la suite et `check.xml` (testsuite `check full`) ; `.tdd/check-junit.xml` n'est pas écrit
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-023 Une suite en échec sans rapport montre la fin de sa propre sortie, et rien de celle d'une autre**
+- Given le dépôt de RES-001, hors terminal, dont les deux suites impriment quarante lignes (stdout, puis une dernière sur stderr, la dernière ligne de stdout en couleur) et dont la première échoue sans JUnit ; `GITHUB_STEP_SUMMARY`
+- When on lance `mise run check full`
+- Then sous la ligne de la première suite : `last 30 lines of its output:` puis ses 30 dernières lignes, sans séquence d'échappement, la ligne de stderr en dernier ; aucune ligne de la seconde suite n'y figure, et la suite réussie n'a pas de fin de sortie ; la sortie des suites est toujours affichée au fur et à mesure ; le résumé de job a un `<details>` « Output of <suite> » avec ces lignes ; la passe sort en échec
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-024 Pas de fin de sortie quand le rapport nomme les tests en échec**
+- Given le dépôt de RES-001, dont la première suite échoue en imprimant une ligne
+- When on lance `mise run check full` avec un JUnit qui nomme un test en échec, puis avec un JUnit sans échec
+- Then dans le premier cas, la liste des tests en échec est montrée et aucune fin de sortie ; dans le second, `no failed test in the report` est suivi de la fin de sortie
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-025 Le JUnit du niveau suite porte la fin de la sortie, et la passe garde sortie et code**
+- Given le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR`, une suite qui échoue en imprimant une ligne
+- When on lance `mise run check full`, puis sans échec
+- Then `check.xml` a, pour cette suite, `<failure message="exit 1">` dont le corps est la ligne ; `check.log` du dossier contient la sortie de la passe, avec les lignes de tâche ; la sortie standard montre la ligne au fur et à mesure et la passe sort en échec ; la passe verte sort en succès et sans fin de sortie
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-026 Attribution et fin de sortie, au niveau du binaire**
+- Given un rapport avec une suite en échec et un journal où une dépendance s'intercale entre deux lignes de tâche de la suite, avec une ligne très longue, des couleurs et le reste de mise après `Finished in`
+- When on lance `harness check summary --log <journal> --tail 3`
+- Then les trois dernières lignes de la suite sont citées, sans la sortie de la dépendance ni le reste de mise ; la ligne très longue est coupée avec `…` ; une suite sans sortie n'a pas de fin de sortie
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-027 Une passe ne supprime jamais ce qu'elle n'a pas écrit**
+- Given le dépôt de RES-001, et `CHECK_REPORT_DIR` qui nomme un dossier contenant un `x.xml` et un `check.log` qui ne sont pas de la passe, sans marqueur
+- When on lance `mise run check full` avec une suite qui échoue
+- Then `x.xml` et `check.log` existent encore, inchangés ; les suites voient `CHECK_REPORT_DIR` vide ; une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec ; un dossier vide est adopté (un JUnit de suite y est écrit), puis nettoyé par la passe suivante
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-028 La mécanique du résumé ne change jamais l'état de la passe**
+- Given le dépôt de RES-001, et soit un `CHECK_REPORT_DIR` sous un fichier ordinaire, soit un `mktemp` qui échoue, soit les deux
+- When on lance `mise run check full`, une suite en échec, puis aucune
+- Then l'état de la passe est celui des suites (échec, puis succès) et chaque suite a tourné ; une ligne `check: no …` sur la sortie d'erreur dit que le résumé, ou les rapports de tests, sont désactivés
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-029 Les bornes du résumé**
+- Given des rapports qui valent des lignes de plusieurs mégaoctets, des milliers de suites en échec, 3 suites en échec avec 12 tests en échec, des durées `Inf` ou négatives, un fichier JUnit au-delà de la borne de lecture
+- When le résumé est rendu (tests unitaires du domaine, de `app/check` et de l'adaptateur de fichiers)
+- Then aucune ligne citée ne dépasse 300 caractères, le Markdown reste sous 800 Kio avec sa note, sans bloc coupé en deux ; il y a dix annotations `::error` au plus, les 3 suites d'abord puis 7 tests, et un `::warning` qui annonce 5 échecs non annotés ; les durées illisibles valent 0 ; le fichier trop gros donne une ligne `warning:` et sa suite garde sa ligne de niveau suite ; seule la fin d'un journal trop gros est lue
+- Implemented by: `harness/internal/domain/checkreport/checkreport_test.go`, `harness/internal/domain/checkreport/log_test.go`, `harness/internal/domain/testreport/testreport_test.go`, `harness/internal/app/check/summary_test.go`, `harness/internal/adapters/fsys/files_test.go`
+
+**RES-030 La commande du résumé est `CHECK_HARNESS`, et son échec coûte une ligne**
+- Given le dépôt de RES-001, un `harness` sur le PATH qui échoue (une cale mise sans version), et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
+- When on lance `mise run check full`, une suite en échec puis aucune
+- Then sans `CHECK_HARNESS`, la passe écrit une seule ligne `check: no summary of the suites: harness check summary failed (exit 1)`, garde la sortie d'erreur de la commande, et son état est celui des suites ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable est dit en une ligne qui le nomme, sans changer l'état de la passe ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
+- Implemented by: `harness/acceptance/check_summary_test.go`
+
+**RES-031 Le tableau Markdown compte les tests de chaque suite**
+- Given une passe dont les suites écrivent du JUnit dans `CHECK_REPORT_DIR`, et `GITHUB_STEP_SUMMARY`
+- When le résumé est rendu
+- Then le tableau a une colonne `Tests` : `2 tests, 1 failed` pour une suite en échec, `1 test` pour une suite verte, vide pour une suite sans JUnit ; le tableau texte donne déjà ces comptes ; les suites `test:go`, `test:hooks` et `test:dotfiles` de ce dépôt copient leur JUnit dans `CHECK_REPORT_DIR`, sans changer leur état ; la CI du dépôt envoie le dossier, avec `check.xml`, en artefact `check-report`
+- Implemented by: `harness/acceptance/check_summary_test.go`, `harness/internal/domain/checkreport/checkreport_test.go`
+
+## `claude/docs/specs/2026-12-11-registre-criteres-design.md`
+
+**CRT-001 Un critère défini hors du registre fait échouer**
+- Given une spec (ou un plan) qui définit `### ABC-001 — titre` sous `## Critères d'acceptation`, et un `TESTS.md` sans entrée `ABC-001`
+- When on lance `harness criteria --repo .`
+- Then le code de sortie est 1 et une ligne nomme `ABC-001` et le fichier qui le définit
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-002 Un critère remplacé est accepté**
+- Given le dépôt de CRT-001, où l'entrée prouvée `ABC-002` porte `- Replaces: ABC-001`
+- When on lance `harness criteria --repo .`
+- Then le code de sortie est 0
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-003 Une entrée sans preuve nommée fait échouer**
+- Given une entrée `ABC-001` sans ligne `Implemented by:`, ou avec une ligne vide
+- When on lance `harness criteria --repo .`
+- Then le code de sortie est 1 et une ligne nomme `ABC-001` et `TESTS.md` avec le numéro de ligne de l'entrée
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-004 Une preuve nommée doit exister et citer l'entrée**
+- Given l'entrée `ABC-001` avec `- Implemented by: tests/a_test.go`
+- When on lance `harness criteria --repo .`
+- Then fichier non suivi : 1 et le chemin nommé ; suivi sans `[ABC-001]` : 1, chemin et ID nommés ; suivi et cité : 0
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-005 Une citation orpheline fait échouer**
+- Given une entrée prouvée `ABC-001` et un fichier suivi qui cite `[ABC-099]`, absent du registre
+- When on lance `harness criteria --repo .`
+- Then 1, et une ligne nomme le fichier et `ABC-099` ; rien dans un `.md`, ni pour un préfixe inconnu du registre
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-006 Un dépôt sans critère passe, un dépôt sans registre échoue**
+- Given un dépôt git jetable
+- When on lance `harness criteria --repo .`
+- Then sans registre ni critère : 0 ; un critère sans `TESTS.md` : 1 ; hors d'un dépôt git : 2
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-007 `--base` ne rapporte que ce que le diff touche**
+- Given une violation dans A au commit de base, puis un commit qui en ajoute une dans B
+- When on lance `harness criteria --repo . --base <base>`, puis sans `--base`
+- Then avec `--base` B seul, sans `--base` A et B ; un commit qui retire `[ABC-001]` d'une preuve est rapporté avec `--base`
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+**CRT-009 Le registre incohérent fait échouer**
+- Given un `TESTS.md` par ailleurs conforme
+- When on lance `harness criteria --repo .`
+- Then 1 et l'ID nommé si un ID est défini deux fois, s'il est à la fois entrée et remplacé, ou si `Implemented by:` nomme un dossier
+- Implemented by: `harness/acceptance/criteria_test.go`
+
+## `claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md`
+
+**SEP-001 La partie harnais se pose seule**
+- Given un `HOME` jetable dont le dossier de configuration de mise ne contient que `conf.d/harness.toml` et `claude/`
+- When on lance `mise dot apply`
+- Then `settings.json` porte les hooks du harnais sans `ANTHROPIC_BASE_URL`, les skills sont liés, `CLAUDE.md` et `agents` existent, ni RTK.md ni `~/.config/rtk` n'existent, `mise ls` ne nomme que les outils de `conf.d/harness.toml`
+- Implemented by: `.config/tests/dotfiles.bats`
+- Replaces: AGT-001, AGT-004
+
+**SEP-002 Le poste garde ce qu'il avait**
+- Given un `HOME` jetable dont le dossier de configuration de mise est ce dépôt entier
+- When on lance `mise dot apply`
+- Then `settings.json` est celui du poste (avec `ANTHROPIC_BASE_URL`), `RTK.md` et `~/.config/rtk/config.toml` existent, les skills sont liés, `mise ls` nomme les outils des deux fichiers
+- Implemented by: `.config/tests/dotfiles.bats`
+- Replaces: AGT-002
+
+**SEP-003 Les deux `settings.json` portent les mêmes gardes**
+- Given `claude/settings.json` et `claude/settings.harness.json`
+- When on compare leurs hooks `harness hook …` et leur `permissions.deny`
+- Then les hooks du harnais et `permissions.deny` sont les mêmes, et `settings.harness.json` ne nomme ni rtk ni `ANTHROPIC_BASE_URL`
+- Implemented by: `.config/tests/dotfiles.bats`
+- Replaces: AGT-003
+
+**SEP-004 Un skill sans lien dans la partie harnais est refusé**
+- Given une copie du dépôt où un dossier de `claude/skills` n'a pas d'entrée `[dotfiles]` dans `conf.d/harness.toml`
+- When on lance `harness lint claude`
+- Then la commande échoue et nomme le skill, repasse une fois l'entrée rétablie, et échoue si une source de `config.toml` n'existe pas
+- Implemented by: `harness/acceptance/lint_claude_test.go`
+
+**SEP-005 La note de recherche se tait sans Semble**
+- Given un appel `Grep` dont le motif se lit comme une question sur le code
+- When le hook `search-hint` le juge
+- Then avec `semble` sur le `PATH` la réponse porte la note, sans `semble` aucune note, et l'appel est autorisé dans les deux cas
+- Implemented by: `harness/acceptance/search_hint_semble_test.go`
+
+**SEP-006 L'image porte le harnais et rien du poste**
+- Given l'image construite depuis `docker/agent/Dockerfile`
+- When on y lance des commandes
+- Then utilisateur non root, `claude`/`harness`/`mise`/`gh`/`glab`/`git` démarrent, `settings.json` porte les hooks du harnais, `semble`/`rtk`/`fnox` absents, `mise ls --missing` vide, libc musl
+- Implemented by: `.github/workflows/agent-image.yml`
+
+**SEP-007 Un dépôt monté apporte ses outils**
+- Given l'image, et un dossier monté sur `/workspace` dont le `mise.toml` déclare un outil absent de l'image
+- When on y lance `mise install`, puis l'outil
+- Then l'outil démarre, et avant `mise install` il est introuvable
+- Implemented by: `.github/workflows/agent-image.yml`

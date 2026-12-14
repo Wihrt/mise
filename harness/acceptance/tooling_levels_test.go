@@ -49,6 +49,7 @@ func setCheckTasks(t *testing.T, dir, tasks string) {
 
 const templateChecks = "test:go mutation:go"
 
+// [NIV-008]
 func TestNIV008_TheAuditRefusesARepoWhoseSuiteEscapesTheLevels(t *testing.T) {
 	t.Run("the repo before any change passes", func(t *testing.T) {
 		dir := templateRepo(t, templateChecks)
@@ -112,6 +113,7 @@ func TestNIV008_TheAuditRefusesARepoWhoseSuiteEscapesTheLevels(t *testing.T) {
 	})
 }
 
+// [HOR-010]
 func TestNIV009_ARepoBuiltFromTheTemplatesPassesWithoutException(t *testing.T) {
 	dir := templateRepo(t, templateChecks)
 
