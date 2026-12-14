@@ -161,3 +161,22 @@ func TestTestsReadsNoHistoryWithoutAKnownBase(t *testing.T) {
 		}
 	}
 }
+
+// filesGit answers git log with an acceptance commit that adds "a b_test" and a later commit that touches it.
+type filesGit struct{}
+
+func (filesGit) Run(_ string, args ...string) (int, string) {
+	return 0, "\x1eaaaaaaaaaa\x1ftest(x): acceptance\n\nbody\x1f\n\na b_test\n" + "\x1ebbbbbbbbbb\x1ffeat(x): y\x1f\n\na b_test\n"
+}
+
+func TestTestsRefusesAnAcceptanceFileTouchedByLaterCodeAtTheNormalLevel(t *testing.T) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": `<testsuite><testcase name="T1"/></testsuite>`}
+	o := fullOptions()
+	o.Level, o.Base = "normal", "main"
+	var buf bytes.Buffer
+	code := New(filesGit{}, files, nil, &buf).Tests(o)
+	out := buf.String()
+	if code != 1 || !strings.Contains(out, "ACCEPTANCE TOUCHED a b_test bbbbbbb\n") {
+		t.Errorf("exit %d, output %q", code, out)
+	}
+}

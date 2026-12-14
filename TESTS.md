@@ -1485,6 +1485,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then quand le JUnit de la passe porte un test réussi nommé `TestABC001_x`, la passe réussit ; quand il porte un test réussi nommé `ABC-001 x`, la passe réussit ; quand aucun test réussi ne porte l'identifiant, la passe échoue et la sortie contient `NO TEST FOR ABC-001` ; quand le message déclare `ABC-999`, absent de toute spec, la passe échoue et la sortie contient `UNKNOWN CRITERION ABC-999`
 - Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
 
+**PRF-004 Un test d'acceptation retouché par un commit de code fait échouer la passe**
+- Given le même dépôt, un commit `test(x): acceptance` qui ajoute `a_test`, puis un commit `feat(x): y`
+- When on lance `mise run check`
+- Then quand le commit `feat` ne touche pas `a_test`, la passe réussit ; quand le commit `feat` modifie `a_test`, la passe échoue et la sortie contient `ACCEPTANCE TOUCHED a_test` ; quand c'est un second commit `test(x): acceptance` qui modifie `a_test`, la passe réussit
+- Implemented by: `harness/acceptance/gate_tests_acceptance_test.go`
+
 **PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
 - Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
 - When on lance `mise run check full`
