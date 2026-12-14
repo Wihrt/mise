@@ -131,6 +131,18 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   echo "$workstation" | jq -e '[.[][] | .source.path | endswith("/config.toml")] | any' >/dev/null
 }
 
+@test "RCT-001 the workstation does not redirect Claude's API and runs rtk around tool calls" {
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  jq -e '(.env // {}) | has("ANTHROPIC_BASE_URL") | not' "$HOME/.claude/settings.json" >/dev/null
+  # runs_rtk <event> <tool>: some entry of the event runs `rtk hook claude` for that tool name.
+  runs_rtk() {
+    jq -e --arg e "$1" --arg t "$2" '[.hooks[$e][]? | select(.matcher as $m | $t | test("^(" + $m + ")$")) | .hooks[] | select(.command == "rtk hook claude")] | length > 0' "$HOME/.claude/settings.json" >/dev/null
+  }
+  for tool in Bash Read; do runs_rtk PreToolUse "$tool" || { echo "no rtk hook before $tool"; return 1; }; done
+  for tool in Bash Grep WebFetch; do runs_rtk PostToolUse "$tool" || { echo "no rtk hook after $tool"; return 1; }; done
+}
+
 @test "SEP-003 both settings hold the same guards" {
   [ "$(jq -S "$harness_hooks" "$REPO/claude/settings.harness.json")" = "$(jq -S "$harness_hooks" "$REPO/claude/settings.json")" ]
   [ "$(jq -S .permissions.deny "$REPO/claude/settings.harness.json")" = "$(jq -S .permissions.deny "$REPO/claude/settings.json")" ]
