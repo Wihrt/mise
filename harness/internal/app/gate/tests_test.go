@@ -115,3 +115,49 @@ func TestTestsAnswers2ForAStackTomlThatIsNotTOML(t *testing.T) {
 		t.Errorf("exit %d, output %q", code, out)
 	}
 }
+
+// logGit answers git log with two commits and ls-files with one spec; a base it does not know fails.
+type logGit struct{ args [][]string }
+
+func (g *logGit) Run(_ string, args ...string) (int, string) {
+	g.args = append(g.args, args)
+	switch args[0] {
+	case "log":
+		if args[len(args)-1] != "main..HEAD" {
+			return 128, ""
+		}
+		return 0, "\x1e" + "aaa\x1ftest(x): a\n\nCriteres: ABC-001\n" + "\x1e" + "bbb\x1ffeat(x): y\n"
+	default:
+		return 0, "docs/x.md\n"
+	}
+}
+
+const specMD = "## Critères d'acceptation\n\n### ABC-001 — x\n"
+
+func criteriaOutput(g *logGit, base, level string) (int, string) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": `<testsuite><testcase name="T1"/></testsuite>`, "docs/x.md": specMD}
+	var out bytes.Buffer
+	o := fullOptions()
+	o.Base, o.Level, o.Repo = base, level, "."
+	return New(g, files, nil, &out).Tests(o), out.String()
+}
+
+func TestTestsJudgesTheCriteriaOfTheRangeInFullOnly(t *testing.T) {
+	code, out := criteriaOutput(&logGit{}, "main", "full")
+	if code != 1 || !strings.Contains(out, "NO TEST FOR ABC-001") || strings.Contains(out, "NO CRITERION") {
+		t.Errorf("full: exit %d\n%s", code, out)
+	}
+	code, out = criteriaOutput(&logGit{}, "main", "normal")
+	if code != 0 {
+		t.Errorf("normal: exit %d\n%s", code, out)
+	}
+}
+
+func TestTestsReadsNoHistoryWithoutAKnownBase(t *testing.T) {
+	for _, base := range []string{"", "gone"} {
+		g := &logGit{}
+		if code, out := criteriaOutput(g, base, "full"); code != 0 {
+			t.Errorf("base %q: exit %d\n%s", base, code, out)
+		}
+	}
+}
