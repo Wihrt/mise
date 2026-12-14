@@ -2,6 +2,8 @@ package testreport
 
 import (
 	"embed"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -170,5 +172,100 @@ func TestParseClampsDurationsThatAreNotAFiniteNonNegativeNumber(t *testing.T) {
 		if err != nil || len(cases) != 1 || cases[0].DurationMS != 0 {
 			t.Errorf("time=%q: %+v, %v", secs, cases, err)
 		}
+	}
+}
+
+type fakeSource struct {
+	names    []string
+	listErr  error
+	files    map[string]string
+	maxSeen  int64
+	readFail map[string]error
+}
+
+func (f *fakeSource) List(string) ([]string, error) { return f.names, f.listErr }
+
+func (f *fakeSource) ReadLimited(p string, max int64) (string, error) {
+	f.maxSeen = max
+	if err := f.readFail[p]; err != nil {
+		return "", err
+	}
+	return f.files[p], nil
+}
+
+func TestLoadWithNoDirIsDisabledAndReadsNothing(t *testing.T) {
+	src := &fakeSource{listErr: errors.New("must not be listed"), names: []string{"a.xml"}}
+	set := Load(src, "", []string{"test:go"}, 10)
+	if set.Enabled || len(set.Warnings) != 0 || len(set.ByTask) != 0 || len(set.Other) != 0 {
+		t.Errorf("set %+v", set)
+	}
+}
+
+func TestLoadOfAFolderWithNoFileIsDisabledWithoutWarning(t *testing.T) {
+	set := Load(&fakeSource{}, "reports", []string{"test:go"}, 10)
+	if set.Enabled || len(set.Warnings) != 0 {
+		t.Errorf("set %+v", set)
+	}
+}
+
+func TestLoadOfAFolderThatCannotBeListedWarnsAndStaysEnabled(t *testing.T) {
+	set := Load(&fakeSource{listErr: errors.New("denied")}, "reports", nil, 10)
+	if !set.Enabled {
+		t.Error("not enabled")
+	}
+	if len(set.Warnings) != 1 || set.Warnings[0] != "reports: denied" {
+		t.Errorf("warnings %q", set.Warnings)
+	}
+}
+
+func TestLoadAttributesReadableFilesAndWarnsAboutTheOthers(t *testing.T) {
+	src := &fakeSource{
+		names: []string{"d/bad.xml", "d/test-go.xml", "d/big.xml", "d/other.xml"},
+		files: map[string]string{
+			"d/test-go.xml": sample(t, "gotestsum.xml"),
+			"d/other.xml":   sample(t, "bruno.xml"),
+		},
+		readFail: map[string]error{
+			"d/bad.xml": errors.New("unreadable"),
+			"d/big.xml": errors.New("too large"),
+		},
+	}
+	set := Load(src, "d", []string{"test:go"}, 4096)
+	if src.maxSeen != 4096 {
+		t.Errorf("limit passed %d, want 4096", src.maxSeen)
+	}
+	if !set.Enabled {
+		t.Error("not enabled")
+	}
+	if got := len(set.ByTask["test:go"]); got != 3 {
+		t.Errorf("cases of test:go: %d, want 3", got)
+	}
+	if len(set.Other) != 2 {
+		t.Errorf("other cases: %d, want 2", len(set.Other))
+	}
+	want := []string{"bad.xml: unreadable", "big.xml: too large"}
+	if !reflect.DeepEqual(set.Warnings, want) {
+		t.Errorf("warnings %q, want %q", set.Warnings, want)
+	}
+}
+
+func TestLoadPutsItsWarningsBeforeTheOnesOfBuild(t *testing.T) {
+	src := &fakeSource{
+		names:    []string{"d/a.xml", "d/malformed.xml"},
+		files:    map[string]string{"d/malformed.xml": "<oops"},
+		readFail: map[string]error{"d/a.xml": errors.New("unreadable")},
+		listErr:  errors.New("partial"),
+	}
+	set := Load(src, "d", nil, 10)
+	if len(set.Warnings) != 3 || set.Warnings[0] != "d: partial" || set.Warnings[1] != "a.xml: unreadable" ||
+		!strings.HasPrefix(set.Warnings[2], "malformed.xml: ") {
+		t.Errorf("warnings %q", set.Warnings)
+	}
+}
+
+func TestLoadOfOneUnreadableFileIsEnabled(t *testing.T) {
+	src := &fakeSource{names: []string{"d/a.xml"}, readFail: map[string]error{"d/a.xml": errors.New("x")}}
+	if set := Load(src, "d", nil, 10); !set.Enabled || len(set.Warnings) != 1 {
+		t.Errorf("set %+v", set)
 	}
 }
