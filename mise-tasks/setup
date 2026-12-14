@@ -2,4 +2,4 @@
 #MISE description="Install the git hooks and build the harness the summary of check runs"
 #MISE depends=["build:harness"]
 set -euo pipefail
-prek install "$@"
+prek install --scope repo "$@" # one set of shims in the common .git/hooks, shared by every worktree

@@ -10,20 +10,21 @@ npm.package_manager = "npm"
 cocogitto = "7.0.0"
 editorconfig-checker = "4.0.2"
 gitleaks = "8.30.1"
-go = "1.27.4"
-golangci-lint = "2.15.0"
+go = "1.27.5"
+golangci-lint = "2.16.0"
 gotestsum = "1.13.0"
-"github:go-gremlins/gremlins" = "0.8.0"
+"github:go-gremlins/gremlins" = "0.9.0"
 jq = "1.8.2"
 actionlint = "1.7.12"
 # bats from npm, not aqua: aqua fetches its tarball through the GitHub API, which cloud sessions
 # cannot reach for a repository they have not attached (bats-core/bats-core cannot be attached).
 "npm:bats" = "1.13.0"
 node = "26.15.0"  # runs npm:bats
-prek = "0.5.12"
+prek = "0.6.1"
+"conda:git" = "2.56.1"  # prek 0.6 needs git >= 2.54 for worktree-scoped hooks; the system git is older
 shellcheck = "0.12.0"
-shfmt = "3.14.1"
-typos = "1.52.2"
+shfmt = "3.15.0"
+typos = "1.53.0"
 zizmor = "1.33.1"
 
 # rtk, pour les tests du poste (hook claude, recall); même backend et mêmes assets que config.toml.
