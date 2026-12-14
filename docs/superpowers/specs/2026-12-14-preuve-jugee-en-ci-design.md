@@ -124,7 +124,7 @@ Pourquoi le commit et pas la spec : une spec couvre souvent une pile de merge re
 
 ### Les tests d'acceptation ne sont pas retouchés
 
-Pour chaque commit `test(<slug>): acceptance` de `CHECK_BASE..HEAD`, la porte prend les fichiers qu'il ajoute ou modifie. Si un commit suivant de la plage, qui n'est pas lui-même un commit d'acceptation, modifie ou supprime l'un d'eux : `ACCEPTANCE TOUCHED <fichier> <sha court>`, et la passe échoue.
+Pour chaque commit `test(<slug>): acceptance` de `CHECK_BASE..HEAD`, la porte prend les fichiers qu'il ajoute ou modifie, hors du registre `TESTS.md` (ADR 0014) : un changement de critère passe par un commit `docs(spec)` qui le tient aussi à jour. Si un commit suivant de la plage, qui n'est pas lui-même un commit d'acceptation, modifie ou supprime l'un d'eux : `ACCEPTANCE TOUCHED <fichier> <sha court>`, et la passe échoue.
 
 Un changement de critère reste possible : c'est un nouveau commit d'acceptation (`stacked-tdd-mr`, étape 5), que la porte accepte.
 
@@ -167,7 +167,7 @@ Ce sont des changements de critère, à traiter comme tels (`stacked-tdd-mr`, é
 ## Migration
 
 1. Ce dépôt.
-2. Les dépôts outillés : un commit `chore(tooling)` chacun, qui pose ensemble le nouveau `check` et la version de `harness` qui connaît la porte, pour que `check full` ne casse pas entre les deux. Les merge requests ouvertes avant n'ont pas de ligne `Criteres:` : sans ligne, la porte ne juge aucun critère ; elle juge le reste.
+2. Les dépôts outillés : un commit `chore(tooling)` chacun, qui pose ensemble le nouveau `check` et la version de `harness` qui connaît la porte, pour que `check full` ne casse pas entre les deux. Une merge request ouverte avant la porte reçoit ses lignes `Criteres:` à son rebase : sans elles, `check full` échoue sur `NO CRITERION` (PRF-007).
 
 ## Risques
 
@@ -257,8 +257,9 @@ flowchart LR
   - quand le commit `feat` ne touche pas `a_test`, la passe réussit
   - quand le commit `feat` modifie `a_test`, la passe échoue et la sortie contient `ACCEPTANCE TOUCHED a_test`
   - quand c'est un second commit `test(x): acceptance` qui modifie `a_test`, la passe réussit
+  - quand le commit d'acceptation modifie aussi `TESTS.md` et qu'un commit `docs(x): y` modifie ensuite `TESTS.md`, la passe réussit et la sortie ne contient pas `ACCEPTANCE TOUCHED TESTS.md`
 - **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
-- **Cas réel** : `claude/skills/stacked-tdd-mr/SKILL.md:12`
+- **Cas réel** : `claude/skills/stacked-tdd-mr/SKILL.md:12` ; pour `TESTS.md`, Wihrt/mise#210 (commits `5a74fd5` puis `49dc7d4`)
 
 ### PRF-005 — La passe montre ce que la merge request change à sa règle, sans refuser
 - **Étant donné** le même dépôt, dont un commit de la plage retire une suite de `CHECK_TASKS` et ajoute une entrée sous `[exceptions]` de `stack.toml`
@@ -294,3 +295,13 @@ flowchart LR
   - quand la plage ne porte qu'un commit `chore(tooling): y`, la passe réussit
 - **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
 - **Cas réel** : `claude/skills/stacked-tdd-mr/SKILL.md:49` (correctif direct, sans test d'acceptation)
+
+### PRF-008 — Les lignes bloquantes de la porte sont écrites dans le résumé du job
+- **Étant donné** le même dépôt, dont `test:a` écrit un JUnit d'un test sauté sans exception, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
+- **Quand** on lance `mise run check full`
+- **Alors**
+  - la passe échoue
+  - le fichier du résumé contient une section `## La porte des tests`
+  - cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
+- **Frontière** : `mise run check` dans un dépôt git jetable construit depuis les gabarits
+- **Cas réel** : objectif « Tout cela est écrit dans le résumé du job » de cette spec, que seules les lignes `RULE CHANGED` tenaient (revue finale de la pile, `harness/internal/app/gate/tests.go:173-183`)
