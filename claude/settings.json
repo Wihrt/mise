@@ -1,6 +1,5 @@
 {
   "env": {
-    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8080",
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
   },
   "permissions": {
@@ -137,16 +136,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "rtk hook claude"
+            "command": "~/.local/bin/harness hook tooling-status",
+            "timeout": 30
           }
         ]
-      },
+      }
+    ],
+    "PostToolUse": [
       {
+        "matcher": "Bash|Read|Grep|Glob|WebFetch|WebSearch",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/harness hook tooling-status",
-            "timeout": 30
+            "command": "rtk hook claude"
           }
         ]
       }

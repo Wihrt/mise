@@ -113,7 +113,6 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   run mise dot apply --yes
   [ "$status" -eq 0 ]
   deployed ".claude/settings.json" "claude/settings.json"
-  jq -e '.env | has("ANTHROPIC_BASE_URL")' "$HOME/.claude/settings.json" >/dev/null
   deployed ".claude/RTK.md" "claude/RTK.md"
   deployed ".config/rtk/config.toml" "rtk/config.toml"
   for dir in "$REPO"/claude/skills/*/; do

@@ -80,6 +80,9 @@ nouvelle version : hook Claude Code dans `~/.claude/settings.json` et
 `~/.claude/RTK.md`, sans question. La tâche `bootstrap` le relance aussi pour
 une version déjà installée ; la commande est idempotente.
 
+Lancer `claude` : Remote Control et hooks rtk. Lancer `rtk claude` : proxy rtk
+(-56 % mesuré), sans Remote Control.
+
 ## Déployer le harnais
 
 `claude/` et `rtk/` sont posés dans `~/.claude` et `~/.config/rtk` par des
@@ -120,7 +123,7 @@ une machine d'agent ne reçoit que le premier, avec `claude/` et le binaire
 
 Le harnais lie `~/.claude/settings.json` à `claude/settings.harness.json` (les
 hooks du harnais et `permissions.deny`). `config.toml` redéclare ce lien vers
-`claude/settings.json`, qui ajoute le proxy rtk et les préférences : sur une
+`claude/settings.json`, qui ajoute les hooks rtk et les préférences : sur une
 même clé, `config.toml` l'emporte. Les deux fichiers portent les mêmes hooks
 `harness hook …` et le même `permissions.deny` ; `mise run test:dotfiles`
 (SEP-003) échoue s'ils divergent.
@@ -163,7 +166,7 @@ après un changement de hook, relancez `mise bootstrap --update`
 que `settings.json` répond `unknown hook` (code 2) et bloque tous les appels Bash,
 la tentative de l'agent de le recompiler comprise.
 
-Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `SessionStart`. Avant chaque appel d'outil (`PreToolUse`) :
+Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `PostToolUse`. Avant chaque appel d'outil (`PreToolUse`) :
 - `require-worktree` : refuse les éditions et les commits du checkout principal ;
 - `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
 - `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
