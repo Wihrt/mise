@@ -99,7 +99,8 @@ func isDomain(name string) bool {
 func run(dir string) (map[string]module, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "mise", "exec", "--", "python", "-I", "-")
+	// Name python so that mise installs only it, not every missing tool of the loaded configs.
+	cmd := exec.CommandContext(ctx, "mise", "exec", "python", "--", "python", "-I", "-")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(script)
 	var stdout, stderr bytes.Buffer
