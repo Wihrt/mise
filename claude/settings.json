@@ -36,6 +36,37 @@
       "Edit(~/.config/fnox/bw_session)"
     ]
   },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "credentials": {
+      "envVars": [
+        { "name": "GITHUB_TOKEN", "mode": "deny" },
+        { "name": "GITLAB_TOKEN", "mode": "deny" },
+        { "name": "OAUTH_TOKEN", "mode": "deny" },
+        { "name": "VAULT_TOKEN", "mode": "deny" }
+      ],
+      "files": [
+        { "path": "~/.config/gh", "mode": "deny" },
+        { "path": "~/.config/glab-cli", "mode": "deny" },
+        { "path": "~/.kube", "mode": "deny" }
+      ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/prek",
+        "~/.cache/go-build",
+        "~/go/pkg/mod",
+        "~/.cache/mise",
+        "~/.local/share/mise",
+        "~/.local/state/mise"
+      ]
+    },
+    "network": {
+      "allowedDomains": ["github.com", "api.github.com", "proxy.golang.org", "sum.golang.org"]
+    }
+  },
   "model": "opus",
   "hooks": {
     "PreToolUse": [
