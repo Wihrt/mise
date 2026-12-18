@@ -16,6 +16,10 @@ claude() {
         echo "claude: $secret absent" >&2
       fi
     done
+    # The agent has its own mise folders; the user's installs are read-only to it.
+    export MISE_DATA_DIR=$HOME/.local/share/mise-agent
+    export MISE_CACHE_DIR=$HOME/.cache/mise-agent
+    export MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs
     # The function is unset in the subshell: `exec` runs the `claude` executable of PATH.
     unset -f claude
     exec claude "$@"
