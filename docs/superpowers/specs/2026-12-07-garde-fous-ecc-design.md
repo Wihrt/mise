@@ -184,7 +184,8 @@ classDiagram
 
 ### CFG-001 — Écrire une configuration de qualité demande confirmation
 - **Étant donné** le binaire `harness`
-- **Quand** `harness hook config-guard` reçoit un appel `Edit`, `Write` ou `NotebookEdit` dont le chemin est l'un des fichiers de la liste de la conception (au moins un par famille : linter Go, linter Python, prek, mise, tâche lint/test/mutation, CI GitHub, CI GitLab, Renovate, coverage/mutation, `stack.toml`), en chemin absolu ou relatif, à la racine ou dans un sous-dossier
+- **Quand** `harness hook config-guard` reçoit un appel `Edit`, `Write` ou `NotebookEdit` dont le chemin est l'un des fichiers de la liste de la conception (au moins un par famille : linter Go, linter Python, prek, tâche lint/test/mutation, CI GitHub, CI GitLab, Renovate, coverage/mutation), que ce fichier existe déjà, en chemin absolu ou relatif, à la racine ou dans un sous-dossier
+- **Changement du 2026-12-18** : le fichier doit exister, et `mise.toml`, `.mise.toml`, `mise.*.toml` et `stack.toml` sortent de la liste (critères ALG-005 et ALG-006 de `2026-12-18-allegement-des-gardes-design.md`)
 - **Alors**
   - la sortie porte `"permissionDecision":"ask"`
   - la raison nomme le fichier
