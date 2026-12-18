@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -67,6 +69,61 @@ func TestRunLocalStack(t *testing.T) {
 	}
 	if code := run([]string{"local", "stack", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "config_roots") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestRunLocalDirty(t *testing.T) {
+	dir := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"local", "dirty", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "not in a git repository") {
+		t.Errorf("outside git: exit %d, stderr %q", code, stderr.String())
+	}
+	if out, err := exec.CommandContext(context.Background(), "git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatal(string(out), err)
+	}
+	stderr.Reset()
+	if code := run([]string{"local", "dirty", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 0 || stdout.Len() != 0 {
+		t.Errorf("clean: exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+	if err := os.WriteFile(dir+"/note.txt", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"local", "dirty", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 1 || stdout.String() != "note.txt\n" {
+		t.Errorf("dirty: exit %d, stdout %q", code, stdout.String())
+	}
+}
+
+func TestRunLocalRepoCommandsAreRecognisedOnlyWithTheirRepo(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.CommandContext(context.Background(), "git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatal(string(out), err)
+	}
+	for _, command := range []string{"forge", "stack", "tools", "catalog", "dirty"} {
+		for name, args := range map[string][]string{
+			"repo as one argument":  {"local", command, "--repo=" + dir},
+			"repo as two arguments": {"local", command, "--repo", dir},
+		} {
+			var stdout, stderr bytes.Buffer
+			run(args, strings.NewReader(""), &stdout, &stderr, noEnv)
+			if strings.Contains(stderr.String(), "usage:") {
+				t.Errorf("%s, %s: refused as a usage error: %s", command, name, stderr.String())
+			}
+		}
+		for name, args := range map[string][]string{
+			"no repo":          {"local", command},
+			"empty repo":       {"local", command, "--repo="},
+			"another option":   {"local", command, "--other", dir},
+			"an argument more": {"local", command, "--repo", dir, "more"},
+		} {
+			var stdout, stderr bytes.Buffer
+			if code := run(args, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "usage:") {
+				t.Errorf("%s, %s: exit %d, stderr %q, want the usage and 2", command, name, code, stderr.String())
+			}
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"local", "other", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "usage:") {
+		t.Errorf("unknown command: exit %d, stderr %q", code, stderr.String())
 	}
 }
 

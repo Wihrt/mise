@@ -157,3 +157,21 @@ func TestReadRawKeepsInvalidUTF8AndStopsAtTheLimit(t *testing.T) {
 		t.Error("an absent file was read")
 	}
 }
+
+func TestIsCharDevice(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "l")
+	if err := os.Symlink("/dev/null", link); err != nil {
+		t.Fatal(err)
+	}
+	f := New()
+	for path, want := range map[string]bool{"/dev/null": true, file: false, dir: false, link: false, filepath.Join(dir, "absent"): false} {
+		if got := f.IsCharDevice(path); got != want {
+			t.Errorf("IsCharDevice(%s) = %v, want %v", path, got, want)
+		}
+	}
+}

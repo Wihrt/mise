@@ -149,6 +149,7 @@ var localUsage = strings.Join([]string{
 	"  harness local cas-reels ID       print the lines of cas-reels.md that name ID",
 	"  harness local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
 	"  harness local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
+	"  harness local dirty --repo DIR   print the modified paths of DIR's working tree (decoy devices left out), exit 1 when there are some",
 	"  harness local tools --repo DIR   print the tools detected in DIR (and its config_roots), one per line",
 	"  harness local catalog --repo DIR check the catalogue against the skills of DIR (then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
@@ -160,8 +161,8 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	if len(args) > 0 {
 		command, rest = args[0], args[1:]
 	}
-	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog") && len(rest) <= 2 && repo != "" {
-		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog}[command]
+	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog" || command == "dirty") && len(rest) <= 2 && repo != "" {
+		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog, "dirty": local.NewDirty(git.NewRunner(), fsys.New(), stdout).Run}[command]
 		code, err := call(repo)
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "harness local: %v\n", err)
