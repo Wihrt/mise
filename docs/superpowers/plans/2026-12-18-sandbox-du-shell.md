@@ -96,9 +96,25 @@ Ajoutée le 2026-12-18 après l'essai de mise en service. **Slug** `setup-sans-r
 - [ ] **Step 1 :** tests bats du gabarit. FAIL. **Step 2 :** la garde dans les deux fichiers. PASS. **Step 3 :** `mise run check` vert.
 - [ ] **Step 4 : commit** `feat(setup-sans-reecriture): setup ne réécrit pas des hooks déjà installés`.
 
-### Task 5: mise en service et textes
+### Task 5: les leurres ne rendent pas un dossier modifié
 
-Sans critère (« Work without a test », non comportemental pour le binaire). Branche `docs/sandbox-mise-en-service`, sur la branche de Task 4.
+Ajoutée le 2026-12-18 (décision : option 1). **Slug** `leurres-non-comptes`, préfixe `SBX`, branche `feat/leurres-non-comptes`, sur la branche de Task 4. **Criteria:** SBX-008, SBX-009. **Frontière** : binaire `harness`, tâche mise `test:harness`.
+
+**Files:**
+- Create: `harness/internal/domain/dirty.go` (+ `dirty_test.go`).
+- Modify: `harness/internal/app/check/check.go` (`state`), `harness/internal/adapters/git/workspace.go` (`Dirty`), le câblage de `local` dans `harness/cmd/harness`, `mise-tasks/check` (`refuse_unseen` appelle `harness local dirty`).
+
+**Interfaces:**
+- Produces: `func DirtyPaths(porcelain string, isCharDevice func(path string) bool) []string` dans `domain` : les chemins des lignes de `git status --porcelain -uall` qui comptent ; une ligne `??` dont le chemin est un périphérique caractère ne compte pas. Pure ; le type du fichier vient d'un port (adaptateur `fsys`, `os.Lstat`, `ModeDevice|ModeCharDevice`).
+- `harness local dirty --repo <dir>` : une ligne par chemin, code 1 ; rien, code 0 ; code 2 hors dépôt git.
+- Les trois appelants passent `-uall` à `git status --porcelain` et utilisent `DirtyPaths`.
+
+- [ ] **Step 1 :** tests unitaires de `DirtyPaths` (ligne `??` périphérique ; `??` fichier ordinaire ; ` M` ; renommage `R  a -> b` ; chemin entre guillemets) et des trois appelants avec un port factice. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
+- [ ] **Step 4 : commit** `feat(leurres-non-comptes): les leurres ne rendent pas un dossier modifié`.
+
+### Task 6: mise en service et textes
+
+Sans critère (« Work without a test », non comportemental pour le binaire). Branche `docs/sandbox-mise-en-service`, sur la branche de Task 5.
 
 - [ ] **Step 1 : essai**, dans une session lancée avec `--settings` portant le bloc de la Task 3 : `mise run check` complet, un `git push` et un `gh pr create` avec le jeton de l'agent s'il existe, `docker ps` et une tâche mise qui appelle Docker. Relever chaque hôte refusé et chaque écriture refusée.
 - [ ] **Step 2 :** compléter `sandbox.network.allowedDomains` et `sandbox.filesystem.allowWrite` de `claude/settings.json` d'après l'essai, et le réglage qui rend Docker joignable (spec, « Docker »). Le relevé va dans le corps de la merge request.
