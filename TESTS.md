@@ -2,7 +2,7 @@
 
 Ce fichier est le registre des critères d'acceptation du dépôt (ADR 0014, spec `claude/docs/specs/2026-12-11-registre-criteres-design.md`). Une spec ou un plan peut définir ou recopier un critère ; il doit exister ici, ou être nommé dans le `Replaces:` d'une entrée.
 
-Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme les fichiers qui la prouvent (chemins depuis la racine, entre backticks) ; chacun cite `[<ID>]`. `- Replaces:` (facultatif) nomme les critères qu'elle remplace. `harness criteria` vérifie ces liens.
+Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme les fichiers qui la prouvent (chemins depuis la racine, entre backticks) ; chacun cite `[<ID>]`. `- Replaces:` (facultatif) nomme les critères qu'elle remplace. `harness criteria` vérifie ces liens. `- Planned by:` nomme, à la place d'une preuve, le plan suivi (un chemin sous un dossier `plans`) qui nomme le critère, tant que son test n'existe pas ; une entrée ne porte jamais les deux.
 
 ## `claude/docs/specs/2026-12-01-outillage-impose-design.md`
 
@@ -1558,3 +1558,29 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - When on lance `mise run check full`
 - Then la passe échoue ; le fichier du résumé contient une section `## La porte des tests` ; cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
 - Implemented by: `harness/acceptance/gate_tests_summary_test.go`
+
+## `docs/superpowers/specs/2026-12-18-critere-prevu-design.md`
+
+**PLN-001 Un critère prévu par un plan qui le nomme passe**
+- Étant donné un dépôt dont une spec définit `ABC-001`, dont le plan suivi `docs/superpowers/plans/p.md` contient `ABC-001`, et dont `TESTS.md` porte l'entrée avec `- Planned by:` vers ce plan et sans `Implemented by`
+- Quand on lance `harness criteria --repo .`
+- Alors le code de sortie est 0 ; la sortie contient la ligne `PLANNED 1`
+- Implemented by: `harness/acceptance/criteria_planned_test.go`
+
+**PLN-002 Un critère prévu par un fichier qui n'est pas un plan suivi échoue**
+- Étant donné le dépôt de PLN-001, où `Planned by` nomme `docs/notes.md` (suivi, hors d'un dossier `plans`) ou `docs/superpowers/plans/absent.md` (non suivi)
+- Quand on lance `harness criteria --repo .`
+- Alors le code de sortie est 1 ; une ligne nomme `ABC-001` et le chemin fautif
+- Implemented by: `harness/acceptance/criteria_planned_test.go`
+
+**PLN-003 Un plan qui ne nomme pas le critère ne le prévoit pas**
+- Étant donné le dépôt de PLN-001, où le plan ne contient pas `ABC-001`
+- Quand on lance `harness criteria --repo .`
+- Alors le code de sortie est 1 ; une ligne nomme `ABC-001` et le plan
+- Implemented by: `harness/acceptance/criteria_planned_test.go`
+
+**PLN-004 Un critère à la fois prouvé et prévu échoue**
+- Étant donné le dépôt de PLN-001, où l'entrée `ABC-001` porte aussi `- Implemented by:` vers un fichier suivi qui cite `[ABC-001]`
+- Quand on lance `harness criteria --repo .`
+- Alors le code de sortie est 1 ; une ligne nomme `ABC-001`
+- Implemented by: `harness/acceptance/criteria_planned_test.go`
