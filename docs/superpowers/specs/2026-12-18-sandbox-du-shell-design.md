@@ -39,7 +39,7 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 - `enabled: true`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false`.
 - `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`.
 - `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`.
-- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/mise`, `~/.local/share/mise`, `~/.local/state/mise`.
+- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`. Les dossiers de mise de l'utilisateur (`~/.local/share/mise`, `~/.cache/mise`, `~/.local/state/mise`) n'y figurent pas : voir « Outils de l'agent ».
 - `network.allowedDomains` : `github.com`, `api.github.com`, `proxy.golang.org`, `sum.golang.org`, et les hôtes que l'essai de mise en service montre nécessaires.
 
 `GH_TOKEN` et `GITLAB_ACCESS_TOKEN` ne sont pas retirés : c'est par eux que les jetons de l'agent arrivent. `gh` lit `GH_TOKEN` avant `GITHUB_TOKEN` ; `glab` lit `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN` ou `OAUTH_TOKEN` (`glab --help`).
@@ -65,6 +65,21 @@ Le contrôle ne juge ni `allowWrite` ni `allowedDomains` : ces listes suivent le
 À faire par Arnaud, hors dépôt :
 - GitHub : créer le compte robot, l'inviter en écriture sur ses dépôts, créer son jeton, et porter à 1 le nombre d'approbations requises du jeu de règles de `main`.
 - GitLab : créer un jeton aux portées `write_repository` et `read_api`, et protéger la branche par défaut contre la fusion par ce jeton.
+
+### Outils de l'agent
+
+Décision du 2026-12-18 (option 3). Tous les binaires du poste viennent de mise : si la sandbox pouvait écrire dans `~/.local/share/mise`, une commande de l'agent pourrait remplacer `git` ou un raccourci de mise, lancé ensuite hors sandbox par l'utilisateur ou par un hook. L'agent reçoit donc son propre dossier mise et lit les outils de l'utilisateur sans pouvoir y écrire.
+
+La fonction `claude` (`shell/claude-agent.bash`, déjà chargée de passer les jetons) exporte au seul processus `claude` :
+
+- `MISE_DATA_DIR=$HOME/.local/share/mise-agent` et `MISE_CACHE_DIR=$HOME/.cache/mise-agent` : ce que l'agent installe ou met en cache va là ;
+- `MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs` : mise y cherche les outils déjà installés et n'y installe jamais de lui-même.
+
+Le dossier d'état (`~/.local/state/mise`, qui porte la confiance accordée aux fichiers de configuration) reste celui de l'utilisateur, en lecture seule sous sandbox. Le réglage `env` de `settings.json` n'est pas retenu : il veut des chemins absolus, qui inscriraient un nom d'utilisateur dans un fichier suivi.
+
+Essai du 2026-12-18, sous sandbox avec ces trois variables : `mise ls --current` rend 60 outils marqués `(shared)`, `mise exec -- go version` répond, `mise run lint:harness` et `mise run build:harness` passent, l'écriture dans `~/.local/share/mise/installs` est refusée (« Read-only file system »), et les tests de `.config/tests/sandbox-agent.bats`, qui partaient en avalanche de `git ls-remote` sans ces variables, passent en moins de 90 secondes.
+
+Le contrôle des réglages (`harness lint claude`) refuse un `filesystem.allowWrite` qui contient `~/.local/share/mise` ou `~/.local/state/mise`.
 
 ### Leurres de la sandbox
 
@@ -188,6 +203,22 @@ classDiagram
   - fichier suivi modifié : le code de sortie est 1 et la sortie nomme `suivi.txt`
   - hors dépôt git : le code de sortie est 2
 - **Frontière** : binaire `harness`, sous-commande `local dirty`
+
+### SBX-010 — `claude` reçoit un dossier mise à lui et lit les outils de l'utilisateur
+- **Étant donné** un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit
+- **Quand** un bash interactif charge le `.bashrc` posé, lance `claude`, puis écrit les mêmes variables telles que le shell les voit après le retour de `claude`
+- **Alors**
+  - `claude` reçoit `MISE_DATA_DIR=<dossier personnel>/.local/share/mise-agent`, `MISE_CACHE_DIR=<dossier personnel>/.cache/mise-agent` et `MISE_SHARED_INSTALL_DIRS=<dossier personnel>/.local/share/mise/installs`
+  - dans le shell, après `claude`, ces trois variables ont la valeur qu'elles avaient avant
+- **Frontière** : bloc shell posé par `config.toml`, testé par bats (`.config/tests`)
+
+### SBX-011 — Les outils de l'utilisateur ne sont pas inscriptibles sous sandbox
+- **Étant donné** un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, sauf que `filesystem.allowWrite` contient `~/.local/share/mise`, ou `~/.local/state/mise`
+- **Quand** on lance `harness lint claude --root <dépôt>`
+- **Alors**, pour chacun des deux cas
+  - le code de sortie est différent de 0
+  - une ligne nomme `claude/settings.json` et le chemin en cause
+- **Frontière** : binaire `harness`, sous-commande `lint claude`
 
 ### SBX-006 — `claude` reçoit les jetons de l'agent, et eux seuls
 - **Étant donné** un shell bash qui a chargé le bloc posé par `config.toml`, où `GITHUB_TOKEN` vaut `fort`, et des doublures de `fnox` et de `claude` sur le `PATH` (`claude` affiche son environnement)
