@@ -1664,3 +1664,21 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **MFL-005 Les tâches de mutation des gabarits tournent sous le verrou**
 - Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+**SBX-001 Des réglages de sandbox conformes passent le contrôle**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+
+**SBX-002 Une sandbox désactivée ou contournable échoue**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+
+**SBX-003 Un identifiant fort laissé au shell échoue**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+
+**SBX-004 Les jetons de l'agent ne sont pas retirés du shell**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+
+**SBX-005 Les leurres sans risque sont ignorés par git**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+
+**SBX-006 `claude` reçoit les jetons de l'agent, et eux seuls**
+- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
