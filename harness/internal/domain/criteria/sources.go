@@ -2,6 +2,7 @@ package criteria
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +22,7 @@ type Citation struct {
 
 var (
 	definitionRe = regexp.MustCompile(`^### ([A-Z][A-Z0-9]*-[0-9]+[a-z]?) — `)
+	wholeIDRe    = regexp.MustCompile(`\b[A-Z][A-Z0-9]*-[0-9]+[a-z]?\b`)
 	citationRe   = regexp.MustCompile(`\[([A-Z][A-Z0-9]*-[0-9]+[a-z]?)\]`)
 )
 
@@ -36,6 +38,24 @@ func IsDefinitionSource(p string) bool {
 		}
 	}
 	return false
+}
+
+// IsPlan reports a Markdown file under a folder named plans.
+func IsPlan(p string) bool {
+	if !strings.HasSuffix(p, ".md") {
+		return false
+	}
+	segments := strings.Split(p, "/")
+	return slices.Contains(segments[:len(segments)-1], "plans")
+}
+
+// NamedIDs lists the IDs a text names as whole words.
+func NamedIDs(text string) []ID {
+	var ids []ID
+	for _, m := range wholeIDRe.FindAllString(text, -1) {
+		ids = append(ids, ID(m))
+	}
+	return ids
 }
 
 // ParseDefinitions reads the titles "### <ID> — …" under "## Critères d'acceptation" or

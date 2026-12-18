@@ -13,9 +13,10 @@ const RegistryFile = "TESTS.md"
 type Input struct {
 	Registry    *Registry // nil: no TESTS.md
 	Definitions []Definition
-	Citations   []Citation      // of every tracked file read, Markdown included
-	Files       map[string]bool // tracked files present in the tree
-	Dirs        map[string]bool // folders holding a tracked file
+	Citations   []Citation             // of every tracked file read, Markdown included
+	Files       map[string]bool        // tracked files present in the tree
+	Dirs        map[string]bool        // folders holding a tracked file
+	Named       map[string]map[ID]bool // IDs each tracked plan read names
 }
 
 // Violation is a rule broken, with where to fix it and the files it involves.
@@ -74,8 +75,19 @@ func Check(in Input) []Violation {
 			vs = append(vs, at("defined twice", RegistryFile))
 		}
 		seen[e.ID] = true
-		if len(e.Proofs) == 0 {
+		if len(e.Proofs) == 0 && len(e.Plans) == 0 {
 			vs = append(vs, at("no Implemented by", RegistryFile))
+		}
+		if len(e.Proofs) > 0 && len(e.Plans) > 0 {
+			vs = append(vs, at("both implemented and planned", RegistryFile))
+		}
+		for _, p := range e.Plans {
+			switch {
+			case !IsPlan(p) || !in.Files[p]:
+				vs = append(vs, at(p+": not a tracked plan", RegistryFile, p))
+			case !in.Named[p][e.ID]:
+				vs = append(vs, at(fmt.Sprintf("%s: does not name %s", p, e.ID), RegistryFile, p))
+			}
 		}
 		for _, r := range e.Replaces {
 			if entry[r] {

@@ -27,13 +27,16 @@ func runCriteria(args []string, stdout, stderr io.Writer) int {
 		Changes: repoGit,
 		IsFile:  files.IsFile,
 	}
-	violations, err := service.Run(*repo, *base)
+	violations, planned, err := service.Run(*repo, *base)
 	if err != nil {
 		_, _ = fmt.Fprintf(stdout, "ERROR %v\n", err)
 		return 2
 	}
 	for _, v := range violations {
 		_, _ = fmt.Fprintln(stdout, v)
+	}
+	if planned > 0 {
+		_, _ = fmt.Fprintf(stdout, "PLANNED %d\n", planned)
 	}
 	if len(violations) == 0 {
 		_, _ = fmt.Fprintln(stdout, "PASS")

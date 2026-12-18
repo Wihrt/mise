@@ -50,3 +50,26 @@ func TestFindCitations(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestIsPlan(t *testing.T) {
+	for p, want := range map[string]bool{
+		"docs/plans/p.md":  true,
+		"plans/p.md":       true,
+		"docs/specs/p.md":  false,
+		"docs/plans/p.txt": false,
+		"docs/plans":       false,
+		"docs/notes.md":    false,
+	} {
+		if got := IsPlan(p); got != want {
+			t.Errorf("IsPlan(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+func TestNamedIDs(t *testing.T) {
+	got := NamedIDs("ABC-001 and ABC-0010, (XY-2b) but not ABC-001abc")
+	want := []ID{"ABC-001", "ABC-0010", "XY-2b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

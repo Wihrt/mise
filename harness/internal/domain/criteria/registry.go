@@ -11,6 +11,7 @@ type Entry struct {
 	ID       ID
 	Line     int
 	Proofs   []string
+	Plans    []string
 	Replaces []ID
 }
 
@@ -24,8 +25,20 @@ var (
 
 const (
 	implementedBy = "- Implemented by:"
+	plannedBy     = "- Planned by:"
 	replaces      = "- Replaces:"
 )
+
+// Planned counts the entries that carry at least one plan.
+func (r Registry) Planned() int {
+	n := 0
+	for _, e := range r.Entries {
+		if len(e.Plans) > 0 {
+			n++
+		}
+	}
+	return n
+}
 
 // ParseRegistry reads the entries of a registry: a line "**<ID> <title>**" up to the next entry or the next
 // Markdown heading. Fenced code blocks are not read.
@@ -54,11 +67,10 @@ func ParseRegistry(text string) Registry {
 		}
 		e := &reg.Entries[len(reg.Entries)-1]
 		if rest, ok := strings.CutPrefix(line, implementedBy); ok {
-			for _, m := range backtickRe.FindAllStringSubmatch(rest, -1) {
-				if p := normalize(m[1]); p != "" {
-					e.Proofs = append(e.Proofs, p)
-				}
-			}
+			e.Proofs = append(e.Proofs, paths(rest)...)
+		}
+		if rest, ok := strings.CutPrefix(line, plannedBy); ok {
+			e.Plans = append(e.Plans, paths(rest)...)
 		}
 		if rest, ok := strings.CutPrefix(line, replaces); ok {
 			for _, id := range idRe.FindAllString(rest, -1) {
@@ -76,4 +88,15 @@ func normalize(p string) string {
 		return ""
 	}
 	return path.Clean(p)
+}
+
+// paths lists the normalized paths between backticks of a line.
+func paths(rest string) []string {
+	var out []string
+	for _, m := range backtickRe.FindAllStringSubmatch(rest, -1) {
+		if p := normalize(m[1]); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

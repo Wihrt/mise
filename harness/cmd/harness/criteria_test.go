@@ -75,3 +75,11 @@ func TestRunCriteriaIgnoresDeletedAndNonRegularFiles(t *testing.T) {
 		t.Errorf("code = %d, output = %q", code, out.String())
 	}
 }
+
+func TestRunCriteriaPlanned(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"TESTS.md": "**ABC-001 T**\n- Planned by: `docs/plans/p.md`\n", "docs/plans/p.md": "ABC-001\n"})
+	var out bytes.Buffer
+	if code := runCriteria([]string{"--repo", dir}, &out, &out); code != 0 || out.String() != "PLANNED 1\nPASS\n" {
+		t.Errorf("code = %d, output = %q", code, out.String())
+	}
+}
