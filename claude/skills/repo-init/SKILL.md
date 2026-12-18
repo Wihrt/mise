@@ -6,7 +6,7 @@ description: Use at the start of any work in a repository that has no stack.toml
 A repository declares what it is in `stack.toml`; `harness local tooling` computes what it must be equipped with from that declaration and checks it. This skill explores the repository, writes the declaration, and hands the list of what is missing to `repo-tooling`. It does not lay the baseline itself. Design: `claude/docs/specs/2026-12-01-outillage-impose-design.md` (ADR 0005).
 
 ## When
-- No `stack.toml` at the root of the working folder: the audit prints `MISSING stack.toml: lancer repo-init`. Run this skill before anything else.
+- No `stack.toml` at the root of the working folder: the audit prints `MISSING stack.toml: lancer repo-init`. Run this skill before anything else. The tooling-guard hook does not refuse commits in a repository without `stack.toml`: it advises using this skill.
 - The repository changed nature: a Dockerfile or a chart is now shipped, a language was added, a service now listens (API, UI) or runs a worker. Update the declaration in the same merge request.
 - The session start or a refused commit shows `tooling: FAIL` (see "What the harness does with the result").
 

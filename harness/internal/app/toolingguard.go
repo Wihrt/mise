@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -34,19 +35,22 @@ type ToolingGuard struct {
 	parser  CommandParser
 	repos   Toplevel
 	index   IndexSnapshot
+	files   Existence
 	auditor Auditor
 }
 
 // NewToolingGuard builds the policy.
-func NewToolingGuard(parser CommandParser, repos Toplevel, index IndexSnapshot, auditor Auditor) *ToolingGuard {
-	return &ToolingGuard{parser: parser, repos: repos, index: index, auditor: auditor}
+func NewToolingGuard(parser CommandParser, repos Toplevel, index IndexSnapshot, files Existence, auditor Auditor) *ToolingGuard {
+	return &ToolingGuard{parser: parser, repos: repos, index: index, files: files, auditor: auditor}
 }
 
 // Evaluate implements Policy: every `git commit` of the call is judged on the
 // repository it commits to, the directory a preceding `cd` leads to included;
-// outside a git repository it passes. A repository is audited once per call.
+// outside a git repository it passes; a repository without stack.toml is not
+// declared: its commits pass with a hint, unless another one of the call is denied. A repository is audited once per call.
 func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 	audits := map[string]audit{}
+	var hint domain.Decision
 	for _, c := range commitsOf(g.parser, req) {
 		// A tooling or documentation commit passes whatever the audit says: do not audit for it.
 		if msg, readable := domain.CommitMessage(c.inv); readable && domain.ToolingOrDocs(msg) {
@@ -61,9 +65,16 @@ func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 			result = g.audit(root)
 			audits[root] = result
 		}
+		if !result.declared {
+			hint = domain.Hinted("The repository " + root + " has no stack.toml: the tooling rule does not apply. To adopt it, use the repo-init skill.")
+			continue
+		}
 		if d := judge(root, result, c.inv); d.Verdict != domain.Allow {
 			return d
 		}
+	}
+	if hint.Verdict == domain.Hint {
+		return hint
 	}
 	return domain.Allowed()
 }
@@ -71,8 +82,9 @@ func (g *ToolingGuard) Evaluate(req domain.Request) domain.Decision {
 // audit is the answer of the auditor for one repository: an audit that could
 // not run counts as failing, with its error as the only missing line.
 type audit struct {
-	pass    bool
-	missing []string
+	declared bool
+	pass     bool
+	missing  []string
 }
 
 // It judges the index (what the commit would hold), not the worktree; an error
@@ -80,14 +92,17 @@ type audit struct {
 func (g *ToolingGuard) audit(root string) audit {
 	dir, release, err := g.index.Snapshot(root)
 	if err != nil {
-		return audit{missing: []string{"ERROR: " + err.Error()}}
+		return audit{declared: true, missing: []string{"ERROR: " + err.Error()}}
 	}
 	defer release()
+	if !g.files.Exists(filepath.Join(dir, "stack.toml")) {
+		return audit{}
+	}
 	pass, missing, err := g.auditor.Audit(root, dir)
 	if err != nil {
-		return audit{missing: []string{"ERROR: " + strings.ReplaceAll(err.Error(), dir, root)}}
+		return audit{declared: true, missing: []string{"ERROR: " + strings.ReplaceAll(err.Error(), dir, root)}}
 	}
-	return audit{pass: pass, missing: missing}
+	return audit{declared: true, pass: pass, missing: missing}
 }
 
 // judge decides one `git commit` of the repository at root from its audit.
