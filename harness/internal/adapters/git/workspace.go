@@ -1,6 +1,7 @@
 package git
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -8,10 +9,20 @@ import (
 )
 
 // Workspace is the clone seen as what the cleanup tidies: worktrees, branches, origin.
-type Workspace struct{ *Clone }
+type Workspace struct {
+	*Clone
+	types FileTypes
+}
+
+// FileTypes tells the type of a file.
+type FileTypes interface {
+	IsCharDevice(path string) bool
+}
 
 // NewWorkspace builds the adapter for the clone at dir.
-func NewWorkspace(dir string) *Workspace { return &Workspace{Clone: NewClone(dir)} }
+func NewWorkspace(dir string, types FileTypes) *Workspace {
+	return &Workspace{Clone: NewClone(dir), types: types}
+}
 
 // Fetch updates the remote branches, and forgets those origin no longer has.
 func (w *Workspace) Fetch() error {
@@ -43,11 +54,12 @@ func (w *Workspace) Worktrees() ([]domain.Worktree, error) {
 		if prunable {
 			continue
 		}
-		status, err := NewClone(t.Path).git(time.Minute, "status", "--porcelain")
+		status, err := NewClone(t.Path).gitRaw(time.Minute, "status", "--porcelain", "-uall")
 		if err != nil {
 			return nil, err
 		}
-		t.Main, t.Dirty = len(trees) == 0, status != ""
+		dirty := domain.DirtyPaths(status, func(path string) bool { return w.types.IsCharDevice(filepath.Join(t.Path, path)) })
+		t.Main, t.Dirty = len(trees) == 0, len(dirty) > 0
 		trees = append(trees, t)
 	}
 	return trees, nil

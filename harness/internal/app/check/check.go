@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/proof"
 )
 
@@ -34,6 +35,8 @@ type Files interface {
 	IsFile(path string) bool
 	// Put writes a file, creating its folder.
 	Put(path, content string) error
+	// IsCharDevice tells whether a path is a character device.
+	IsCharDevice(path string) bool
 }
 
 // Options is the command line of `harness check run`.
@@ -59,13 +62,14 @@ func NewRunner(g Git, t Tasks, f Files, out io.Writer, getenv func(string) strin
 }
 
 // state is the commit and the working tree of a repository.
-func state(g Git, repo string) (sha string, dirty int, err error) {
+func state(g Git, f Files, repo string) (sha string, dirty int, err error) {
 	code, head := g.Run(repo, "rev-parse", "HEAD")
 	if code != 0 {
 		return "", 0, fmt.Errorf("%s is not a git repository with a commit", repo)
 	}
-	_, status := g.Run(repo, "status", "--porcelain")
-	return strings.TrimSpace(head), strings.Count(status, "\n"), nil
+	_, status := g.Run(repo, "status", "--porcelain", "-uall")
+	paths := domain.DirtyPaths(status, func(path string) bool { return f.IsCharDevice(filepath.Join(repo, path)) })
+	return strings.TrimSpace(head), len(paths), nil
 }
 
 // toplevel is the root of the worktree holding repo, where the proof lives.
@@ -86,7 +90,7 @@ func lastLine(output string) string {
 // Run returns the exit code of the check task, or 1 when the tree is dirty and nothing ran, or 2 when
 // the proof cannot be written.
 func (r *Runner) Run(o Options) int {
-	sha, dirty, err := state(r.git, o.Repo)
+	sha, dirty, err := state(r.git, r.files, o.Repo)
 	if err != nil {
 		_, _ = fmt.Fprintf(r.out, "ERROR: %v\nFAIL\n", err)
 		return 2
@@ -99,7 +103,7 @@ func (r *Runner) Run(o Options) int {
 	started := r.now()
 	code := r.tasks.Stream(o.Repo, "check", o.Args, io.MultiWriter(r.out, &log))
 	finished := r.now()
-	_, after, _ := state(r.git, o.Repo)
+	_, after, _ := state(r.git, r.files, o.Repo)
 	p := proof.Proof{
 		SHA: sha, CleanBefore: true, CleanAfter: after == 0, ExitCode: code,
 		StartedAt: started, FinishedAt: finished, LastLine: lastLine(log.String()),
@@ -159,7 +163,7 @@ func (v *Verifier) Judge(repo, wantBase string) Result {
 	if err != nil {
 		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %s: %v", proofFile, err)}}
 	}
-	head, dirty, _ := state(v.git, repo)
+	head, dirty, _ := state(v.git, v.files, repo)
 	verdict := proof.Judge(p, head, dirty == 0, wantBase)
 	code := 0
 	if !verdict.Pass() {
