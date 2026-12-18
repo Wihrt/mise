@@ -37,3 +37,17 @@ STUB
   [[ "$output" == *"arg=[a b]"* ]]
   [[ "$output" == *"GH_TOKEN=x"* ]]
 }
+
+@test "the token reaches claude through its environment, never its arguments" {
+  echo -n sekret >"$SECRETS/AGENT_GITHUB_TOKEN"
+  cat >"$STUBS/claude" <<'STUB'
+#!/usr/bin/env bash
+echo "ARGS=$*"
+echo "ENV_HAS_TOKEN=$([ "$GH_TOKEN" = sekret ] && echo yes || echo no)"
+STUB
+  run --separate-stderr env PATH="$STUBS:$PATH" bash -c 'source "$1"; claude -p "a b"; echo "after=${GH_TOKEN-<unset>}"' _ "$REPO/shell/claude-agent.bash"
+  [[ "$output" == *"ARGS=-p a b"* ]]
+  [[ "$output" != *"ARGS="*sekret* ]]
+  [[ "$output" == *"ENV_HAS_TOKEN=yes"* ]]
+  [[ "$output" == *"after=<unset>"* ]]
+}
