@@ -36,7 +36,7 @@ Ce qu'un agent ne doit pas faire, son shell ne peut pas le faire : la barrière 
 
 Le shell de l'agent tourne sous la sandbox de Claude Code sur le poste, sans relance possible hors sandbox. Les jetons et les fichiers d'identifiants d'Arnaud en sont retirés.
 
-L'agent agit sur GitHub sous l'identité d'un compte robot, dont le jeton arrive au processus Claude Code sous `GH_TOKEN`. La branche par défaut exige une approbation : la forge refuse la fusion au robot.
+L'agent agit sur la forge avec un jeton à lui, donné au processus Claude Code : sous `GH_TOKEN` pour GitHub, où un compte robot porte son identité et où la branche par défaut exige une approbation ; sous `GITLAB_ACCESS_TOKEN` pour GitLab, avec un jeton réduit et une branche par défaut protégée. Dans les deux cas, c'est la forge qui refuse la fusion.
 
 Docker reste joignable depuis le shell de l'agent.
 
@@ -50,5 +50,6 @@ Les gardes qui lisent le texte restent en place comme rappels. Aucune forme de c
 - Plus difficile : les réglages de sandbox (dossiers inscriptibles, hôtes autorisés) sont à compléter quand un outil nouveau écrit ou télécharge ailleurs.
 - Limite acceptée : Docker joignable est une sortie de la sandbox pour qui la cherche. La garantie reste le jeton faible et la règle de la forge.
 - Limite acceptée : les outils Read, Edit et Write ne sont pas sous sandbox ; les règles `permissions.deny` existantes continuent de les couvrir.
-- Non couvert : GitLab d'entreprise (portées de jeton à vérifier sur l'instance) et l'image d'agent `docker/agent`, déjà un conteneur.
+- Non essayé : GitLab (portées qu'autorise l'instance, push avec `GITLAB_ACCESS_TOKEN`), à vérifier à la mise en service.
+- Non couvert : l'image d'agent `docker/agent`, déjà un conteneur.
 - À revoir si : une action irréversible reste possible avec le jeton du robot, ou si la sandbox bloque le flux courant plus d'une fois par semaine.
