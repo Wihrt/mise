@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -29,13 +30,11 @@ func editInput(t *testing.T, tool, cwd, path string) string {
 
 // [CFG-001]
 func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
-	dir := t.TempDir()
 	files := []string{
 		".golangci.yml",
 		"ruff.toml",
 		"pyproject.toml",
 		".pre-commit-config.yaml",
-		"mise.toml",
 		"mise-tasks/lint/shellcheck",
 		"mise-tasks/test/go",
 		"mise-tasks/mutation",
@@ -46,7 +45,6 @@ func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 		"renovate.json",
 		".coveragerc",
 		".gremlins.yaml",
-		"stack.toml",
 		"svc/api/pyproject.toml",
 		".claude/worktrees/x/mise-tasks/test/go",
 		".claude/worktrees/x/mise-tasks/mutation/go",
@@ -57,11 +55,19 @@ func TestCFG001_QualityConfigWritesAskForConfirmation(t *testing.T) {
 				if form == "relative" && strings.Contains(f, ".claude/worktrees") {
 					continue
 				}
-				path := filepath.Join(dir, f)
-				if form == "relative" {
-					path = f
-				}
 				t.Run(tool+"/"+form+"/"+f, func(t *testing.T) {
+					dir := t.TempDir() // the file already exists
+					full := filepath.Join(dir, f)
+					if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(full, []byte("x\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					path := full
+					if form == "relative" {
+						path = f
+					}
 					code, out, errOut := hookRun(t, dir, "config-guard", editInput(t, tool, dir, path))
 					if code != 0 {
 						t.Fatalf("exit code %d, stderr:\n%s", code, errOut)

@@ -1277,7 +1277,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **CFG-001 Écrire une configuration de qualité demande confirmation**
 - Given le binaire `harness`
-- When `harness hook config-guard` reçoit un `Edit`, `Write` ou `NotebookEdit` sur un fichier de configuration de qualité (au moins un par famille, chemin absolu ou relatif, racine ou sous-dossier)
+- When `harness hook config-guard` reçoit un `Edit`, `Write` ou `NotebookEdit` sur un fichier de configuration de qualité qui existe déjà (au moins un par famille, chemin absolu ou relatif, racine ou sous-dossier)
 - Then la sortie porte `"permissionDecision":"ask"` et la raison nomme le fichier
 - Implemented by: `harness/acceptance/config_guard_test.go`
 
