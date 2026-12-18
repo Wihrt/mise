@@ -9,8 +9,6 @@
 [tools]
 adr-tools = "latest"
 claude = "latest"
-# Relais réseau de la sandbox Bash de Claude Code sous Linux et WSL2 (avec bubblewrap).
-"conda:socat" = "latest"
 github-cli = "latest"
 glab = "latest"
 jq = "latest"

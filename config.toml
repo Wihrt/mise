@@ -55,6 +55,8 @@ vault = "latest"
 yamlfmt = "latest"
 yamllint = "latest"
 yq = "latest"
+# Relais réseau de la sandbox Bash de Claude Code (avec bubblewrap, du système).
+"conda:socat" = "latest"
 
 [tools.rtk]
 version = "latest"
