@@ -1584,3 +1584,83 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand on lance `harness criteria --repo .`
 - Alors le code de sortie est 1 ; une ligne nomme `ABC-001`
 - Implemented by: `harness/acceptance/criteria_planned_test.go`
+
+## `docs/superpowers/specs/2026-12-18-allegement-des-gardes-design.md`
+
+**ALG-001 Une chaîne littérale passe quand sa commande passerait seule**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-002 Une fusion écrite dans une chaîne littérale reste refusée**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-003 Un contournement des hooks git écrit dans une chaîne littérale reste refusé**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-004 Une chaîne illisible est soumise à confirmation**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-005 Créer un fichier de configuration ne demande rien**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-006 Modifier `mise.toml` ou `stack.toml` ne demande rien**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-007 Modifier une configuration de linter existante demande toujours**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-008 Une variable donnée par l'appel est lue**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-009 Une fusion passée par une variable reste refusée**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-010 Une variable affectée deux fois est illisible**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-011 Sans `stack.toml`, la règle d'outillage conseille**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+**ALG-012 Avec `stack.toml`, la règle d'outillage refuse toujours**
+- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+
+
+## `docs/superpowers/specs/2026-12-18-stacks-compose-independantes-design.md`
+
+**CMP-001 Le nom de projet d'un worktree lié porte le dépôt et le worktree**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-002 Deux dépôts avec un worktree du même nom ont deux noms de projet**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-003 Le nom de projet du clone principal est celui de son dossier**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-004 L'audit refuse un nom de conteneur fixe**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-005 L'audit refuse un nom de projet fixe**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-006 L'audit refuse un port hôte écrit en dur**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+**CMP-007 Les gabarits Compose passent l'audit**
+- Planned by: `docs/superpowers/plans/2026-12-18-stacks-compose-independantes.md`
+
+
+## `docs/superpowers/specs/2026-12-18-mutation-fluide-design.md`
+
+**MFL-001 Deux commandes sous le même verrou ne se chevauchent pas**
+- Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+**MFL-002 Deux verrous de noms différents n'attendent pas l'un l'autre**
+- Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+**MFL-003 Le code de sortie de la commande est rendu**
+- Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+**MFL-004 Le verrou tombe quand son détenteur est tué**
+- Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+**MFL-005 Les tâches de mutation des gabarits tournent sous le verrou**
+- Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
