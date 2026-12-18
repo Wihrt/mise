@@ -18,6 +18,12 @@ func NewClone(dir string) *Clone { return &Clone{dir: dir} }
 
 // git returns git's trimmed output; its error carries what git wrote.
 func (c *Clone) git(timeout time.Duration, args ...string) (string, error) {
+	out, err := c.gitRaw(timeout, args...)
+	return strings.TrimSpace(out), err
+}
+
+// gitRaw is git's standard output as it is: the leading space of a status line is meaningful.
+func (c *Clone) gitRaw(timeout time.Duration, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	// The subcommands are fixed by this package; revisions come from the forge.
@@ -27,7 +33,7 @@ func (c *Clone) git(timeout time.Duration, args ...string) (string, error) {
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %s: %w", args[0], strings.TrimSpace(stderr.String()), err)
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.String(), nil
 }
 
 // Fetch updates the remote branches.
