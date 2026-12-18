@@ -16,7 +16,8 @@ const (
 	config   = "[dotfiles]\n"
 	skill    = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md#top) [web](https://x.io) [up](#top) [mail](mailto:a@b.c)\n"
 	agent    = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
-	settings = `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook never-merge"},{"type":"command","command":"echo hi"}]}]}}`
+	sandbox  = `"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"credentials":{"envVars":[{"name":"GITHUB_TOKEN","mode":"deny"},{"name":"GITLAB_TOKEN","mode":"deny"},{"name":"OAUTH_TOKEN","mode":"deny"},{"name":"VAULT_TOKEN","mode":"deny"}],"files":[{"path":"~/.config/gh","mode":"deny"},{"path":"~/.config/glab-cli","mode":"deny"},{"path":"~/.kube","mode":"deny"}]}}`
+	settings = `{` + sandbox + `,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook never-merge"},{"type":"command","command":"echo hi"}]}]}}`
 	unset    = "#!/usr/bin/env bash\nunset $(git rev-parse --local-env-vars)\n"
 )
 
@@ -99,6 +100,8 @@ func TestClaudeEachDefect(t *testing.T) {
 			"claude/settings.json: unknown hook: nope"},
 		{"invalid settings", map[string]*fstest.MapFile{"claude/settings.json": file("{")},
 			"claude/settings.json: unexpected end of JSON input"},
+		{"sandbox missing", map[string]*fstest.MapFile{"claude/settings.json": file(`{}`)},
+			"claude/settings.json: sandbox: missing"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -141,7 +144,7 @@ func TestClaudeSkillModelIsNotChecked(t *testing.T) {
 
 func TestClaudeReportsEachUnknownHookOnce(t *testing.T) {
 	fsys := repo()
-	fsys["claude/settings.json"] = &fstest.MapFile{Data: []byte(`{"hooks":{"A":[{"hooks":[{"command":"~/.local/bin/harness hook zz"},{"command":"~/.local/bin/harness hook aa x"}]}],"B":[{"hooks":[{"command":"~/.local/bin/harness hook zz"}]}]}}`)}
+	fsys["claude/settings.json"] = &fstest.MapFile{Data: []byte(`{` + sandbox + `,"hooks":{"A":[{"hooks":[{"command":"~/.local/bin/harness hook zz"},{"command":"~/.local/bin/harness hook aa x"}]}],"B":[{"hooks":[{"command":"~/.local/bin/harness hook zz"}]}]}}`)}
 	got := texts(Claude(fsys, nil))
 	want := []string{"claude/settings.json: unknown hook: aa", "claude/settings.json: unknown hook: zz"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
