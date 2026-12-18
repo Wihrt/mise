@@ -81,7 +81,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **OUT-013 Un shell lancé pour exécuter une chaîne est refusé**
 - Étant donné un appel de l'outil Bash
 - Quand le hook `shell-guard` reçoit un shell qui exécute une chaîne ou un script lu sur son entrée, seul ou derrière un lanceur
-- Alors la décision est un refus qui dit de lancer la commande directement ou d'en faire une tâche mise, avec l'alternative selon le cas ; les formes légitimes (`bash script.sh`, `bash -n`, shells d'autres environnements) sont permises
+- Alors la décision est un refus qui dit de lancer la commande directement ou d'en faire une tâche mise, avec l'alternative selon le cas ; les formes légitimes (`bash script.sh`, `bash -n`, shells d'autres environnements) sont permises ; un shell appelé directement avec `-c` n'est plus refusé pour sa forme (ALG-001, ALG-004)
 - Implemented by: `harness/acceptance/shell_guard_test.go`
 
 **OUT-014 Un fichier d'outillage non suivi par git ne compte pas**
