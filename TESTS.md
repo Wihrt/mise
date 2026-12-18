@@ -1681,4 +1681,11 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
 
 **SBX-006 `claude` reçoit les jetons de l'agent, et eux seuls**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné un shell bash qui a chargé le bloc posé par `config.toml`, où `GITHUB_TOKEN` vaut `fort`, et des doublures de `fnox` et de `claude` sur le `PATH` (`claude` affiche son environnement)
+- Quand on lance `claude` avec les secrets `AGENT_GITHUB_TOKEN` valant `faible-gh` et `AGENT_GITLAB_TOKEN` valant `faible-gl`, puis avec le seul `AGENT_GITHUB_TOKEN`, puis sans aucun des deux
+- Alors
+  - avec les deux secrets, `claude` voit `GH_TOKEN=faible-gh` et `GITLAB_ACCESS_TOKEN=faible-gl`
+  - avec le seul premier, `claude` voit `GH_TOKEN=faible-gh`, pas de `GITLAB_ACCESS_TOKEN`, et la sortie d'erreur contient `AGENT_GITLAB_TOKEN absent`
+  - sans aucun, `claude` démarre sans ces deux variables, et la sortie d'erreur contient `AGENT_GITHUB_TOKEN absent` et `AGENT_GITLAB_TOKEN absent`
+  - dans les trois cas, `GH_TOKEN` et `GITLAB_ACCESS_TOKEN` restent absents du shell appelant
+- Implemented by: `.config/tests/sandbox-agent.bats`
