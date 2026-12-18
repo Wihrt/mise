@@ -179,7 +179,7 @@ classDiagram
 - **Alors**
   - leurres seuls : le code de sortie est 0 et rien n'est écrit sur la sortie standard
   - avec `note.txt` : le code de sortie est 1, la sortie nomme `note.txt` et ne nomme ni `.mcp.json` ni `.claude/settings.json`
-- **Frontière** : binaire `harness`, sous-commande `local dirty`. Le test fabrique les leurres dans un espace de noms de montage (`unshare -rm`, à défaut `sudo -n unshare -m`) et lance le binaire dans cet espace ; il est sauté là où aucun des deux n'est permis.
+- **Frontière** : binaire `harness`, sous-commande `local dirty`. Le test fabrique les leurres dans un espace de noms de montage sans privilège (`unshare -rm`) et lance le binaire dans cet espace ; il est sauté là où cet espace n'est pas permis.
 
 ### SBX-009 — Un dossier vraiment modifié reste refusé
 - **Étant donné** un dépôt git avec un commit, sans leurre
