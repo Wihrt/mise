@@ -1738,3 +1738,19 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - fichier suivi modifié : le code de sortie est 1 et la sortie nomme `suivi.txt`
   - hors dépôt git : le code de sortie est 2
 - Implemented by: `harness/acceptance/local_dirty_test.go`
+
+**SBX-010 `claude` reçoit un dossier mise à lui et lit les outils de l'utilisateur**
+- Étant donné un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit
+- Quand un bash interactif charge le `.bashrc` posé, lance `claude`, puis écrit les mêmes variables telles que le shell les voit après le retour de `claude`
+- Alors
+  - `claude` reçoit `MISE_DATA_DIR=<dossier personnel>/.local/share/mise-agent`, `MISE_CACHE_DIR=<dossier personnel>/.cache/mise-agent` et `MISE_SHARED_INSTALL_DIRS=<dossier personnel>/.local/share/mise/installs`
+  - dans le shell, après `claude`, ces trois variables ont la valeur qu'elles avaient avant
+- Implemented by: `.config/tests/sandbox-agent.bats`
+
+**SBX-011 Les outils de l'utilisateur ne sont pas inscriptibles sous sandbox**
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, sauf que `filesystem.allowWrite` contient `~/.local/share/mise`, ou `~/.local/state/mise`
+- Quand on lance `harness lint claude --root <dépôt>`
+- Alors, pour chacun des deux cas
+  - le code de sortie est différent de 0
+  - une ligne nomme `claude/settings.json` et le chemin en cause
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
