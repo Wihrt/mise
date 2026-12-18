@@ -1666,16 +1666,35 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
 
 **SBX-001 Des réglages de sandbox conformes passent le contrôle**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` avec `enabled: true`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false`, les variables `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN` et les chemins `~/.config/gh`, `~/.config/glab-cli`, `~/.kube` en mode `deny`
+- Quand on lance `harness lint claude`
+- Alors
+  - aucun problème ne nomme `sandbox`
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
 **SBX-002 Une sandbox désactivée ou contournable échoue**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné les réglages de SBX-001 où l'on change une seule clé : `enabled: false`, ou `failIfUnavailable: false`, ou `allowUnsandboxedCommands: true`, ou le bloc `sandbox` retiré
+- Quand on lance `harness lint claude`
+- Alors
+  - le code de sortie n'est pas 0
+  - la sortie nomme `claude/settings.json` et la clé en cause (`sandbox` quand le bloc manque)
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
 **SBX-003 Un identifiant fort laissé au shell échoue**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné les réglages de SBX-001 où l'on retire une seule entrée : la variable `GITHUB_TOKEN`, ou le chemin `~/.kube`, ou dont une entrée passe du mode `deny` au mode `mask`
+- Quand on lance `harness lint claude`
+- Alors
+  - le code de sortie n'est pas 0
+  - la sortie nomme l'entrée en cause
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
 **SBX-004 Les jetons de l'agent ne sont pas retirés du shell**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné les réglages de SBX-001 auxquels on ajoute, en mode `deny`, la variable `GH_TOKEN`, ou la variable `GITLAB_ACCESS_TOKEN`
+- Quand on lance `harness lint claude`
+- Alors
+  - le code de sortie n'est pas 0
+  - la sortie nomme la variable ajoutée
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
 **SBX-005 Les leurres sans risque sont ignorés par git**
 - Étant donné un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, et un dépôt git neuf qui contient les fichiers `.bashrc`, `.zshrc`, `.gitconfig`, `.ripgreprc`, le dossier `.vscode` avec un fichier, et le fichier `.mcp.json`
