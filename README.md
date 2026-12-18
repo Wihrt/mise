@@ -51,7 +51,7 @@ mise bootstrap --update
 | shell          | Ajoute l'activation de mise : complète dans `~/.bashrc`, par shims dans `~/.bash_profile`                                        |
 | packages       | Installe Docker (`docker.io`, Compose, Buildx) et `skopeo` avec apt (sudo)                                                                         |
 | tools          | Installe les outils de `[tools]`                                                                                                 |
-| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic `RTK_ANTHROPIC_API_KEY` (la tâche déplace une clé stockée sous l'ancien nom `ANTHROPIC_API_KEY` vers `RTK_ANTHROPIC_API_KEY`), identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
+| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN`, jetons facultatifs de l'agent `AGENT_GITHUB_TOKEN` et `AGENT_GITLAB_TOKEN` (donnés à `claude` seul par la fonction de `shell/claude-agent.bash`) et clé API Anthropic `RTK_ANTHROPIC_API_KEY` (la tâche déplace une clé stockée sous l'ancien nom `ANTHROPIC_API_KEY` vers `RTK_ANTHROPIC_API_KEY`), identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
 
 Chaque étape ne modifie que ce qui diffère de la configuration, et la tâche
 peut être relancée sans effet de bord.
@@ -70,6 +70,8 @@ La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 | ----------------------- | ---------------------------------------------------- |
 | `GITHUB_TOKEN`          | `gh`, et mise pour éviter la limite de l'API GitHub  |
 | `RTK_ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
+| `AGENT_GITHUB_TOKEN`    | Facultatif : `GH_TOKEN` du seul processus `claude`   |
+| `AGENT_GITLAB_TOKEN`    | Facultatif : `GITLAB_ACCESS_TOKEN` du seul `claude`  |
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
 
