@@ -114,7 +114,7 @@ Le dépôt sert deux usages, tenus par deux fichiers (ADR 0013) :
 
 | Fichier               | Usage   | Contenu                                                                                  |
 | --------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `conf.d/harness.toml` | harnais | `claude`, `gh`, `glab`, `jq`, `adr-tools`, `socat` ; les liens vers `~/.claude`          |
+| `conf.d/harness.toml` | harnais | `claude`, `gh`, `glab`, `jq`, `adr-tools` ; les liens vers `~/.claude`                   |
 | `config.toml`         | poste   | le reste : outils humains et de projet, paquets, rtk, fnox, Semble, `settings.json` du poste |
 
 mise charge `conf.d/harness.toml` à côté de `config.toml`. Un poste a les deux ;
