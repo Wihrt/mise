@@ -133,3 +133,20 @@ func TestSBX004_TheAgentTokensAreNotRemovedFromTheShell(t *testing.T) {
 		})
 	}
 }
+
+// [SBX-011]
+func TestSBX011_UserMiseToolsAreNotWritableUnderSandbox(t *testing.T) {
+	for _, path := range []string{"~/.local/share/mise", "~/.local/state/mise"} {
+		t.Run(path, func(t *testing.T) {
+			code, out := sbxLint(t, func(s map[string]any) {
+				s["filesystem"] = map[string]any{"allowWrite": []any{path}}
+			})
+			if code == 0 {
+				t.Fatalf("exit 0, want non-zero:\n%s", out)
+			}
+			if !hasLine(out, "lint:claude: claude/settings.json", path) {
+				t.Fatalf("no line naming claude/settings.json and %q:\n%s", path, out)
+			}
+		})
+	}
+}
