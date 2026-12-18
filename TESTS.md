@@ -49,13 +49,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/tooling_declaration_test.go`
 
 **OUT-008 Tant que l'audit échoue, seul l'outillage se committe**
-- Étant donné un dépôt dont l'audit est `FAIL`
+- Étant donné un dépôt qui a un `stack.toml` et dont l'audit est `FAIL`
 - Quand le hook `tooling-guard` reçoit un `git commit -m "<message>"`
 - Alors `feat: x` est refusé en citant une exigence manquante, `chore(tooling): x` et `docs: x` passent ; une fois `PASS`, `feat: x` passe
 - Implemented by: `harness/acceptance/tooling_guard_test.go`
 
 **OUT-009 Un message que le hook ne lit pas ne passe pas**
-- Étant donné un dépôt dont l'audit est `FAIL`
+- Étant donné un dépôt qui a un `stack.toml` et dont l'audit est `FAIL`
 - Quand le hook reçoit un `git commit` sans `-m`
 - Alors le commit est refusé et le refus demande `-m`
 - Implemented by: `harness/acceptance/tooling_guard_test.go`

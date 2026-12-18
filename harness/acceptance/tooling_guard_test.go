@@ -17,6 +17,9 @@ func failingRepo(t *testing.T) string {
 	t.Helper()
 	dir := tooledRepo(t, "go")
 	mutate(t, dir, func(dir string) { run1(t, dir, "git", "rm", "-q", "renovate.json") })
+	if tracked := run1(t, dir, "git", "ls-files", "stack.toml"); strings.TrimSpace(tracked) != "stack.toml" {
+		t.Fatalf("the fixture must track stack.toml, got %q", tracked)
+	}
 	if code, out := tooling(t, dir); code != 1 || last(out) != "FAIL" {
 		t.Fatalf("the fixture must fail the audit, got exit %d:\n%s", code, out)
 	}
