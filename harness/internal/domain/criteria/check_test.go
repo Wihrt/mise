@@ -200,3 +200,40 @@ func TestSelectKeepsViolationsInvolvingAChangedFile(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestCheckPlanned(t *testing.T) {
+	const plan = "docs/plans/p.md"
+	named := map[string]map[ID]bool{plan: {"ABC-001": true, "ABC-0010": true}, "docs/plans/q.md": {"ABC-0010": true}}
+	files := set(plan, "docs/plans/q.md", "docs/notes.md")
+	planned := func(plans ...string) Entry { return Entry{ID: "ABC-001", Line: 3, Plans: plans} }
+	for name, tc := range map[string]struct {
+		entry Entry
+		want  []Violation
+	}{
+		"named by the plan":    {planned(plan), nil},
+		"not a plan":           {planned("docs/notes.md"), []Violation{{"TESTS.md", 3, "ABC-001", "docs/notes.md: not a tracked plan", []string{"TESTS.md", "docs/notes.md"}}}},
+		"not tracked":          {planned("docs/plans/absent.md"), []Violation{{"TESTS.md", 3, "ABC-001", "docs/plans/absent.md: not a tracked plan", []string{"TESTS.md", "docs/plans/absent.md"}}}},
+		"prefix of another id": {planned("docs/plans/q.md"), []Violation{{"TESTS.md", 3, "ABC-001", "docs/plans/q.md: does not name ABC-001", []string{"TESTS.md", "docs/plans/q.md"}}}},
+		"two plans, one wrong": {planned(plan, "docs/plans/q.md"), []Violation{{"TESTS.md", 3, "ABC-001", "docs/plans/q.md: does not name ABC-001", []string{"TESTS.md", "docs/plans/q.md"}}}},
+		"proved and planned": {
+			Entry{ID: "ABC-001", Line: 3, Plans: []string{plan}, Proofs: []string{"a_test.go"}},
+			[]Violation{{"TESTS.md", 3, "ABC-001", "both implemented and planned", []string{"TESTS.md"}}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := set("a_test.go")
+			for k := range files {
+				f[k] = true
+			}
+			in := Input{
+				Registry:  registry(tc.entry),
+				Files:     f,
+				Named:     named,
+				Citations: []Citation{{"ABC-001", "a_test.go", 1}},
+			}
+			if got := Check(in); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

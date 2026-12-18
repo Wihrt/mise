@@ -72,3 +72,20 @@ func TestParseRegistryEntryLineNeedsTitleAndClosing(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRegistryPlanned(t *testing.T) {
+	text := "**ABC-001 A**\n- Planned by: `./docs/plans/p.md`.\n**ABC-002 B**\n- Planned by:\n**ABC-003 C**\n- Planned by: `docs/plans/q.md`\n```\n**ABC-004 D**\n- Planned by: `docs/plans/z.md`\n```\n"
+	reg := ParseRegistry(text)
+	if got := reg.Entries[0].Plans; !reflect.DeepEqual(got, []string{"docs/plans/p.md"}) {
+		t.Errorf("plans = %v", got)
+	}
+	if got := reg.Entries[1].Plans; len(got) != 0 {
+		t.Errorf("no path: plans = %v", got)
+	}
+	if len(reg.Entries) != 3 {
+		t.Errorf("entries = %d", len(reg.Entries))
+	}
+	if got := reg.Planned(); got != 2 {
+		t.Errorf("Planned = %d, want 2", got)
+	}
+}

@@ -61,7 +61,7 @@ func tree(content map[string]string) (Service, *fakeReader, *fakeChanges) {
 
 func lines(t *testing.T, s Service, base string) []string {
 	t.Helper()
-	vs, err := s.Run("/r", base)
+	vs, _, err := s.Run("/r", base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,19 +176,19 @@ func TestRunWrapsPortErrors(t *testing.T) {
 	boom := errors.New("boom")
 	s, _, _ := tree(map[string]string{"TESTS.md": registryText})
 	s.Tracked = fakeTracked{err: boom}
-	if _, err := s.Run("/r", ""); !errors.Is(err, boom) || !strings.Contains(err.Error(), "list tracked files") {
+	if _, _, err := s.Run("/r", ""); !errors.Is(err, boom) || !strings.Contains(err.Error(), "list tracked files") {
 		t.Errorf("tracked: %v", err)
 	}
 
 	s, reader, _ := tree(map[string]string{"TESTS.md": registryText})
 	reader.err = boom
-	if _, err := s.Run("/r", ""); !errors.Is(err, boom) || !strings.Contains(err.Error(), "read TESTS.md") {
+	if _, _, err := s.Run("/r", ""); !errors.Is(err, boom) || !strings.Contains(err.Error(), "read TESTS.md") {
 		t.Errorf("read: %v", err)
 	}
 
 	s, _, changes := tree(map[string]string{"TESTS.md": registryText})
 	changes.err = boom
-	if _, err := s.Run("/r", "base"); !errors.Is(err, boom) || !strings.Contains(err.Error(), "base") {
+	if _, _, err := s.Run("/r", "base"); !errors.Is(err, boom) || !strings.Contains(err.Error(), "base") {
 		t.Errorf("changes: %v", err)
 	}
 }
@@ -198,5 +198,16 @@ func TestRunAsksTheReaderForOneByteOverTheLimit(t *testing.T) {
 	lines(t, s, "")
 	if len(reader.max) != 1 || reader.max[0] != MaxFileSize+1 {
 		t.Errorf("read bounds = %v, want [%d]", reader.max, MaxFileSize+1)
+	}
+}
+
+func TestRunCountsPlannedCriteria(t *testing.T) {
+	s, _, _ := tree(map[string]string{
+		"TESTS.md":        "**ABC-001 T**\n- Planned by: `docs/plans/p.md`\n",
+		"docs/plans/p.md": "Task 1 covers ABC-001.\n",
+	})
+	vs, planned, err := s.Run("/r", "")
+	if err != nil || len(vs) != 0 || planned != 1 {
+		t.Errorf("violations = %v, planned = %d, err = %v", vs, planned, err)
 	}
 }

@@ -41,6 +41,7 @@ Unknown host (or a local-path origin): stop and say so to the user.
 3b. Stack: invoke `repo-stack` at the repo root and follow the stack skill it names. A repo that has a stack (a monorepo: each folder `harness local stack` names with a stack, the baseline laid per folder) starts its stack with the baseline tasks (architecture test, and a container test while it has a `Dockerfile`), after `chore(tooling)`. A test task that writes its report elsewhere than `.tdd/junit.xml` (`test:api`, `test:ui`, `test:container`) gets `--report <path>` on the coverage command of its tasks.
 4. No CI pipeline: stop and tell the user. Check GitLab: `glab api projects/:id | jq -r .ci_config_path` and `git ls-files .gitlab-ci.yml`; GitHub: `ls .github/workflows`. An include-only CI counts.
 5. Each plan task = one feature = one slug, one ID prefix, one mise task, one branch.
+   In the commit of the plan, the orchestrator enters each criterion of the spec in `TESTS.md` as planned: `- Planned by: \`<plan path>\`` (a tracked file under a `plans` folder that names the ID). The acceptance-writer replaces it with `- Implemented by:` for the criteria it covers.
 
 ## Work without a test
 Who does what (the orchestrator still writes nothing):
