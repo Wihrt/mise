@@ -1678,7 +1678,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
 
 **SBX-005 Les leurres sans risque sont ignorés par git**
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Étant donné un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, et un dépôt git neuf qui contient les fichiers `.bashrc`, `.zshrc`, `.gitconfig`, `.ripgreprc`, le dossier `.vscode` avec un fichier, et le fichier `.mcp.json`
+- Quand on lance `git status --short` dans ce dépôt
+- Alors
+  - la sortie contient `.mcp.json`
+  - la sortie ne contient aucun des cinq autres noms
+- Implemented by: `.config/tests/sandbox-agent.bats`
 
 **SBX-006 `claude` reçoit les jetons de l'agent, et eux seuls**
 - Étant donné un shell bash qui a chargé le bloc posé par `config.toml`, où `GITHUB_TOKEN` vaut `fort`, et des doublures de `fnox` et de `claude` sur le `PATH` (`claude` affiche son environnement)
