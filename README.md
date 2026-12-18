@@ -73,6 +73,8 @@ La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 | `AGENT_GITHUB_TOKEN`    | Facultatif : `GH_TOKEN` du seul processus `claude`   |
 | `AGENT_GITLAB_TOKEN`    | Facultatif : `GITLAB_ACCESS_TOKEN` du seul `claude`  |
 
+L'agent `claude` a ses propres dossiers mise (`~/.local/share/mise-agent`, `~/.cache/mise-agent`) et lit les installations de l'utilisateur en lecture seule.
+
 Pour changer une valeur : `fnox set --global <SECRET>`.
 
 ## rtk

@@ -3,11 +3,13 @@ package domain
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 var (
 	deniedEnvVars   = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN"}
 	deniedFiles     = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube"}
+	miseUserDirs    = []string{"~/.local/share/mise", "~/.local/state/mise"}
 	agentEnvVars    = []string{"GH_TOKEN", "GITLAB_ACCESS_TOKEN"}
 	sandboxRequired = []struct {
 		key  string
@@ -32,6 +34,9 @@ func SandboxProblems(settings []byte) []string {
 				EnvVars []struct{ Name, Mode string } `json:"envVars"`
 				Files   []struct{ Path, Mode string } `json:"files"`
 			} `json:"credentials"`
+			Filesystem struct {
+				AllowWrite []string `json:"allowWrite"`
+			} `json:"filesystem"`
 		} `json:"sandbox"`
 	}
 	if err := json.Unmarshal(settings, &config); err != nil {
@@ -73,6 +78,12 @@ func SandboxProblems(settings []byte) []string {
 	for _, n := range agentEnvVars {
 		if slices.Contains(envPresent, n) {
 			out = append(out, "sandbox.credentials.envVars: "+n+" must stay")
+		}
+	}
+	for _, p := range s.Filesystem.AllowWrite {
+		p = strings.TrimSuffix(strings.Replace(p, "$HOME", "~", 1), "/")
+		if slices.Contains(miseUserDirs, p) {
+			out = append(out, "sandbox.filesystem.allowWrite: "+p+" must not be writable")
 		}
 	}
 	slices.Sort(out)

@@ -51,3 +51,13 @@ STUB
   [[ "$output" == *"ENV_HAS_TOKEN=yes"* ]]
   [[ "$output" == *"after=<unset>"* ]]
 }
+
+@test "claude runs with the agent mise folders and the user installs as shared, the calling shell keeps its own" {
+  cat >"$STUBS/claude" <<'STUB'
+#!/usr/bin/env bash
+echo "data=$MISE_DATA_DIR cache=$MISE_CACHE_DIR shared=$MISE_SHARED_INSTALL_DIRS"
+STUB
+  run env HOME=/h MISE_DATA_DIR=mine MISE_CACHE_DIR=mine2 MISE_SHARED_INSTALL_DIRS=mine3 PATH="$STUBS:$PATH" bash -c 'source "$1"; claude; echo "after=$MISE_DATA_DIR $MISE_CACHE_DIR $MISE_SHARED_INSTALL_DIRS"' _ "$REPO/shell/claude-agent.bash"
+  [[ "$output" == *"data=/h/.local/share/mise-agent cache=/h/.cache/mise-agent shared=/h/.local/share/mise/installs"* ]]
+  [[ "$output" == *"after=mine mine2 mine3"* ]]
+}
