@@ -11,8 +11,8 @@ var (
 	// qualityNames are the files whose base name marks a quality configuration.
 	qualityNames = []string{
 		".golangci.yml", ".golangci.yaml", ".golangci.toml", "ruff.toml", ".ruff.toml",
-		"pyproject.toml", ".pre-commit-config.yaml", "mise.toml", ".mise.toml", ".gitlab-ci.yml",
-		"renovate.json", "renovate.json5", ".coveragerc", ".gremlins.yaml", "stack.toml",
+		"pyproject.toml", ".pre-commit-config.yaml", ".gitlab-ci.yml",
+		"renovate.json", "renovate.json5", ".coveragerc", ".gremlins.yaml",
 	}
 	// qualityDirs are the directories whose every file is a quality configuration.
 	qualityDirs = []string{"mise-tasks/lint/", "mise-tasks/test/", "mise-tasks/mutation/", ".github/workflows/", ".gitlab/ci/"}
@@ -23,9 +23,6 @@ func QualityConfig(p string) bool {
 	p = filepath.ToSlash(p)
 	base := path.Base(p)
 	if slices.Contains(qualityNames, base) || strings.HasPrefix(base, ".renovaterc") {
-		return true
-	}
-	if ok, _ := path.Match("mise.*.toml", base); ok {
 		return true
 	}
 	rooted := "/" + p

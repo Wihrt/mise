@@ -70,7 +70,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	case "shell-guard":
 		return app.NewShellGuard(parser)
 	case "config-guard":
-		return app.NewConfigGuard()
+		return app.NewConfigGuard(fsys.New())
 	case "cluster-guard":
 		return app.NewClusterGuard(parser, kubeconfig.NewFile(getenv("KUBECONFIG"), home))
 	}
