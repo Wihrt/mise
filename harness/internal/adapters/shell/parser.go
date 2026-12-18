@@ -139,7 +139,7 @@ func shellString(printer *syntax.Printer, w *syntax.Word, vars map[string]*varia
 	return "", false
 }
 
-// literal is the text of a word made of literals and quotes without any expansion.
+// literal is the text of a word made of literals and quotes without any expansion nor backslash.
 func literal(printer *syntax.Printer, w *syntax.Word, appended bool) (string, bool) {
 	if w == nil || appended {
 		return "", false
@@ -157,7 +157,8 @@ func literal(printer *syntax.Printer, w *syntax.Word, appended bool) (string, bo
 			return "", false
 		}
 	}
-	return text(printer, w), true
+	str := text(printer, w)
+	return str, !strings.Contains(str, `\`) // the child shell would read a backslash differently
 }
 
 // markFed marks the command of a statement that reads a redirection or a

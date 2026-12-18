@@ -141,6 +141,9 @@ func TestParseReadsShellString(t *testing.T) {
 	}{
 		{"literal", `bash -c 'go test ./...'`, []string{"bash -c go test ./...*@", "go test ./...@1"}, true},
 		{"two commands", `sh -c 'a && b'`, []string{"sh -c a && b*@", "a@1", "b@1"}, true},
+		{"backslash in double quotes", `bash -c "g\h pr merge 12"`, []string{`bash -c g\h pr merge 12@`}, false},
+		{"backslash in single quotes", `bash -c 'g\h pr merge 12'`, []string{`bash -c g\h pr merge 12@`}, false},
+		{"backslash in a variable", `CMD='g\h pr merge 12'; bash -c "$CMD"`, []string{`bash -c $CMD@`}, false},
 		{"variable", `CMD='gh pr merge 12'; bash -c "$CMD"`, []string{"bash -c $CMD*@", "gh pr merge 12@1"}, true},
 		{"bare variable", `CMD='ls'; bash -c $CMD`, []string{"bash -c $CMD*@", "ls@1"}, true},
 		{"two assignments", `CMD=a; CMD=b; bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},

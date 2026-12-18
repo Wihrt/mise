@@ -116,6 +116,13 @@ func TestShellGuardAsksForUnreadableString(t *testing.T) {
 	}
 }
 
+func TestShellGuardAsksForStringWithBackslash(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", `g\h pr merge 12`}})
+	if got.Verdict != domain.Ask {
+		t.Fatalf("verdict %v (%s), want ask", got.Verdict, got.Reason)
+	}
+}
+
 func TestShellGuardAllowsReadString(t *testing.T) {
 	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", "ls"}, StringRead: true}, domain.Invocation{Words: []string{"ls"}})
 	if got.Verdict != domain.Allow {
