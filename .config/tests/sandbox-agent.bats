@@ -82,3 +82,21 @@ SCRIPT
   [[ "$output" == *"SHELL_GH_TOKEN=<unset>"* ]]
   [[ "$output" == *"SHELL_GITLAB_ACCESS_TOKEN=<unset>"* ]]
 }
+
+# [SBX-005]
+@test "SBX-005 harmless decoys are ignored by git, .mcp.json is not" {
+  unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+  git init -q "$BATS_TEST_TMPDIR/repo"
+  cd "$BATS_TEST_TMPDIR/repo"
+  touch .bashrc .zshrc .gitconfig .ripgreprc .mcp.json
+  mkdir .vscode
+  touch .vscode/settings.json
+  run git status --short
+  [ "$status" -eq 0 ]
+  [[ "$output" == *".mcp.json"* ]]
+  [[ "$output" != *".bashrc"* ]]
+  [[ "$output" != *".zshrc"* ]]
+  [[ "$output" != *".gitconfig"* ]]
+  [[ "$output" != *".ripgreprc"* ]]
+  [[ "$output" != *".vscode"* ]]
+}
