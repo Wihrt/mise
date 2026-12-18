@@ -276,7 +276,8 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Alors** les deux sorties sont identiques
 
 ### OUT-008 — Tant que l'audit échoue, seul l'outillage se committe
-- **Étant donné** un dépôt dont l'audit est `FAIL`
+- **Étant donné** un dépôt dont l'index contient `stack.toml` et dont l'audit est `FAIL`
+- **Changement du 2026-12-18** : le dépôt doit avoir un `stack.toml` (critères ALG-011 et ALG-012 de `2026-12-18-allegement-des-gardes-design.md`)
 - **Quand** le hook `tooling-guard` reçoit un `git commit -m "<message>"`
 - **Alors**
   - `feat: x` est refusé, et le refus cite une exigence manquante
@@ -287,7 +288,8 @@ Frontière commune : la commande `harness` lancée sur un dépôt jetable constr
 - **Frontière** : `harness hook tooling-guard`, entrée JSON de Claude Code
 
 ### OUT-009 — Un message que le hook ne lit pas ne passe pas
-- **Étant donné** un dépôt dont l'audit est `FAIL`
+- **Étant donné** un dépôt dont l'index contient `stack.toml` et dont l'audit est `FAIL`
+- **Changement du 2026-12-18** : le dépôt doit avoir un `stack.toml` (critères ALG-011 et ALG-012 de `2026-12-18-allegement-des-gardes-design.md`)
 - **Quand** le hook reçoit un `git commit` sans `-m`
 - **Alors** le commit est refusé, et le refus demande `-m`
 - **Frontière** : `harness hook tooling-guard`

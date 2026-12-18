@@ -149,7 +149,7 @@ func TestToolingGuard(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			auditor := &fakeAuditor{pass: map[string]bool{"/passing": true}, missing: missing, err: tt.err}
-			got := NewToolingGuard(parser, repos, &fakeIndex{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: tt.command, Cwd: tt.cwd})
+			got := NewToolingGuard(parser, repos, &fakeIndex{}, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: tt.command, Cwd: tt.cwd})
 			if got.Verdict != tt.want {
 				t.Fatalf("verdict %v (%s), want %v", got.Verdict, got.Reason, tt.want)
 			}
@@ -170,7 +170,7 @@ func TestToolingGuard(t *testing.T) {
 func TestToolingGuardAuditsARepositoryOnce(t *testing.T) {
 	parser := wordsParser{"a": {"git", "commit", "-m", "feat: x"}, "b": {"git", "commit", "-m", "fix: y"}, "c": {"git", "-C", "/two", "commit", "-m", "feat: z"}}
 	auditor := &fakeAuditor{pass: map[string]bool{"/one": true, "/two": true}}
-	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, &fakeIndex{}, auditor)
+	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, &fakeIndex{}, everything{}, auditor)
 	if got := guard.Evaluate(domain.Request{Tool: "Bash", Command: "a && b && c && a", Cwd: "/one"}); got.Verdict != domain.Allow {
 		t.Fatalf("%v", got)
 	}
@@ -188,7 +188,7 @@ func TestToolingGuardDoesNotAuditForAToolingOrDocsCommit(t *testing.T) {
 	}
 	for command, audited := range map[string]bool{"tooling": false, "docs": false, "tooling && docs": false, "feat": true, "nomsg": true, "tooling && feat": true} {
 		auditor := &fakeAuditor{missing: []string{"MISSING m"}, err: errors.New("boom")}
-		NewToolingGuard(parser, fakeToplevel{"/r": "/r"}, &fakeIndex{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
+		NewToolingGuard(parser, fakeToplevel{"/r": "/r"}, &fakeIndex{}, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/r"})
 		if got := len(auditor.asked) > 0; got != audited {
 			t.Errorf("%s: audited = %v, want %v", command, got, audited)
 		}
@@ -227,7 +227,7 @@ func TestCdTarget(t *testing.T) {
 
 func TestToolingGuardLeavesOtherToolsAndCommandsAlone(t *testing.T) {
 	auditor := &fakeAuditor{}
-	guard := NewToolingGuard(wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}, fakeToplevel{"/r": "/r"}, &fakeIndex{}, auditor)
+	guard := NewToolingGuard(wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}, fakeToplevel{"/r": "/r"}, &fakeIndex{}, everything{}, auditor)
 	for _, req := range []domain.Request{
 		{Tool: "Edit", Path: "/r/a", Cwd: "/r"},
 		{Tool: "Bash", Command: "ls", Cwd: "/r"},
@@ -244,7 +244,7 @@ func TestToolingGuardLeavesOtherToolsAndCommandsAlone(t *testing.T) {
 func TestToolingGuardJudgesEveryCommitOfTheCall(t *testing.T) {
 	parser := wordsParser{"a": {"git", "commit", "-m", "chore(tooling): x"}, "b": {"git", "-C", "/two", "commit", "-m", "feat: y"}}
 	auditor := &fakeAuditor{missing: []string{"MISSING m"}}
-	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, &fakeIndex{}, auditor)
+	guard := NewToolingGuard(parser, fakeToplevel{"/one": "/one", "/two": "/two"}, &fakeIndex{}, everything{}, auditor)
 	got := guard.Evaluate(domain.Request{Tool: "Bash", Command: "a && b", Cwd: "/one"})
 	if got.Verdict != domain.Deny || !strings.Contains(got.Reason, "/two") {
 		t.Errorf("the second commit is refused: %v", got)
@@ -298,7 +298,7 @@ func TestToolingGuardFollowsACdOnlyInItsScope(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			auditor := &fakeAuditor{pass: map[string]bool{"/passing": true}, missing: []string{"MISSING m"}}
-			got := NewToolingGuard(tt.invs, repos, &fakeIndex{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "x", Cwd: tt.cwd})
+			got := NewToolingGuard(tt.invs, repos, &fakeIndex{}, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "x", Cwd: tt.cwd})
 			if got.Verdict != tt.want {
 				t.Errorf("verdict %v (%s), want %v", got.Verdict, got.Reason, tt.want)
 			}
@@ -319,7 +319,7 @@ func TestToolingGuardAuditsTheSnapshot(t *testing.T) {
 	parser := wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}
 	auditor := &fakeAuditor{pass: map[string]bool{"/snap": true}}
 	index := &fakeIndex{snaps: map[string]string{"/repo": "/snap"}}
-	got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
+	got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
 	if got.Verdict != domain.Allow {
 		t.Errorf("verdict %v (%s), want Allow", got.Verdict, got.Reason)
 	}
@@ -337,7 +337,7 @@ func TestToolingGuardCitesTheRealRepo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			auditor := &fakeAuditor{missing: []string{"MISSING x"}, err: err}
 			index := &fakeIndex{snaps: map[string]string{"/repo": "/snap"}}
-			got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
+			got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
 			if got.Verdict != domain.Deny || !strings.Contains(got.Reason, "--repo /repo") || strings.Contains(got.Reason, "/snap") {
 				t.Errorf("verdict %v, reason %q", got.Verdict, got.Reason)
 			}
@@ -352,7 +352,7 @@ func TestToolingGuardSnapshotErrorFails(t *testing.T) {
 	parser := wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}
 	auditor := &fakeAuditor{pass: map[string]bool{"/repo": true}}
 	index := &fakeIndex{err: errors.New("boom")}
-	got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
+	got := NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
 	if got.Verdict != domain.Deny || !strings.Contains(got.Reason, "ERROR: boom") {
 		t.Errorf("verdict %v, reason %q", got.Verdict, got.Reason)
 	}
@@ -367,7 +367,7 @@ func TestToolingGuardReleasesTheSnapshot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			index := &fakeIndex{}
 			auditor := &fakeAuditor{pass: map[string]bool{"/repo": pass}}
-			NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
+			NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/repo"})
 			if index.released != 1 {
 				t.Errorf("released %d times, want 1", index.released)
 			}
@@ -379,8 +379,51 @@ func TestToolingGuardSnapshotsOncePerRepo(t *testing.T) {
 	parser := wordsParser{"a": {"git", "commit", "-m", "feat: x"}, "b": {"git", "commit", "-m", "fix: y"}}
 	index := &fakeIndex{}
 	auditor := &fakeAuditor{pass: map[string]bool{"/repo": true}}
-	NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "a && b", Cwd: "/repo"})
+	NewToolingGuard(parser, fakeToplevel{"/repo": "/repo"}, index, everything{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "a && b", Cwd: "/repo"})
 	if len(index.taken) != 1 {
 		t.Errorf("snapshots %v, want one", index.taken)
+	}
+}
+
+// everything is a file system where every file exists: a declared repository.
+type everything struct{}
+
+func (everything) Exists(string) bool { return true }
+
+func TestToolingGuardHintsWithoutStackToml(t *testing.T) {
+	parser := wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}
+	auditor := &fakeAuditor{missing: []string{"MISSING m"}}
+	got := NewToolingGuard(parser, fakeToplevel{"/r": "/r"}, &fakeIndex{}, existing{}, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/r"})
+	if got.Verdict != domain.Hint || !strings.Contains(got.Reason, "repo-init") || !strings.Contains(got.Reason, "/r") {
+		t.Errorf("got %v (%s)", got.Verdict, got.Reason)
+	}
+	if len(auditor.asked) != 0 {
+		t.Errorf("auditor called: %v", auditor.asked)
+	}
+}
+
+func TestToolingGuardStillDeniesWithStackToml(t *testing.T) {
+	parser := wordsParser{"feat": {"git", "commit", "-m", "feat: x"}}
+	auditor := &fakeAuditor{missing: []string{"MISSING m"}}
+	files := existing{"/r/stack.toml": true}
+	got := NewToolingGuard(parser, fakeToplevel{"/r": "/r"}, &fakeIndex{}, files, auditor).Evaluate(domain.Request{Tool: "Bash", Command: "feat", Cwd: "/r"})
+	if got.Verdict != domain.Deny {
+		t.Errorf("got %v (%s)", got.Verdict, got.Reason)
+	}
+}
+
+func TestToolingGuardDenyWinsOverHint(t *testing.T) {
+	parser := wordsParser{
+		"undeclared": {"git", "-C", "/one", "commit", "-m", "feat: x"},
+		"declared":   {"git", "-C", "/two", "commit", "-m", "feat: x"},
+	}
+	repos := fakeToplevel{"/one": "/one", "/two": "/two"}
+	files := existing{"/two/stack.toml": true}
+	for _, command := range []string{"undeclared && declared", "declared && undeclared"} {
+		auditor := &fakeAuditor{missing: []string{"MISSING m"}}
+		got := NewToolingGuard(parser, repos, &fakeIndex{}, files, auditor).Evaluate(domain.Request{Tool: "Bash", Command: command, Cwd: "/one"})
+		if got.Verdict != domain.Deny {
+			t.Errorf("%s: got %v (%s)", command, got.Verdict, got.Reason)
+		}
 	}
 }
