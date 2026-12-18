@@ -1648,10 +1648,16 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-011 Sans `stack.toml`, la règle d'outillage conseille**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un dépôt git sans `stack.toml` dont l'audit d'outillage est `FAIL`
+- Quand l'appel est `git commit -m "feat: x"`
+- Alors l'appel est autorisé et un conseil nomme `repo-init`
+- Implemented by: `harness/acceptance/tooling_adhesion_test.go`
 
 **ALG-012 Avec `stack.toml`, la règle d'outillage refuse toujours**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un dépôt git dont l'index contient `stack.toml` et dont l'audit d'outillage est `FAIL`
+- Quand l'appel est `git commit -m "feat: x"`
+- Alors l'appel est refusé et le refus cite une exigence manquante
+- Implemented by: `harness/acceptance/tooling_adhesion_test.go`
 
 
 ## `docs/superpowers/specs/2026-12-18-stacks-compose-independantes-design.md`
