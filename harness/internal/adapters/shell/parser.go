@@ -2,6 +2,7 @@
 package shell
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,8 +98,8 @@ func parse(command string, depth int) []domain.Invocation {
 		}
 		inv := domain.Invocation{Words: words, Env: env, Scope: strings.Join(scopes, "."), Stdin: fed[call], Writes: written[call]}
 		var inner []domain.Invocation
-		if n, direct := domain.ShellString(inv); direct && depth < domain.MaxDepth {
-			if str, read := shellString(printer, call.Args[n], vars, strings.Join(scopes, ".")); read {
+		if n, direct := domain.ShellString(inv); direct && depth < domain.MaxDepth && len(call.Args) == n+1 { // a word after the string is its $0 or its arguments
+			if str, read := shellString(printer, call.Args[n], vars, strings.Join(scopes, "."), command); read {
 				inv.StringRead = true
 				count++
 				child := strings.Join(append(slices.Clone(scopes), strconv.Itoa(count)), ".")
@@ -120,8 +121,8 @@ func parse(command string, depth int) []domain.Invocation {
 }
 
 // shellString is the string a shell runs when its word is literal, or a variable (`$NAME`, `"$NAME"`)
-// that its scope set exactly once to a literal.
-func shellString(printer *syntax.Printer, w *syntax.Word, vars map[string]*variable, scope string) (string, bool) {
+// that its scope set exactly once to a literal and that the line names nowhere else.
+func shellString(printer *syntax.Printer, w *syntax.Word, vars map[string]*variable, scope, command string) (string, bool) {
 	if str, ok := literal(printer, w, false); ok {
 		return str, true
 	}
@@ -131,12 +132,17 @@ func shellString(printer *syntax.Printer, w *syntax.Word, vars map[string]*varia
 			part = q.Parts[0]
 		}
 		if p, ok := part.(*syntax.ParamExp); ok && p.Short {
-			if v := vars[scope+" "+p.Param.Value]; v != nil && v.count == 1 && v.read {
+			if v := vars[scope+" "+p.Param.Value]; v != nil && v.count == 1 && v.read && appearances(command, p.Param.Value) == 2 {
 				return v.value, true
 			}
 		}
 	}
 	return "", false
+}
+
+// appearances counts the whole-word occurrences of a name in the line, wherever they stand.
+func appearances(command, name string) int {
+	return len(regexp.MustCompile(`(^|[^A-Za-z0-9_])`+regexp.QuoteMeta(name)+`($|[^A-Za-z0-9_])`).FindAllStringIndex(command, -1))
 }
 
 // literal is the text of a word made of literals and quotes without any expansion nor backslash.
