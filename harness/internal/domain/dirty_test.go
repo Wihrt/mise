@@ -21,6 +21,8 @@ func TestDirtyPaths(t *testing.T) {
 		{"rename gives the new path", "R  old.txt -> new\n", []string{"new"}},
 		{"quoted untracked device", "?? \"a b.json\"\n", nil},
 		{"quoted modified path", " M \"\\303\\251t\\303\\251.txt\"\n", []string{"été.txt"}},
+		{"backticks are part of the name", "?? `.mcp.json`\n", []string{"`.mcp.json`"}},
+		{"single quotes are part of the name", "?? 'new'\n", []string{"'new'"}},
 		{"arrow in a name that is not a rename", "?? a -> b\n", []string{"a -> b"}},
 	}
 	for _, tt := range tests {

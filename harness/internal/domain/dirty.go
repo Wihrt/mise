@@ -18,8 +18,10 @@ func DirtyPaths(porcelain string, isCharDevice func(path string) bool) []string 
 		if _, renamed, ok := strings.Cut(path, " -> "); ok && line[0] == 'R' {
 			path = renamed
 		}
-		if unquoted, err := strconv.Unquote(path); err == nil {
-			path = unquoted
+		if strings.HasPrefix(path, `"`) {
+			if unquoted, err := strconv.Unquote(path); err == nil {
+				path = unquoted
+			}
 		}
 		if line[:2] == "??" && isCharDevice(path) {
 			continue
