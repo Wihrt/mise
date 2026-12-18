@@ -1588,16 +1588,28 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-18-allegement-des-gardes-design.md`
 
 **ALG-001 Une chaîne littérale passe quand sa commande passerait seule**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `bash -c 'go test ./...'`
+- Alors l'appel est autorisé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-002 Une fusion écrite dans une chaîne littérale reste refusée**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un dépôt dont l'origine est sur GitHub
+- Quand l'appel est `bash -c 'gh pr merge 12'`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-003 Un contournement des hooks git écrit dans une chaîne littérale reste refusé**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `sh -c 'git commit --no-verify -m x'`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-004 Une chaîne illisible est soumise à confirmation**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `bash -c "$CMD"`, ou `CMD="$(cat plan.txt)"; bash -c "$CMD"`
+- Alors une confirmation est demandée ; la demande dit que les gardes ne peuvent pas lire la chaîne
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-005 Créer un fichier de configuration ne demande rien**
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
@@ -1609,13 +1621,22 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
 
 **ALG-008 Une variable donnée par l'appel est lue**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `CMD='go test ./...'; bash -c "$CMD"`
+- Alors l'appel est autorisé sans demande
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-009 Une fusion passée par une variable reste refusée**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un dépôt dont l'origine est sur GitHub
+- Quand l'appel est `CMD='gh pr merge 12'; bash -c "$CMD"`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-010 Une variable affectée deux fois est illisible**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `CMD='go vet ./...'; CMD='go test ./...'; bash -c "$CMD"`
+- Alors une confirmation est demandée
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-011 Sans `stack.toml`, la règle d'outillage conseille**
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
