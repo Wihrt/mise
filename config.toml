@@ -121,6 +121,17 @@ bash = true
 # vers le dépôt la rend lisible où qu'il soit cloné.
 "~/.config/shell/claude-agent.bash" = { source = "shell/claude-agent.bash", mode = "symlink" }
 "~/.bashrc/claude-agent" = { block = 'source "$HOME/.config/shell/claude-agent.bash"' }
+# La sandbox Bash de Claude Code montre ces fichiers dans un worktree alors
+# qu'ils n'existent pas (ADR 0016) : git les ignore, partout.
+"~/.config/git/ignore/sandbox.bash_profile" = { line = ".bash_profile" }
+"~/.config/git/ignore/sandbox.bashrc" = { line = ".bashrc" }
+"~/.config/git/ignore/sandbox.profile" = { line = ".profile" }
+"~/.config/git/ignore/sandbox.zprofile" = { line = ".zprofile" }
+"~/.config/git/ignore/sandbox.zshrc" = { line = ".zshrc" }
+"~/.config/git/ignore/sandbox.gitconfig" = { line = ".gitconfig" }
+"~/.config/git/ignore/sandbox.ripgreprc" = { line = ".ripgreprc" }
+"~/.config/git/ignore/sandbox.idea" = { line = ".idea" }
+"~/.config/git/ignore/sandbox.vscode" = { line = ".vscode" }
 
 # Le harnais (CLAUDE.md, agents, skills, hooks) est posé par conf.d/harness.toml,
 # que mise charge à côté de ce fichier. Ici, ce que le poste ajoute : rtk, et le
