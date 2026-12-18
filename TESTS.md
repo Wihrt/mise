@@ -1612,13 +1612,22 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-005 Créer un fichier de configuration ne demande rien**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un dépôt sans `pyproject.toml`
+- Quand l'outil Write écrit `pyproject.toml`
+- Alors l'écriture est autorisée sans demande
+- Implemented by: `harness/acceptance/config_creation_test.go`
 
 **ALG-006 Modifier `mise.toml` ou `stack.toml` ne demande rien**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un dépôt qui contient `mise.toml` et `stack.toml`
+- Quand l'outil Edit modifie l'un des deux
+- Alors l'écriture est autorisée sans demande
+- Implemented by: `harness/acceptance/config_creation_test.go`
 
 **ALG-007 Modifier une configuration de linter existante demande toujours**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un dépôt qui contient `.golangci.yml` et `pyproject.toml`
+- Quand l'outil Edit modifie l'un des deux
+- Alors une confirmation est demandée et la demande nomme le fichier
+- Implemented by: `harness/acceptance/config_creation_test.go`
 
 **ALG-008 Une variable donnée par l'appel est lue**
 - Étant donné un appel Bash dans un worktree lié
