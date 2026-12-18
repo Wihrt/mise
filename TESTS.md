@@ -416,14 +416,14 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **SEP-001 La partie harnais se pose seule**
 - Given un `HOME` jetable dont le dossier de configuration de mise ne contient que `conf.d/harness.toml` et `claude/`
 - When on lance `mise dot apply`
-- Then `settings.json` porte les hooks du harnais sans `ANTHROPIC_BASE_URL`, les skills sont liés, `CLAUDE.md` et `agents` existent, ni RTK.md ni `~/.config/rtk` n'existent, `mise ls` ne nomme que les outils de `conf.d/harness.toml`
+- Then `settings.json` porte les hooks du harnais sans `ANTHROPIC_BASE_URL`, les skills sont liés, `CLAUDE.md` et `agents` existent, ni RTK.md ni `~/.config/rtk` n'existent, les fichiers que charge mise (`mise config ls`) ne déclarent que les outils de `conf.d/harness.toml`
 - Implemented by: `.config/tests/dotfiles.bats`
 - Replaces: AGT-001, AGT-004
 
 **SEP-002 Le poste garde ce qu'il avait**
 - Given un `HOME` jetable dont le dossier de configuration de mise est ce dépôt entier
 - When on lance `mise dot apply`
-- Then `settings.json` est celui du poste (avec `ANTHROPIC_BASE_URL`), `RTK.md` et `~/.config/rtk/config.toml` existent, les skills sont liés, `mise ls` nomme les outils des deux fichiers
+- Then `settings.json` est celui du poste (avec `ANTHROPIC_BASE_URL`), `RTK.md` et `~/.config/rtk/config.toml` existent, les skills sont liés, les fichiers que charge mise (`mise config ls`) déclarent les outils des deux fichiers
 - Implemented by: `.config/tests/dotfiles.bats`
 - Replaces: AGT-002
 

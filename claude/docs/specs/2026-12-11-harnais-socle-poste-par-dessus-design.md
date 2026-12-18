@@ -153,7 +153,7 @@ flowchart LR
   - chaque dossier de `claude/skills` a son lien sous `~/.claude/skills`
   - `~/.claude/CLAUDE.md` et `~/.claude/agents` existent
   - ni `~/.claude/RTK.md` ni `~/.config/rtk` n'existent
-  - `mise ls` ne nomme aucun outil absent de `conf.d/harness.toml`
+  - les fichiers que charge mise (`mise config ls`) ne déclarent aucun outil absent de `conf.d/harness.toml`
 - **Frontière** : `mise` sur un `HOME` jetable
 - **Remplace** : AGT-001, AGT-004
 
@@ -164,7 +164,7 @@ flowchart LR
   - `~/.claude/settings.json` est celui du poste (il porte `ANTHROPIC_BASE_URL`)
   - `~/.claude/RTK.md` et `~/.config/rtk/config.toml` existent
   - chaque dossier de `claude/skills` a son lien sous `~/.claude/skills`
-  - `mise ls` nomme chaque outil des deux fichiers
+  - les fichiers que charge mise (`mise config ls`) déclarent chaque outil des deux fichiers
 - **Frontière** : `mise` sur un `HOME` jetable
 - **Remplace** : AGT-002
 

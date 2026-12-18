@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+bats_require_minimum_version 1.5.0
 # Acceptance tests of the harness deployment: `mise dot apply` on a throwaway
 # HOME, with this repository as the global mise config, and `lint:harness`.
 # Criteria: docs/superpowers/specs/2026-11-06-harness-in-mise-design.md.
@@ -109,9 +110,10 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
   [ -d "$HOME/.claude/agents" ]
   [ ! -e "$HOME/.claude/RTK.md" ]
   [ ! -e "$HOME/.config/rtk" ]
-  run mise ls --json
+  run --separate-stderr mise config ls --json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e 'length > 0 and ([.[][] | .source.path | endswith("conf.d/harness.toml")] | all)' >/dev/null
+  # Every tool declared by a loaded file is declared by conf.d/harness.toml, and there is at least one.
+  echo "$output" | jq -e '([.[] | .tools[]] | length) > 0 and ([.[] | select(.tools | length > 0) | .path | endswith("conf.d/harness.toml")] | all)' >/dev/null
 }
 
 # [SEP-002]
@@ -125,15 +127,15 @@ harness_hooks='[.hooks | to_entries[] | .key as $event | .value[] | {event: $eve
     skill=$(basename "$dir")
     deployed ".claude/skills/$skill" "claude/skills/$skill"
   done
-  run mise ls --json
+  run --separate-stderr mise config ls --json
   [ "$status" -eq 0 ]
   workstation=$output
   harness_only
-  run mise ls --json
+  run --separate-stderr mise config ls --json
   [ "$status" -eq 0 ]
   # Every tool of the harness part is still a tool of the workstation, next to those of config.toml.
-  [ "$(jq -n --argjson w "$workstation" --argjson h "$output" '($h | keys) - ($w | keys) | length')" -eq 0 ]
-  echo "$workstation" | jq -e '[.[][] | .source.path | endswith("/config.toml")] | any' >/dev/null
+  [ "$(jq -n --argjson w "$workstation" --argjson h "$output" '([$h[].tools[]]) - ([$w[].tools[]]) | length')" -eq 0 ]
+  echo "$workstation" | jq -e '[.[] | select(.path | endswith("/config.toml")) | .tools | length] | any(. > 0)' >/dev/null
 }
 
 # [RCT-001]
