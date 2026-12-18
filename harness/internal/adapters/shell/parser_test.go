@@ -4,7 +4,10 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
 func TestParse(t *testing.T) {
@@ -126,5 +129,70 @@ func TestParseWrites(t *testing.T) {
 				t.Errorf("writes = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseReadsShellString(t *testing.T) {
+	tests := []struct {
+		name    string
+		command string
+		want    []string // each invocation as words@scope, a * after the words when its string was read
+		read    bool
+	}{
+		{"literal", `bash -c 'go test ./...'`, []string{"bash -c go test ./...*@", "go test ./...@1"}, true},
+		{"two commands", `sh -c 'a && b'`, []string{"sh -c a && b*@", "a@1", "b@1"}, true},
+		{"variable", `CMD='gh pr merge 12'; bash -c "$CMD"`, []string{"bash -c $CMD*@", "gh pr merge 12@1"}, true},
+		{"bare variable", `CMD='ls'; bash -c $CMD`, []string{"bash -c $CMD*@", "ls@1"}, true},
+		{"two assignments", `CMD=a; CMD=b; bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"computed", `CMD="$(cat f)"; bash -c "$CMD"`, []string{"cat f@1", "bash -c $CMD@"}, false},
+		{"unset", `bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"expansion in literal", `bash -c "echo $HOME"`, []string{"bash -c echo $HOME@"}, false},
+		{"scope", `bash -c 'cd /clone && git commit -m x'`, []string{"bash -c cd /clone && git commit -m x*@", "cd /clone@1", "git commit -m x@1"}, true},
+		{"nested", `bash -c 'bash -c "gh pr merge 1"'`, []string{`bash -c bash -c "gh pr merge 1"*@`, `bash -c gh pr merge 1*@1`, "gh pr merge 1@1.1"}, true},
+		{"glued", `bash -lc 'go test'`, []string{"bash -lc go test*@", "go test@1"}, true},
+		{"double dash", `bash -c -- 'go test'`, []string{"bash -c -- go test*@", "go test@1"}, true},
+		{"other scope", `CMD='a'; (CMD='b'); bash -c "$CMD"`, []string{"bash -c $CMD*@", "a@2"}, true},
+		{"assigned in a subshell", `(CMD='a'); bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"export", `export CMD='go test'; bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"prefix", `CMD='x' bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"appended", `CMD+='x'; bash -c "$CMD"`, []string{"bash -c $CMD@"}, false},
+		{"behind a launcher", `env bash -c 'ls'`, []string{"env bash -c ls@"}, false},
+		{"in a subshell", `(bash -c 'ls'); (bash -c 'pwd')`, []string{"bash -c ls*@1", "ls@1.2", "bash -c pwd*@3", "pwd@3.4"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, inv := range NewParser().Parse(tt.command) {
+				got = append(got, strings.Join(inv.Words, " ")+map[bool]string{true: "*", false: ""}[inv.StringRead]+"@"+inv.Scope)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Parse(%q) = %q, want %q", tt.command, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseStopsReadingAtMaxDepth(t *testing.T) {
+	last := parse("bash -c 'ls'", domain.MaxDepth-1)
+	if len(last) != 2 || !last[0].StringRead {
+		t.Errorf("the string of the last level is read: %v", last)
+	}
+	deeper := parse("bash -c 'ls'", domain.MaxDepth)
+	if len(deeper) != 1 || deeper[0].StringRead {
+		t.Errorf("a string past the bound is not read: %v", deeper)
+	}
+}
+
+func TestParseKeepsTheTimeKeyword(t *testing.T) {
+	got := NewParser().Parse(`time bash -c 'ls'`)
+	if len(got) != 1 || !slices.Equal(got[0].Words, []string{"time", "bash", "-c", "ls"}) || got[0].StringRead {
+		t.Errorf("Parse = %v, want the time launcher kept and its string unread", got)
+	}
+}
+
+func TestParseReadsOneLevelPerCall(t *testing.T) {
+	got := parse(`bash -c 'bash -c ls'`, domain.MaxDepth-1)
+	if len(got) != 2 || !got[0].StringRead || got[1].StringRead {
+		t.Errorf("only the string of the last level is read: %v", got)
 	}
 }

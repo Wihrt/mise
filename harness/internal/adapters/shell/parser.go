@@ -20,7 +20,19 @@ func NewParser() *Parser { return &Parser{} }
 
 // Parse returns one invocation per simple command. A line the parser cannot
 // read is cut on its separators instead, so that a guard still sees it.
-func (p *Parser) Parse(command string) []domain.Invocation {
+//
+// The string of a shell called directly with -c is read too when it is literal, or a variable the
+// line itself sets once: the commands of the string follow the shell, in a scope of their own.
+func (p *Parser) Parse(command string) []domain.Invocation { return parse(command, 0) }
+
+// variable is what a statement NAME=value alone, in one scope, gave to NAME.
+type variable struct {
+	value string
+	read  bool // the value is literal
+	count int  // how many times the scope assigns it
+}
+
+func parse(command string, depth int) []domain.Invocation {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
 	if err != nil {
 		return cut(command)
@@ -30,6 +42,8 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 	var nodes []syntax.Node
 	var scopes []string
 	count := 0
+	timed := map[*syntax.CallExpr]bool{}       // the commands the `time` keyword launches
+	vars := map[string]*variable{}             // by scope and name
 	fed := map[*syntax.CallExpr]bool{}         // the commands whose input is a pipe, a redirection or a here-document
 	written := map[*syntax.CallExpr][]string{} // the files each command's output redirections write
 	syntax.Walk(file, func(node syntax.Node) bool {
@@ -41,6 +55,11 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 			return true
 		}
 		nodes = append(nodes, node)
+		if t, ok := node.(*syntax.TimeClause); ok && t.Stmt != nil {
+			if call, ok := t.Stmt.Cmd.(*syntax.CallExpr); ok {
+				timed[call] = true
+			}
+		}
 		markFed(node, fed)
 		markWrites(printer, node, written)
 		if isScope(node) {
@@ -48,6 +67,16 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 			scopes = append(scopes, strconv.Itoa(count))
 		}
 		call, ok := node.(*syntax.CallExpr)
+		if ok && len(call.Args) == 0 {
+			for _, a := range call.Assigns {
+				key := strings.Join(scopes, ".") + " " + a.Name.Value
+				if vars[key] == nil {
+					vars[key] = &variable{}
+				}
+				vars[key].count++
+				vars[key].value, vars[key].read = literal(printer, a.Value, a.Append)
+			}
+		}
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
@@ -60,13 +89,75 @@ func (p *Parser) Parse(command string) []domain.Invocation {
 			env = append(env, a.Name.Value+"="+value)
 		}
 		words := make([]string, 0, len(call.Args))
+		if timed[call] {
+			words = append(words, "time") // the keyword launches the command as the program does
+		}
 		for _, w := range call.Args {
 			words = append(words, text(printer, w))
 		}
-		invs = append(invs, domain.Invocation{Words: words, Env: env, Scope: strings.Join(scopes, "."), Stdin: fed[call], Writes: written[call]})
+		inv := domain.Invocation{Words: words, Env: env, Scope: strings.Join(scopes, "."), Stdin: fed[call], Writes: written[call]}
+		var inner []domain.Invocation
+		if n, direct := domain.ShellString(inv); direct && depth < domain.MaxDepth {
+			if str, read := shellString(printer, call.Args[n], vars, strings.Join(scopes, ".")); read {
+				inv.StringRead = true
+				count++
+				child := strings.Join(append(slices.Clone(scopes), strconv.Itoa(count)), ".")
+				for _, in := range parse(str, depth+1) {
+					if in.Scope != "" {
+						in.Scope = child + "." + in.Scope
+					} else {
+						in.Scope = child
+					}
+					inner = append(inner, in)
+				}
+			}
+		}
+		invs = append(invs, inv)
+		invs = append(invs, inner...)
 		return true
 	})
 	return invs
+}
+
+// shellString is the string a shell runs when its word is literal, or a variable (`$NAME`, `"$NAME"`)
+// that its scope set exactly once to a literal.
+func shellString(printer *syntax.Printer, w *syntax.Word, vars map[string]*variable, scope string) (string, bool) {
+	if str, ok := literal(printer, w, false); ok {
+		return str, true
+	}
+	if len(w.Parts) == 1 {
+		part := w.Parts[0]
+		if q, ok := part.(*syntax.DblQuoted); ok && len(q.Parts) == 1 {
+			part = q.Parts[0]
+		}
+		if p, ok := part.(*syntax.ParamExp); ok && p.Short {
+			if v := vars[scope+" "+p.Param.Value]; v != nil && v.count == 1 && v.read {
+				return v.value, true
+			}
+		}
+	}
+	return "", false
+}
+
+// literal is the text of a word made of literals and quotes without any expansion.
+func literal(printer *syntax.Printer, w *syntax.Word, appended bool) (string, bool) {
+	if w == nil || appended {
+		return "", false
+	}
+	for _, part := range w.Parts {
+		switch x := part.(type) {
+		case *syntax.Lit, *syntax.SglQuoted:
+		case *syntax.DblQuoted:
+			for _, q := range x.Parts {
+				if _, ok := q.(*syntax.Lit); !ok {
+					return "", false
+				}
+			}
+		default:
+			return "", false
+		}
+	}
+	return text(printer, w), true
 }
 
 // markFed marks the command of a statement that reads a redirection or a

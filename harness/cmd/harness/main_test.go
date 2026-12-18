@@ -41,7 +41,7 @@ func TestRun(t *testing.T) {
 		{"tooling-status with an unreadable input says nothing and does not refuse", []string{"hook", "tooling-status"}, "not json", 0, ""},
 		{"tooling-status outside a repository says nothing", []string{"hook", "tooling-status"}, `{"hook_event_name":"SessionStart","cwd":"/nonexistent-dir-for-harness"}`, 0, ""},
 		{"tooling-guard outside a repository allows", []string{"hook", "tooling-guard"}, `{"tool_name":"Bash","cwd":"/nonexistent-dir-for-harness","tool_input":{"command":"git commit -m \"feat: x\""}}`, 0, ""},
-		{"shell-guard refuses a shell running a string", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"bash -c ls"}}`, 0, `"permissionDecision":"deny"`},
+		{"shell-guard refuses a shell running a string", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"eval ls"}}`, 0, `"permissionDecision":"deny"`},
 		{"shell-guard lets a script run", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"bash script.sh"}}`, 0, ""},
 		{"git-bypass-guard refuses --no-verify", []string{"hook", "git-bypass-guard"}, `{"tool_name":"Bash","tool_input":{"command":"git commit --no-verify"}}`, 0, `"permissionDecision":"deny"`},
 		{"git-bypass-guard lets a commit run", []string{"hook", "git-bypass-guard"}, `{"tool_name":"Bash","tool_input":{"command":"git commit -m x"}}`, 0, ""},
