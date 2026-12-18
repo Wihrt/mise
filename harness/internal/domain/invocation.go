@@ -23,6 +23,8 @@ type Invocation struct {
 	// Env are the NAME=value words that precede the program in the shell line itself
 	// (`SKIP=x git commit`); the parser reads them apart from Words.
 	Env []string
+	// StringRead is true when the string this shell runs was read: its commands follow as invocations.
+	StringRead bool
 }
 
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)

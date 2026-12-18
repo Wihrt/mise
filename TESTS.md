@@ -81,7 +81,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **OUT-013 Un shell lancé pour exécuter une chaîne est refusé**
 - Étant donné un appel de l'outil Bash
 - Quand le hook `shell-guard` reçoit un shell qui exécute une chaîne ou un script lu sur son entrée, seul ou derrière un lanceur
-- Alors la décision est un refus qui dit de lancer la commande directement ou d'en faire une tâche mise, avec l'alternative selon le cas ; les formes légitimes (`bash script.sh`, `bash -n`, shells d'autres environnements) sont permises
+- Alors la décision est un refus qui dit de lancer la commande directement ou d'en faire une tâche mise, avec l'alternative selon le cas ; les formes légitimes (`bash script.sh`, `bash -n`, shells d'autres environnements) sont permises ; un shell appelé directement avec `-c` n'est plus refusé pour sa forme (ALG-001, ALG-004)
 - Implemented by: `harness/acceptance/shell_guard_test.go`
 
 **OUT-014 Un fichier d'outillage non suivi par git ne compte pas**
@@ -1588,16 +1588,28 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-18-allegement-des-gardes-design.md`
 
 **ALG-001 Une chaîne littérale passe quand sa commande passerait seule**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `bash -c 'go test ./...'`
+- Alors l'appel est autorisé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-002 Une fusion écrite dans une chaîne littérale reste refusée**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un dépôt dont l'origine est sur GitHub
+- Quand l'appel est `bash -c 'gh pr merge 12'`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-003 Un contournement des hooks git écrit dans une chaîne littérale reste refusé**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `sh -c 'git commit --no-verify -m x'`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-004 Une chaîne illisible est soumise à confirmation**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `bash -c "$CMD"`, ou `CMD="$(cat plan.txt)"; bash -c "$CMD"`
+- Alors une confirmation est demandée ; la demande dit que les gardes ne peuvent pas lire la chaîne
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-005 Créer un fichier de configuration ne demande rien**
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
@@ -1609,13 +1621,22 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
 
 **ALG-008 Une variable donnée par l'appel est lue**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `CMD='go test ./...'; bash -c "$CMD"`
+- Alors l'appel est autorisé sans demande
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-009 Une fusion passée par une variable reste refusée**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un dépôt dont l'origine est sur GitHub
+- Quand l'appel est `CMD='gh pr merge 12'; bash -c "$CMD"`
+- Alors l'appel est refusé
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-010 Une variable affectée deux fois est illisible**
-- Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
+- Étant donné un appel Bash dans un worktree lié
+- Quand l'appel est `CMD='go vet ./...'; CMD='go test ./...'; bash -c "$CMD"`
+- Alors une confirmation est demandée
+- Implemented by: `harness/acceptance/chaine_lue_test.go`
 
 **ALG-011 Sans `stack.toml`, la règle d'outillage conseille**
 - Planned by: `docs/superpowers/plans/2026-12-18-allegement-des-gardes.md`
