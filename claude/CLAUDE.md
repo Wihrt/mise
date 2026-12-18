@@ -25,13 +25,13 @@
 - Semble returns nothing useful: fall back to grep and carry on. Never stop on an empty search.
 
 ## Sub-agents
-- Delegate as much as possible to sub-agents, in parallel when the work is independent.
+- Delegate work that splits into independent pieces large enough to repay a sub-agent's start-up reading (a sweep over many files or repos, separate research questions, a plan task), and run those in parallel. Do a lookup or a handful of tool calls yourself.
 - Sub-agents never run above Sonnet: always pass `model: "sonnet"` or `model: "haiku"`, and never use `fork`, which inherits the session model. This overrides any skill asking for the most capable model.
 - Only exception: the final whole-branch review may run on Opus.
 - A sub-agent's report is a claim. Before marking a step done, re-run its decisive checks yourself and quote the command and its output; list what you could not verify.
 
 ## Development
-- Always use superpowers: brainstorming, spec, `superpowers:writing-plans`, then execution.
+- A change to a repository goes through superpowers: brainstorming, spec, `superpowers:writing-plans`, then execution. A question, a read-only investigation or an audit needs none of it: answer from the facts.
 - A design that makes an architectural decision gets an ADR (skill `adr`), in the same merge request as its spec.
 - Execute plans with `stacked-tdd-mr` (wrapper over `subagent-driven-development`).
 - Every spec has a `Critères d'acceptation` section (`stacked-tdd-mr/templates/acceptance-criteria.md`); each plan task lists its criterion IDs and contains no acceptance test code.
