@@ -1717,6 +1717,22 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - avec `--overwrite` : `prek install --scope repo --overwrite` est appelé
 - Implemented by: `.config/tests/setup-hooks.bats`
 
+**SBX-008 Les leurres ne rendent pas un dossier modifié**
+- Étant donné un dépôt git avec un commit et un dossier de travail propre, où `.mcp.json` et `.claude/settings.json` sont des chemins non suivis de type périphérique caractère (`/dev/null` monté dessus, comme le fait la sandbox)
+- Quand on lance `harness local dirty --repo <dépôt>`, puis de nouveau après avoir créé un vrai fichier non suivi `note.txt`
+- Alors
+  - leurres seuls : le code de sortie est 0 et rien n'est écrit sur la sortie standard
+  - avec `note.txt` : le code de sortie est 1, la sortie nomme `note.txt` et ne nomme ni `.mcp.json` ni `.claude/settings.json`
+- Implemented by: `harness/acceptance/local_dirty_test.go`
+
+**SBX-009 Un dossier vraiment modifié reste refusé**
+- Étant donné un dépôt git avec un commit, sans leurre
+- Quand on modifie un fichier suivi `suivi.txt` et qu'on lance `harness local dirty --repo <dépôt>` ; puis, dans un dossier qui n'est pas un dépôt git, la même commande
+- Alors
+  - fichier suivi modifié : le code de sortie est 1 et la sortie nomme `suivi.txt`
+  - hors dépôt git : le code de sortie est 2
+- Implemented by: `harness/acceptance/local_dirty_test.go`
+
 ## `docs/superpowers/specs/2026-12-21-test-selection-en-complet-design.md`
 
 **GRM-007 Le modèle Go élargit et sélectionne les tests en exécution complète seulement**
