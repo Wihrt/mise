@@ -150,3 +150,51 @@ func TestSBX011_UserMiseToolsAreNotWritableUnderSandbox(t *testing.T) {
 		})
 	}
 }
+
+// [SBX-013]
+func TestSBX013_NoWritablePathCoversTheUserTools(t *testing.T) {
+	for _, path := range []string{
+		"~/.local/share/mise/installs",
+		"~/.local/share",
+		"~",
+		"/home/quelquun/.local/share/mise",
+		"~/.local/state/mise/trusted-configs",
+	} {
+		t.Run(path, func(t *testing.T) {
+			code, out := sbxLint(t, func(s map[string]any) {
+				fs := s["filesystem"].(map[string]any)
+				fs["allowWrite"] = append(fs["allowWrite"].([]any), path)
+			})
+			if code == 0 {
+				t.Fatalf("exit 0, want non-zero:\n%s", out)
+			}
+			if !hasLine(out, "lint:claude: claude/settings.json", "allowWrite") {
+				t.Fatalf("no line naming claude/settings.json and allowWrite:\n%s", out)
+			}
+		})
+	}
+	t.Run("conforming block alone", func(t *testing.T) {
+		code, out := sbxLint(t, func(map[string]any) {})
+		if code != 0 {
+			t.Fatalf("exit %d, want 0:\n%s", code, out)
+		}
+	})
+}
+
+// [SBX-014]
+func TestSBX014_StrongCredentialFoldersAreRemovedFromTheShell(t *testing.T) {
+	for _, path := range []string{
+		"~/.config/fnox", "~/.ssh", "~/.aws", "~/.netrc",
+		"~/.docker/config.json", "~/.claude/.credentials.json",
+	} {
+		t.Run(path, func(t *testing.T) {
+			code, out := sbxLint(t, func(s map[string]any) { sbxRemove(s, "files", "path", path) })
+			if code == 0 {
+				t.Fatalf("exit 0, want non-zero:\n%s", out)
+			}
+			if !hasLine(out, "lint:claude: claude/settings.json", path) {
+				t.Fatalf("no line naming claude/settings.json and %q:\n%s", path, out)
+			}
+		})
+	}
+}

@@ -1759,7 +1759,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné un dépôt git avec un commit, un fichier suivi `suivi.txt` modifié, et un index rendu illisible (`.git/index` remplacé par des octets quelconques), si bien que `git status` y échoue
 - Quand on lance `harness local dirty --repo <dépôt>`
 - Alors le code de sortie est 2
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Implemented by: `harness/acceptance/local_dirty_test.go`
 
 **SBX-013 Aucun chemin inscriptible ne recouvre les outils de l'utilisateur**
 - Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.local/share/mise/installs`, `~/.local/share`, `~`, `/home/quelquun/.local/share/mise`, `~/.local/state/mise/trusted-configs` ; le bloc conforme, lui, contient `~/.local/state/mise/task-sources`
@@ -1767,7 +1767,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - pour chacun des cinq chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
   - pour le bloc conforme seul : le code de sortie est 0
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
 **SBX-014 Les dossiers d'identifiants forts sont retirés du shell**
 - Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on retire de `credentials.files`, tour à tour, l'entrée `~/.config/fnox`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json`, `~/.claude/.credentials.json`
@@ -1775,4 +1775,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors, pour chacun
   - le code de sortie est différent de 0
   - une ligne nomme `claude/settings.json` et le chemin retiré
-- Planned by: `docs/superpowers/plans/2026-12-18-sandbox-du-shell.md`
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
