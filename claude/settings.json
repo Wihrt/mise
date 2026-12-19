@@ -60,11 +60,17 @@
         "~/go/pkg/mod",
         "~/.cache/uv",
         "~/.local/share/mise-agent",
-        "~/.cache/mise-agent"
-      ]
+        "~/.cache/mise-agent",
+        "~/.docker/buildx",
+        "~/.local/state/mise/task-sources",
+        "~/.local/state/mise/task-history",
+        "~/.local/state/mise/task-auto-outputs"
+      ],
+      "denyRead": ["/mnt/c"]
     },
     "network": {
-      "allowedDomains": ["github.com", "api.github.com", "proxy.golang.org", "sum.golang.org"]
+      "allowAllUnixSockets": true,
+      "allowedDomains": ["github.com", "api.github.com", "gitlab.com", "proxy.golang.org", "sum.golang.org"]
     }
   },
   "model": "opus",
