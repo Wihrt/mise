@@ -52,12 +52,13 @@ STUB
   [[ "$output" == *"after=<unset>"* ]]
 }
 
-@test "claude exports no mise variable, neither to the agent nor to the calling shell" {
+@test "claude leaves the mise variables of its environment as they are" {
   cat >"$STUBS/claude" <<'STUB'
 #!/usr/bin/env bash
 echo "data=${MISE_DATA_DIR-<unset>} cache=${MISE_CACHE_DIR-<unset>} shared=${MISE_SHARED_INSTALL_DIRS-<unset>}"
 STUB
-  run env HOME=/h PATH="$STUBS:$PATH" bash -c 'source "$1"; claude; echo "after=${MISE_DATA_DIR-<unset>}"' _ "$REPO/shell/claude-agent.bash"
+  run env HOME=/h MISE_DATA_DIR=mine MISE_CACHE_DIR=mine2 MISE_SHARED_INSTALL_DIRS=mine3 PATH="$STUBS:$PATH" bash -c 'source "$1"; claude' _ "$REPO/shell/claude-agent.bash"
+  [[ "$output" == *"data=mine cache=mine2 shared=mine3"* ]]
+  run env -u MISE_DATA_DIR -u MISE_CACHE_DIR -u MISE_SHARED_INSTALL_DIRS HOME=/h PATH="$STUBS:$PATH" bash -c 'source "$1"; claude' _ "$REPO/shell/claude-agent.bash"
   [[ "$output" == *"data=<unset> cache=<unset> shared=<unset>"* ]]
-  [[ "$output" == *"after=<unset>"* ]]
 }
