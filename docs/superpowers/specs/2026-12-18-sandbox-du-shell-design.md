@@ -152,7 +152,9 @@ Essai du 2026-12-19, sous sandbox, caches de l'agent vides au départ, ces varia
 
 Le mode harnais seul (`conf.d/harness.toml`, qui pose `claude/settings.harness.json`) reçoit le hook mais pas de bloc `sandbox`, et le contrôle ne lit que `claude/settings.json` : la sandbox n'y est pas en service.
 
-Non vérifié : qu'un serveur MCP n'hérite pas de ces variables (supposé, comme le hook) ; `uv` avec son cache déplacé ; le proxy de la sandbox derrière le proxy d'entreprise, sur le réseau de l'entreprise.
+Les serveurs MCP tournent hors sandbox. Essai du 2026-12-19 avec le MCP Kubernetes : dans une session lancée avec le hook, la commande Bash voit `MISE_DATA_DIR` de l'agent, et le processus `kubernetes-mcp-server` lancé par cette session (parent `claude`) ne porte aucune des huit variables (lecture de son environnement dans `/proc`).
+
+Non vérifié : `uv` avec son cache déplacé ; le proxy de la sandbox derrière le proxy d'entreprise, sur le réseau de l'entreprise.
 
 ### Restes d'une session interrompue
 
