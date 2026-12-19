@@ -37,12 +37,12 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 `claude/settings.json` reçoit un bloc `sandbox` :
 
 - `enabled: true`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false`.
-- `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`.
-- `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`.
-- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`, `~/.docker/buildx`, et les trois sous-dossiers de suivi des tâches de mise : `~/.local/state/mise/task-sources`, `~/.local/state/mise/task-history`, `~/.local/state/mise/task-auto-outputs`.
+- `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`, `RTK_ANTHROPIC_API_KEY`.
+- `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`, `~/.config/fnox`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json`, `~/.claude/.credentials.json`.
+- `filesystem.allowWrite` : `~/.cache/agent` (caches de l'agent, voir « Variables du shell de l'agent »), `~/.local/share/mise-agent`, `~/.cache/mise-agent`, `~/.docker/buildx`, et les trois sous-dossiers de suivi des tâches de mise : `~/.local/state/mise/task-sources`, `~/.local/state/mise/task-history`, `~/.local/state/mise/task-auto-outputs`.
 - `filesystem.denyRead` : `/mnt/c` (voir « Docker »).
 - `network.allowAllUnixSockets` : `true` (voir « Docker »). Les dossiers de mise de l'utilisateur (`~/.local/share/mise`, `~/.cache/mise`, `~/.local/state/mise`) n'y figurent pas : voir « Outils de l'agent ».
-- `network.allowedDomains` : `github.com`, `api.github.com`, `gitlab.com`, `proxy.golang.org`, `sum.golang.org`. Un hôte d'entreprise (GitLab, Artifactory) ne va pas dans ce fichier suivi : il s'ajoute sur le poste dans `~/.claude/settings.local.json`.
+- `network.allowedDomains` : `github.com`, `api.github.com`, `gitlab.com`, `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`. Un hôte d'entreprise (GitLab, Artifactory) ne va pas dans ce fichier suivi : il s'ajoute sur le poste dans `~/.claude/settings.local.json`.
 
 `GH_TOKEN` et `GITLAB_ACCESS_TOKEN` ne sont pas retirés : c'est par eux que les jetons de l'agent arrivent. `gh` lit `GH_TOKEN` avant `GITHUB_TOKEN` ; `glab` lit `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN` ou `OAUTH_TOKEN` (`glab --help`).
 
@@ -53,10 +53,12 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 `harness lint claude` lit le bloc `sandbox` de `claude/settings.json` et rend un problème, qui nomme la clé ou la valeur, quand :
 
 - `enabled` ou `failIfUnavailable` n'est pas `true`, ou `allowUnsandboxedCommands` n'est pas `false` ;
-- l'une des quatre variables ou l'un des trois chemins ci-dessus manque à `credentials` en mode `deny` ;
-- `GH_TOKEN` ou `GITLAB_ACCESS_TOKEN` figure dans `credentials.envVars`.
+- l'une des variables ou l'un des chemins ci-dessus manque à `credentials` en mode `deny` ;
+- `GH_TOKEN` ou `GITLAB_ACCESS_TOKEN` figure dans `credentials.envVars` ;
+- un chemin de `filesystem.allowWrite` recouvre un dossier mise ou un cache de l'utilisateur (voir « Corrections de la relecture finale » et « Variables du shell de l'agent ») ;
+- le hook `harness hook agent-env` manque à `hooks.SessionStart`.
 
-Le contrôle ne juge ni `allowWrite` ni `allowedDomains` : ces listes suivent les outils.
+Le contrôle ne juge pas `allowedDomains`, et de `allowWrite` il ne juge que ce recouvrement : ces listes suivent les outils.
 
 ### Jetons de l'agent
 
@@ -72,7 +74,7 @@ Le contrôle ne juge ni `allowWrite` ni `allowedDomains` : ces listes suivent le
 
 Décision du 2026-12-18 (option 3). Tous les binaires du poste viennent de mise : si la sandbox pouvait écrire dans `~/.local/share/mise`, une commande de l'agent pourrait remplacer `git` ou un raccourci de mise, lancé ensuite hors sandbox par l'utilisateur ou par un hook. L'agent reçoit donc son propre dossier mise et lit les outils de l'utilisateur sans pouvoir y écrire.
 
-La fonction `claude` (`shell/claude-agent.bash`, déjà chargée de passer les jetons) exporte au seul processus `claude` :
+L'agent reçoit trois variables (depuis le 2026-12-19 par le hook de début de session et non plus par la fonction `claude` : voir « Variables du shell de l'agent ») :
 
 - `MISE_DATA_DIR=$HOME/.local/share/mise-agent` et `MISE_CACHE_DIR=$HOME/.cache/mise-agent` : ce que l'agent installe ou met en cache va là ;
 - `MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs` : mise y cherche les outils déjà installés et n'y installe jamais de lui-même.
@@ -81,7 +83,7 @@ Le dossier d'état (`~/.local/state/mise`, qui porte la confiance accordée aux 
 
 Essai du 2026-12-18, sous sandbox avec ces trois variables : `mise ls --current` rend 60 outils marqués `(shared)`, `mise exec -- go version` répond, `mise run lint:harness` et `mise run build:harness` passent, l'écriture dans `~/.local/share/mise/installs` est refusée (« Read-only file system »), et les tests de `.config/tests/sandbox-agent.bats`, qui partaient en avalanche de `git ls-remote` sans ces variables, passent en moins de 90 secondes.
 
-Le contrôle des réglages (`harness lint claude`) refuse un `filesystem.allowWrite` qui contient `~/.local/share/mise` ou `~/.local/state/mise`.
+Le contrôle des réglages (`harness lint claude`) refuse un `filesystem.allowWrite` qui recouvre `~/.local/share/mise` ou `~/.local/state/mise`, et, depuis le 2026-12-19, les caches de l'utilisateur.
 
 ### Leurres de la sandbox
 
@@ -147,6 +149,8 @@ Sans `CLAUDE_ENV_FILE`, le hook n'écrit rien et rend 0. La fonction `claude` n'
 **La clé de rtk (B2).** `RTK_ANTHROPIC_API_KEY` rejoint `credentials.envVars`, et le contrôle l'exige. `rtk bulk-read` et `rtk code-write` ne marchent donc plus depuis le shell de l'agent ; les hooks rtk, hors sandbox, continuent.
 
 Essai du 2026-12-19, sous sandbox, caches de l'agent vides au départ, ces variables posées : `go build ./...` rend 0 (168 Mo de modules téléchargés), `prek run --all-files` rend 0 (640 Mo d'environnements de hooks installés), l'écriture dans `~/.cache/prek` est refusée (« Read-only file system »). Essai séparé du hook : une commande Bash sous sandbox voit les variables écrites dans `CLAUDE_ENV_FILE` ; un hook `PreToolUse`, hors sandbox, ne les voit pas.
+
+Le mode harnais seul (`conf.d/harness.toml`, qui pose `claude/settings.harness.json`) reçoit le hook mais pas de bloc `sandbox`, et le contrôle ne lit que `claude/settings.json` : la sandbox n'y est pas en service.
 
 Non vérifié : qu'un serveur MCP n'hérite pas de ces variables (supposé, comme le hook) ; `uv` avec son cache déplacé ; le proxy de la sandbox derrière le proxy d'entreprise, sur le réseau de l'entreprise.
 
