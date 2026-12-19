@@ -77,3 +77,15 @@ func TestSBX009_AModifiedTreeStaysRefused(t *testing.T) {
 		}
 	})
 }
+
+// [SBX-012]
+func TestSBX012_AFailingGitStatusIsNeverACleanTree(t *testing.T) {
+	r := newRepo(t)
+	r.commit(files{"suivi.txt": "un\n"}, "init")
+	r.write("suivi.txt", "deux\n")
+	r.write(".git/index", "pas un index\n")
+	code, out := run(t, r.dir, nil, harness, "local", "dirty", "--repo", r.dir)
+	if code != 2 {
+		t.Fatalf("exit %d, want 2:\n%s", code, out)
+	}
+}
