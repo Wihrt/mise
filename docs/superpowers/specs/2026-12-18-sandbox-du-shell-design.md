@@ -39,8 +39,10 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 - `enabled: true`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false`.
 - `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`.
 - `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`.
-- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`. Les dossiers de mise de l'utilisateur (`~/.local/share/mise`, `~/.cache/mise`, `~/.local/state/mise`) n'y figurent pas : voir « Outils de l'agent ».
-- `network.allowedDomains` : `github.com`, `api.github.com`, `proxy.golang.org`, `sum.golang.org`, et les hôtes que l'essai de mise en service montre nécessaires.
+- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`, `~/.docker/buildx`, et les trois sous-dossiers de suivi des tâches de mise : `~/.local/state/mise/task-sources`, `~/.local/state/mise/task-history`, `~/.local/state/mise/task-auto-outputs`.
+- `filesystem.denyRead` : `/mnt/c` (voir « Docker »).
+- `network.allowAllUnixSockets` : `true` (voir « Docker »). Les dossiers de mise de l'utilisateur (`~/.local/share/mise`, `~/.cache/mise`, `~/.local/state/mise`) n'y figurent pas : voir « Outils de l'agent ».
+- `network.allowedDomains` : `github.com`, `api.github.com`, `gitlab.com`, `proxy.golang.org`, `sum.golang.org`. Un hôte d'entreprise (GitLab, Artifactory) ne va pas dans ce fichier suivi : il s'ajoute sur le poste dans `~/.claude/settings.local.json`.
 
 `GH_TOKEN` et `GITLAB_ACCESS_TOKEN` ne sont pas retirés : c'est par eux que les jetons de l'agent arrivent. `gh` lit `GH_TOKEN` avant `GITHUB_TOKEN` ; `glab` lit `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN` ou `OAUTH_TOKEN` (`glab --help`).
 
@@ -75,7 +77,7 @@ La fonction `claude` (`shell/claude-agent.bash`, déjà chargée de passer les j
 - `MISE_DATA_DIR=$HOME/.local/share/mise-agent` et `MISE_CACHE_DIR=$HOME/.cache/mise-agent` : ce que l'agent installe ou met en cache va là ;
 - `MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs` : mise y cherche les outils déjà installés et n'y installe jamais de lui-même.
 
-Le dossier d'état (`~/.local/state/mise`, qui porte la confiance accordée aux fichiers de configuration) reste celui de l'utilisateur, en lecture seule sous sandbox. Le réglage `env` de `settings.json` n'est pas retenu : il veut des chemins absolus, qui inscriraient un nom d'utilisateur dans un fichier suivi.
+Le dossier d'état (`~/.local/state/mise`, qui porte la confiance accordée aux fichiers de configuration) reste celui de l'utilisateur, en lecture seule sous sandbox, sauf ses trois sous-dossiers de suivi des tâches (`task-sources`, `task-history`, `task-auto-outputs`) : sans eux, une tâche qui déclare des `sources` ne démarre pas (« Read-only file system », essai du 2026-12-18). `trusted-configs` reste en lecture seule : l'agent ne peut pas approuver un `mise.toml`. Le réglage `env` de `settings.json` n'est pas retenu : il veut des chemins absolus, qui inscriraient un nom d'utilisateur dans un fichier suivi.
 
 Essai du 2026-12-18, sous sandbox avec ces trois variables : `mise ls --current` rend 60 outils marqués `(shared)`, `mise exec -- go version` répond, `mise run lint:harness` et `mise run build:harness` passent, l'écriture dans `~/.local/share/mise/installs` est refusée (« Read-only file system »), et les tests de `.config/tests/sandbox-agent.bats`, qui partaient en avalanche de `git ls-remote` sans ces variables, passent en moins de 90 secondes.
 
@@ -103,12 +105,23 @@ Règle unique, dans le domaine du binaire : un dossier de travail est modifié q
 
 ### Docker
 
-Docker doit rester joignable par une commande directe et par une tâche mise. Le réglage est choisi à l'essai : `excludedCommands` ne couvre pas une tâche mise qui appelle Docker.
+Docker doit rester joignable par une commande directe et par une tâche mise. `excludedCommands` ne couvre pas une tâche mise qui appelle Docker ; le réglage retenu à l'essai est `network.allowAllUnixSockets: true`, seul moyen sous Linux et WSL2 d'atteindre la socket du démon.
+
+Deux conséquences, vues à l'essai du 2026-12-18 :
+
+- Sous WSL2, ce réglage rouvre l'interop Windows : `powershell.exe` répondait depuis la sandbox. `filesystem.denyRead: ["/mnt/c"]` la referme (`powershell.exe` : « command not found », `cmd.exe` : « No such file or directory ») sans gêner Docker.
+- `docker build` écrit l'activité du constructeur dans `~/.docker/buildx/activity` : ce dossier est ouvert en écriture, pas `~/.docker` (qui porte `config.json` et les identifiants de registres).
+
+`docker pull` et `docker build` passent sans ouvrir aucun registre : c'est le démon, hors sandbox, qui télécharge. Limite assumée du choix B1 : ce que l'agent fait faire à Docker échappe à la sandbox (réseau complet, montage de n'importe quel dossier). Un outil qui parle à un registre depuis le shell (`helm` OCI, `crane`, `skopeo`, `docker login`) demande, lui, l'hôte du registre. Podman sans root ne tourne pas sous la sandbox : elle refuse la création d'espaces de noms utilisateur (`unshare -r true` : « No space left on device »).
+
+### Restes d'une session interrompue
+
+La sandbox pose ses leurres sur des fichiers vides qu'elle crée puis retire. Une session tuée (vu le 2026-12-18, arrêt pour manque de mémoire) peut les laisser : des fichiers vides ordinaires dans le dossier de travail (`.bashrc`, `.mcp.json`, des fichiers sous `.claude/`...) et un `.git/config.lock` vide dans le dépôt, qui bloque toute écriture de la configuration git (« could not lock config file »). Ce sont alors de vrais fichiers, que `git status` et `harness local dirty` comptent. Remède : les supprimer après avoir vérifié qu'ils sont vides et qu'aucun processus git ne tient le verrou.
 
 ### Skills et CLAUDE.md
 
 - `claude/CLAUDE.md` : la fusion est faite par Arnaud, depuis GitHub ou son terminal ; l'agent s'arrête au lien de la merge request.
-- `stacked-tdd-mr` : « `git status --short` est vide » devient « vide, hors `.claude/`, `.mcp.json` et `.gitmodules` que la sandbox affiche » ; « Merging a stack » dit que `harness merge-stack` est lancé par Arnaud.
+- `stacked-tdd-mr` : « `git status --short` est vide » devient « `harness local dirty --repo .` n'écrit rien » (il ne compte pas les leurres de la sandbox, SBX-008) ; « Merging a stack » dit que `harness merge-stack` est lancé par Arnaud.
 
 ## Diagramme
 
@@ -134,7 +147,11 @@ classDiagram
 
 ### Points ouverts
 
-- `.claude/`, `.mcp.json` et `.gitmodules` restent visibles dans `git status` sous sandbox : la règle « statut vide » porte une exception écrite.
+- Sous sandbox, `SEP-001` et `SEP-002` (`.config/tests/dotfiles.bats`) échouent, et `HOOK-001` avec eux : les mêmes tests échouaient déjà par intermittence hors sandbox. La PR 224 remplace la lecture en cause ; la cause exacte n'a pas été capturée.
+- Quand prek doit installer un hook Node sous sandbox, son `npm` n'atteint pas le registre (`ENETUNREACH`, puis `ETARGET` sur un cache périmé), alors que `curl` et un `npm` lancé à la main l'atteignent. Non expliqué. Remède : installer le hook hors sandbox (`prek install-hooks`).
+- Les tests de `SBX-008` sont sautés quand ils tournent sous la sandbox (elle refuse l'espace de noms de montage) : `mise run check full` y échouerait sur un test sauté. La preuve d'une tâche utilise `check normal`.
+- Le contrôle complet (`mise run check`) n'a pas été joué d'un seul tenant sous sandbox : une commande d'une session d'essai est plafonnée à dix minutes. Ses suites l'ont été une à une.
+- Le push et `gh pr create` avec le jeton de l'agent attendent le compte robot.
 - Le comportement derrière le proxy d'entreprise et sa rotation n'a pas été essayé.
 - GitLab n'a pas été essayé : les portées qu'autorise l'instance, ce que `glab` accepte avec `read_api` seul, et le push git avec `GITLAB_ACCESS_TOKEN` sont à vérifier à la mise en service.
 
