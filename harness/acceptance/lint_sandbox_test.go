@@ -159,6 +159,8 @@ func TestSBX013_NoWritablePathCoversTheUserTools(t *testing.T) {
 		"~",
 		"/home/quelquun/.local/share/mise",
 		"~/.local/state/mise/trusted-configs",
+		"/",
+		"/home",
 	} {
 		t.Run(path, func(t *testing.T) {
 			code, out := sbxLint(t, func(s map[string]any) {

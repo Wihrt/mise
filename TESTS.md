@@ -1762,10 +1762,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/local_dirty_test.go`
 
 **SBX-013 Aucun chemin inscriptible ne recouvre les outils de l'utilisateur**
-- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.local/share/mise/installs`, `~/.local/share`, `~`, `/home/quelquun/.local/share/mise`, `~/.local/state/mise/trusted-configs` ; le bloc conforme, lui, contient `~/.local/state/mise/task-sources`
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.local/share/mise/installs`, `~/.local/share`, `~`, `/home/quelquun/.local/share/mise`, `~/.local/state/mise/trusted-configs`, `/`, `/home` ; le bloc conforme, lui, contient `~/.local/state/mise/task-sources`
 - Quand on lance `harness lint claude --root <dépôt>`
 - Alors
-  - pour chacun des cinq chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
+  - pour chacun des sept chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
   - pour le bloc conforme seul : le code de sortie est 0
 - Implemented by: `harness/acceptance/lint_sandbox_test.go`
 
