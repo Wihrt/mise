@@ -7,14 +7,14 @@ import (
 )
 
 var (
-	deniedEnvVars   = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN", "RTK_ANTHROPIC_API_KEY"}
-	deniedFiles     = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube",
+	deniedEnvVars = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN", "RTK_ANTHROPIC_API_KEY"}
+	deniedFiles   = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube",
 		"~/.config/fnox", "~/.ssh", "~/.aws", "~/.netrc", "~/.docker/config.json", "~/.claude/.credentials.json"}
 	miseUserDirs = []string{"~/.local/share/mise", "~/.local/state/mise"}
 	// miseWritable are the folders of the mise user dirs the tasks may write.
 	miseWritable = []string{"~/.local/state/mise/task-sources", "~/.local/state/mise/task-history", "~/.local/state/mise/task-auto-outputs"}
 	// agentCaches are the folders the user's tools read outside the sandbox: the agent has its own under ~/.cache/agent.
-	agentCaches = []string{"~/.cache/prek", "~/.cache/go-build", "~/go/pkg/mod", "~/.cache/uv"}
+	agentCaches     = []string{"~/.cache/prek", "~/.cache/go-build", "~/go/pkg/mod", "~/.cache/uv"}
 	agentEnvVars    = []string{"GH_TOKEN", "GITLAB_ACCESS_TOKEN"}
 	sandboxRequired = []struct {
 		key  string
