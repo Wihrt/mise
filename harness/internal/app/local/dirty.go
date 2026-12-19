@@ -32,14 +32,17 @@ func NewDirty(g Git, t FileTypes, stdout io.Writer) *Dirty {
 }
 
 // Run prints one line per modified path of the tree of repo and returns 1, or nothing and 0 for a clean tree,
-// or 2 when repo is not in a git repository.
+// or 2 when repo is not in a git repository or git status fails.
 func (d *Dirty) Run(repo string) (int, error) {
 	code, top := d.git.Run(repo, "rev-parse", "--show-toplevel")
 	if code != 0 {
 		return 2, fmt.Errorf("%s is not in a git repository", repo)
 	}
 	top = strings.TrimSpace(top)
-	_, status := d.git.Run(repo, "status", "--porcelain", "-uall")
+	code, status := d.git.Run(repo, "status", "--porcelain", "-uall")
+	if code != 0 {
+		return 2, fmt.Errorf("git status failed in %s", repo)
+	}
 	paths := domain.DirtyPaths(status, func(path string) bool { return d.types.IsCharDevice(filepath.Join(top, path)) })
 	for _, p := range paths {
 		_, _ = fmt.Fprintln(d.stdout, p)
