@@ -90,17 +90,13 @@ SCRIPT
 }
 
 # [SBX-010]
-@test "SBX-010 claude gets its own mise directories and the shell keeps its values" {
-  # Starting state set by the test, whatever the launching environment holds.
-  export MISE_DATA_DIR=$BATS_TEST_TMPDIR/start-data MISE_CACHE_DIR=$BATS_TEST_TMPDIR/start-cache
-  export MISE_SHARED_INSTALL_DIRS=$BATS_TEST_TMPDIR/start-installs
+@test "SBX-010 claude receives the starting mise values and no shared install dirs" {
+  export MISE_DATA_DIR=/depart/data MISE_CACHE_DIR=/depart/cache
+  unset MISE_SHARED_INSTALL_DIRS
   run_claude
-  [[ "$output" == *$'\nMISE_DATA_DIR='"$HOME/.local/share/mise-agent"$'\n'* ]]
-  [[ "$output" == *$'\nMISE_CACHE_DIR='"$HOME/.cache/mise-agent"$'\n'* ]]
-  [[ "$output" == *$'\nMISE_SHARED_INSTALL_DIRS='"$HOME/.local/share/mise/installs"$'\n'* ]]
-  [[ "$output" == *$'\nSHELL_MISE_DATA_DIR='"$MISE_DATA_DIR"$'\n'* ]]
-  [[ "$output" == *$'\nSHELL_MISE_CACHE_DIR='"$MISE_CACHE_DIR"$'\n'* ]]
-  [[ "$output" == *$'\nSHELL_MISE_SHARED_INSTALL_DIRS='"$MISE_SHARED_INSTALL_DIRS"* ]]
+  [[ "$output" == *$'\nMISE_DATA_DIR=/depart/data\n'* ]]
+  [[ "$output" == *$'\nMISE_CACHE_DIR=/depart/cache\n'* ]]
+  [[ "$output" == *$'\nMISE_SHARED_INSTALL_DIRS=<unset>\n'* ]]
 }
 
 # [SBX-005]

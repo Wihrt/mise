@@ -200,3 +200,77 @@ func TestSBX014_StrongCredentialFoldersAreRemovedFromTheShell(t *testing.T) {
 		})
 	}
 }
+
+// [SBX-016]
+func TestSBX016_UserCachesAreNotWritableUnderSandbox(t *testing.T) {
+	for _, path := range []string{"~/.cache/prek", "~/.cache/go-build", "~/go/pkg/mod", "~/.cache/uv", "~/.cache"} {
+		t.Run(path, func(t *testing.T) {
+			code, out := sbxLint(t, func(s map[string]any) {
+				fs := s["filesystem"].(map[string]any)
+				fs["allowWrite"] = append(fs["allowWrite"].([]any), path)
+			})
+			if code == 0 {
+				t.Fatalf("exit 0, want non-zero:\n%s", out)
+			}
+			if !hasLine(out, "lint:claude: claude/settings.json", "allowWrite") {
+				t.Fatalf("no line naming claude/settings.json and allowWrite:\n%s", out)
+			}
+		})
+	}
+	t.Run("conforming block alone", func(t *testing.T) {
+		code, out := sbxLint(t, func(map[string]any) {})
+		if code != 0 {
+			t.Fatalf("exit %d, want 0:\n%s", code, out)
+		}
+	})
+}
+
+// [SBX-017]
+func TestSBX017_TheRtkKeyAndTheEnvHookAreRequired(t *testing.T) {
+	lint := func(t *testing.T, mutate func(settings map[string]any)) (int, string) {
+		t.Helper()
+		var settings map[string]any
+		if err := json.Unmarshal([]byte(lntSettings("never-merge")), &settings); err != nil {
+			t.Fatal(err)
+		}
+		mutate(settings)
+		b, err := json.Marshal(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := lntBuild(t, merge(lntRepo(), files{"claude/settings.json": string(b)}))
+		return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+	}
+	t.Run("RTK_ANTHROPIC_API_KEY removed", func(t *testing.T) {
+		code, out := lint(t, func(s map[string]any) {
+			sbxRemove(s["sandbox"].(map[string]any), "envVars", "name", "RTK_ANTHROPIC_API_KEY")
+		})
+		if code == 0 {
+			t.Fatalf("exit 0, want non-zero:\n%s", out)
+		}
+		if !hasLine(out, "lint:claude: claude/settings.json", "RTK_ANTHROPIC_API_KEY") {
+			t.Fatalf("no line naming claude/settings.json and RTK_ANTHROPIC_API_KEY:\n%s", out)
+		}
+	})
+	t.Run("agent-env hook removed", func(t *testing.T) {
+		code, out := lint(t, func(s map[string]any) {
+			groups := s["hooks"].(map[string]any)["SessionStart"].([]any)
+			for _, g := range groups {
+				group := g.(map[string]any)
+				var kept []any
+				for _, h := range group["hooks"].([]any) {
+					if !strings.Contains(h.(map[string]any)["command"].(string), "agent-env") {
+						kept = append(kept, h)
+					}
+				}
+				group["hooks"] = kept
+			}
+		})
+		if code == 0 {
+			t.Fatalf("exit 0, want non-zero:\n%s", out)
+		}
+		if !hasLine(out, "lint:claude: claude/settings.json", "agent-env") {
+			t.Fatalf("no line naming claude/settings.json and agent-env:\n%s", out)
+		}
+	})
+}

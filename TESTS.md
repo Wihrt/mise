@@ -1739,12 +1739,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - hors dépôt git : le code de sortie est 2
 - Implemented by: `harness/acceptance/local_dirty_test.go`
 
-**SBX-010 `claude` reçoit un dossier mise à lui et lit les outils de l'utilisateur**
-- Étant donné un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit
-- Quand un bash interactif charge le `.bashrc` posé, lance `claude`, puis écrit les mêmes variables telles que le shell les voit après le retour de `claude`
-- Alors
-  - `claude` reçoit `MISE_DATA_DIR=<dossier personnel>/.local/share/mise-agent`, `MISE_CACHE_DIR=<dossier personnel>/.cache/mise-agent` et `MISE_SHARED_INSTALL_DIRS=<dossier personnel>/.local/share/mise/installs`
-  - dans le shell, après `claude`, ces trois variables ont la valeur qu'elles avaient avant
+**SBX-010 `claude` ne reçoit aucune variable mise**
+- Étant donné un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit, le shell de départ portant `MISE_DATA_DIR=/depart/data`, `MISE_CACHE_DIR=/depart/cache` et pas de `MISE_SHARED_INSTALL_DIRS`
+- Quand un bash interactif charge le `.bashrc` posé puis lance `claude`
+- Alors `claude` reçoit `MISE_DATA_DIR=/depart/data`, `MISE_CACHE_DIR=/depart/cache` et pas de `MISE_SHARED_INSTALL_DIRS`
 - Implemented by: `.config/tests/sandbox-agent.bats`
 
 **SBX-011 Les outils de l'utilisateur ne sont pas inscriptibles sous sandbox**
@@ -1775,4 +1773,26 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors, pour chacun
   - le code de sortie est différent de 0
   - une ligne nomme `claude/settings.json` et le chemin retiré
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
+
+**SBX-015 Le hook de début de session donne ses variables au shell de l'agent**
+- Étant donné un dossier personnel `<H>` et un fichier vide `<F>`
+- Quand on lance `harness hook agent-env` avec `HOME=<H>` et `CLAUDE_ENV_FILE=<F>` ; puis, à part, sans `CLAUDE_ENV_FILE`
+- Alors
+  - avec `CLAUDE_ENV_FILE` : le code de sortie est 0, et un bash qui charge `<F>` voit `MISE_DATA_DIR=<H>/.local/share/mise-agent`, `MISE_CACHE_DIR=<H>/.cache/mise-agent`, `MISE_SHARED_INSTALL_DIRS=<H>/.local/share/mise/installs`, `MISE_IGNORED_CONFIG_PATHS=<H>/.config/mise/config.local.toml`, `PREK_HOME=<H>/.cache/agent/prek`, `GOMODCACHE=<H>/.cache/agent/go-mod`, `GOCACHE=<H>/.cache/agent/go-build`, `UV_CACHE_DIR=<H>/.cache/agent/uv`
+  - sans `CLAUDE_ENV_FILE` : le code de sortie est 0 et rien n'est écrit sur la sortie standard
+- Implemented by: `harness/acceptance/hook_agent_env_test.go`
+
+**SBX-016 Les caches de l'utilisateur ne sont pas inscriptibles sous sandbox**
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.cache` ; le bloc conforme, lui, contient `~/.cache/agent`
+- Quand on lance `harness lint claude --root <dépôt>`
+- Alors
+  - pour chacun des cinq chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
+  - pour le bloc conforme seul : le code de sortie est 0
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
+
+**SBX-017 La clé de rtk et le hook des variables sont exigés**
+- Étant donné un dépôt dont `claude/settings.json` est conforme, auquel on retire, tour à tour, l'entrée `RTK_ANTHROPIC_API_KEY` de `sandbox.credentials.envVars`, puis le hook `harness hook agent-env` de `hooks.SessionStart`
+- Quand on lance `harness lint claude --root <dépôt>`
+- Alors, pour chacun : le code de sortie est différent de 0 ; une ligne nomme `claude/settings.json` et, selon le cas, `RTK_ANTHROPIC_API_KEY` ou `agent-env`
 - Implemented by: `harness/acceptance/lint_sandbox_test.go`
