@@ -7,12 +7,14 @@ import (
 )
 
 var (
-	deniedEnvVars   = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN"}
+	deniedEnvVars   = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN", "RTK_ANTHROPIC_API_KEY"}
 	deniedFiles     = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube",
 		"~/.config/fnox", "~/.ssh", "~/.aws", "~/.netrc", "~/.docker/config.json", "~/.claude/.credentials.json"}
 	miseUserDirs = []string{"~/.local/share/mise", "~/.local/state/mise"}
 	// miseWritable are the folders of the mise user dirs the tasks may write.
 	miseWritable = []string{"~/.local/state/mise/task-sources", "~/.local/state/mise/task-history", "~/.local/state/mise/task-auto-outputs"}
+	// agentCaches are the folders the user's tools read outside the sandbox: the agent has its own under ~/.cache/agent.
+	agentCaches = []string{"~/.cache/prek", "~/.cache/go-build", "~/go/pkg/mod", "~/.cache/uv"}
 	agentEnvVars    = []string{"GH_TOKEN", "GITLAB_ACCESS_TOKEN"}
 	sandboxRequired = []struct {
 		key  string
@@ -41,6 +43,9 @@ func SandboxProblems(settings []byte) []string {
 				AllowWrite []string `json:"allowWrite"`
 			} `json:"filesystem"`
 		} `json:"sandbox"`
+		Hooks struct {
+			SessionStart []hookGroup
+		} `json:"hooks"`
 	}
 	if err := json.Unmarshal(settings, &config); err != nil {
 		return []string{"sandbox: " + err.Error()}
@@ -89,8 +94,28 @@ func SandboxProblems(settings []byte) []string {
 			out = append(out, "sandbox.filesystem.allowWrite: "+p+" must not be writable")
 		}
 	}
+	if !hasSessionHook(config.Hooks.SessionStart, "harness hook agent-env") {
+		out = append(out, "hooks.SessionStart: lacks the command hook harness hook agent-env")
+	}
 	slices.Sort(out)
 	return out
+}
+
+// hookGroup is a group of hooks of settings.json.
+type hookGroup struct {
+	Hooks []struct{ Type, Command string }
+}
+
+// hasSessionHook says whether a group holds a command hook whose command ends with suffix.
+func hasSessionHook(groups []hookGroup, suffix string) bool {
+	for _, g := range groups {
+		for _, h := range g.Hooks {
+			if h.Type == "command" && strings.HasSuffix(h.Command, suffix) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // homeRelative writes a path under the home folder with a leading ~, without a trailing slash.
@@ -122,5 +147,5 @@ func coversMiseTools(p string) bool {
 	if p == "/" || p == "/home" {
 		return true
 	}
-	return slices.ContainsFunc(miseUserDirs, func(d string) bool { return within(p, d) || within(d, p) })
+	return slices.ContainsFunc(append(slices.Clone(miseUserDirs), agentCaches...), func(d string) bool { return within(p, d) || within(d, p) })
 }

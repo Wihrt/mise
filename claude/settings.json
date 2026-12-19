@@ -45,7 +45,8 @@
         { "name": "GITHUB_TOKEN", "mode": "deny" },
         { "name": "GITLAB_TOKEN", "mode": "deny" },
         { "name": "OAUTH_TOKEN", "mode": "deny" },
-        { "name": "VAULT_TOKEN", "mode": "deny" }
+        { "name": "VAULT_TOKEN", "mode": "deny" },
+        { "name": "RTK_ANTHROPIC_API_KEY", "mode": "deny" }
       ],
       "files": [
         { "path": "~/.config/gh", "mode": "deny" },
@@ -61,10 +62,7 @@
     },
     "filesystem": {
       "allowWrite": [
-        "~/.cache/prek",
-        "~/.cache/go-build",
-        "~/go/pkg/mod",
-        "~/.cache/uv",
+        "~/.cache/agent",
         "~/.local/share/mise-agent",
         "~/.cache/mise-agent",
         "~/.docker/buildx",
@@ -76,7 +74,7 @@
     },
     "network": {
       "allowAllUnixSockets": true,
-      "allowedDomains": ["github.com", "api.github.com", "gitlab.com", "proxy.golang.org", "sum.golang.org"]
+      "allowedDomains": ["github.com", "api.github.com", "gitlab.com", "proxy.golang.org", "sum.golang.org", "registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
     }
   },
   "model": "opus",
@@ -180,6 +178,11 @@
           {
             "type": "command",
             "command": "~/.local/bin/harness hook tooling-status",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook agent-env",
             "timeout": 30
           }
         ]
