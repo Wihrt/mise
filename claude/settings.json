@@ -50,7 +50,13 @@
       "files": [
         { "path": "~/.config/gh", "mode": "deny" },
         { "path": "~/.config/glab-cli", "mode": "deny" },
-        { "path": "~/.kube", "mode": "deny" }
+        { "path": "~/.kube", "mode": "deny" },
+        { "path": "~/.config/fnox", "mode": "deny" },
+        { "path": "~/.ssh", "mode": "deny" },
+        { "path": "~/.aws", "mode": "deny" },
+        { "path": "~/.netrc", "mode": "deny" },
+        { "path": "~/.docker/config.json", "mode": "deny" },
+        { "path": "~/.claude/.credentials.json", "mode": "deny" }
       ]
     },
     "filesystem": {

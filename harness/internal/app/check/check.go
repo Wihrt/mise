@@ -67,7 +67,10 @@ func state(g Git, f Files, repo string) (sha string, dirty int, err error) {
 	if code != 0 {
 		return "", 0, fmt.Errorf("%s is not a git repository with a commit", repo)
 	}
-	_, status := g.Run(repo, "status", "--porcelain", "-uall")
+	code, status := g.Run(repo, "status", "--porcelain", "-uall")
+	if code != 0 {
+		return "", 0, fmt.Errorf("git status failed in %s", repo)
+	}
 	paths := domain.DirtyPaths(status, func(path string) bool { return f.IsCharDevice(filepath.Join(repo, path)) })
 	return strings.TrimSpace(head), len(paths), nil
 }
@@ -103,9 +106,9 @@ func (r *Runner) Run(o Options) int {
 	started := r.now()
 	code := r.tasks.Stream(o.Repo, "check", o.Args, io.MultiWriter(r.out, &log))
 	finished := r.now()
-	_, after, _ := state(r.git, r.files, o.Repo)
+	_, after, err := state(r.git, r.files, o.Repo)
 	p := proof.Proof{
-		SHA: sha, CleanBefore: true, CleanAfter: after == 0, ExitCode: code,
+		SHA: sha, CleanBefore: true, CleanAfter: err == nil && after == 0, ExitCode: code,
 		StartedAt: started, FinishedAt: finished, LastLine: lastLine(log.String()),
 		MutationBase: r.getenv("CHECK_BASE"),
 	}
@@ -163,7 +166,10 @@ func (v *Verifier) Judge(repo, wantBase string) Result {
 	if err != nil {
 		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %s: %v", proofFile, err)}}
 	}
-	head, dirty, _ := state(v.git, v.files, repo)
+	head, dirty, err := state(v.git, v.files, repo)
+	if err != nil {
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %v", err)}}
+	}
 	verdict := proof.Judge(p, head, dirty == 0, wantBase)
 	code := 0
 	if !verdict.Pass() {

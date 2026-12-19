@@ -23,6 +23,10 @@ type fakeGit struct {
 	top string
 	// notGit makes every command fail, as in a directory outside git.
 	notGit bool
+	// statusFails makes git status exit non-zero, as with an unreadable index.
+	statusFails bool
+	// okStatuses is the number of status calls answered before statusFails applies.
+	okStatuses int
 }
 
 func (g *fakeGit) Run(dir string, args ...string) (int, string) {
@@ -34,6 +38,9 @@ func (g *fakeGit) Run(dir string, args ...string) (int, string) {
 	}
 	if args[0] == "rev-parse" {
 		return 0, g.head + "\n"
+	}
+	if g.statusFails && g.calls >= g.okStatuses {
+		return 128, ""
 	}
 	out := g.statuses[min(g.calls, len(g.statuses)-1)]
 	g.calls++
@@ -227,5 +234,31 @@ func TestRunTreeWithOnlyDecoysIsClean(t *testing.T) {
 	out := &bytes.Buffer{}
 	if code := NewRunner(g, &fakeTasks{}, files, out, env(nil), clock()).Run(Options{Repo: "r"}); code != 0 {
 		t.Fatalf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunFailingStatusIsAnErrorAndRunsNothing(t *testing.T) {
+	tasks, out := &fakeTasks{}, &bytes.Buffer{}
+	r := NewRunner(&fakeGit{head: sha, statusFails: true}, tasks, &fakeFiles{files: map[string]string{}}, out, env(nil), clock())
+	if code := r.Run(Options{Repo: "r"}); code != 2 || out.String() != "ERROR: git status failed in r\nFAIL\n" || len(tasks.calls) != 0 {
+		t.Errorf("exit %d, out %q, calls %v", code, out, tasks.calls)
+	}
+}
+
+func TestVerifyFailingStatusIsAnError(t *testing.T) {
+	p := proof.Proof{SHA: sha, CleanBefore: true, CleanAfter: true, LastLine: "all green"}
+	code, out := verify(&fakeGit{head: sha, statusFails: true}, stored(p), "")
+	if code != 2 || out != "ERROR: git status failed in r\nFAIL\n" {
+		t.Errorf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunRecordsATreeWhoseStatusFailsAfterTheRun(t *testing.T) {
+	g := &fakeGit{head: sha, statuses: []string{""}, statusFails: true, okStatuses: 1}
+	files := &fakeFiles{files: map[string]string{}}
+	NewRunner(g, &fakeTasks{}, files, io.Discard, env(nil), clock()).Run(Options{Repo: "r"})
+	p, err := proof.Parse(files.files["r/.tdd/check-proof.json"])
+	if err != nil || p.CleanAfter {
+		t.Errorf("proof %+v, err %v: a failing status is not a clean tree", p, err)
 	}
 }
