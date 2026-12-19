@@ -95,7 +95,10 @@ func SandboxProblems(settings []byte) []string {
 
 // homeRelative writes a path under the home folder with a leading ~, without a trailing slash.
 func homeRelative(p string) string {
-	p = strings.TrimSuffix(strings.Replace(p, "$HOME", "~", 1), "/")
+	p = strings.Replace(p, "$HOME", "~", 1)
+	if p != "/" {
+		p = strings.TrimSuffix(p, "/")
+	}
 	if rest, ok := strings.CutPrefix(p, "/home/"); ok {
 		_, after, _ := strings.Cut(rest, "/")
 		if after == "" {
@@ -109,11 +112,15 @@ func homeRelative(p string) string {
 // within says whether path is dir or sits under it, by whole segments.
 func within(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
 
-// coversMiseTools says whether a writable path is a user mise folder, sits under one or contains one,
+// coversMiseTools says whether a writable path is a user mise folder, sits under one or contains one
+// (so does / and /home, which hold the home folder),
 // bar the folders the tasks write.
 func coversMiseTools(p string) bool {
 	if slices.ContainsFunc(miseWritable, func(d string) bool { return within(p, d) }) {
 		return false
+	}
+	if p == "/" || p == "/home" {
+		return true
 	}
 	return slices.ContainsFunc(miseUserDirs, func(d string) bool { return within(p, d) || within(d, p) })
 }
