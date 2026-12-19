@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-const conforming = `{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"credentials":{
-"envVars":[{"name":"GITHUB_TOKEN","mode":"deny"},{"name":"GITLAB_TOKEN","mode":"deny"},{"name":"OAUTH_TOKEN","mode":"deny"},{"name":"VAULT_TOKEN","mode":"deny"}],
+const conforming = `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook agent-env"}]}]},"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"credentials":{
+"envVars":[{"name":"GITHUB_TOKEN","mode":"deny"},{"name":"GITLAB_TOKEN","mode":"deny"},{"name":"OAUTH_TOKEN","mode":"deny"},{"name":"VAULT_TOKEN","mode":"deny"},{"name":"RTK_ANTHROPIC_API_KEY","mode":"deny"}],
 "files":[{"path":"~/.config/gh","mode":"deny"},{"path":"~/.config/glab-cli","mode":"deny"},{"path":"~/.kube","mode":"deny"},
 {"path":"~/.config/fnox","mode":"deny"},{"path":"~/.ssh","mode":"deny"},{"path":"~/.aws","mode":"deny"},{"path":"~/.netrc","mode":"deny"},{"path":"~/.docker/config.json","mode":"deny"},{"path":"~/.claude/.credentials.json","mode":"deny"}]}}}`
 
@@ -46,7 +46,8 @@ func TestSandboxProblems(t *testing.T) {
 		{"unsandboxed absent", change(t, func(s map[string]any) { delete(s, "allowUnsandboxedCommands") }), []string{"sandbox.allowUnsandboxedCommands: want false"}},
 		{"env var removed", change(t, func(s map[string]any) { creds(s)["envVars"] = []any{} }), []string{
 			"sandbox.credentials.envVars: GITHUB_TOKEN not denied", "sandbox.credentials.envVars: GITLAB_TOKEN not denied",
-			"sandbox.credentials.envVars: OAUTH_TOKEN not denied", "sandbox.credentials.envVars: VAULT_TOKEN not denied"}},
+			"sandbox.credentials.envVars: OAUTH_TOKEN not denied", "sandbox.credentials.envVars: RTK_ANTHROPIC_API_KEY not denied",
+			"sandbox.credentials.envVars: VAULT_TOKEN not denied"}},
 		{"env var masked", change(t, func(s map[string]any) {
 			creds(s)["envVars"].([]any)[3].(map[string]any)["mode"] = "mask"
 		}), []string{"sandbox.credentials.envVars: VAULT_TOKEN not denied"}},
@@ -65,7 +66,8 @@ func TestSandboxProblems(t *testing.T) {
 		}), []string{"sandbox.credentials.files: ~/.kube not denied"}},
 		{"credentials absent", change(t, func(s map[string]any) { delete(s, "credentials") }), []string{
 			"sandbox.credentials.envVars: GITHUB_TOKEN not denied", "sandbox.credentials.envVars: GITLAB_TOKEN not denied",
-			"sandbox.credentials.envVars: OAUTH_TOKEN not denied", "sandbox.credentials.envVars: VAULT_TOKEN not denied",
+			"sandbox.credentials.envVars: OAUTH_TOKEN not denied", "sandbox.credentials.envVars: RTK_ANTHROPIC_API_KEY not denied",
+			"sandbox.credentials.envVars: VAULT_TOKEN not denied",
 			"sandbox.credentials.files: ~/.aws not denied", "sandbox.credentials.files: ~/.claude/.credentials.json not denied",
 			"sandbox.credentials.files: ~/.config/fnox not denied", "sandbox.credentials.files: ~/.config/gh not denied",
 			"sandbox.credentials.files: ~/.config/glab-cli not denied", "sandbox.credentials.files: ~/.docker/config.json not denied",
@@ -104,7 +106,23 @@ func TestSandboxProblems(t *testing.T) {
 		{"task folders writable", change(t, func(s map[string]any) {
 			allowWrite(s, "~/.local/state/mise/task-sources", "~/.local/state/mise/task-history/", "~/.local/state/mise/task-auto-outputs/x")
 		}), nil},
-		{"agent mise folder writable", change(t, func(s map[string]any) { allowWrite(s, "~/.local/share/mise-agent", "~/.cache/prek") }), nil},
+		{"agent folders writable", change(t, func(s map[string]any) {
+			allowWrite(s, "~/.local/share/mise-agent", "~/.cache/mise-agent", "~/.cache/agent", "~/.docker/buildx")
+		}), nil},
+		{"user caches writable", change(t, func(s map[string]any) {
+			allowWrite(s, "~/.cache/prek", "$HOME/.cache/go-build/", "~/go/pkg/mod/x", "~/.cache/uv")
+		}), []string{
+			"sandbox.filesystem.allowWrite: ~/.cache/go-build must not be writable", "sandbox.filesystem.allowWrite: ~/.cache/prek must not be writable",
+			"sandbox.filesystem.allowWrite: ~/.cache/uv must not be writable", "sandbox.filesystem.allowWrite: ~/go/pkg/mod/x must not be writable"}},
+		{"cache parent writable", change(t, func(s map[string]any) { allowWrite(s, "~/.cache") }),
+			[]string{"sandbox.filesystem.allowWrite: ~/.cache must not be writable"}},
+		{"rtk key not denied", change(t, func(s map[string]any) {
+			creds(s)["envVars"] = creds(s)["envVars"].([]any)[:4]
+		}), []string{"sandbox.credentials.envVars: RTK_ANTHROPIC_API_KEY not denied"}},
+		{"agent-env hook missing", strings.Replace(conforming, "agent-env", "tooling-status", 1),
+			[]string{"hooks.SessionStart: lacks the command hook harness hook agent-env"}},
+		{"agent-env hook not a command", strings.Replace(conforming, `"type":"command"`, `"type":"prompt"`, 1),
+			[]string{"hooks.SessionStart: lacks the command hook harness hook agent-env"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

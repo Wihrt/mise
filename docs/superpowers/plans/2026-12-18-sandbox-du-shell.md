@@ -148,3 +148,17 @@ Ajoutée le 2026-12-19. **Slug** `relecture-finale`, préfixe `SBX`, branche `fi
 
 - [ ] **Step 1 :** tests unitaires. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
 - [ ] **Step 4 : commit** `feat(relecture-finale): corrections de la relecture finale de la sandbox`.
+
+### Task 9: variables du shell de l'agent
+
+Ajoutée le 2026-12-19 (décisions A1, B2). **Slug** `agent-env`, préfixe `SBX`, branche `feat/agent-env`, sur la branche de Task 8. **Criteria:** SBX-010 (modifié), SBX-015, SBX-016, SBX-017. **Frontières** : binaire `harness` (`hook agent-env`, `lint claude`), bloc shell (`.config/tests`).
+
+**Files:**
+- Create: sous-commande `harness hook agent-env` (+ tests unitaires), sur le modèle de `harness hook tooling-status`.
+- Modify: `shell/claude-agent.bash` et `.config/tests/claude-agent.bats` : plus aucune variable mise exportée.
+- Modify: `harness/internal/domain/sandbox.go` (+ test) : caches de l'utilisateur refusés dans `allowWrite`, `RTK_ANTHROPIC_API_KEY` exigée ; contrôle du hook `agent-env` dans `hooks.SessionStart`.
+- Modify: `claude/settings.json` : hook `SessionStart`, `allowWrite`, `credentials.envVars`, `network.allowedDomains`.
+- Modify: `README.md` : la ligne sur le dossier mise de l'agent.
+
+- [ ] **Step 1 :** tests unitaires. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
+- [ ] **Step 4 : commit** `feat(agent-env): variables du shell de l'agent données par un hook de session`.

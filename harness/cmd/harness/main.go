@@ -77,10 +77,10 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	return nil
 }
 
-// hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
+// hookNames lists the hooks `harness hook` runs: those policy builds, tooling-status and agent-env.
 var hookNames = []string{
 	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
-	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
+	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status", "agent-env",
 }
 
 var usage = strings.Join([]string{
@@ -215,6 +215,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if args[1] == "tooling-status" {
 		return toolingStatus(stdin, stdout, stderr)
+	}
+	if args[1] == "agent-env" {
+		app.NewAgentEnv(fsys.New()).Run(getenv("HOME"), getenv("CLAUDE_ENV_FILE"))
+		return 0
 	}
 	arg := ""
 	if len(args) > 2 {
