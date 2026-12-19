@@ -25,6 +25,10 @@ func change(t *testing.T, f func(sandbox map[string]any)) string {
 
 func creds(s map[string]any) map[string]any { return s["credentials"].(map[string]any) }
 
+func allowWrite(s map[string]any, paths ...string) {
+	s["filesystem"] = map[string]any{"allowWrite": paths}
+}
+
 func TestSandboxProblems(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -64,6 +68,13 @@ func TestSandboxProblems(t *testing.T) {
 		{"gitlab token denied", change(t, func(s map[string]any) {
 			creds(s)["envVars"] = append(creds(s)["envVars"].([]any), map[string]any{"name": "GITLAB_ACCESS_TOKEN", "mode": "deny"})
 		}), []string{"sandbox.credentials.envVars: GITLAB_ACCESS_TOKEN must stay"}},
+		{"mise share writable", change(t, func(s map[string]any) { allowWrite(s, "~/.local/share/mise") }),
+			[]string{"sandbox.filesystem.allowWrite: ~/.local/share/mise must not be writable"}},
+		{"mise state writable", change(t, func(s map[string]any) { allowWrite(s, "~/.local/state/mise") }),
+			[]string{"sandbox.filesystem.allowWrite: ~/.local/state/mise must not be writable"}},
+		{"mise share written with HOME and slash", change(t, func(s map[string]any) { allowWrite(s, "$HOME/.local/share/mise/") }),
+			[]string{"sandbox.filesystem.allowWrite: ~/.local/share/mise must not be writable"}},
+		{"agent mise folder writable", change(t, func(s map[string]any) { allowWrite(s, "~/.local/share/mise-agent", "~/.cache/prek") }), nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

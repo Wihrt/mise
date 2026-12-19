@@ -112,9 +112,22 @@ Ajoutée le 2026-12-18 (décision : option 1). **Slug** `leurres-non-comptes`, p
 - [ ] **Step 1 :** tests unitaires de `DirtyPaths` (ligne `??` périphérique ; `??` fichier ordinaire ; ` M` ; renommage `R  a -> b` ; chemin entre guillemets) et des trois appelants avec un port factice. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
 - [ ] **Step 4 : commit** `feat(leurres-non-comptes): les leurres ne rendent pas un dossier modifié`.
 
-### Task 6: mise en service et textes
+### Task 6: l'agent a son dossier mise, les outils de l'utilisateur restent en lecture seule
 
-Sans critère (« Work without a test », non comportemental pour le binaire). Branche `docs/sandbox-mise-en-service`, sur la branche de Task 5.
+Ajoutée le 2026-12-18 (décision : option 3). **Slug** `mise-agent`, préfixe `SBX`, branche `feat/mise-agent`, sur la branche de Task 5. **Criteria:** SBX-010, SBX-011. **Frontière** : bloc shell (`test:dotfiles`), binaire `harness` (`test:harness`).
+
+**Files:**
+- Modify: `shell/claude-agent.bash` (trois exports dans le sous-shell, avant `exec claude`), `.config/tests/claude-agent.bats` (unitaires).
+- Modify: `harness/internal/domain/sandbox.go` (+ test) : `SandboxProblems` rend `sandbox.filesystem.allowWrite: <chemin> must not be writable` pour `~/.local/share/mise` et `~/.local/state/mise` (comparaison après normalisation de `~` et `$HOME`, comme pour `credentials.files`).
+- Modify: `claude/settings.json` : `allowWrite` devient `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`.
+- Modify: `README.md` (ligne sur le dossier mise de l'agent, à côté des jetons).
+
+- [ ] **Step 1 :** tests unitaires. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
+- [ ] **Step 4 : commit** `feat(mise-agent): l'agent a son dossier mise, les outils de l'utilisateur restent en lecture seule`.
+
+### Task 7: mise en service et textes
+
+Sans critère (« Work without a test », non comportemental pour le binaire). Branche `docs/sandbox-mise-en-service`, sur la branche de Task 6.
 
 - [ ] **Step 1 : essai**, dans une session lancée avec `--settings` portant le bloc de la Task 3 : `mise run check` complet, un `git push` et un `gh pr create` avec le jeton de l'agent s'il existe, `docker ps` et une tâche mise qui appelle Docker. Relever chaque hôte refusé et chaque écriture refusée.
 - [ ] **Step 2 :** compléter `sandbox.network.allowedDomains` et `sandbox.filesystem.allowWrite` de `claude/settings.json` d'après l'essai, et le réglage qui rend Docker joignable (spec, « Docker »). Le relevé va dans le corps de la merge request.
