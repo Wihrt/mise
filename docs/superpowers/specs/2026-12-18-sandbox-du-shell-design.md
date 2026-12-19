@@ -114,6 +114,16 @@ Deux conséquences, vues à l'essai du 2026-12-18 :
 
 `docker pull` et `docker build` passent sans ouvrir aucun registre : c'est le démon, hors sandbox, qui télécharge. Limite assumée du choix B1 : ce que l'agent fait faire à Docker échappe à la sandbox (réseau complet, montage de n'importe quel dossier). Un outil qui parle à un registre depuis le shell (`helm` OCI, `crane`, `skopeo`, `docker login`) demande, lui, l'hôte du registre. Podman sans root ne tourne pas sous la sandbox : elle refuse la création d'espaces de noms utilisateur (`unshare -r true` : « No space left on device »).
 
+### Corrections de la relecture finale
+
+Relecture de toute la pile, le 2026-12-19. Trois corrections de comportement :
+
+- `harness local dirty` et la preuve (`check run`) ignoraient l'échec de `git status` : avec un index illisible, `git status` rend 128 et le dossier était jugé propre. Un échec de `git status` rend le code 2 (« cannot tell »), jamais 0.
+- Le contrôle de `filesystem.allowWrite` ne reconnaissait que le chemin exact. Il refuse tout chemin égal à un dossier mise de l'utilisateur (`~/.local/share/mise`, `~/.local/state/mise`), placé dessous, ou qui le contient, écrit avec `~`, `$HOME` ou un chemin absolu `/home/<nom>`. Seule exception, les trois sous-dossiers de suivi des tâches (`~/.local/state/mise/task-sources`, `task-history`, `task-auto-outputs`).
+- `credentials.files` retire aussi `~/.config/fnox` (la clé qui déchiffre tous les secrets : `fnox get GITHUB_TOKEN` rendait le jeton retiré par ailleurs), `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json` et `~/.claude/.credentials.json`, et le contrôle les exige. Essai du 2026-12-19 avec ces refus : `~/.config/fnox` est vu vide, les deux fichiers sont illisibles (« Permission denied »), et `mise exec -- go version`, `mise run lint:harness`, `docker ps` et `git ls-remote` passent.
+
+Deux corrections sans critère : les skills `forge-gh` et `forge-glab` et le README disaient encore que l'agent lance `harness merge-stack` ; le port `check.Files` portait quatre méthodes, `IsCharDevice` passe dans sa propre interface.
+
 ### Restes d'une session interrompue
 
 La sandbox pose ses leurres sur des fichiers vides qu'elle crée puis retire. Une session tuée (vu le 2026-12-18, arrêt pour manque de mémoire) peut les laisser : des fichiers vides ordinaires dans le dossier de travail (`.bashrc`, `.mcp.json`, des fichiers sous `.claude/`...) et un `.git/config.lock` vide dans le dépôt, qui bloque toute écriture de la configuration git (« could not lock config file »). Ce sont alors de vrais fichiers, que `git status` et `harness local dirty` comptent. Remède : les supprimer après avoir vérifié qu'ils sont vides et qu'aucun processus git ne tient le verrou.
@@ -152,6 +162,9 @@ classDiagram
 - Les tests de `SBX-008` sont sautés quand ils tournent sous la sandbox (elle refuse l'espace de noms de montage) : `mise run check full` y échouerait sur un test sauté. La preuve d'une tâche utilise `check normal`.
 - Le contrôle complet (`mise run check`) n'a pas été joué d'un seul tenant sous sandbox : une commande d'une session d'essai est plafonnée à dix minutes. Ses suites l'ont été une à une.
 - Le push et `gh pr create` avec le jeton de l'agent attendent le compte robot.
+- Avec `~/.ssh` et `~/.aws` refusés, la sandbox y montre encore une et deux entrées (essai du 2026-12-19) : ce qu'elles sont, et si leur contenu est lisible, n'a pas été regardé.
+- Ce que l'agent écrit et qui s'exécute ensuite hors sandbox reste ouvert, en attente de décision : son dossier mise est lu avant le dossier partagé par les hooks et les serveurs MCP du même processus `claude`, et `~/.cache/prek`, `~/go/pkg/mod`, `~/.cache/uv` sont partagés avec l'utilisateur.
+- `RTK_ANTHROPIC_API_KEY` reste lisible par le shell de l'agent, en attente de décision : `rtk bulk-read` en a besoin.
 - Le comportement derrière le proxy d'entreprise et sa rotation n'a pas été essayé.
 - GitLab n'a pas été essayé : les portées qu'autorise l'instance, ce que `glab` accepte avec `read_api` seul, et le push git avec `GITLAB_ACCESS_TOKEN` sont à vérifier à la mise en service.
 
@@ -235,6 +248,28 @@ classDiagram
 - **Alors**, pour chacun des deux cas
   - le code de sortie est différent de 0
   - une ligne nomme `claude/settings.json` et le chemin en cause
+- **Frontière** : binaire `harness`, sous-commande `lint claude`
+
+### SBX-012 — Un `git status` en échec n'est jamais un dossier propre
+- **Étant donné** un dépôt git avec un commit, un fichier suivi `suivi.txt` modifié, et un index rendu illisible (`.git/index` remplacé par des octets quelconques), si bien que `git status` y échoue
+- **Quand** on lance `harness local dirty --repo <dépôt>`
+- **Alors** le code de sortie est 2
+- **Frontière** : binaire `harness`, sous-commande `local dirty`
+
+### SBX-013 — Aucun chemin inscriptible ne recouvre les outils de l'utilisateur
+- **Étant donné** un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.local/share/mise/installs`, `~/.local/share`, `~`, `/home/quelquun/.local/share/mise`, `~/.local/state/mise/trusted-configs` ; le bloc conforme, lui, contient `~/.local/state/mise/task-sources`
+- **Quand** on lance `harness lint claude --root <dépôt>`
+- **Alors**
+  - pour chacun des cinq chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
+  - pour le bloc conforme seul : le code de sortie est 0
+- **Frontière** : binaire `harness`, sous-commande `lint claude`
+
+### SBX-014 — Les dossiers d'identifiants forts sont retirés du shell
+- **Étant donné** un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on retire de `credentials.files`, tour à tour, l'entrée `~/.config/fnox`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json`, `~/.claude/.credentials.json`
+- **Quand** on lance `harness lint claude --root <dépôt>`
+- **Alors**, pour chacun
+  - le code de sortie est différent de 0
+  - une ligne nomme `claude/settings.json` et le chemin retiré
 - **Frontière** : binaire `harness`, sous-commande `lint claude`
 
 ### SBX-006 — `claude` reçoit les jetons de l'agent, et eux seuls
