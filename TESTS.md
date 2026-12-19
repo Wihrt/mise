@@ -1754,3 +1754,25 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - le code de sortie est différent de 0
   - une ligne nomme `claude/settings.json` et le chemin en cause
 - Implemented by: `harness/acceptance/lint_sandbox_test.go`
+
+**SBX-012 Un `git status` en échec n'est jamais un dossier propre**
+- Étant donné un dépôt git avec un commit, un fichier suivi `suivi.txt` modifié, et un index rendu illisible (`.git/index` remplacé par des octets quelconques), si bien que `git status` y échoue
+- Quand on lance `harness local dirty --repo <dépôt>`
+- Alors le code de sortie est 2
+- Implemented by: `harness/acceptance/local_dirty_test.go`
+
+**SBX-013 Aucun chemin inscriptible ne recouvre les outils de l'utilisateur**
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.local/share/mise/installs`, `~/.local/share`, `~`, `/home/quelquun/.local/share/mise`, `~/.local/state/mise/trusted-configs`, `/`, `/home` ; le bloc conforme, lui, contient `~/.local/state/mise/task-sources`
+- Quand on lance `harness lint claude --root <dépôt>`
+- Alors
+  - pour chacun des sept chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
+  - pour le bloc conforme seul : le code de sortie est 0
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`
+
+**SBX-014 Les dossiers d'identifiants forts sont retirés du shell**
+- Étant donné un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on retire de `credentials.files`, tour à tour, l'entrée `~/.config/fnox`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json`, `~/.claude/.credentials.json`
+- Quand on lance `harness lint claude --root <dépôt>`
+- Alors, pour chacun
+  - le code de sortie est différent de 0
+  - une ligne nomme `claude/settings.json` et le chemin retiré
+- Implemented by: `harness/acceptance/lint_sandbox_test.go`

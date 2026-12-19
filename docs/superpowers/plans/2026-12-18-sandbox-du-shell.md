@@ -134,3 +134,17 @@ Sans critère (« Work without a test », non comportemental pour le binaire). B
 - [ ] **Step 3 :** `claude/CLAUDE.md` (section « Merge requests ») et `claude/skills/stacked-tdd-mr/SKILL.md` (« Merging a stack », et la règle du statut vide) : les phrases de la spec, section « Skills et CLAUDE.md ».
 - [ ] **Step 4 :** ADR 0016 passe à « Accepté ». `harness check run` vert.
 - [ ] **Step 5 : commit** `docs(sandbox): mise en service de la sandbox du shell`.
+
+### Task 8: corrections de la relecture finale
+
+Ajoutée le 2026-12-19. **Slug** `relecture-finale`, préfixe `SBX`, branche `fix/relecture-finale-sandbox`, sur la branche de Task 7. **Criteria:** SBX-012, SBX-013, SBX-014. **Frontière** : binaire `harness`, tâche mise `test:harness`.
+
+**Files:**
+- Modify: `harness/internal/app/local/dirty.go` et `harness/internal/app/check/check.go` (`state`) : le code de sortie de `git status` est lu ; un échec rend le code 2 / une erreur.
+- Modify: `harness/internal/domain/sandbox.go` (+ test) : chemins interdits par recouvrement, liste des dossiers d'identifiants étendue.
+- Modify: `claude/settings.json` : les six entrées ajoutées à `credentials.files`.
+- Modify: `harness/internal/app/check` : `IsCharDevice` dans sa propre interface (une à trois méthodes par port).
+- Modify: `claude/skills/forge-gh/SKILL.md`, `claude/skills/forge-glab/SKILL.md`, `README.md` : `harness merge-stack` est lancé par l'utilisateur.
+
+- [ ] **Step 1 :** tests unitaires. FAIL. **Step 2 :** implémentation. PASS. **Step 3 :** `mise run check` vert.
+- [ ] **Step 4 : commit** `feat(relecture-finale): corrections de la relecture finale de la sandbox`.
