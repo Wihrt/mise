@@ -97,6 +97,10 @@ func TestSandboxProblems(t *testing.T) {
 			[]string{"sandbox.filesystem.allowWrite: ~/.local/state/mise/trusted-configs must not be writable"}},
 		{"mise state parent writable", change(t, func(s map[string]any) { allowWrite(s, "~/.local/state") }),
 			[]string{"sandbox.filesystem.allowWrite: ~/.local/state must not be writable"}},
+		{"root writable", change(t, func(s map[string]any) { allowWrite(s, "/") }),
+			[]string{"sandbox.filesystem.allowWrite: / must not be writable"}},
+		{"home parent writable", change(t, func(s map[string]any) { allowWrite(s, "/home") }),
+			[]string{"sandbox.filesystem.allowWrite: /home must not be writable"}},
 		{"task folders writable", change(t, func(s map[string]any) {
 			allowWrite(s, "~/.local/state/mise/task-sources", "~/.local/state/mise/task-history/", "~/.local/state/mise/task-auto-outputs/x")
 		}), nil},
