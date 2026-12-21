@@ -1704,10 +1704,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/opencode_barrier_test.go`
 
 **OCB-012 La commande du poste passe par la barrière**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `.config/tests/opencode.bats`
 
 **OCB-013 Les outils de la barrière se résolvent par mise sur le poste**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `.config/tests/opencode.bats`
 
 **OCB-014 Un dépôt de travail situé dans un chemin rouvert en lecture reste ouvert en écriture**
 - Implemented by: `harness/acceptance/barrier_run_nested_test.go`
