@@ -254,3 +254,23 @@ classDiagram
 - **Alors** chacun se résout vers un binaire installé
 - **Frontière** : configuration mise du poste
 - Cas réel : essai du 2026-12-21, `No version is set for shim: socat`, et de même pour `node`.
+
+### OCB-014 — Un dépôt de travail situé dans un chemin rouvert en lecture reste ouvert en écriture
+- **Étant donné** une politique qui rouvre en lecture un dossier du dossier personnel, et un dépôt git situé dans ce dossier, avec un de ses worktrees
+- **Quand** `harness barrier run --agent opencode -- <commande>` écrit un fichier depuis le dépôt, puis depuis le worktree
+- **Alors**
+  - chaque commande sort en succès
+  - chaque fichier existe sur l'hôte après la sortie
+  - une écriture dans le dossier rouvert en lecture, hors du dépôt, échoue ou n'existe pas sur l'hôte après la sortie
+- **Frontière** : `harness barrier run`
+- Cas réel : 2026-12-21, ce dépôt (`~/.config/mise`, rouvert en lecture pour mise) : `bwrap: Can't create file at …/.claude/worktrees/opencode-sous-barriere/.gitconfig: Read-only file system`, code 1 ; sans `~/.config/mise` en lecture, code 0.
+
+### OCB-015 — Dans la barrière, git ne voit que les fichiers du dépôt
+- **Étant donné** un dépôt git sans modification, et un de ses worktrees
+- **Quand** `git status --porcelain`, puis `git add -A` après la création d'un fichier, sont lancés par `harness barrier run` depuis le worktree
+- **Alors**
+  - `git status --porcelain` n'affiche aucun fichier avant la création
+  - `git add -A` sort en succès
+  - seul le fichier créé est indexé
+- **Frontière** : `harness barrier run`
+- Cas réel : 2026-12-21, ce dépôt, sous `srt` 0.0.84 : `git status --short` affiche `?? .bash_profile`, `?? .bashrc`, `?? .gitconfig` (fichiers de masquage posés par `srt` dans le dossier ouvert en écriture, absents de l'hôte), et `git add -A` échoue : `error: .bash_profile: can only add regular files, symbolic links or git-directories`.

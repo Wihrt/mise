@@ -179,3 +179,21 @@ func TestCommonDirIsTheMainGitDirFromALinkedWorktree(t *testing.T) {
 		t.Errorf("a missing directory is no repository: %q, %v", got, ok)
 	}
 }
+
+func TestPrefixIsThePathOfADirectoryInItsRepository(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.CommandContext(context.Background(), "git", "-C", root, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed arguments
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	sub := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(sub, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRepo()
+	if got, ok := r.Prefix(sub); !ok || got != "a/b/" {
+		t.Errorf("Prefix(sub) = %q, %v", got, ok)
+	}
+	if got, ok := r.Prefix(root); !ok || got != "" {
+		t.Errorf("Prefix(root) = %q, %v", got, ok)
+	}
+}

@@ -1677,7 +1677,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/lint_barrier_test.go`
 
 **OCB-003 Dans la barrière, on n'écrit que dans le dépôt de travail**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_run_test.go`
 
 **OCB-004 Le réseau est limité à la liste d'hôtes**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
@@ -1689,7 +1689,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
 
 **OCB-007 Un commit fait dans la barrière existe sur l'hôte**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_run_test.go`
 
 **OCB-008 Un garde juge de la même façon l'appel de Claude Code et celui d'OpenCode**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
@@ -1708,3 +1708,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-013 Les outils de la barrière se résolvent par mise sur le poste**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-014 Un dépôt de travail situé dans un chemin rouvert en lecture reste ouvert en écriture**
+- Implemented by: `harness/acceptance/barrier_run_nested_test.go`
+
+**OCB-015 Dans la barrière, git ne voit que les fichiers du dépôt**
+- Implemented by: `harness/acceptance/barrier_run_git_test.go`

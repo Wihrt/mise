@@ -18,6 +18,7 @@ type Facts struct {
 	Home         string
 	WorkRoot     string
 	GitCommonDir string
+	TmpDir       string // opened for writing when not empty
 }
 
 // Settings are the sandbox settings computed from a policy and the facts.
@@ -40,11 +41,15 @@ func Compute(p Policy, f Facts) Settings {
 		return out
 	}
 	repo := []string{f.WorkRoot, f.GitCommonDir}
+	write := append(expandAll(p.Write), repo...)
+	if f.TmpDir != "" {
+		write = append(write, f.TmpDir)
+	}
 	return Settings{
 		AllowedDomains:      p.Hosts,
 		DenyRead:            []string{f.Home},
 		AllowRead:           append(expandAll(p.Read), repo...),
-		AllowWrite:          append(expandAll(p.Write), repo...),
+		AllowWrite:          write,
 		AllowAllUnixSockets: p.Docker,
 	}
 }
@@ -95,4 +100,55 @@ func expand(p, home string) string {
 		return path.Join(home, rest)
 	}
 	return path.Clean(p)
+}
+
+// ReopenAround splits every read path that holds a write path strictly inside it, and no write path at or above it,
+// into the entries that lead to nothing writable: srt binds a re-opened read path read-only after the write binds,
+// which would hide the writable path inside it. children lists the names inside a directory; the entries on the
+// way to a write path are split again, and the write path itself stays listed. A read path that is a write
+// path, or lies in one, is kept whole.
+func ReopenAround(read, write []string, children func(dir string) []string) []string {
+	var out []string
+	for _, r := range read {
+		out = append(out, split(r, write, children)...)
+	}
+	return out
+}
+
+func split(dir string, write []string, children func(string) []string) []string {
+	holds := false
+	for _, w := range write {
+		if dir == w || strings.HasPrefix(dir, w+"/") {
+			return []string{dir}
+		}
+		holds = holds || strings.HasPrefix(w, dir+"/")
+	}
+	if !holds {
+		return []string{dir}
+	}
+	var out []string
+	for _, c := range children(dir) {
+		out = append(out, split(dir+"/"+c, write, children)...)
+	}
+	return out
+}
+
+// maskNames are the files and directories srt 0.0.84 protects in the launch directory (DANGEROUS_FILES and
+// DANGEROUS_DIRECTORIES of its sandbox-utils.js, less ".git"): one that does not exist is bound to /dev/null for the
+// command, and git then lists it as untracked.
+var maskNames = []string{
+	".bash_profile", ".bashrc", ".gitconfig", ".gitmodules", ".idea", ".mcp.json",
+	".profile", ".ripgreprc", ".vscode", ".zprofile", ".zshrc",
+}
+
+// MaskExcludes lists the git ignore patterns, anchored at the repository root, of the masks srt makes in the
+// launch directory prefix (relative to the root, "" or ending in "/"): the names for which present is false.
+func MaskExcludes(prefix string, present func(name string) bool) []string {
+	var out []string
+	for _, n := range maskNames {
+		if !present(n) {
+			out = append(out, "/"+prefix+n)
+		}
+	}
+	return out
 }

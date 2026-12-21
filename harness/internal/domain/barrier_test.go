@@ -77,3 +77,51 @@ func TestComputeCleansTheExpandedPaths(t *testing.T) {
 		t.Errorf("AllowWrite = %v, want %v", s.AllowWrite, want)
 	}
 }
+
+func TestComputeOpensTheTempDirForWritingWhenGiven(t *testing.T) {
+	s := Compute(Policy{}, Facts{Home: "/h", WorkRoot: "/w", GitCommonDir: "/g", TmpDir: "/tmp/b"})
+	if !slices.Contains(s.AllowWrite, "/tmp/b") {
+		t.Errorf("AllowWrite = %v, want the temp dir", s.AllowWrite)
+	}
+}
+
+func listing(m map[string][]string) func(string) []string {
+	return func(dir string) []string { return m[dir] }
+}
+
+func TestReopenAroundSplitsTheReadPathsLeadingToAWritePath(t *testing.T) {
+	kids := listing(map[string][]string{"/h/cfg": {"other", "repo"}, "/h/cfg/repo": {".git", "a.txt", "wt"}})
+	got := ReopenAround([]string{"/h/cfg", "/etc"}, []string{"/h/cfg/repo/wt", "/h/cfg/repo/.git"}, kids)
+	want := []string{"/h/cfg/other", "/h/cfg/repo/.git", "/h/cfg/repo/a.txt", "/h/cfg/repo/wt", "/etc"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestReopenAroundKeepsAReadPathEqualToTheWorkRootWhole(t *testing.T) {
+	kids := listing(map[string][]string{"/h/mise": {".git", "x"}})
+	got := ReopenAround([]string{"/h/mise"}, []string{"/h/mise", "/h/mise/.git"}, kids)
+	if !slices.Equal(got, []string{"/h/mise"}) {
+		t.Errorf("got %v, want the path whole", got)
+	}
+}
+
+func TestReopenAroundKeepsAReadPathInsideAWritePathAndOneHoldingNoWritePath(t *testing.T) {
+	kids := listing(map[string][]string{"/w/sub": {"x"}, "/a": {"y"}})
+	got := ReopenAround([]string{"/w/sub", "/a"}, []string{"/w", "/b/c"}, kids)
+	if !slices.Equal(got, []string{"/w/sub", "/a"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestMaskExcludesListsTheAbsentMasksAnchoredAtTheRoot(t *testing.T) {
+	got := MaskExcludes("sub/", func(n string) bool { return n != ".bashrc" && n != ".vscode" })
+	if !slices.Equal(got, []string{"/sub/.bashrc", "/sub/.vscode"}) {
+		t.Errorf("got %v", got)
+	}
+	all := MaskExcludes("", func(string) bool { return false })
+	want := []string{"/.bash_profile", "/.bashrc", "/.gitconfig", "/.gitmodules", "/.idea", "/.mcp.json", "/.profile", "/.ripgreprc", "/.vscode", "/.zprofile", "/.zshrc"}
+	if !slices.Equal(all, want) {
+		t.Errorf("masks of srt 0.0.84 = %v, want %v", all, want)
+	}
+}
