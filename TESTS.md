@@ -1714,3 +1714,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-015 Dans la barrière, git ne voit que les fichiers du dépôt**
 - Implemented by: `harness/acceptance/barrier_run_git_test.go`
+
+**OCB-016 Les arguments de la commande lui parviennent tels quels**
+- Implemented by: `harness/acceptance/barrier_run_args_test.go`

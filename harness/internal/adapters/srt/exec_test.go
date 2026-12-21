@@ -25,7 +25,7 @@ func TestExecRunsSrtWithTheSettingsFile(t *testing.T) {
 	if gotPath != filepath.Join(bin, "srt") {
 		t.Errorf("path = %q", gotPath)
 	}
-	if len(gotArgv) != 5 || gotArgv[0] != "srt" || gotArgv[1] != "--settings" || !slices.Equal(gotArgv[3:], []string{"git", "status"}) {
+	if len(gotArgv) != 6 || gotArgv[0] != "srt" || gotArgv[1] != "--settings" || !slices.Equal(gotArgv[3:], []string{"--", "git", "status"}) {
 		t.Fatalf("argv = %v", gotArgv)
 	}
 	t.Cleanup(func() { _ = os.Remove(gotArgv[2]) })

@@ -274,3 +274,12 @@ classDiagram
   - seul le fichier créé est indexé
 - **Frontière** : `harness barrier run`
 - Cas réel : 2026-12-21, ce dépôt, sous `srt` 0.0.84 : `git status --short` affiche `?? .bash_profile`, `?? .bashrc`, `?? .gitconfig` (fichiers de masquage posés par `srt` dans le dossier ouvert en écriture, absents de l'hôte), et `git add -A` échoue : `error: .bash_profile: can only add regular files, symbolic links or git-directories`.
+
+### OCB-016 — Les arguments de la commande lui parviennent tels quels
+- **Étant donné** un dépôt git et une commande qui affiche ses arguments, un par ligne
+- **Quand** `harness barrier run --agent opencode -- <commande> -d --settings x -c y --max-time 10 --version -- z` est lancé depuis le dépôt
+- **Alors**
+  - la commande sort en succès
+  - elle a reçu exactement `-d`, `--settings`, `x`, `-c`, `y`, `--max-time`, `10`, `--version`, `--`, `z`, dans cet ordre
+- **Frontière** : `harness barrier run`
+- Cas réel : 2026-12-21, `harness barrier run … -- ls --color=never -d .` active le mode debug de `srt` (`[SandboxDebug]`), et `… -- curl -s --max-time 10 …` échoue : `Error: --max-time does not exist`. Les options placées après la commande sont lues par `srt` (`-d`, `-s/--settings`, `-c`, `-V/--version`, `-h/--help`).
