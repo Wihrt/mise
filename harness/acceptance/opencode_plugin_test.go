@@ -32,7 +32,7 @@ func repoRoot(t *testing.T) string {
 
 // runOpenCode runs OpenCode headless on project, with the repository's plugin, against a fake provider that
 // replays script. pathDirs is the PATH of the run. It returns the provider once OpenCode has exited.
-func runOpenCode(t *testing.T, project string, pathDirs []string, script []step) *fakeProvider {
+func runOpenCode(t *testing.T, project string, pathDirs []string, script []step, auto bool) *fakeProvider {
 	t.Helper()
 	opencode, err := exec.LookPath("opencode")
 	if err != nil {
@@ -62,7 +62,12 @@ func runOpenCode(t *testing.T, project string, pathDirs []string, script []step)
 	state := t.TempDir()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, opencode, "run", "--standalone", "--auto", "-m", "fake/m", "do it") //nolint:gosec // G204: the tests choose the command
+	args := []string{"run", "--standalone"}
+	if auto {
+		args = append(args, "--auto")
+	}
+	args = append(args, "-m", "fake/m", "do it")
+	cmd := exec.CommandContext(ctx, opencode, args...) //nolint:gosec // G204: the tests choose the command
 	cmd.Dir = project
 	cmd.Env = []string{
 		"HOME=" + state,
@@ -105,7 +110,7 @@ func TestOCB009_ARefusedCommandIsNotRunAndTheModelGetsTheReason(t *testing.T) {
 		{shell: "git commit --allow-empty --no-verify -m refused"},
 		{shell: "touch legit-marker"},
 		{text: "done"},
-	})
+	}, true)
 
 	if got := strings.TrimSpace(runGit(t, worktree, "rev-parse", "HEAD")); got != headBefore {
 		t.Errorf("the refused commit ran: HEAD %s, was %s", got, headBefore)
@@ -137,7 +142,7 @@ func TestOCB010_WithoutHarnessTheToolCallIsRefused(t *testing.T) {
 		}
 	}
 
-	prov := runOpenCode(t, worktree, path, []step{{shell: "touch marker"}, {text: "done"}})
+	prov := runOpenCode(t, worktree, path, []step{{shell: "touch marker"}, {text: "done"}}, true)
 
 	if exists(filepath.Join(worktree, "marker")) {
 		t.Errorf("the command ran: marker exists")

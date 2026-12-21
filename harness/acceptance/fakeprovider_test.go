@@ -14,6 +14,9 @@ import (
 type step struct {
 	shell string // a command to run through the `shell` tool; empty for a text answer
 	text  string
+	// tool and args: a call to another tool than shell, with its JSON arguments
+	tool string
+	args string
 }
 
 // fakeProvider is a local OpenAI-compatible (Chat Completions, streamed) model provider that replays a scripted
@@ -76,12 +79,17 @@ func (p *fakeProvider) serve(w http.ResponseWriter, r *http.Request) {
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}}
 	}
 	var chunks []any
-	if st.shell != "" {
-		args, _ := json.Marshal(map[string]string{"command": st.shell})
+	if st.shell != "" || st.tool != "" {
+		name, args := "shell", []byte(nil)
+		if st.shell != "" {
+			args, _ = json.Marshal(map[string]string{"command": st.shell})
+		} else {
+			name, args = st.tool, []byte(st.args)
+		}
 		chunks = []any{
 			chunk(map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{
 				"index": 0, "id": "call_" + strconv.Itoa(id), "type": "function",
-				"function": map[string]any{"name": "shell", "arguments": string(args)}}}}, nil),
+				"function": map[string]any{"name": name, "arguments": string(args)}}}}, nil),
 			chunk(map[string]any{}, "tool_calls"),
 		}
 	} else {

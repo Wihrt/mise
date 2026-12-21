@@ -1720,3 +1720,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-017 Les formes d'appel propres à OpenCode sont jugées comme leur équivalent Claude Code**
 - Implemented by: `harness/acceptance/guard_opencode_forms_test.go`
+
+**OCB-018 Sous OpenCode, une commande refusée lancée par l'outil `execute` n'est pas exécutée**
+- Implemented by: `harness/acceptance/opencode_plugin_forms_test.go`
+
+**OCB-019 Sous OpenCode, une commande soumise à confirmation passe par la demande de permission d'OpenCode**
+- Implemented by: `harness/acceptance/opencode_plugin_forms_test.go`
