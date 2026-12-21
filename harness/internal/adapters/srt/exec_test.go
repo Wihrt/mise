@@ -63,3 +63,19 @@ func TestTempDirIsAnExistingDirectory(t *testing.T) {
 		t.Errorf("TempDir %q: %v", dir, err)
 	}
 }
+
+func TestChildrenListsTheNamesInsideADirectory(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"b", "a"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := NewLauncher()
+	if got := l.Children(dir); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("Children = %v", got)
+	}
+	if got := l.Children(filepath.Join(dir, "missing")); got != nil {
+		t.Errorf("Children of a missing dir = %v, want none", got)
+	}
+}

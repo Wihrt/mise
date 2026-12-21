@@ -101,3 +101,34 @@ func expand(p, home string) string {
 	}
 	return path.Clean(p)
 }
+
+// ReopenAround splits every read path that holds a write path strictly inside it, and no write path at or above it,
+// into the entries that lead to nothing writable: srt binds a re-opened read path read-only after the write binds,
+// which would hide the writable path inside it. children lists the names inside a directory; the entries on the
+// way to a write path are split again, and the write path itself stays listed. A read path that is a write
+// path, or lies in one, is kept whole.
+func ReopenAround(read, write []string, children func(dir string) []string) []string {
+	var out []string
+	for _, r := range read {
+		out = append(out, split(r, write, children)...)
+	}
+	return out
+}
+
+func split(dir string, write []string, children func(string) []string) []string {
+	holds := false
+	for _, w := range write {
+		if dir == w || strings.HasPrefix(dir, w+"/") {
+			return []string{dir}
+		}
+		holds = holds || strings.HasPrefix(w, dir+"/")
+	}
+	if !holds {
+		return []string{dir}
+	}
+	var out []string
+	for _, c := range children(dir) {
+		out = append(out, split(dir+"/"+c, write, children)...)
+	}
+	return out
+}

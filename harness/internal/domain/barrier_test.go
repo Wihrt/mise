@@ -84,3 +84,32 @@ func TestComputeOpensTheTempDirForWritingWhenGiven(t *testing.T) {
 		t.Errorf("AllowWrite = %v, want the temp dir", s.AllowWrite)
 	}
 }
+
+func listing(m map[string][]string) func(string) []string {
+	return func(dir string) []string { return m[dir] }
+}
+
+func TestReopenAroundSplitsTheReadPathsLeadingToAWritePath(t *testing.T) {
+	kids := listing(map[string][]string{"/h/cfg": {"other", "repo"}, "/h/cfg/repo": {".git", "a.txt", "wt"}})
+	got := ReopenAround([]string{"/h/cfg", "/etc"}, []string{"/h/cfg/repo/wt", "/h/cfg/repo/.git"}, kids)
+	want := []string{"/h/cfg/other", "/h/cfg/repo/.git", "/h/cfg/repo/a.txt", "/h/cfg/repo/wt", "/etc"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestReopenAroundKeepsAReadPathEqualToTheWorkRootWhole(t *testing.T) {
+	kids := listing(map[string][]string{"/h/mise": {".git", "x"}})
+	got := ReopenAround([]string{"/h/mise"}, []string{"/h/mise", "/h/mise/.git"}, kids)
+	if !slices.Equal(got, []string{"/h/mise"}) {
+		t.Errorf("got %v, want the path whole", got)
+	}
+}
+
+func TestReopenAroundKeepsAReadPathInsideAWritePathAndOneHoldingNoWritePath(t *testing.T) {
+	kids := listing(map[string][]string{"/w/sub": {"x"}, "/a": {"y"}})
+	got := ReopenAround([]string{"/w/sub", "/a"}, []string{"/w", "/b/c"}, kids)
+	if !slices.Equal(got, []string{"/w/sub", "/a"}) {
+		t.Errorf("got %v", got)
+	}
+}

@@ -18,6 +18,8 @@ type Launcher interface {
 	TempDir() (string, error)
 	// Exists reports whether the sandboxed command can be found.
 	Exists(command string) bool
+	// Children lists the names inside a directory.
+	Children(dir string) []string
 	// Exec replaces the process by the command under the sandbox with these settings; it returns only on failure.
 	Exec(settings []byte, command, env []string) error
 }
@@ -58,8 +60,10 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 	if err != nil {
 		return err
 	}
+	computed := domain.Compute(policy, domain.Facts{Home: r.home, WorkRoot: root, GitCommonDir: common, TmpDir: tmp})
+	computed.AllowRead = domain.ReopenAround(computed.AllowRead, computed.AllowWrite, r.launcher.Children)
 	var settings bytes.Buffer
-	if err := r.encode(&settings, domain.Compute(policy, domain.Facts{Home: r.home, WorkRoot: root, GitCommonDir: common, TmpDir: tmp})); err != nil {
+	if err := r.encode(&settings, computed); err != nil {
 		return err
 	}
 	env = withVars(env, map[string]string{

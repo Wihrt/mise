@@ -47,3 +47,16 @@ func (l *Launcher) Exec(settings []byte, command, env []string) error {
 	}
 	return l.exec(srt, append([]string{"srt", "--settings", file.Name()}, command...), env)
 }
+
+// Children lists the names inside dir; none when it cannot be read.
+func (l *Launcher) Children(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return names
+}
