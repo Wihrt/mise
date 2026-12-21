@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
 	"github.com/Wihrt/mise/harness/internal/adapters/policyfile"
@@ -29,13 +28,8 @@ func runBarrier(args []string, stdout, stderr io.Writer, getenv func(string) str
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	dir, err := os.Getwd()
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
-		return 1
-	}
 	repo := git.NewRepo()
-	if err := barrier.NewPolicy(policyReader{}, repo, srt.Encode, home).Run(dir, *path, stdout); err != nil {
+	if err := barrier.NewPolicy(policyReader{}, repo, srt.Encode, home).Run(".", *path, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
 		return 2
 	}
