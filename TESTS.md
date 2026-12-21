@@ -1732,3 +1732,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-021 Dans la barrière, le dossier temporaire existe et accepte l'écriture**
 - Implemented by: `harness/acceptance/barrier_run_tmp_test.go`
+
+**OCB-022 Depuis un worktree, les hooks et la configuration git du dépôt principal ne sont pas inscriptibles**
+- Implemented by: `harness/acceptance/barrier_git_common_test.go`
+
+**OCB-023 La politique donne à la commande des variables d'environnement, et la politique livrée garde les caches Go de l'hôte fermés**
+- Implemented by: `harness/acceptance/barrier_env_test.go`
+
+**OCB-024 Une politique qui ouvre un parent du dossier personnel est refusée**
+- Implemented by: `harness/acceptance/lint_barrier_parents_test.go`

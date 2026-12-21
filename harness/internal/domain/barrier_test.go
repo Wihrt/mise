@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"maps"
 	"slices"
 	"testing"
 )
@@ -13,6 +14,24 @@ func TestComputeOpensTheWorkRepositoryForWriting(t *testing.T) {
 	}
 	if slices.Contains(s.AllowWrite, "/h") || slices.Contains(s.AllowWrite, "/h/proj") {
 		t.Errorf("AllowWrite %v opens more than the work repository", s.AllowWrite)
+	}
+}
+
+func TestComputeDeniesWritingTheHooksAndConfigOfTheCommonGitDir(t *testing.T) {
+	s := Compute(Policy{}, Facts{Home: "/h", WorkRoot: "/h/proj/wt", GitCommonDir: "/h/proj/.git"})
+	if want := []string{"/h/proj/.git/hooks", "/h/proj/.git/config"}; !slices.Equal(s.DenyWrite, want) {
+		t.Errorf("DenyWrite = %v, want %v", s.DenyWrite, want)
+	}
+	if got := Compute(Policy{}, Facts{Home: "/h"}).DenyWrite; len(got) != 0 {
+		t.Errorf("DenyWrite = %v without a git common dir", got)
+	}
+}
+
+func TestExpandedEnvExpandsALeadingTilde(t *testing.T) {
+	got := Policy{Env: map[string]string{"A": "~/x", "B": "~", "C": "/abs/~/y", "D": "plain"}}.ExpandedEnv("/h")
+	want := map[string]string{"A": "/h/x", "B": "/h", "C": "/abs/~/y", "D": "plain"}
+	if !maps.Equal(got, want) {
+		t.Errorf("ExpandedEnv = %v, want %v", got, want)
 	}
 }
 
@@ -48,6 +67,10 @@ func TestWeaknesses(t *testing.T) {
 		{"wildcard", Policy{Hosts: []string{"a.com", "*"}}, []string{`network.hosts opens every host: "*"`}},
 		{"home read by tilde", Policy{Hosts: []string{"a"}, Read: []string{"~"}}, []string{"filesystem.read opens the home: ~"}},
 		{"home read by path", Policy{Hosts: []string{"a"}, Read: []string{"/h"}}, []string{"filesystem.read opens the home: /h"}},
+		{"root read", Policy{Hosts: []string{"a"}, Read: []string{"/"}}, []string{"filesystem.read opens a parent of the home: /"}},
+		{"parent read", Policy{Hosts: []string{"a"}, Read: []string{"/h/.."}}, []string{"filesystem.read opens a parent of the home: /h/.."}},
+		{"root write", Policy{Hosts: []string{"a"}, Write: []string{"/"}}, []string{"filesystem.write opens a parent of the home: /"}},
+		{"sibling of the home", Policy{Hosts: []string{"a"}, Read: []string{"/hx"}, Write: []string{"/hx"}}, nil},
 		{"home write", Policy{Hosts: []string{"a"}, Write: []string{"~"}}, []string{"filesystem.write opens the home: ~"}},
 		{"mise write", Policy{Hosts: []string{"a"}, Write: []string{"~/.config/mise"}}, []string{"filesystem.write opens a mise directory: ~/.config/mise"}},
 		{"mise parent write", Policy{Hosts: []string{"a"}, Write: []string{"~/.local/share"}}, []string{"filesystem.write opens a mise directory: ~/.local/share"}},
@@ -139,5 +162,12 @@ func TestComputeHidesTheSessionSocketDirectoryOnlyWithDocker(t *testing.T) {
 func TestComputeHidesNothingWithoutASessionDirectory(t *testing.T) {
 	if s := Compute(Policy{Docker: true}, Facts{Home: "/h"}); !slices.Equal(s.DenyRead, []string{"/h"}) {
 		t.Errorf("DenyRead = %v, want the home only", s.DenyRead)
+	}
+}
+
+func TestWritePathsExpandsTheHomeAndCleans(t *testing.T) {
+	got := Policy{Write: []string{"~/.cache/x/", "/srv/w"}}.WritePaths("/h")
+	if !slices.Equal(got, []string{"/h/.cache/x", "/srv/w"}) {
+		t.Errorf("WritePaths = %v", got)
 	}
 }

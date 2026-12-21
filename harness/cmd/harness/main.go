@@ -9,7 +9,9 @@
 //	harness lint <claude|unicode|barrier> [--root <dir>] [--policy <path>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
+//	harness guard --agent opencode
 //	harness barrier policy --agent opencode [--policy <path>]
+//	harness barrier run --agent opencode [--policy <path>] -- <command> [arguments...]
 //	harness cleanup
 //	harness version
 //

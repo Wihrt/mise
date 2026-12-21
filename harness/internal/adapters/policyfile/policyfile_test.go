@@ -9,7 +9,7 @@ import (
 
 func TestReadParsesEverySection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "p.toml")
-	content := "[network]\nhosts = [\"a.example\"]\n[filesystem]\nread = [\"~/r\"]\nwrite = [\"~/w\"]\n[sockets]\ndocker = true\n"
+	content := "[network]\nhosts = [\"a.example\"]\n[filesystem]\nread = [\"~/r\"]\nwrite = [\"~/w\"]\n[sockets]\ndocker = true\n[env]\nGOCACHE = \"~/c\"\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -17,7 +17,7 @@ func TestReadParsesEverySection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(p.Hosts, []string{"a.example"}) || !slices.Equal(p.Read, []string{"~/r"}) || !slices.Equal(p.Write, []string{"~/w"}) || !p.Docker {
+	if !slices.Equal(p.Hosts, []string{"a.example"}) || !slices.Equal(p.Read, []string{"~/r"}) || !slices.Equal(p.Write, []string{"~/w"}) || !p.Docker || p.Env["GOCACHE"] != "~/c" {
 		t.Errorf("Read = %+v", p)
 	}
 }

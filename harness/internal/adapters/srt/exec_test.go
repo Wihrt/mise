@@ -124,3 +124,13 @@ func TestGlobalExcludesReadsTheConfiguredFileElseTheXdgOne(t *testing.T) {
 		t.Errorf("configured: %q", got)
 	}
 }
+
+func TestMakeDirCreatesTheParentsToo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a", "b")
+	if err := NewLauncher().MakeDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Errorf("MakeDir %q: %v", dir, err)
+	}
+}
