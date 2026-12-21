@@ -45,10 +45,11 @@ func TestFAB004_PlanNextNamesFirstUndelivered(t *testing.T) {
 	}
 }
 
-// [FAB-005] a task that has only its acceptance commit is not delivered.
+// [FAB-005] a task that has only acceptance commits (with or without clause) is not delivered.
 func TestFAB005_AcceptanceOnlyIsNotDelivered(t *testing.T) {
 	r, base := nxtRepo(t, nxtPlan("alpha", "beta"))
 	r.commit(files{"a.txt": "a"}, "test(alpha): acceptance")
+	r.commit(files{"a2.txt": "a2"}, "test(alpha): acceptance, clause")
 	code, out := nxtRun(t, r, base)
 	if code != 0 {
 		t.Errorf("exit %d, want 0:\n%s", code, out)
