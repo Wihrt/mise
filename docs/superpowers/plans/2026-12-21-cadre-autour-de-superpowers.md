@@ -92,6 +92,19 @@
 
 ---
 
+### Task 2b: la skill ne cite plus de version de SDD
+
+**Slug** `sdd-sans-version`, branche `docs/sdd-sans-version`, base `feat/garde-de-preuve`. **Criteria:** aucun (texte). Brief : « no behaviour change », type `docs`. Décision d'Arnaud du 2026-12-21 : la notion de version validée de SDD est supprimée.
+
+**Files:**
+- Modify: `claude/skills/stacked-tdd-mr/SKILL.md` : la mention « validated 6.4.2 » (ligne 6) et la surcharge 1 « Version » (ligne 9) sortent ; les autres surcharges gardent leur numéro.
+
+- [ ] **Step 1 :** les deux retraits.
+- [ ] **Step 2 :** `~/.local/bin/harness lint claude` et `CHECK_BASE=feat/garde-de-preuve ~/.local/bin/harness check run` → verts.
+- [ ] **Step 3 : commit** `docs(claude): stacked-tdd-mr ne cite plus de version de SDD`.
+
+---
+
 ## Étape 2 : les retraits (après le feu vert d'Arnaud)
 
 ### Task 3: retrait des agents
