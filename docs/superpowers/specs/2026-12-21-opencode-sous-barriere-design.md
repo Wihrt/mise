@@ -254,3 +254,13 @@ classDiagram
 - **Alors** chacun se résout vers un binaire installé
 - **Frontière** : configuration mise du poste
 - Cas réel : essai du 2026-12-21, `No version is set for shim: socat`, et de même pour `node`.
+
+### OCB-014 — Un dépôt de travail situé dans un chemin rouvert en lecture reste ouvert en écriture
+- **Étant donné** une politique qui rouvre en lecture un dossier du dossier personnel, et un dépôt git situé dans ce dossier, avec un de ses worktrees
+- **Quand** `harness barrier run --agent opencode -- <commande>` écrit un fichier depuis le dépôt, puis depuis le worktree
+- **Alors**
+  - chaque commande sort en succès
+  - chaque fichier existe sur l'hôte après la sortie
+  - une écriture dans le dossier rouvert en lecture, hors du dépôt, échoue ou n'existe pas sur l'hôte après la sortie
+- **Frontière** : `harness barrier run`
+- Cas réel : 2026-12-21, ce dépôt (`~/.config/mise`, rouvert en lecture pour mise) : `bwrap: Can't create file at …/.claude/worktrees/opencode-sous-barriere/.gitconfig: Read-only file system`, code 1 ; sans `~/.config/mise` en lecture, code 0.

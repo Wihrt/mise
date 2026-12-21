@@ -100,7 +100,7 @@
 
 ### Task 4: lancer une commande sous la barrière
 
-**Slug** `barriere-run`, préfixe `OCB`, branche `feat/barriere-run`, sur `feat/barriere-lint`. **Criteria:** OCB-003, OCB-007. **Frontière** : `harness barrier run`.
+**Slug** `barriere-run`, préfixe `OCB`, branche `feat/barriere-run`, sur `feat/barriere-lint`. **Criteria:** OCB-003, OCB-007, OCB-014. **Frontière** : `harness barrier run`.
 
 **Files:**
 - Create: `harness/internal/app/barrier/run.go` ; Test: `…/run_test.go`.
