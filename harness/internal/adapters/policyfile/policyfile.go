@@ -21,6 +21,7 @@ type file struct {
 	Sockets struct {
 		Docker bool `toml:"docker"`
 	} `toml:"sockets"`
+	Env map[string]string `toml:"env"`
 }
 
 // Read parses the policy at path.
@@ -33,5 +34,5 @@ func Read(path string) (domain.Policy, error) {
 	if err := toml.Unmarshal(data, &f); err != nil {
 		return domain.Policy{}, fmt.Errorf("policy %s: %w", path, err)
 	}
-	return domain.Policy{Hosts: f.Network.Hosts, Read: f.Filesystem.Read, Write: f.Filesystem.Write, Docker: f.Sockets.Docker}, nil
+	return domain.Policy{Hosts: f.Network.Hosts, Read: f.Filesystem.Read, Write: f.Filesystem.Write, Docker: f.Sockets.Docker, Env: f.Env}, nil
 }

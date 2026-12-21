@@ -34,9 +34,13 @@ write = [
   "~/.local/share/opencode",
   "~/.local/state/opencode",
   "~/.cache/opencode",
-  "~/.cache/go-build",
-  "~/go/pkg/mod",
 ]
 
 [sockets]
 docker = true
+
+# Les caches Go de l'hôte (~/.cache/go-build, ~/go/pkg/mod) restent fermés : un module modifié là serait compilé
+# par la prochaine construction de l'hôte. Sous la barrière, Go écrit dans ~/.cache/opencode.
+[env]
+GOCACHE = "~/.cache/opencode/go-build"
+GOMODCACHE = "~/.cache/opencode/go-mod"

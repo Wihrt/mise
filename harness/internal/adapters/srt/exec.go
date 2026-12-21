@@ -25,6 +25,11 @@ func (l *Launcher) TempDir() (string, error) {
 	return os.MkdirTemp("", "harness-barrier-")
 }
 
+// MakeDir creates dir and its parents: srt leaves a write path that does not exist closed.
+func (l *Launcher) MakeDir(dir string) error {
+	return os.MkdirAll(dir, 0o750)
+}
+
 // Exists reports whether command is on PATH.
 func (l *Launcher) Exists(command string) bool {
 	_, err := exec.LookPath(command)

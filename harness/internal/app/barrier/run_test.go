@@ -22,9 +22,11 @@ type fakeLauncher struct {
 	present  map[string]bool
 	global   string
 	files    map[string]string
+	made     []string
 }
 
 func (f *fakeLauncher) TempDir() (string, error) { return f.tmp, nil }
+func (f *fakeLauncher) MakeDir(d string) error { f.made = append(f.made, d); return nil }
 func (f *fakeLauncher) Exists(string) bool       { return !f.missing }
 func (f *fakeLauncher) Present(p string) bool    { return f.present[p] }
 func (f *fakeLauncher) GlobalExcludes() string   { return f.global }
@@ -153,5 +155,32 @@ func TestRunHidesTheSessionSocketDirectoryOfTheLauncher(t *testing.T) {
 	}
 	if !slices.Contains(got.DenyRead, "/run/user/1234") {
 		t.Errorf("DenyRead = %v, want /run/user/1234", got.DenyRead)
+	}
+}
+
+func TestRunAddsThePolicyVariablesWithTheLauncherWinning(t *testing.T) {
+	l := &fakeLauncher{tmp: "/tmp/b"}
+	pol := &fakePolicies{policy: domain.Policy{Env: map[string]string{"GOCACHE": "~/go-build", "TMPDIR": "/nope"}}}
+	if err := NewRun(pol, insideRepo, encodeWrite, l, "/h", "/run/user/1000").Run("/h/proj", "/p.toml", []string{"x"}, []string{"GOCACHE=/host"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"GOCACHE=/h/go-build", "TMPDIR=/tmp/b"} {
+		if !slices.Contains(l.env, want) {
+			t.Errorf("env %v lacks %s", l.env, want)
+		}
+	}
+	if slices.Contains(l.env, "GOCACHE=/host") || slices.Contains(l.env, "TMPDIR=/nope") {
+		t.Errorf("env %v keeps a overridden value", l.env)
+	}
+}
+
+func TestRunCreatesTheWritePathsOfThePolicyBeforeLaunching(t *testing.T) {
+	l := &fakeLauncher{tmp: "/tmp/b"}
+	pol := &fakePolicies{policy: domain.Policy{Write: []string{"~/.cache/opencode", "/srv/w"}}}
+	if err := NewRun(pol, insideRepo, encodeWrite, l, "/h", "/run/user/1000").Run("/h/proj", "/p.toml", []string{"x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(l.made, []string{"/h/.cache/opencode", "/srv/w"}) {
+		t.Errorf("created %v", l.made)
 	}
 }

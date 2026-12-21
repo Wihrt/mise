@@ -31,7 +31,7 @@ func Encode(w io.Writer, s domain.Settings) error {
 	out.Filesystem.DenyRead = list(s.DenyRead)
 	out.Filesystem.AllowRead = list(s.AllowRead)
 	out.Filesystem.AllowWrite = list(s.AllowWrite)
-	out.Filesystem.DenyWrite = []string{}
+	out.Filesystem.DenyWrite = list(s.DenyWrite)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)

@@ -11,6 +11,7 @@ type Policy struct {
 	Read   []string
 	Write  []string
 	Docker bool
+	Env    map[string]string // variables added to the command's environment; a leading "~" is the home
 }
 
 // Facts are the things of the machine and of the work repository the settings depend on.
@@ -28,6 +29,7 @@ type Settings struct {
 	DenyRead            []string
 	AllowRead           []string
 	AllowWrite          []string
+	DenyWrite           []string
 	AllowAllUnixSockets bool
 }
 
@@ -51,7 +53,13 @@ func Compute(p Policy, f Facts) Settings {
 		// allowAllUnixSockets lets the SSH agent's socket through with Docker's: the directory that holds it is hidden.
 		deny = append(deny, f.SessionDir)
 	}
+	var denyWrite []string
+	if f.GitCommonDir != "" {
+		// A worktree's common git dir is writable, but its hooks and config run on the host at the next git command.
+		denyWrite = []string{f.GitCommonDir + "/hooks", f.GitCommonDir + "/config"}
+	}
 	return Settings{
+		DenyWrite:           denyWrite,
 		AllowedDomains:      p.Hosts,
 		DenyRead:            deny,
 		AllowRead:           append(expandAll(p.Read), repo...),
@@ -62,6 +70,27 @@ func Compute(p Policy, f Facts) Settings {
 
 // miseDirs are the mise directories of the home that a policy never opens for writing.
 var miseDirs = []string{"~/.local/share/mise", "~/.config/mise", "~/.local/state/mise"}
+
+// WritePaths is the policy's write paths, made absolute and clean.
+func (p Policy) WritePaths(home string) []string {
+	out := make([]string, len(p.Write))
+	for i, w := range p.Write {
+		out[i] = expand(w, home)
+	}
+	return out
+}
+
+// ExpandedEnv is the policy's environment variables, a leading "~" or "~/" in a value being the home's.
+func (p Policy) ExpandedEnv(home string) map[string]string {
+	out := make(map[string]string, len(p.Env))
+	for name, value := range p.Env {
+		if value == "~" || strings.HasPrefix(value, "~/") {
+			value = expand(value, home)
+		}
+		out[name] = value
+	}
+	return out
+}
 
 // Weaknesses lists the rules that weaken the barrier, one line per offending value: the home opened as a whole
 // for reading or writing, a mise directory (or a parent or a child of one) opened for writing, no host, the host "*".
@@ -76,12 +105,18 @@ func (p Policy) Weaknesses(home string) []string {
 		}
 	}
 	for _, entry := range p.Read {
-		if expand(entry, home) == home {
+		if isParent(expand(entry, home), home) {
+			out = append(out, "filesystem.read opens a parent of the home: "+entry)
+		} else if expand(entry, home) == home {
 			out = append(out, "filesystem.read opens the home: "+entry)
 		}
 	}
 	for _, entry := range p.Write {
 		full := expand(entry, home)
+		if isParent(full, home) {
+			out = append(out, "filesystem.write opens a parent of the home: "+entry)
+			continue
+		}
 		if full == home {
 			out = append(out, "filesystem.write opens the home: "+entry)
 			continue
@@ -95,6 +130,11 @@ func (p Policy) Weaknesses(home string) []string {
 		}
 	}
 	return out
+}
+
+// isParent reports whether full is a directory that holds the home, "/" included.
+func isParent(full, home string) bool {
+	return full == "/" || strings.HasPrefix(home, full+"/")
 }
 
 // expand makes a path of the policy absolute and clean: "~" and "~/x" are the home's.

@@ -16,6 +16,8 @@ var ErrNotFound = errors.New("command not found")
 type Launcher interface {
 	// TempDir creates a directory the sandboxed command may use as its TMPDIR.
 	TempDir() (string, error)
+	// MakeDir creates a directory and its parents; a write path that does not exist is not opened by the sandbox.
+	MakeDir(dir string) error
 	// Exists reports whether the sandboxed command can be found.
 	Exists(command string) bool
 	// Children lists the names inside a directory.
@@ -53,7 +55,7 @@ func NewRun(policies Policies, repo RunRepo, encode Encoder, launcher Launcher, 
 }
 
 // Run replaces the process by command, started in dir under the settings of the policy at path. env is the
-// environment of the command, to which TMPDIR, CLAUDE_CODE_TMPDIR (srt overrides TMPDIR with it) and MISE_IGNORED_CONFIG_PATHS are added.
+// environment of the command, to which the policy's variables and (these winning)  TMPDIR, CLAUDE_CODE_TMPDIR (srt overrides TMPDIR with it) and MISE_IGNORED_CONFIG_PATHS are added.
 func (r *Run) Run(dir, path string, command, env []string) error {
 	if !r.launcher.Exists(command[0]) {
 		return fmt.Errorf("%w: %s", ErrNotFound, command[0])
@@ -74,6 +76,11 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range policy.WritePaths(r.home) {
+		if err := r.launcher.MakeDir(w); err != nil {
+			return err
+		}
+	}
 	computed := domain.Compute(policy, domain.Facts{Home: r.home, WorkRoot: root, GitCommonDir: common, TmpDir: tmp, SessionDir: r.session})
 	computed.AllowRead = domain.ReopenAround(computed.AllowRead, computed.AllowWrite, r.launcher.Children)
 	var settings bytes.Buffer
@@ -89,6 +96,7 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 	if err != nil {
 		return err
 	}
+	env = withVars(env, policy.ExpandedEnv(r.home))
 	env = withVars(env, map[string]string{
 		"GIT_CONFIG_COUNT":          "1",
 		"GIT_CONFIG_KEY_0":          "core.excludesFile",
