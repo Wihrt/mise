@@ -144,6 +144,7 @@ func TestOCB010_WithoutAHarnessAnswerTheToolCallIsRefused(t *testing.T) {
 		{name: "harness not found"},
 		{name: "harness exits in error", fake: "#!/bin/sh\nexit 3\n"},
 		{name: "harness prints no decision", fake: "#!/bin/sh\necho 'not json'\n"},
+		{name: "harness prints an unknown decision", fake: "#!/bin/sh\necho '{\"decision\":\"maybe\"}'\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
