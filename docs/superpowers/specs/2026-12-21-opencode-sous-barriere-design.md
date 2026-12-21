@@ -329,3 +329,15 @@ classDiagram
   - le fichier créé est dans le dossier que la variable `TMPDIR` désigne dans la barrière
 - **Frontière** : `harness barrier run`
 - Cas réel : essai du 2026-12-21 sur ce dépôt. Dans la barrière, `TMPDIR` vaut `/tmp/claude`, qui n'existe pas (`mktemp: failed to create file via template '/tmp/claude/tmp.XXXXXXXXXX': No such file or directory`), et OpenCode s'arrête sur `EROFS: read-only file system, mkdir '/tmp/claude'`. srt 0.0.84 remplace `TMPDIR` par la valeur de `CLAUDE_CODE_TMPDIR`, ou `/tmp/claude` à défaut (`sandbox-utils.js` l.681-692).
+
+## Limites constatées à l'exécution (2026-12-21)
+
+Relevées pendant l'exécution du plan ; aucune n'est couverte par un critère.
+
+- Quand le dépôt de travail est `~/.config/mise` lui-même, la configuration mise est inscriptible dans la barrière (le dépôt de travail l'est toujours) : exception assumée à la clause d'OCB-005 sur la configuration mise.
+- Avec `docker = true`, les sockets système de `/run` (`dbus`, `systemd`, `containerd`) restent joignables ; seul le dossier de session de l'utilisateur est masqué.
+- La barrière ne couvre que la fonction `opencode` du bash interactif : le binaire appelé par un script, un autre shell ou `command opencode` tourne sans barrière.
+- `opencode run --auto` approuve d'office une demande de confirmation posée par un garde ; un refus tient.
+- `opencode models` échoue sous la barrière (`EROFS` sur `~/.config/opencode/service.json`) : ce dossier reste en lecture seule parce qu'il contient le plugin.
+- Une demande de confirmation venant d'un appel fait depuis l'outil `execute` est un refus (OCB-020).
+- Chaque lancement laisse un dossier `harness-barrier-*` et un fichier `harness-srt-*.json` dans `/tmp`.
