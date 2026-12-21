@@ -18,6 +18,7 @@ type Facts struct {
 	Home         string
 	WorkRoot     string
 	GitCommonDir string
+	TmpDir       string // opened for writing when not empty
 }
 
 // Settings are the sandbox settings computed from a policy and the facts.
@@ -40,11 +41,15 @@ func Compute(p Policy, f Facts) Settings {
 		return out
 	}
 	repo := []string{f.WorkRoot, f.GitCommonDir}
+	write := append(expandAll(p.Write), repo...)
+	if f.TmpDir != "" {
+		write = append(write, f.TmpDir)
+	}
 	return Settings{
 		AllowedDomains:      p.Hosts,
 		DenyRead:            []string{f.Home},
 		AllowRead:           append(expandAll(p.Read), repo...),
-		AllowWrite:          append(expandAll(p.Write), repo...),
+		AllowWrite:          write,
 		AllowAllUnixSockets: p.Docker,
 	}
 }

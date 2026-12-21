@@ -95,6 +95,7 @@ var usage = strings.Join([]string{
 	"       harness criteria [--repo <dir>] [--base <rev>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
 	"       harness barrier policy --agent opencode [--policy <path>]",
+	"       harness barrier run --agent opencode [--policy <path>] -- <command> [arguments...]",
 	"       harness cleanup",
 	"       harness version",
 }, "\n")

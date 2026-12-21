@@ -77,3 +77,10 @@ func TestComputeCleansTheExpandedPaths(t *testing.T) {
 		t.Errorf("AllowWrite = %v, want %v", s.AllowWrite, want)
 	}
 }
+
+func TestComputeOpensTheTempDirForWritingWhenGiven(t *testing.T) {
+	s := Compute(Policy{}, Facts{Home: "/h", WorkRoot: "/w", GitCommonDir: "/g", TmpDir: "/tmp/b"})
+	if !slices.Contains(s.AllowWrite, "/tmp/b") {
+		t.Errorf("AllowWrite = %v, want the temp dir", s.AllowWrite)
+	}
+}
