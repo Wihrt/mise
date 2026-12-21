@@ -23,8 +23,11 @@ type call struct {
 	} `json:"input"`
 }
 
-// patchMarkers are the patch lines that name a touched file.
-var patchMarkers = []string{"*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "}
+// patchMarkers are the patch lines that name a touched file; OpenCode reads them with surrounding spaces trimmed.
+var patchMarkers = []string{"*** Add File: ", "*** Update File: ", "*** Delete File: "}
+
+// moveMarker names the new path of a moved file; OpenCode trims only the end of that line.
+const moveMarker = "*** Move to: "
 
 // Read decodes an OpenCode tool call into the requests the guards judge: one per touched file for a patch, one
 // for any other known call, none for a call the guards do not look at.
@@ -57,9 +60,12 @@ func Read(r io.Reader) ([]domain.Request, error) {
 		var reqs []domain.Request
 		for _, line := range strings.Split(in.PatchText, "\n") {
 			for _, m := range patchMarkers {
-				if path, ok := strings.CutPrefix(line, m); ok {
+				if path, ok := strings.CutPrefix(strings.TrimSpace(line), m); ok {
 					reqs = append(reqs, domain.Request{Tool: "Edit", Path: resolve(c.Cwd, strings.TrimSpace(path)), Cwd: c.Cwd})
 				}
+			}
+			if path, ok := strings.CutPrefix(strings.TrimRight(line, " \t\r"), moveMarker); ok {
+				reqs = append(reqs, domain.Request{Tool: "Edit", Path: resolve(c.Cwd, strings.TrimSpace(path)), Cwd: c.Cwd})
 			}
 		}
 		return reqs, nil

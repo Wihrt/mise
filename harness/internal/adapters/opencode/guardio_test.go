@@ -22,6 +22,10 @@ func TestRead(t *testing.T) {
 		{"patch", `{"tool":"patch","cwd":"/w","input":{"patchText":` + patch + `}}`, []domain.Request{
 			{Tool: "Edit", Path: "/w/a.txt", Cwd: "/w"}, {Tool: "Edit", Path: "/abs/b.txt", Cwd: "/w"},
 			{Tool: "Edit", Path: "/w/c/d.txt", Cwd: "/w"}, {Tool: "Edit", Path: "/w/e.txt", Cwd: "/w"}}},
+		{"marker with leading spaces", `{"tool":"patch","cwd":"/w","input":{"patchText":"   *** Update File: /m/n.txt"}}`, []domain.Request{{Tool: "Edit", Path: "/m/n.txt", Cwd: "/w"}}},
+		{"marker with leading tab", `{"tool":"patch","cwd":"/w","input":{"patchText":"\t*** Delete File: /m/n.txt"}}`, []domain.Request{{Tool: "Edit", Path: "/m/n.txt", Cwd: "/w"}}},
+		{"path with surrounding spaces", `{"tool":"patch","cwd":"/w","input":{"patchText":"*** Add File:   /m/n.txt  \n*** Move to:  /m/o.txt  "}}`, []domain.Request{{Tool: "Edit", Path: "/m/n.txt", Cwd: "/w"}, {Tool: "Edit", Path: "/m/o.txt", Cwd: "/w"}}},
+		{"move marker with leading spaces is not read", `{"tool":"patch","cwd":"/w","input":{"patchText":"  *** Move to: /m/o.txt"}}`, nil},
 		{"unknown tool", `{"tool":"read","cwd":"/w","input":{"path":"a"}}`, nil},
 		{"shell without command", `{"tool":"shell","cwd":"/w","input":{}}`, nil},
 		{"write without path", `{"tool":"write","cwd":"/w","input":{}}`, nil},
