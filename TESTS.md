@@ -1692,7 +1692,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/barrier_run_test.go`
 
 **OCB-008 Un garde juge de la même façon l'appel de Claude Code et celui d'OpenCode**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/guard_opencode_test.go`
 
 **OCB-009 Sous OpenCode, une commande refusée n'est pas exécutée et le modèle en reçoit la raison**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
