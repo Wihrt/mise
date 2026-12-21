@@ -1717,3 +1717,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-016 Les arguments de la commande lui parviennent tels quels**
 - Implemented by: `harness/acceptance/barrier_run_args_test.go`
+
+**OCB-017 Les formes d'appel propres à OpenCode sont jugées comme leur équivalent Claude Code**
+- Implemented by: `harness/acceptance/guard_opencode_forms_test.go`
