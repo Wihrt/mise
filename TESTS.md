@@ -693,7 +693,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 **MUT-005 Le harnais ne déploie plus l'agent `mutant-writer`**
 - Étant donné la configuration `[dotfiles]` de la branche
 - Quand `test:dotfiles` déploie le harnais dans un HOME jetable
-- Alors `mutant-writer.md` n'existe pas, `acceptance-writer.md` et `implementer.md` existent
+- Alors `mutant-writer.md` n'existe pas
 - Implemented by: `.config/tests/dotfiles.bats`
 
 **MUT-006 `mutation:go` mute le code changé d'un module Go placé dans un sous-répertoire**
@@ -1724,3 +1724,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand on consulte `harness hook proof-guard`
 - Alors l'appel n'est pas refusé
 - Implemented by: `claude/hooks/tests/proof-guard.bats`
+
+**RTA-001 Le harnais ne déploie plus d'agent d'exécution**
+- Étant donné la configuration `[dotfiles]` de la branche
+- Quand `test:dotfiles` déploie le harnais dans un HOME jetable
+- Alors `~/.claude/agents/acceptance-writer.md` n'existe pas ; `~/.claude/agents/implementer.md` n'existe pas
+- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`

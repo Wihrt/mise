@@ -61,7 +61,7 @@ La livraison se fait en deux étapes. L'étape 2 attend le feu vert d'Arnaud apr
 - **`stacked-tdd-mr`.** La skill dit seulement : exécuter le plan avec SDD ; par tâche, un commit `test(<slug>): acceptance` avec sa ligne `Criteres:` avant le commit `feat(<slug>)` ; suivre la skill `acceptance-tests` ; lancer `harness check run`, puis la porte de couverture quand le dépôt a une pile ; une merge request par tâche, empilée ; ne pas invoquer `finishing-a-development-branch` ; ne jamais fusionner. Les sections « Merging a stack », « Rebase and conflicts » et « Status report » restent. Le détail des sorties de couverture et de mutation sort du texte : les commandes le disent.
 - **`claude/CLAUDE.md`.** Les lignes qui nomment `acceptance-writer` et le fix direct renvoient à la skill réduite. Les sous-agents restent à Sonnet au plus.
 - **Gabarit des critères.** `templates/acceptance-criteria.md` renvoie à la skill `acceptance-tests` au lieu de `agents/acceptance-writer.md`.
-- Ces textes n'ont pas de critère ; `harness lint claude` continue de passer.
+- Le retrait des agents porte le critère RTA-001, et MUT-005 perd sa clause « `acceptance-writer.md` et `implementer.md` existent ». Les autres textes n'ont pas de critère ; `harness lint claude` continue de passer.
 
 ## Diagramme
 
@@ -172,3 +172,11 @@ classDiagram
 - **Quand** on consulte `harness hook proof-guard`
 - **Alors** l'appel n'est pas refusé
 - **Frontière** : `harness hook proof-guard`
+
+### RTA-001 — Le harnais ne déploie plus d'agent d'exécution
+- **Étant donné** la configuration `[dotfiles]` de la branche
+- **Quand** `test:dotfiles` déploie le harnais dans un HOME jetable
+- **Alors**
+  - `~/.claude/agents/acceptance-writer.md` n'existe pas
+  - `~/.claude/agents/implementer.md` n'existe pas
+- **Frontière** : `mise dot apply`

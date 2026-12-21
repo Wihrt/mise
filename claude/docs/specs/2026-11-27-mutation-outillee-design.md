@@ -261,7 +261,6 @@ Frontière : la ligne de commande `harness`, les tâches mise des fragments `rep
 - **Quand** `test:dotfiles` déploie le harnais dans un HOME jetable
 - **Alors**
   - `~/.claude/agents/mutant-writer.md` n'existe pas
-  - `~/.claude/agents/acceptance-writer.md` et `implementer.md` existent
 
 ### MUT-007 — `MUTATION_FULL=1` mute tout le code, pas seulement le diff
 - **Étant donné** pour chacun des trois fragments (Go, Python, Helm) un dépôt jetable dont le code non vérifié par les tests unitaires (pour Helm : un champ de template non vérifié par la suite) est déjà dans `MUTATION_BASE`, et rien n'a changé depuis
