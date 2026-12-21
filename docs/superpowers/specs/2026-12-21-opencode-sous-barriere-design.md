@@ -283,3 +283,13 @@ classDiagram
   - elle a reçu exactement `-d`, `--settings`, `x`, `-c`, `y`, `--max-time`, `10`, `--version`, `--`, `z`, dans cet ordre
 - **Frontière** : `harness barrier run`
 - Cas réel : 2026-12-21, `harness barrier run … -- ls --color=never -d .` active le mode debug de `srt` (`[SandboxDebug]`), et `… -- curl -s --max-time 10 …` échoue : `Error: --max-time does not exist`. Les options placées après la commande sont lues par `srt` (`-d`, `-s/--settings`, `-c`, `-V/--version`, `-h/--help`).
+
+### OCB-017 — Les formes d'appel propres à OpenCode sont jugées comme leur équivalent Claude Code
+- **Étant donné** un dépôt git avec un worktree, et trois appels d'OpenCode : un `patch` dont le texte modifie un fichier du checkout principal, un `write` dont le chemin est relatif alors que le dossier de session est le checkout principal, et un `shell` qui lance `git commit` avec `workdir` sur le checkout principal alors que le dossier de session est le worktree
+- **Quand** chacun passe par `harness guard --agent opencode`, et son équivalent Claude Code (`Write` du même fichier en chemin absolu pour les deux premiers, `Bash` de la même commande avec le checkout principal pour dossier courant pour le troisième) par les gardes de `harness hook`
+- **Alors**
+  - chacun des trois appels est refusé
+  - la raison de chaque refus est celle de l'équivalent Claude Code
+  - un `patch` dont le texte ne touche que des fichiers du worktree est autorisé
+- **Frontière** : binaire `harness`
+- Cas réel : source d'OpenCode v2.6.6. `patch` ne porte que `patchText`, les chemins sont dans ses lignes `*** Add File:`, `*** Update File:`, `*** Delete File:` et `*** Move to:` (`packages/core/src/tool/plugin/patch.ts`), et il est proposé aux modèles GPT à la place de `edit` et `write` ; les chemins relatifs sont résolus dans le dossier de session (`write.ts`, `edit.ts`) ; `shell` porte un `workdir` optionnel (`shell.ts`).
