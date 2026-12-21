@@ -240,7 +240,7 @@ Pour ajouter un fournisseur de modèle, ajoute son hôte d'API à `[network]
 hosts` dans `barrier/policy.toml`, puis connecte-toi avec `opencode auth
 login`.
 
-Limites (détail dans l'[ADR 0018](docs/adr/0018-opencode-tourne-sous-srt-et-recoit-les-gardes-du-harnais-par-un-plugin.md)) :
+Limites (décision dans l'[ADR 0018](docs/adr/0018-opencode-tourne-sous-srt-et-recoit-les-gardes-du-harnais-par-un-plugin.md), détail dans la section « Limites constatées à l'exécution » de la [spec](docs/superpowers/specs/2026-12-21-opencode-sous-barriere-design.md)) :
 
 - la barrière ne couvre que cette fonction : OpenCode étant un outil mise, le
   binaire (shim mise) lancé depuis un script, un autre shell ou un
