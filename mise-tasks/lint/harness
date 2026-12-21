@@ -4,3 +4,4 @@
 #MISE dir="{{config_root}}"
 set -euo pipefail
 .tdd/harness lint claude --root . "$@"
+.tdd/harness lint barrier --policy barrier/policy.toml

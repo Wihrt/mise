@@ -1674,7 +1674,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/barrier_policy_test.go`
 
 **OCB-002 Une politique affaiblie est refusée**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/lint_barrier_test.go`
 
 **OCB-003 Dans la barrière, on n'écrit que dans le dépôt de travail**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`

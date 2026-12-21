@@ -6,7 +6,7 @@
 //	harness hook <name> [argument]                             hook input on stdin
 //	harness gate coverage ...
 //	harness check <run|verify|summary> ...
-//	harness lint <claude|unicode> [--root <dir>] [paths...]
+//	harness lint <claude|unicode|barrier> [--root <dir>] [--policy <path>] [paths...]
 //	harness local <forge|cas-reels|stack|tooling> ...
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
 //	harness barrier policy --agent opencode [--policy <path>]
@@ -89,7 +89,7 @@ var usage = strings.Join([]string{
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness check <run|verify|summary> ...",
-	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
+	"       harness lint <claude|unicode|barrier> [--root <dir>] [--policy <path>] [paths...]",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       harness criteria [--repo <dir>] [--base <rev>]",
@@ -203,7 +203,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		return runBarrier(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "lint" {
-		return runLint(args[1:], stdout, stderr)
+		return runLint(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "local" {
 		return runLocal(args[1:], stdout, stderr, getenv)

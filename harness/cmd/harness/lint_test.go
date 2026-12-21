@@ -64,12 +64,51 @@ func TestRunLintExitCodes(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := runLint(c.args, &stdout, &stderr)
+			code := runLint(c.args, &stdout, &stderr, os.Getenv)
 			if code != c.code {
 				t.Errorf("exit %d, want %d", code, c.code)
 			}
 			if want := strings.Join(c.stdoutLine, "\n"); strings.TrimSpace(stdout.String()) != want {
 				t.Errorf("stdout %q, want %q", stdout.String(), want)
+			}
+			if !strings.Contains(stderr.String(), c.stderrHas) {
+				t.Errorf("stderr %q lacks %q", stderr.String(), c.stderrHas)
+			}
+		})
+	}
+}
+
+func TestLintBarrier(t *testing.T) {
+	dir := t.TempDir()
+	policy := func(name, hosts string) string {
+		path := filepath.Join(dir, name)
+		body := "[network]\nhosts = [" + hosts + "]\n[filesystem]\nread = []\nwrite = []\n[sockets]\ndocker = false\n"
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	ok, weak := policy("ok.toml", `"github.com"`), policy("weak.toml", `"*"`)
+	cases := []struct {
+		name       string
+		path       string
+		code       int
+		stdoutLine string
+		stderrHas  string
+	}{
+		{"conforming", ok, 0, "", ""},
+		{"weakened", weak, 1, `lint:barrier: ` + weak + `: network.hosts opens every host: "*"`, ""},
+		{"unreadable", filepath.Join(dir, "missing.toml"), 2, "", "harness:"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runLint([]string{"barrier", "--policy", c.path}, &stdout, &stderr, func(string) string { return "/h" })
+			if code != c.code {
+				t.Errorf("exit %d, want %d", code, c.code)
+			}
+			if got := strings.TrimSpace(stdout.String()); got != c.stdoutLine {
+				t.Errorf("stdout %q, want %q", got, c.stdoutLine)
 			}
 			if !strings.Contains(stderr.String(), c.stderrHas) {
 				t.Errorf("stderr %q lacks %q", stderr.String(), c.stderrHas)
