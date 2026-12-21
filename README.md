@@ -222,15 +222,17 @@ Fabro (moteur de workflows, épinglé dans `.config/mise.toml`) se monte en loca
 
 Déposer ensuite la clé du fournisseur, puis lancer un workflow avec l'environnement `local` :
 
+Les commandes `fabro` passent par mise (`mise exec -- fabro …`) : l'environnement de `.config/mise.toml` coupe la télémétrie et la vérification de mise à jour (`FABRO_TELEMETRY=off`, `FABRO_NO_UPGRADE_CHECK=1`). La clé se lit au terminal, sans jamais s'écrire :
+
 ```bash
-fabro provider login --provider anthropic --api-key-stdin
-fabro run hello --environment local
+read -rs K && printf %s "$K" | mise exec -- fabro provider login --provider anthropic --api-key-stdin
+mise exec -- fabro run hello --environment local
 ```
 
-Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : plan, porte des critères, approbation humaine, puis pour chaque tâche du plan l'agent d'acceptation, l'agent d'implémentation et le check, enfin diagramme, revue, approbation finale et publication vers `origin` (`factory/<nom de la spec>`). Ses nœuds de commande lancent les tâches `factory:*` ; la spec arrive par `--goal`, la base est la branche d'où le run part :
+Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : plan, porte des critères, approbation humaine, puis pour chaque tâche du plan l'agent d'acceptation, l'agent d'implémentation et le check, enfin diagramme, revue, approbation finale et publication vers `origin` (`factory/<nom de la spec>`). Ses nœuds de commande lancent les tâches `factory:*` ; la spec arrive par `--goal` et doit être commitée sur la branche d'où le run part (Fabro travaille dans un clone de l'état commité ; la base du run est la pointe de cette branche) :
 
 ```bash
-fabro run factory --environment local --goal docs/superpowers/specs/<spec>.md
+mise exec -- fabro run factory --environment local --goal docs/superpowers/specs/<spec>.md
 ```
 
 ## Recherche de code
