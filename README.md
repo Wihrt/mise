@@ -225,6 +225,30 @@ Semble quand une recherche au grep se lit comme une question ; il ne bloque
 jamais. Spec :
 [`claude/docs/specs/2026-11-13-recherche-semble-design.md`](claude/docs/specs/2026-11-13-recherche-semble-design.md).
 
+## OpenCode
+
+`opencode` est une fonction de shell (`shell/opencode.bash`, chargée par
+`~/.bashrc`) qui lance `harness barrier run --agent opencode -- opencode` :
+l'agent tourne toujours sous la barrière `srt`, et son plugin
+(`opencode/plugins/harness.ts`) lui sert les gardes du harnais. La politique
+est `barrier/policy.toml`, liée à `~/.config/harness/barrier.toml`. Aucun
+fournisseur n'est préconfiguré (`opencode/opencode.jsonc` ne porte aucune
+clé) : connecte-toi avec `opencode auth login`.
+
+Pour ajouter un fournisseur de modèle, ajoute son hôte d'API à `[network]
+hosts` dans `barrier/policy.toml`, puis connecte-toi avec `opencode auth
+login`.
+
+Limites (détail dans l'[ADR 0018](docs/adr/0018-opencode-tourne-sous-srt-et-recoit-les-gardes-du-harnais-par-un-plugin.md)) :
+
+- ne passe jamais `--auto` : l'option approuve d'office les demandes de
+  confirmation que lèvent les gardes ;
+- le pilotage à distance est hors de cette version : le serveur d'OpenCode
+  sous `srt` n'est pas joignable depuis l'hôte ;
+- Docker reste joignable depuis la barrière, et la socket Docker équivaut à
+  root sur l'hôte ;
+- `srt` est une préversion : chaque montée de version repasse les tests.
+
 ## Caches partagés
 
 `[env]` fixe `TF_PLUGIN_CACHE_DIR` sur `~/.cache/opentofu/providers`, créé par
