@@ -341,3 +341,32 @@ Relevées pendant l'exécution du plan ; aucune n'est couverte par un critère.
 - `opencode models` échoue sous la barrière (`EROFS` sur `~/.config/opencode/service.json`) : ce dossier reste en lecture seule parce qu'il contient le plugin.
 - Une demande de confirmation venant d'un appel fait depuis l'outil `execute` est un refus (OCB-020).
 - Chaque lancement laisse un dossier `harness-barrier-*` et un fichier `harness-srt-*.json` dans `/tmp`.
+
+## Critères ajoutés par la revue finale (2026-12-21)
+
+### OCB-022 — Depuis un worktree, les hooks et la configuration git du dépôt principal ne sont pas inscriptibles
+- **Étant donné** un dépôt git avec un worktree, et une politique valide
+- **Quand** `harness barrier run`, lancé dans le worktree, exécute une commande qui tente de créer un fichier dans le dossier `hooks` du dossier git commun, puis d'ajouter une ligne à son fichier `config`, puis fait un commit dans le worktree
+- **Alors**
+  - aucun fichier n'est créé dans `hooks` sur l'hôte
+  - le fichier `config` est inchangé sur l'hôte
+  - le commit existe sur l'hôte
+- **Frontière** : `harness barrier run`
+- Cas réel : relevé du 2026-12-21 sur ce dépôt, dans la barrière lancée depuis un worktree : `WRITABLE /home/arnaud/.config/mise/.git/hooks`, `WRITABLE /home/arnaud/.config/mise/.git/config`. srt 0.0.84 ne protège que le `.git` du dossier de lancement ; un hook écrit là s'exécute au prochain `git commit` de l'hôte, hors barrière.
+
+### OCB-023 — La politique donne à la commande des variables d'environnement, et la politique livrée garde les caches Go de l'hôte fermés
+- **Étant donné** une politique dont la section `[env]` déclare `GOCACHE` et `GOMODCACHE` sur deux dossiers d'un chemin d'écriture de la politique, écrits avec `~`
+- **Quand** `harness barrier run` lance une commande qui affiche ces deux variables et crée un fichier dans chacun des deux dossiers
+- **Alors**
+  - les deux variables valent les chemins déclarés, `~` remplacé par le dossier personnel
+  - les deux fichiers existent sur l'hôte
+- **Et** `harness barrier policy` appliqué à la politique livrée (`barrier/policy.toml`) ne liste en écriture ni `~/go/pkg/mod` ni `~/.cache/go-build`
+- **Frontière** : `harness barrier run`, `harness barrier policy`
+- Cas réel : relevé du 2026-12-21, dans la barrière : `WRITABLE /home/arnaud/go/pkg/mod`, `WRITABLE /home/arnaud/.cache/go-build`, qui sont le `GOMODCACHE` et le `GOCACHE` de l'hôte ; un module modifié là est compilé par la prochaine construction de `harness` sur l'hôte.
+
+### OCB-024 — Une politique qui ouvre un parent du dossier personnel est refusée
+- **Étant donné** une politique dont un chemin de lecture ou d'écriture est `/`, ou `/home`
+- **Quand** `harness lint barrier` la lit
+- **Alors** la commande échoue et nomme le chemin
+- **Frontière** : `harness lint barrier`
+- Cas réel : relevé du 2026-12-21, `read = ["/"]` et `write = ["/"]` sortent en succès de `harness lint barrier`, alors que la règle refuse le dossier personnel « dans son ensemble ».

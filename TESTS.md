@@ -1732,3 +1732,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-021 Dans la barrière, le dossier temporaire existe et accepte l'écriture**
 - Implemented by: `harness/acceptance/barrier_run_tmp_test.go`
+
+**OCB-022 Depuis un worktree, les hooks et la configuration git du dépôt principal ne sont pas inscriptibles**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-023 La politique donne à la commande des variables d'environnement, et la politique livrée garde les caches Go de l'hôte fermés**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-024 Une politique qui ouvre un parent du dossier personnel est refusée**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`

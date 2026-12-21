@@ -215,3 +215,13 @@
 - [ ] **Step 2 :** la fonction, la configuration, les liens ; si la PR 232 n'est pas fusionnée, `socat` est déclaré ici.
 - [ ] **Step 3 :** check, commit `feat(opencode-poste)`.
 - [ ] **Step 4 :** validation manuelle de la spec (abonnement Claude, second fournisseur, demande de confirmation), relevée dans la merge request.
+
+### Task 11: corrections de la revue finale
+
+**Slug** `barriere-git-et-caches`, préfixe `OCB`, branche `fix/barriere-git-et-caches`, sur `feat/opencode-poste`. **Criteria:** OCB-022, OCB-023, OCB-024. **Frontière** : `harness barrier run`, `harness barrier policy`, `harness lint barrier`.
+
+**Files:**
+- Modify: `harness/internal/domain/barrier.go` (`Settings.DenyWrite` : `<dossier git commun>/hooks` et `<dossier git commun>/config` ; `Policy.Env` ; `Weaknesses` refuse le dossier personnel et ses parents), `harness/internal/adapters/srt/settings.go` (émet `denyWrite`), `harness/internal/adapters/policyfile` (section `[env]`), `harness/internal/app/barrier/run.go` (variables de la politique, `~` développé, ajoutées à l'environnement de la commande).
+- Modify: `barrier/policy.toml` (retire `~/.cache/go-build` et `~/go/pkg/mod` ; `[env]` : `GOCACHE = "~/.cache/opencode/go-build"`, `GOMODCACHE = "~/.cache/opencode/go-mod"`).
+- Modify: `README.md` (les limites renvoient à la section de la spec), `harness/cmd/harness/main.go` (commentaire d'en-tête : `guard`, `barrier run`).
+- Test: `harness/acceptance/barrier_git_common_test.go`, `barrier_env_test.go`, `lint_barrier_parents_test.go`.
