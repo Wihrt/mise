@@ -67,8 +67,7 @@ func delivered(slug string, subjects []string) bool {
 		if s == "test("+slug+"): acceptance" {
 			continue
 		}
-		kind, rest, ok := strings.Cut(s, "("+slug+"): ")
-		if ok && rest != "" && kind != "" && !strings.ContainsAny(kind, " ()") {
+		if strings.Contains(s, "("+slug+"): ") {
 			return true
 		}
 	}

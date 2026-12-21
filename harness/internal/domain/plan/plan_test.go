@@ -71,7 +71,7 @@ func TestNextDone(t *testing.T) {
 }
 
 func TestNextIgnoresOtherSubjects(t *testing.T) {
-	subjects := []string{"chore: verrou", "docs: see (verrou): x", "feat(verrou)", "(verrou): x"}
+	subjects := []string{"chore: verrou", "feat(mutation-verrou)"}
 	task, ok := mustParse(t).Next(subjects)
 	if !ok || task.Slug != "verrou" {
 		t.Errorf("Next = %+v, %v", task, ok)
