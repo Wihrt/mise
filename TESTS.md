@@ -1711,3 +1711,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-014 Un dépôt de travail situé dans un chemin rouvert en lecture reste ouvert en écriture**
 - Implemented by: `harness/acceptance/barrier_run_nested_test.go`
+
+**OCB-015 Dans la barrière, git ne voit que les fichiers du dépôt**
+- Implemented by: `harness/acceptance/barrier_run_git_test.go`
