@@ -1674,10 +1674,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/lint_fabro_test.go`
 
 **FAB-002 Le serveur monté exécute un workflow sans jeton GitHub**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/fabro_server_test.go`
 
 **FAB-003 Relancer le montage ne coupe pas l'accès**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/fabro_server_test.go`
 
 **FAB-004 `plan next` nomme la première tâche non livrée**
 - Implemented by: `harness/acceptance/plan_next_test.go`
