@@ -1711,3 +1711,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
 - Implemented by: `harness/acceptance/scission_qg_test.go`
+
+**FAB-015 Une publication qui échoue fait échouer le run**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
