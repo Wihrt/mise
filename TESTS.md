@@ -1667,3 +1667,44 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then au premier appel les arguments de `gremlins unleash` ne contiennent ni `--cross-package` ni `--test-selection`, au second ils contiennent les deux, et la dernière ligne de chaque exécution est celle de la porte
 - Implemented by: `harness/acceptance/mutation_selection_test.go`
 - Replaces: GRM-004
+
+## `docs/superpowers/specs/2026-12-21-opencode-sous-barriere-design.md`
+
+**OCB-001 La politique calculée ouvre le dépôt de travail et lui seul**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-002 Une politique affaiblie est refusée**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-003 Dans la barrière, on n'écrit que dans le dépôt de travail**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-004 Le réseau est limité à la liste d'hôtes**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-005 Les outils de mise tournent par leurs shims, par le réseau de la barrière**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-006 Docker est joignable, l'agent SSH ne l'est pas**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-007 Un commit fait dans la barrière existe sur l'hôte**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-008 Un garde juge de la même façon l'appel de Claude Code et celui d'OpenCode**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-009 Sous OpenCode, une commande refusée n'est pas exécutée et le modèle en reçoit la raison**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-010 Sans réponse du harnais, l'appel d'outil est refusé**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-011 OpenCode répond sous la barrière**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-012 La commande du poste passe par la barrière**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+
+**OCB-013 Les outils de la barrière se résolvent par mise sur le poste**
+- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
