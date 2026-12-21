@@ -16,24 +16,25 @@ Un essai jetable du 2026-12-21 (Fabro `0.451.0-nightly.1`, dépôt jouet, trois 
 - le binaire contient une télémétrie non documentée, coupée par `FABRO_TELEMETRY=off` ;
 - une commande de nœud ne reçoit que `HOME`, `PATH` et l'identité git : ni proxy ni jeton ;
 - `fabro validate` fonctionne serveur arrêté ; `fabro run --dry-run` marque tout nœud réussi sans l'exécuter, donc ne prouve aucun routage ;
+- un nœud en backend `acp` lance n'importe quelle commande comme agent : avec un faux agent scripté, un workflow à boucle de correction s'exécute en une seconde, sans modèle, pourvu qu'une clé factice soit dans le coffre (sans elle, Fabro refuse de créer le run) ;
 - Fabro s'installe par mise (`"github:fabro-sh/fabro" = "0.451.0-nightly.1"`).
 
 ## Objectifs
 
 - Un workflow Fabro versionné dans ce dépôt qui prend une spec approuvée et rend une branche prête pour une merge request.
-- Chaque validation du workflow est une commande du dépôt (`mise run check`, `harness …`), jamais le jugement d'un agent.
+- Chaque validation du workflow est une commande du dépôt (`mise run check`, `qg …`), jamais le jugement d'un agent.
+- Les validations sortent dans un binaire `qg` ; `harness` ne garde que les gardes et la fusion (ADR 0019).
+- Le routage du graphe est rejoué en CI avec un faux agent, sans modèle.
 - Un serveur Fabro local montable par une tâche mise, sans jeton GitHub, télémétrie coupée.
 - Un run réel sur la spec « sortie de PSS », et un rapport qui dit, pour chaque sous-commande et chaque garde de `harness`, ce que Fabro rend inutile, ce qui reste, ce qui n'est pas couvert.
 
 ## Non-objectifs
 
 - Retirer quoi que ce soit du binaire, des skills ou des agents : le rapport propose, une spec ultérieure retire.
-- Renommer `harness` en `qg`.
 - Empiler des merge requests : un run couvre une spec à une fonctionnalité, donc une branche et une merge request.
 - Ouvrir la merge request, suivre la CI ou fusionner depuis Fabro : la branche publiée est reprise à la main (`gh pr create`).
-- Le backend `acp` (Claude Code ou OpenCode dans les nœuds), les bacs à sable Docker et Daytona, l'intégration GitHub de Fabro.
-- Prouver le routage du graphe en CI avec un faux agent.
-- Trancher entre Fabro et l'ADR 0017 (superpowers exécute) : pas d'ADR ici, le rapport nourrira cette décision.
+- Un vrai agent en backend `acp` (Claude Code ou OpenCode dans les nœuds), les bacs à sable Docker et Daytona, l'intégration GitHub de Fabro.
+- Trancher entre Fabro et l'ADR 0017 (superpowers exécute) : le rapport nourrira cette décision. Le seul ADR d'ici est le 0019, sur la scission du binaire.
 
 ## Anti-objectifs
 
@@ -48,7 +49,7 @@ Un essai jetable du 2026-12-21 (Fabro `0.451.0-nightly.1`, dépôt jouet, trois 
 2. **Même graphe, nœuds exécutés par Claude Code via ACP.** Gardes et skills restent actifs, l'abonnement Claude sert. Écartée pour ce POC : l'adaptateur ACP n'est ni documenté par Fabro ni essayé, et l'exécution resterait liée à Claude. À rejouer ensuite, le backend étant un attribut de nœud.
 3. **Le workflow d'exemple de Fabro tel quel.** Écartée : on apprendrait l'outil sans rien mesurer sur la chaîne actuelle.
 
-Choix d'Arnaud (2026-12-21) : l'enchaînement va dans Fabro, les validations restent au binaire, le plan est généré dans le workflow, la clé vient d'Anthropic (Fabro ne sait pas consommer un abonnement Claude : demandes #143 et #313 fermées « not planned »), et la charge de mesure est la sortie de PSS.
+Choix d'Arnaud (2026-12-21) : l'enchaînement va dans Fabro, les validations vont dans `qg`, le routage est prouvé avec un faux agent, le plan est généré dans le workflow, la clé vient d'Anthropic (Fabro ne sait pas consommer un abonnement Claude : demandes #143 et #313 fermées « not planned »), et la charge de mesure est la sortie de PSS.
 
 ## Conception
 
@@ -58,15 +59,15 @@ Fichiers : `.fabro/project.toml`, `.fabro/workflows/factory/workflow.fabro`, `wo
 
 ```
 start
- → préparation        [cmd]    mise run setup, puis harness local tooling     échec → fin
+ → préparation        [cmd]    mise run setup, puis qg local tooling     échec → fin
  → plan               [agent]  écrit et committe le plan et les entrées de TESTS.md
- → critères           [cmd]    harness criteria                               échec → plan
+ → critères           [cmd]    qg criteria                                    échec → plan
  → approbation du plan [humain] Approuver / Renvoyer                          renvoi → plan
- ┌ tâche suivante     [cmd]    harness plan next                              plus de tâche → diagramme
+ ┌ tâche suivante     [cmd]    qg plan next                                   plus de tâche → diagramme
  │ acceptation        [agent]  tests d'acceptation de la tâche, committés
  │ implémentation     [agent]  code et tests unitaires, committés
  └ check              [cmd]    mise run check                                 échec → implémentation ; succès → tâche suivante
- → diagramme          [cmd]    harness diagram                                échec → implémentation
+ → diagramme          [cmd]    qg diagram                                     échec → implémentation
  → revue              [agent]  autre modèle, n'écrit rien                     remarques → implémentation
  → revue propre       [cmd]    l'arbre est inchangé depuis avant la revue     échec → fin en échec
  → approbation finale [humain] Approuver / Renvoyer                           renvoi → implémentation
@@ -77,18 +78,27 @@ exit
 Règles du graphe :
 
 - **Portes.** `critères`, `check` et `diagramme` sont des portes (`goal_gate`) : le run ne finit pas en succès si la dernière exécution de l'une d'elles a échoué. Après un retour à `implémentation` depuis `diagramme`, `revue` ou `approbation finale`, le chemin repasse par `check`.
-- **Arguments.** Aucune de ces commandes ne marche nue dans un clone : `harness local tooling` exige `--repo`, `harness diagram` exige `--base` et ne juge qu'avec `--spec`, `mise run check` exige un arbre propre et une référence `CHECK_BASE` résolue, et le binaire qu'il appelle (`.tdd/harness`) n'existe qu'après `mise run setup`. Les nœuds passent ces arguments ; la base est la branche d'où le run est parti.
+- **Arguments.** Aucune de ces commandes ne marche nue dans un clone : `qg local tooling` exige `--repo`, `qg diagram` exige `--base` et ne juge qu'avec `--spec`, `mise run check` exige un arbre propre et une référence `CHECK_BASE` résolue, et le binaire qu'il appelle (sous `.tdd/`) n'existe qu'après `mise run setup`. Les nœuds passent ces arguments ; la base est la branche d'où le run est parti.
 - **Bornes.** Fabro arrête un run après trois échecs identiques d'un même nœud : c'est la borne par tâche. Un plafond de visites sur le graphe borne le run entier, assez haut pour un plan de dix tâches.
 - **Modèles.** Les agents tournent au niveau Sonnet, la revue au niveau Opus : c'est la règle actuelle des sous-agents, transposée. La revue ne tourne jamais sur le modèle de l'implémentation.
 - **Plan.** Il suit les règles du dépôt : chemin sous `docs/superpowers/plans/`, chaque tâche liste ses ID de critères, aucun code de test d'acceptation, critères inscrits dans `TESTS.md` en `Planned by`. Il est committé avant `critères`, qui en est le juge.
 - **Commits.** Les agents committent comme la chaîne actuelle : `docs(plan)`, `test(<slug>): acceptance`, puis `feat(<slug>)`. La branche publiée ne porte que ces commits, dans cet ordre, acceptés par le hook `commit-msg` du dépôt. Les commits que Fabro ajoute par nœud (`fabro(<id>): check (failure)`) n'y figurent pas.
-- **Tests d'acceptation protégés.** Le garde `agent-guard` ne s'applique pas aux agents Fabro. Ce qui empêche l'implémentation de retoucher un test d'acceptation est la porte `harness gate tests` jouée par `check` (`ACCEPTANCE TOUCHED`), d'où l'importance de l'ordre des commits.
+- **Tests d'acceptation protégés.** Le garde `agent-guard` ne s'applique pas aux agents Fabro. Ce qui empêche l'implémentation de retoucher un test d'acceptation est la porte `qg gate tests` jouée par `check` (`ACCEPTANCE TOUCHED`), d'où l'importance de l'ordre des commits.
 - **Consignes.** Celles des nœuds `acceptation` et `implémentation` reprennent le contenu des agents `acceptance-writer` et `implementer`, sans leur en-tête Claude Code.
-- **Couverture.** Pas de nœud `harness gate coverage` : ce dépôt ne produit aucun rapport de couverture (`mise-tasks/test/go` n'écrit que `.tdd/go.xml`). Le rapport le notera comme non exercé.
+- **Couverture.** Pas de nœud `qg gate coverage` : ce dépôt ne produit aucun rapport de couverture (`mise-tasks/test/go` n'écrit que `.tdd/go.xml`). Le rapport le notera comme non exercé.
 
-### `harness plan next`
+### La scission `qg` / `harness`
 
-Nouvelle sous-commande : `harness plan next --plan <fichier> --base <révision> [--repo <dossier>]`. Elle lit les tâches du plan et les commits depuis la base, imprime le slug de la première tâche non livrée et sort 0 ; s'il n'en reste pas, elle sort 1 ; plan illisible, elle sort 2. Une tâche est livrée quand un commit depuis la base porte son slug en portée, hors `test(<slug>): acceptance`. Elle décide un résultat en lisant un fichier, donc elle est en Go avec ses tests. C'est une validation de plus dans le binaire, pas de l'enchaînement : le graphe boucle, la commande dit seulement où on en est.
+Décision de l'ADR 0019. Le module `harness/` construit deux binaires qui partagent ses paquets internes et sa version :
+
+- `qg` : `gate`, `check summary`, `criteria`, `diagram`, `lint`, `local`, `plan next` ;
+- `harness` : `hook`, `merge-stack`, `cleanup`, `check run`, `check verify`, et `k8s pss` jusqu'à sa propre spec.
+
+Aucun alias : une sous-commande déplacée n'existe plus dans `harness`. Les appelants de ce dépôt (tâches mise, `CHECK_HARNESS`, skills, gabarits, agents) changent de nom dans la même merge request ; les hooks de `settings.json` ne bougent pas. Les tests d'acceptation existants des sous-commandes déplacées visent `qg` sans changer de critère. La release fournit les deux binaires par la même déclaration mise (`"github:Wihrt/mise"`).
+
+### `qg plan next`
+
+Nouvelle sous-commande : `qg plan next --plan <fichier> --base <révision> [--repo <dossier>]`. Elle lit les tâches du plan et les commits depuis la base, imprime le slug de la première tâche non livrée et sort 0 ; s'il n'en reste pas, elle sort 1 ; plan illisible, elle sort 2. Une tâche est livrée quand un commit depuis la base porte son slug en portée, hors `test(<slug>): acceptance`. Elle décide un résultat en lisant un fichier, donc elle est en Go avec ses tests. C'est une validation, donc elle naît dans `qg` ; ce n'est pas de l'enchaînement : le graphe boucle, la commande dit seulement où on en est.
 
 ### Le serveur local
 
@@ -96,11 +106,15 @@ Nouvelle sous-commande : `harness plan next --plan <fichier> --base <révision> 
 - Une tâche mise monte le serveur pour l'utilisateur courant : réglages, secret de session et jeton local générés une fois hors du dépôt, environnement `local`, `FABRO_TELEMETRY=off`, vérification de mise à jour coupée. Relancée, elle ne régénère rien. Elle ne demande aucun jeton GitHub.
 - La clé Anthropic est déposée par l'utilisateur (`fabro provider login --provider anthropic --api-key-stdin`) ; la tâche ne la lit pas.
 - Une tâche `lint:fabro` lance `fabro validate` sur chaque workflow du dépôt. Comme toute tâche `lint:*`, elle a son hook dans `.pre-commit-config.yaml`, donc elle tourne au commit et en CI, sans serveur ni clé.
-- Les tests qui ont besoin d'un serveur le montent dans un dossier personnel temporaire ; leur tâche est branchée dans `check`.
+- Les tests qui ont besoin d'un serveur le montent dans un dossier personnel temporaire, avec une clé factice ; leur tâche est branchée dans `check`.
+
+### Le faux agent
+
+Un petit programme qui parle le protocole ACP sur son entrée et sa sortie standard : à chaque invite, il exécute le script que le test lui a préparé pour ce rôle (écrire un plan, committer un test, committer un code faux puis juste, modifier un fichier pendant la revue) et répond. Les tests d'acceptation exécutent le graphe `factory` lui-même, ses nœuds d'agent servis par ce faux agent, sur un dépôt d'essai dont les commandes de validation sont de vraies commandes à verdict contrôlé. Il ne sert qu'aux tests.
 
 ### L'ordre et la mesure
 
-1. Cette spec, son plan et le workflow passent par la chaîne actuelle (`stacked-tdd-mr`), en une pile de merge requests.
+1. Cette spec, son ADR, son plan, la scission puis le workflow passent par la chaîne actuelle (`stacked-tdd-mr`), en une pile de merge requests : scission d'abord, pour que `plan next` naisse dans `qg`.
 2. La spec « sortie de PSS » est écrite et approuvée en conversation, avec son ADR.
 3. Fabro l'exécute : c'est le run mesuré.
 4. Le rapport (artefact Docs) donne : interventions humaines, durée, coût par étape, premier `check` vert ou non, tours de correction, et le tableau sous-commande par sous-commande et garde par garde (gardé, remplaçable, non couvert), preuve à l'appui (`fabro timeline`, `fabro inspect`). Si le run cale, la spec PSS se termine avec la chaîne actuelle et le rapport dit où et pourquoi.
@@ -109,14 +123,15 @@ Nouvelle sous-commande : `harness plan next --plan <fichier> --base <révision> 
 
 ```mermaid
 flowchart TD
+    qg["harness/cmd/qg"]
     main["harness/cmd/harness"]
     app["harness/internal/app/plan"]
     domain["harness/internal/domain/plan"]
     fsys["harness/internal/adapters/fsys"]
     git["harness/internal/adapters/git"]
-    main --> app
-    main --> fsys
-    main --> git
+    qg --> app
+    qg --> fsys
+    qg --> git
     app --> domain
 ```
 
@@ -129,11 +144,12 @@ classDiagram
 
 ### Laissé au constructeur
 
-- Comment `harness plan next` reconnaît les tâches et leur slug : le format des plans déjà présents sous `docs/superpowers/plans/` fait foi.
-- Les noms de nœuds du diagramme : les specs du dépôt écrivent tantôt `cmd/harness`, tantôt `harness/cmd/harness` ; `harness diagram` tranche.
+- Comment `qg plan next` reconnaît les tâches et leur slug : le format des plans déjà présents sous `docs/superpowers/plans/` fait foi.
+- Le diagramme ne montre que `plan next` ; les arêtes de `cmd/qg` et de `cmd/harness` vers les paquets existants, nées de la scission, sont à compléter d'après `harness diagram`. Les noms de nœuds : les specs du dépôt écrivent tantôt `cmd/harness`, tantôt `harness/cmd/harness` ; `harness diagram` tranche.
 - Comment obtenir la branche publiée sans les commits de Fabro : réécriture à la publication, ou réglages `[run.checkpoint]` et `[run.git.author]`.
 - Comment `mise run check` tourne dans le clone de Fabro : confiance mise du clone, délai du nœud, variables absentes (le nœud ne reçoit ni proxy ni jeton).
-- L'outil qui lit le graphe pour FAB-007 (sortie de Fabro ou lecteur DOT) : la première tâche du plan le déclare dans le dépôt.
+- Comment les tests servent les nœuds d'agent du graphe `factory` par le faux agent sans en faire une copie qui divergerait (réglage du run, variable, ou réécriture des seuls attributs de backend au lancement du test).
+- Comment la release fournit deux binaires par une seule déclaration mise (une archive à deux binaires, ou autre) ; si mise ne le permet pas, l'ADR 0019 est à revoir avant de construire.
 - Le nom de la branche publiée, celui de la tâche de montage, l'emplacement des réglages du serveur (`~/.fabro` par défaut).
 
 ## Critères d'acceptation
@@ -163,40 +179,94 @@ classDiagram
 
 ### FAB-004 — `plan next` nomme la première tâche non livrée
 - **Étant donné** un plan de trois tâches et une branche qui porte le commit de livraison de la première
-- **Quand** `harness plan next` est lancé avec ce plan et la base de la branche
+- **Quand** `qg plan next` est lancé avec ce plan et la base de la branche
 - **Alors**
   - la sortie nomme la deuxième tâche
   - le code de sortie vaut 0
-- **Frontière** : `harness plan next`
+- **Frontière** : `qg plan next`
 
 ### FAB-005 — Une tâche qui n'a que son commit d'acceptation n'est pas livrée
 - **Étant donné** un plan de deux tâches et une branche qui porte seulement `test(<slug>): acceptance` pour la première
-- **Quand** `harness plan next` est lancé
+- **Quand** `qg plan next` est lancé
 - **Alors**
   - la sortie nomme la première tâche
-- **Frontière** : `harness plan next`
+- **Frontière** : `qg plan next`
 
 ### FAB-006 — `plan next` dit qu'il ne reste rien
 - **Étant donné** un plan dont toutes les tâches ont leur commit de livraison
-- **Quand** `harness plan next` est lancé
+- **Quand** `qg plan next` est lancé
 - **Alors**
   - le code de sortie vaut 1
-- **Frontière** : `harness plan next`
+- **Frontière** : `qg plan next`
 
-### FAB-007 — Aucun chemin ne publie sans les portes
-- **Étant donné** le graphe du workflow `factory`
-- **Quand** on parcourt ses chemins de `start` au nœud de publication
+### FAB-007 — Un check rouge renvoie à l'implémentation et rien n'est publié
+- **Étant donné** un dépôt d'essai et un faux agent d'implémentation qui livre un code faux, puis un code juste à la visite suivante
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
 - **Alors**
-  - sur chaque chemin, la dernière implémentation est suivie d'un `check` réussi
-  - chaque chemin passe par la revue, puis par l'approbation finale
-  - aucune commande du graphe ne fusionne ni n'ouvre de merge request
-- **Frontière** : graphe `.fabro/workflows/factory/workflow.fabro`
+  - l'implémentation est visitée deux fois pour cette tâche
+  - la branche publiée dans le dépôt d'origine porte le code juste
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-008 — Un check qui reste rouge arrête le run sans publier
+- **Étant donné** un faux agent d'implémentation qui livre toujours un code faux
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
+- **Alors**
+  - le run finit en échec
+  - aucune branche n'est publiée dans le dépôt d'origine
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-009 — Un plan qui oublie un critère est renvoyé
+- **Étant donné** un faux agent de plan qui omet un critère de la spec, puis l'inscrit à la visite suivante
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
+- **Alors**
+  - le plan est visité deux fois
+  - aucune tâche n'est commencée avant le plan complet
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-010 — Chaque tâche du plan est livrée, dans l'ordre
+- **Étant donné** un faux agent de plan qui écrit deux tâches
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
+- **Alors**
+  - la branche publiée porte, pour chaque tâche, son commit d'acceptation avant son commit de livraison
+  - elle ne porte aucun commit que le hook `commit-msg` du dépôt refuse
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-011 — Une revue qui écrit fait échouer le run
+- **Étant donné** un faux agent de revue qui modifie un fichier suivi
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
+- **Alors**
+  - le run finit en échec
+  - aucune branche n'est publiée dans le dépôt d'origine
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-012 — Sans approbation, rien n'est publié
+- **Étant donné** des faux agents qui livrent un travail juste
+- **Quand** le workflow `factory` est exécuté sans approbation automatique et sans réponse aux demandes
+- **Alors**
+  - aucune tâche n'est commencée
+  - aucune branche n'est publiée dans le dépôt d'origine
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+
+### FAB-013 — Une validation déplacée n'existe plus dans `harness`
+- **Étant donné** les deux binaires construits
+- **Quand** on lance `harness criteria`, puis `qg criteria`, dans ce dépôt
+- **Alors**
+  - `harness` refuse la sous-commande avec son texte d'usage
+  - `qg` rend le verdict
+- **Frontière** : binaires `harness` et `qg`
+
+### FAB-014 — Une seule déclaration mise fournit les deux binaires
+- **Étant donné** une release publiée
+- **Quand** un dépôt qui déclare `"github:Wihrt/mise"` à cette version lance `mise exec -- qg version`, puis `mise exec -- harness version`
+- **Alors**
+  - chacun imprime la version de la release
+- **Frontière** : release GitHub consommée par mise
 
 ## Constats du POC (hors critères)
 
-Ce que seul un run réel montre, et qu'aucun test de CI ne rejoue faute de faux agent ; le rapport les consigne avec leurs preuves :
+Ce que seul le run réel sur la spec PSS montre, et que le rapport consigne avec ses preuves :
 
-- le run sur la spec PSS atteint la publication, ou cale à un nœud nommé ;
-- un `check` rouge renvoie bien à l'implémentation avec sa sortie ;
-- la revue n'a modifié aucun fichier ;
-- la branche publiée passe `cog check` et la CI de sa merge request.
+- le run atteint la publication, ou cale à un nœud nommé ;
+- de vrais agents suivent les consignes de commit et de périmètre ;
+- la branche publiée passe la CI de sa merge request ;
+- le temps, le coût et le nombre d'interventions humaines.
