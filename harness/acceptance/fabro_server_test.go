@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
 )
 
@@ -72,7 +71,7 @@ func fabroRunHello(t *testing.T, dir string, env []string) string {
 	}
 	code, out, e := runBoth(t, dir, env, "mise", "exec", "--", "fabro", "run", "hello", "--environment", "local")
 	all := out + e
-	if code != 0 || !strings.Contains(all, "Status: SUCCEEDED") {
+	if code != 0 || !regexp.MustCompile(`Status:\s+SUCCEEDED`).MatchString(all) {
 		t.Fatalf("fabro run hello: exit %d, want a run that ends with Status: SUCCEEDED:\n%s", code, all)
 	}
 	if m := fabroRunLine.FindStringSubmatch(all); m != nil {
