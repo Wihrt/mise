@@ -229,8 +229,9 @@ jamais. Spec :
 
 `opencode` est une fonction de shell (`shell/opencode.bash`, chargée par
 `~/.bashrc`) qui lance `harness barrier run --agent opencode -- opencode` :
-l'agent tourne toujours sous la barrière `srt`, et son plugin
-(`opencode/plugins/harness.ts`) lui sert les gardes du harnais. La politique
+la commande `opencode` tapée dans le bash interactif que ce dépôt configure
+tourne sous la barrière `srt`, et son plugin (`opencode/plugins/harness.ts`)
+lui sert les gardes du harnais. La politique
 est `barrier/policy.toml`, liée à `~/.config/harness/barrier.toml`. Aucun
 fournisseur n'est préconfiguré (`opencode/opencode.jsonc` ne porte aucune
 clé) : connecte-toi avec `opencode auth login`.
@@ -241,6 +242,10 @@ login`.
 
 Limites (détail dans l'[ADR 0018](docs/adr/0018-opencode-tourne-sous-srt-et-recoit-les-gardes-du-harnais-par-un-plugin.md)) :
 
+- la barrière ne couvre que cette fonction : OpenCode étant un outil mise, le
+  binaire (shim mise) lancé depuis un script, un autre shell ou un
+  non-interactif, `command opencode` ou `env opencode` n'a aucune barrière ; ne
+  l'appelle pas ainsi ;
 - ne passe jamais `--auto` : l'option approuve d'office les demandes de
   confirmation que lèvent les gardes ;
 - le pilotage à distance est hors de cette version : le serveur d'OpenCode
