@@ -293,3 +293,21 @@ classDiagram
   - un `patch` dont le texte ne touche que des fichiers du worktree est autorisé
 - **Frontière** : binaire `harness`
 - Cas réel : source d'OpenCode v2.6.6. `patch` ne porte que `patchText`, les chemins sont dans ses lignes `*** Add File:`, `*** Update File:`, `*** Delete File:` et `*** Move to:` (`packages/core/src/tool/plugin/patch.ts`), et il est proposé aux modèles GPT à la place de `edit` et `write` ; les chemins relatifs sont résolus dans le dossier de session (`write.ts`, `edit.ts`) ; `shell` porte un `workdir` optionnel (`shell.ts`).
+
+### OCB-018 — Sous OpenCode, une commande refusée lancée par l'outil `execute` n'est pas exécutée
+- **Étant donné** OpenCode avec le plugin du dépôt, et un faux fournisseur de modèle qui demande l'outil `execute` avec un code JavaScript appelant l'outil de shell sur une commande que `git-bypass-guard` refuse
+- **Quand** OpenCode est lancé sans interface sur un dépôt d'essai
+- **Alors**
+  - la commande refusée n'a laissé aucun effet dans le dépôt
+  - la requête suivante d'OpenCode au fournisseur contient la raison du garde
+- **Frontière** : OpenCode et son plugin
+- Cas réel : essai du 2026-12-21 sur OpenCode 2.6.6. La liste d'outils envoyée au modèle contient `execute` (`{code}`), dont le code appelle les autres outils par `await tools.shell({command})` ; sans garde, la commande s'exécute.
+
+### OCB-019 — Sous OpenCode, une commande soumise à confirmation passe par la demande de permission d'OpenCode
+- **Étant donné** OpenCode avec le plugin du dépôt, et un faux fournisseur de modèle qui demande d'exécuter une commande que `cluster-guard` soumet à confirmation
+- **Quand** OpenCode est lancé sans interface et sans approbation automatique, donc sans personne pour répondre
+- **Alors**
+  - la commande n'a laissé aucun effet
+  - la requête suivante d'OpenCode au fournisseur porte un rejet de permission pour cet appel
+- **Frontière** : OpenCode et son plugin
+- Cas réel : essai du 2026-12-21 sur OpenCode 2.6.6. Lancé sans interface et sans `--auto`, OpenCode exécute une commande de shell ordinaire sans rien demander, et rejette une demande de permission faute de pouvoir la poser (`permission.rejected`).
