@@ -184,7 +184,7 @@
 
 ### Task 9: OpenCode répond sous la barrière
 
-**Slug** `opencode-barriere`, préfixe `OCB`, branche `feat/opencode-barriere`, sur `feat/plugin-opencode`. **Criteria:** OCB-011. **Frontière** : `harness barrier run`.
+**Slug** `opencode-barriere`, préfixe `OCB`, branche `feat/opencode-barriere`, sur `feat/plugin-opencode`. **Criteria:** OCB-011, OCB-021. **Frontière** : `harness barrier run`.
 
 **Files:**
 - Modify: `barrier/policy.toml` et `harness/internal/domain/barrier.go`, selon ce qu'OpenCode demande de plus (dossiers d'état, caches).
