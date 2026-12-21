@@ -125,3 +125,13 @@ func TestMaskExcludesListsTheAbsentMasksAnchoredAtTheRoot(t *testing.T) {
 		t.Errorf("masks of srt 0.0.84 = %v, want %v", all, want)
 	}
 }
+
+func TestComputeHidesTheSessionSocketDirectoryOnlyWithDocker(t *testing.T) {
+	s := Compute(Policy{Docker: true}, Facts{Home: "/h", UID: 1000})
+	if !slices.Equal(s.DenyRead, []string{"/h", "/run/user/1000"}) {
+		t.Errorf("DenyRead = %v, want the home and /run/user/1000", s.DenyRead)
+	}
+	if s := Compute(Policy{}, Facts{Home: "/h", UID: 1000}); !slices.Equal(s.DenyRead, []string{"/h"}) {
+		t.Errorf("DenyRead without docker = %v, want the home only", s.DenyRead)
+	}
+}

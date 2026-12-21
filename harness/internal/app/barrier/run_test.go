@@ -58,7 +58,7 @@ func (f fakeRunRepo) Prefix(string) (string, bool) { return f.prefix, f.prefixOK
 
 func TestRunLaunchesTheCommandWithSettingsOpeningTheTempDir(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b"}
-	err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h").Run("/h/proj", "/p.toml", []string{"git", "status"}, nil)
+	err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h", 1000).Run("/h/proj", "/p.toml", []string{"git", "status"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestRunLaunchesTheCommandWithSettingsOpeningTheTempDir(t *testing.T) {
 func TestRunSetsTmpdirAndMiseIgnoredConfigReplacingTheInherited(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b"}
 	env := []string{"A=1", "TMPDIR=/nope", "MISE_IGNORED_CONFIG_PATHS=/x"}
-	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h").Run("/h/proj", "/p.toml", []string{"x"}, env); err != nil {
+	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h", 1000).Run("/h/proj", "/p.toml", []string{"x"}, env); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(l.env)
@@ -86,7 +86,7 @@ func TestRunSetsTmpdirAndMiseIgnoredConfigReplacingTheInherited(t *testing.T) {
 
 func TestRunReportsAMissingCommandWithoutLaunching(t *testing.T) {
 	l := &fakeLauncher{missing: true}
-	err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h").Run("/h/proj", "/p.toml", []string{"nosuch"}, nil)
+	err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h", 1000).Run("/h/proj", "/p.toml", []string{"nosuch"}, nil)
 	if !errors.Is(err, ErrNotFound) || l.executed {
 		t.Errorf("err = %v, executed = %v; want ErrNotFound and no launch", err, l.executed)
 	}
@@ -95,7 +95,7 @@ func TestRunReportsAMissingCommandWithoutLaunching(t *testing.T) {
 func TestRunFailsOutsideARepositoryWithoutLaunching(t *testing.T) {
 	for _, repo := range []fakeRunRepo{{}, {fakeRepo: fakeRepo{root: "/r", inside: true}}, {fakeRepo: insideRepo.fakeRepo}} {
 		l := &fakeLauncher{}
-		err := NewRun(&fakePolicies{}, repo, encodeWrite, l, "/h").Run("/x", "/p.toml", []string{"x"}, nil)
+		err := NewRun(&fakePolicies{}, repo, encodeWrite, l, "/h", 1000).Run("/x", "/p.toml", []string{"x"}, nil)
 		if !errors.Is(err, ErrNotARepository) || l.executed {
 			t.Errorf("repo %+v: err = %v, executed = %v", repo, err, l.executed)
 		}
@@ -105,9 +105,9 @@ func TestRunFailsOutsideARepositoryWithoutLaunching(t *testing.T) {
 func TestRunReturnsWhatTheFailingPartsReport(t *testing.T) {
 	boom := errors.New("boom")
 	for name, run := range map[string]*Run{
-		"policy":  NewRun(&fakePolicies{err: boom}, insideRepo, encodeWrite, &fakeLauncher{}, "/h"),
-		"encoder": NewRun(&fakePolicies{}, insideRepo, func(io.Writer, domain.Settings) error { return boom }, &fakeLauncher{}, "/h"),
-		"exec":    NewRun(&fakePolicies{}, insideRepo, encodeWrite, &fakeLauncher{execErr: boom}, "/h"),
+		"policy":  NewRun(&fakePolicies{err: boom}, insideRepo, encodeWrite, &fakeLauncher{}, "/h", 1000),
+		"encoder": NewRun(&fakePolicies{}, insideRepo, func(io.Writer, domain.Settings) error { return boom }, &fakeLauncher{}, "/h", 1000),
+		"exec":    NewRun(&fakePolicies{}, insideRepo, encodeWrite, &fakeLauncher{execErr: boom}, "/h", 1000),
 	} {
 		if err := run.Run("/h/proj", "/p.toml", []string{"x"}, nil); !errors.Is(err, boom) {
 			t.Errorf("%s: err = %v, want boom", name, err)
@@ -120,7 +120,7 @@ func TestRunSplitsAReadPathHoldingTheRepository(t *testing.T) {
 	repo := fakeRunRepo{fakeRepo: fakeRepo{root: "/h/cfg/proj", common: "/h/cfg/proj/.git", inside: true, commonOK: true}, prefixOK: true}
 	pol := &fakePolicies{policy: domain.Policy{Read: []string{"/h/cfg"}}}
 	var got domain.Settings
-	if err := NewRun(pol, repo, capture(&got), l, "/h").Run("/h/cfg/proj", "/p.toml", []string{"x"}, nil); err != nil {
+	if err := NewRun(pol, repo, capture(&got), l, "/h", 1000).Run("/h/cfg/proj", "/p.toml", []string{"x"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if slices.Contains(got.AllowRead, "/h/cfg") || !slices.Contains(got.AllowRead, "/h/cfg/other") {
@@ -130,7 +130,7 @@ func TestRunSplitsAReadPathHoldingTheRepository(t *testing.T) {
 
 func TestRunHidesTheMissingMasksFromGitKeepingTheGlobalExcludes(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b", global: "*.swp", present: map[string]bool{"/h/proj/sub/.gitmodules": true}}
-	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h").Run("/h/proj/sub", "/p.toml", []string{"x"}, nil); err != nil {
+	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h", 1000).Run("/h/proj/sub", "/p.toml", []string{"x"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := l.files["/tmp/b/git-excludes"]
@@ -142,5 +142,16 @@ func TestRunHidesTheMissingMasksFromGitKeepingTheGlobalExcludes(t *testing.T) {
 		if !strings.Contains(env, want) {
 			t.Errorf("env %v lacks %s", l.env, want)
 		}
+	}
+}
+
+func TestRunHidesTheSessionSocketDirectoryOfTheLauncher(t *testing.T) {
+	pol := &fakePolicies{policy: domain.Policy{Docker: true}}
+	var got domain.Settings
+	if err := NewRun(pol, insideRepo, capture(&got), &fakeLauncher{tmp: "/tmp/b"}, "/h", 1234).Run("/h/proj", "/p.toml", []string{"x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.DenyRead, "/run/user/1234") {
+		t.Errorf("DenyRead = %v, want /run/user/1234", got.DenyRead)
 	}
 }

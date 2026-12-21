@@ -63,7 +63,7 @@ func runUnderBarrier(command []string, policy, home string, stderr io.Writer, re
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	err := barrier.NewRun(policyReader{}, repo, srt.Encode, srt.NewLauncher(), home).Run(".", policy, command, os.Environ())
+	err := barrier.NewRun(policyReader{}, repo, srt.Encode, srt.NewLauncher(), home, os.Getuid()).Run(".", policy, command, os.Environ())
 	_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
 	if errors.Is(err, barrier.ErrNotFound) {
 		return 127
