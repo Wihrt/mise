@@ -27,17 +27,19 @@ export default {
       if (v.decision === "allow") return
       if (v.decision === "deny") throw new Error(v.reason)
       if (v.decision === "ask") {
-        asks.set(ev.id, v.reason ?? "")
+        // Inside Code Mode the permission event carries the outer execute call's id, so the ask cannot be matched: block.
+        if (ev.codemode) throw new Error(`${v.reason} (a command needing confirmation must be requested as a direct tool call)`)
+        asks.set(`${ev.sessionID}/${ev.id}`, v.reason ?? "")
         return
       }
       throw new Error("the harness did not answer (unknown decision)")
     })
     ctx.permission.hook("evaluate", async (ev: any) => {
-      const id = ev.source?.id
-      if (!asks.has(id)) return
+      const key = `${ev.sessionID}/${ev.source?.id}`
+      if (!asks.has(key)) return
       ev.effect = "ask"
-      ev.message = asks.get(id)
-      asks.delete(id)
+      ev.message = asks.get(key)
+      asks.delete(key)
     })
   },
 }
