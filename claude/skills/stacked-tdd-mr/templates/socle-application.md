@@ -1,6 +1,6 @@
 # Socle d'une application Go ou Python
 
-Critères que toute application porte. À recopier dans la spec du dépôt ; l'acceptance-writer les transcrit en tests. Les IDs sont réservés : aucun autre critère ne s'appelle `ARC-…` ni `FAC-…`. Compléter chaque critère par son `Cas réel` dans le dépôt.
+Critères que toute application porte. À recopier dans la spec du dépôt ; le commit d'acceptation les transcrit en tests. Les IDs sont réservés : aucun autre critère ne s'appelle `ARC-…` ni `FAC-…`. Compléter chaque critère par son `Cas réel` dans le dépôt.
 
 ## architecture — Les couches hexagonales ne se mélangent pas
 
@@ -24,7 +24,7 @@ Tout dépôt Go ou Python. Un test par critère, sous `tests/architecture/` (gab
 ### Notes
 - Les trois critères ne se recouvrent pas : un import direct du domaine vers un adapter ne fait échouer que ARC-001, des cas d'usage vers un adapter que ARC-002, d'un adapter vers un autre que ARC-003.
 - En Go, un import du domaine vers un adapter qui importe lui-même le domaine est un cycle que le compilateur refuse : le test ne peut pas l'exercer. Viser un adapter qui n'importe pas le domaine, ou une bibliothèque tierce.
-- Élargir une liste de bibliothèques permises est un changement de critère (ARC-001 pour celle du domaine, ARC-002 pour celle des cas d'usage) : les deux listes sont dans le fichier de test, que l'implementer ne modifie pas.
+- Élargir une liste de bibliothèques permises est un changement de critère (ARC-001 pour celle du domaine, ARC-002 pour celle des cas d'usage) : les deux listes sont dans le fichier de test, qu'aucun commit autre qu'un commit d'acceptation ne modifie.
 
 ## douze-facteurs — L'image se comporte en application à douze facteurs
 

@@ -30,4 +30,4 @@ What a Go application must respect. Each line names the skill that details it: r
 - Not verified: distroless (the trial image is `FROM scratch`), macOS, several replicas, a service and a tool where one hides the other's uncovered block (the profile merges both), a `go test` killed by SIGKILL, several `test:*` suites each starting an instrumented product on one measure directory.
 
 ## Order in a repo that has none of this
-`chore(tooling)`, then the baseline tasks, then the features (`stacked-tdd-mr`, Setup).
+`chore(tooling)`, then the baseline tasks, then the features (`stacked-tdd-mr`).

@@ -15,6 +15,7 @@ description: Use when writing or reviewing an acceptance test: assertion rules, 
 - A test script run from a git hook inherits `GIT_*` variables: a test task that manipulates repositories starts with `unset $(git rev-parse --local-env-vars)`. Real case: `mise.toml`, task `test`, commit `3bce883`.
 - Forbidden unless the criterion says so: full snapshot/golden file, generated names, ordering, object count, exact strings.
 - Universal criteria iterate over every profile and every matching object. Profiles are fixtures; fixtures and helpers live under a `test/`, `tests/`, `acceptance/` or `testdata/` directory (or `conftest.py`), the only non-test-named paths you can write.
+- Registry: the acceptance commit replaces the `- Planned by:` line of each criterion it covers in `TESTS.md` with `- Implemented by: `<test file>``.
 
 ## Boundary selection
 Rule: select by a stable public identity (kind, label, resource type, module output, CLI command, HTTP
