@@ -311,3 +311,12 @@ classDiagram
   - la requête suivante d'OpenCode au fournisseur porte un rejet de permission pour cet appel
 - **Frontière** : OpenCode et son plugin
 - Cas réel : essai du 2026-12-21 sur OpenCode 2.6.6. Lancé sans interface et sans `--auto`, OpenCode exécute une commande de shell ordinaire sans rien demander, et rejette une demande de permission faute de pouvoir la poser (`permission.rejected`).
+
+### OCB-020 — Sous OpenCode, une commande soumise à confirmation lancée par l'outil `execute` n'est pas exécutée
+- **Étant donné** OpenCode avec le plugin du dépôt, et un faux fournisseur de modèle qui demande l'outil `execute` avec un code JavaScript appelant l'outil de shell sur une commande que `cluster-guard` soumet à confirmation
+- **Quand** OpenCode est lancé sans interface et sans approbation automatique
+- **Alors**
+  - la commande n'a laissé aucun effet
+  - la requête suivante d'OpenCode au fournisseur contient la raison du garde
+- **Frontière** : OpenCode et son plugin
+- Cas réel : essai du 2026-12-21 sur OpenCode 2.6.6. Pour un appel de shell fait depuis `execute`, la demande de permission d'OpenCode porte l'identifiant de l'appel `execute` et non celui de l'appel de shell que le plugin a jugé : la confirmation ne peut pas être rattachée à la commande.
