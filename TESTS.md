@@ -1347,12 +1347,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then avec `--base` la dernière ligne est `PASS` ; sans `--base` la sortie contient `ERRORED` et `TIMED OUT` et la dernière ligne est `FAIL`
 - Implemented by: `harness/acceptance/gate_errored_test.go`
 
-**GRM-004 Le modèle Go n'élargit les tests qu'en exécution complète**
-- Given un module construit depuis le modèle Go, un `gremlins` espion et une ligne Go changée depuis `MUTATION_BASE`
-- When `mise run mutation:go` est lancé, puis `MUTATION_FULL=1 mise run mutation:go`
-- Then `--cross-package` n'apparaît qu'au second appel, `--test-selection` jamais, et la dernière ligne de chaque exécution est celle de la porte
-- Implemented by: `harness/acceptance/mutation_selection_test.go`
-
 **GRM-005 Un monorepo à deux services passe son check avec prek 0.6.1**
 - Given un monorepo construit depuis les modèles (prek 0.6.1) avec deux services
 - When `mise run check` est lancé à la racine
@@ -1668,4 +1662,8 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-21-test-selection-en-complet-design.md`
 
 **GRM-007 Le modèle Go élargit et sélectionne les tests en exécution complète seulement**
-- Planned by: `docs/superpowers/plans/2026-12-21-test-selection-en-complet.md`
+- Given un module construit depuis le modèle Go, un `gremlins` espion qui note ses arguments, et une ligne Go changée depuis `CHECK_BASE`
+- When `mise run mutation:go` est lancé, puis `MUTATION_FULL=1 mise run mutation:go`
+- Then au premier appel les arguments de `gremlins unleash` ne contiennent ni `--cross-package` ni `--test-selection`, au second ils contiennent les deux, et la dernière ligne de chaque exécution est celle de la porte
+- Implemented by: `harness/acceptance/mutation_selection_test.go`
+- Replaces: GRM-004

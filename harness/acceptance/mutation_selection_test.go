@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// Slug gremlins-080: GRM-004. Same fixture as PMU-005: a spy gremlins records its arguments
+// GRM-007 (replaces GRM-004). Same fixture as PMU-005: a spy gremlins records its arguments
 // then runs the real one.
 
-// [GRM-004]
-func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
+// [GRM-007]
+func TestGRM007_TemplateWidensAndSelectsTestsOnlyInFullRun(t *testing.T) {
 	spy := t.TempDir()
 	argsFile := filepath.Join(spy, "args")
 	script := "#!/usr/bin/env bash\n" +
@@ -80,7 +80,7 @@ func TestGRM004_TemplateWidensTestsOnlyInFullRun(t *testing.T) {
 	if !strings.Contains(full, "--cross-package") {
 		t.Errorf("full run: gremlins unleash arguments %q lack --cross-package", full)
 	}
-	if strings.Contains(full, "--test-selection") {
-		t.Errorf("full run: gremlins unleash arguments %q contain --test-selection", full)
+	if !strings.Contains(full, "--test-selection") {
+		t.Errorf("full run: gremlins unleash arguments %q lack --test-selection", full)
 	}
 }
