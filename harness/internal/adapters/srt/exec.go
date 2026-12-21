@@ -48,7 +48,7 @@ func (l *Launcher) Exec(settings []byte, command, env []string) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return l.exec(srt, append([]string{"srt", "--settings", file.Name()}, command...), env)
+	return l.exec(srt, append([]string{"srt", "--settings", file.Name(), "--"}, command...), env)
 }
 
 // Children lists the names inside dir; none when it cannot be read.
