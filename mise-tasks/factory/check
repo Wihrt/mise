@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: check the change since the base of the run"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+CHECK_BASE=$(git config factory.base) mise run check

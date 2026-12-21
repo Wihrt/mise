@@ -97,7 +97,7 @@ func (l *levels) reset() {
 }
 
 // checkEnv is the environment every run of the template `check` starts from: the harness built for the test run
-// comes first on the PATH, so that `harness criteria` is never an older one installed on the workstation. A test
+// comes first on the PATH, so that `qg criteria` is never an older one installed on the workstation. A test
 // that removes or replaces the harness puts its own PATH in extra, which comes last and wins.
 func checkEnv(base, journal string) []string {
 	return []string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH"), "CHECK_BASE=" + base, "JOURNAL=" + journal}

@@ -60,10 +60,8 @@ func fabroServerFixture(t *testing.T) (string, []string) {
 }
 
 var fabroRunLine = regexp.MustCompile(`(?m)^\s*Run:\s*(\S+)`)
-var fabroULID = regexp.MustCompile(`\b[0-9A-Z]{26}\b`)
 
-// fabroRunHello sets the dummy provider key, runs the hello workflow and returns the run id taken from the `Run:` line
-// (else the first token that looks like a ULID).
+// fabroRunHello sets the dummy provider key, runs the hello workflow and returns the run id taken from the `Run:` line.
 func fabroRunHello(t *testing.T, dir string, env []string) string {
 	t.Helper()
 	if code, out, e := runBoth(t, dir, env, "mise", "exec", "--", "fabro", "secret", "set", "ANTHROPIC_API_KEY", "factice"); code != 0 {
@@ -77,10 +75,7 @@ func fabroRunHello(t *testing.T, dir string, env []string) string {
 	if m := fabroRunLine.FindStringSubmatch(all); m != nil {
 		return m[1]
 	}
-	if id := fabroULID.FindString(all); id != "" {
-		return id
-	}
-	t.Fatalf("no run id in the output of fabro run:\n%s", all)
+	t.Fatalf("no `Run:` line in the output of fabro run:\n%s", all)
 	return ""
 }
 

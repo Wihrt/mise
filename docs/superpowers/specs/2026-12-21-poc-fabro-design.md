@@ -78,7 +78,7 @@ exit
 
 Règles du graphe :
 
-- **Portes.** `critères`, `check` et `diagramme` sont des portes (`goal_gate`) : le run ne finit pas en succès si la dernière exécution de l'une d'elles a échoué. La revue ne route rien : ses remarques sont lues à l'approbation finale, qui seule renvoie. Après un retour à `implémentation` depuis `diagramme` ou `approbation finale`, le chemin repasse par `check`.
+- **Portes.** `critères`, `check` et `diagramme` sont des portes (`goal_gate`) : le run ne finit pas en succès si la dernière exécution de l'une d'elles a échoué. Il en va de même d'une préparation, d'un marquage d'arbre ou d'une publication qui échoue. La revue ne route rien : ses remarques sont lues à l'approbation finale, qui seule renvoie. Après un retour à `implémentation` depuis `diagramme` ou `approbation finale`, le chemin repasse par `check`.
 - **Tâches mise.** Chaque nœud de commande lance une tâche mise `factory:<étape>` du dépôt cible, et rien d'autre : la tâche porte les arguments, le graphe porte l'ordre. Un dépôt d'essai fournit les mêmes noms de tâche avec un verdict contrôlé, ce qui permet de rejouer le graphe sans ce dépôt.
 - **Fin de boucle.** `tâche suivante` sort de la boucle sur tout code non nul ; `plan terminé` vérifie ensuite que la raison est bien « plus de tâche » et non une erreur, sinon le run échoue.
 - **Arguments.** Aucune de ces commandes ne marche nue dans un clone : `qg local tooling` exige `--repo`, `qg diagram` exige `--base` et ne juge qu'avec `--spec`, `mise run check` exige un arbre propre et une référence `CHECK_BASE` résolue, et le binaire qu'il appelle (sous `.tdd/`) n'existe qu'après `mise run setup`. Les nœuds passent ces arguments ; la base est la branche d'où le run est parti.
@@ -274,6 +274,14 @@ classDiagram
 - **Alors**
   - chacun imprime la version de la release
 - **Frontière** : release GitHub consommée par mise
+
+### FAB-015 — Une publication qui échoue fait échouer le run
+- **Étant donné** des faux agents qui livrent un travail juste, et une tâche de publication qui échoue
+- **Quand** le workflow `factory` est exécuté avec approbation automatique
+- **Alors**
+  - le run finit en échec
+- **Frontière** : run Fabro du workflow `factory`, agents factices
+- **Cas réel** : relancer le workflow sur la même spec pousse vers la même branche `factory/<nom>`, et le push non accéléré est refusé
 
 ## Constats du POC (hors critères)
 

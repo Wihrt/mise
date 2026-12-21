@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Slug fichiers-locaux: LOC-001 to LOC-003. Boundary: the `harness local` command line.
+// Slug fichiers-locaux: LOC-001 to LOC-003. Boundary: the `qg local` command line.
 
 // depot makes a repository whose origin is the URL.
 func depot(t *testing.T, origin string) string {
@@ -22,7 +22,7 @@ func depot(t *testing.T, origin string) string {
 	return dir
 }
 
-// local runs `harness local <args>` over a local directory holding the files.
+// local runs `qg local <args>` over a local directory holding the files.
 func local(t *testing.T, f files, args ...string) (int, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "local")

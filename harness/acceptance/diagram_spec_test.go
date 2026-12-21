@@ -6,7 +6,7 @@ import (
 )
 
 // diagramRun builds a Go repository holding the given spec, and the output and exit code of
-// `harness diagram` on it with a valid --base.
+// `qg diagram` on it with a valid --base.
 func diagramRun(t *testing.T, spec string) (int, string) {
 	t.Helper()
 	r := newRepo(t)

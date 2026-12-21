@@ -11,7 +11,7 @@ type fakeReader struct {
 	err  error
 }
 
-func (f fakeReader) ReadFile(string) ([]byte, error) { return []byte(f.text), f.err }
+func (f fakeReader) Read(string) (string, error) { return f.text, f.err }
 
 type fakeLog struct {
 	subjects []string

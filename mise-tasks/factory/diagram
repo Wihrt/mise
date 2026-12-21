@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: the diagram of the spec holds for harness since the base"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg diagram --repo harness --spec "$(git config factory.spec)" --base "$(git config factory.base)"

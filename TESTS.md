@@ -1689,25 +1689,28 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/plan_next_test.go`
 
 **FAB-007 Un check rouge renvoie à l'implémentation et rien n'est publié**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-008 Un check qui reste rouge arrête le run sans publier**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-009 Un plan qui oublie un critère est renvoyé**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-010 Chaque tâche du plan est livrée, dans l'ordre**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-011 Une revue qui écrit fait échouer le run**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-012 Sans approbation, rien n'est publié**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-013 Une validation déplacée n'existe plus dans `harness`**
 - Implemented by: `harness/acceptance/scission_qg_test.go`
 
 **FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
 - Implemented by: `harness/acceptance/scission_qg_test.go`
+
+**FAB-015 Une publication qui échoue fait échouer le run**
+- Implemented by: `harness/acceptance/workflow_factory_test.go`

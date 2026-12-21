@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// gateMode runs `harness gate <mode>` and returns its exit code and stderr.
+// gateMode runs `qg gate <mode>` and returns its exit code and stderr.
 func gateMode(t *testing.T, mode string) (int, string) {
 	t.Helper()
 	code, _, stderr := runBoth(t, t.TempDir(), nil, qg, "gate", mode)

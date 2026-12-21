@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Factory: the plan has no task left (qg plan next exits exactly 1, not 2)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+base=$(git config factory.base)
+plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/plans | head -1)
+rc=0
+.tdd/qg plan next --plan "$plan" --base "$base" || rc=$?
+[ "$rc" -eq 1 ]

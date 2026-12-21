@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Factory: the review wrote nothing (same tree as before, clean working tree)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+[ "$(git rev-parse 'HEAD^{tree}')" = "$(git config factory.tree)" ]
+[ -z "$(git status --porcelain)" ]

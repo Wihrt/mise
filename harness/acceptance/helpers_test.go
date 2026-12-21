@@ -199,7 +199,7 @@ func (r *repo) commit(f files, msg string) string {
 	return r.sh("git", "rev-parse", "HEAD")
 }
 
-// gate runs `harness gate <args> --repo <repo>`.
+// gate runs `qg gate <args> --repo <repo>`.
 func (r *repo) gate(args ...string) (int, string) {
 	r.t.Helper()
 	return run(r.t, r.dir, nil, qg, append(append([]string{"gate"}, args...), "--repo", r.dir)...)
@@ -284,7 +284,7 @@ func ends(t *testing.T, code int, out string, wantCode int, wantLast string) {
 	}
 }
 
-// covRepo is a repository for `harness gate coverage`: it commits f, a mise
+// covRepo is a repository for `qg gate coverage`: it commits f, a mise
 // task `test`, `.gitignore` and, per report (key = path in the repo, value =
 // content), a tracked .txt fixture that the task copies to that path. A report
 // with an empty content is not written by the task. The task then exits rc.
@@ -310,7 +310,7 @@ func covRepo(t *testing.T, f, reports files, rc int) *repo {
 	return r
 }
 
-// coverage runs `harness gate coverage` on the task `test` with one --coverage
+// coverage runs `qg gate coverage` on the task `test` with one --coverage
 // option per report of covRepo, in sorted order, then the extra arguments.
 func (r *repo) coverage(extra ...string) (int, string) {
 	r.t.Helper()
@@ -330,7 +330,7 @@ func gitRepo(t *testing.T, f files) string {
 	return r.dir
 }
 
-// tooling runs `harness local tooling --repo <dir>` and returns the exit code and the
+// tooling runs `qg local tooling --repo <dir>` and returns the exit code and the
 // standard output followed by the standard error.
 func tooling(t *testing.T, dir string) (int, string) {
 	t.Helper()
