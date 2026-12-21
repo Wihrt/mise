@@ -1427,12 +1427,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then la sortie contient `BASE` et la dernière ligne est `FAIL`, code 1
 - Implemented by: `harness/acceptance/check_proof_test.go`
 
-**CHK-006 Un sous-agent ne peut pas écrire la preuve**
-- Given le hook `harness hook agent-guard implementer`
-- When il reçoit un Write sur `.tdd/check-proof.json` ou un Bash `echo '{}' > .tdd/check-proof.json`
-- Then les deux appels sont refusés et le refus cite `harness check run`
-- Implemented by: `claude/hooks/tests/check-proof-guard.bats`
-
 **CHK-007 Le gate de couverture réutilise les rapports d'un `check` prouvé**
 - Given un dépôt dont la preuve vaut pour HEAD, un rapport de couverture déjà écrit et une tâche `--task` qui écrirait un fichier témoin
 - When `harness gate coverage --reuse-check --task test --coverage <rapport>` est lancé
@@ -1722,10 +1716,11 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné un appel `Write` vers `.tdd/check-proof.json`, ou un appel `Bash` dont la commande redirige vers ce fichier
 - Quand on consulte `harness hook proof-guard`
 - Alors l'appel est refusé, et le refus nomme `harness check run`
-- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`
+- Implemented by: `claude/hooks/tests/proof-guard.bats`
+- Replaces: CHK-006
 
 **PRG-002 Les autres écritures passent**
 - Étant donné un appel `Write` vers `.tdd/junit.xml`
 - Quand on consulte `harness hook proof-guard`
 - Alors l'appel n'est pas refusé
-- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`
+- Implemented by: `claude/hooks/tests/proof-guard.bats`
