@@ -54,6 +54,64 @@ Regenerate MISE.md, the documentation of the mise tasks
 
 Mount a local Fabro server for the current user (dev-token, no GitHub token), start it and log the CLI in
 
+## `factory:check`
+
+- **Usage:** `factory:check`
+
+Factory: check the change since the base of the run
+
+## `factory:criteria`
+
+- **Usage:** `factory:criteria`
+
+Factory: the criteria of the spec are all planned (qg criteria), and the plan is readable
+
+## `factory:diagram`
+
+- **Usage:** `factory:diagram`
+
+Factory: the diagram of the spec holds for harness since the base
+
+## `factory:next`
+
+- **Usage:** `factory:next`
+
+Factory: name the first task of the plan not yet delivered (exit 1 when none remains)
+
+## `factory:plan-done`
+
+- **Usage:** `factory:plan-done`
+
+Factory: the plan has no task left (qg plan next exits exactly 1, not 2)
+
+## `factory:prepare`
+
+Factory: store the spec and the base of the run, set the clone up, audit the tooling
+
+
+- **Usage:** `factory:prepare <spec>`
+
+### Arguments
+- **`<spec>`** — path of the approved spec, the goal of the run
+
+## `factory:publish`
+
+- **Usage:** `factory:publish`
+
+Factory: push HEAD to origin as factory/&lt;spec name>
+
+## `factory:review-clean`
+
+- **Usage:** `factory:review-clean`
+
+Factory: the review wrote nothing (same tree as before, clean working tree)
+
+## `factory:review-mark`
+
+- **Usage:** `factory:review-mark`
+
+Factory: remember the tree of HEAD before the review
+
 ## `fmt`
 
 - **Usage:** `fmt`

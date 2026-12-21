@@ -1,0 +1,57 @@
+digraph Factory {
+    graph [
+        goal="Livrer une spec"
+        max_node_visits="40"
+        model_stylesheet="
+            *       { model: claude-sonnet-5.5; }
+            #review { model: claude-opus-5.5; }
+        "
+    ]
+    rankdir=LR
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    prepare       [label="Préparer", shape=parallelogram, script="mise trust -q && mise run factory:prepare '{{ goal }}'", max_retries=0]
+    plan          [label="Plan", prompt="@prompts/plan.md", max_visits=3]
+    criteria      [label="Critères complets ?", shape=parallelogram, script="mise trust -q && mise run factory:criteria", max_retries=0, goal_gate=true]
+    approve_plan  [label="Approuver le plan", shape=hexagon]
+    next          [label="Tâche suivante", shape=parallelogram, script="mise trust -q && mise run factory:next", max_retries=0]
+    acceptance    [label="Tests d'acceptation", prompt="@prompts/acceptation.md"]
+    implement     [label="Implémenter", prompt="@prompts/implementation.md"]
+    check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true]
+    plan_done     [label="Plan terminé ?", shape=parallelogram, script="mise trust -q && mise run factory:plan-done", max_retries=0, goal_gate=true]
+    diagram       [label="Diagramme", shape=parallelogram, script="mise trust -q && mise run factory:diagram", max_retries=0, goal_gate=true]
+    review_mark   [label="Marquer l'arbre", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0]
+    review        [label="Revue", prompt="@prompts/revue.md"]
+    review_clean  [label="Revue sans écriture ?", shape=parallelogram, script="mise trust -q && mise run factory:review-clean", max_retries=0, goal_gate=true]
+    approve_final [label="Approuver la livraison", shape=hexagon]
+    publish       [label="Publier", shape=parallelogram, script="mise trust -q && mise run factory:publish", max_retries=0]
+
+    start -> prepare
+    prepare -> plan [condition="outcome=succeeded"]
+    prepare -> exit
+    plan -> criteria
+    criteria -> approve_plan [condition="outcome=succeeded"]
+    criteria -> plan
+    approve_plan -> next [label="[A] Approuver"]
+    approve_plan -> plan [label="[R] Renvoyer"]
+    next -> acceptance [condition="outcome=succeeded"]
+    next -> plan_done
+    acceptance -> implement
+    implement -> check
+    check -> next [condition="outcome=succeeded"]
+    check -> implement
+    plan_done -> diagram [condition="outcome=succeeded"]
+    plan_done -> exit
+    diagram -> review_mark [condition="outcome=succeeded"]
+    diagram -> implement
+    review_mark -> review [condition="outcome=succeeded"]
+    review_mark -> exit
+    review -> review_clean
+    review_clean -> approve_final [condition="outcome=succeeded"]
+    review_clean -> exit
+    approve_final -> publish [label="[A] Approuver"]
+    approve_final -> implement [label="[R] Renvoyer"]
+    publish -> exit
+}

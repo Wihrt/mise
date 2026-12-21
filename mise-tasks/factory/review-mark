@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: remember the tree of HEAD before the review"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+git config factory.tree "$(git rev-parse 'HEAD^{tree}')"

@@ -227,6 +227,12 @@ fabro provider login --provider anthropic --api-key-stdin
 fabro run hello --environment local
 ```
 
+Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : plan, porte des critères, approbation humaine, puis pour chaque tâche du plan l'agent d'acceptation, l'agent d'implémentation et le check, enfin diagramme, revue, approbation finale et publication vers `origin` (`factory/<nom de la spec>`). Ses nœuds de commande lancent les tâches `factory:*` ; la spec arrive par `--goal`, la base est la branche d'où le run part :
+
+```bash
+fabro run factory --environment local --goal docs/superpowers/specs/<spec>.md
+```
+
 ## Recherche de code
 
 [Semble](https://github.com/MinishLab/semble) cherche du code par intention.

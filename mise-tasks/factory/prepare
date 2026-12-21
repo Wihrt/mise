@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Factory: store the spec and the base of the run, set the clone up, audit the tooling"
+#MISE dir="{{config_root}}"
+#USAGE arg "<spec>" help="path of the approved spec, the goal of the run"
+set -euo pipefail
+# The base is the tip of the branch the run started from (origin/HEAD of the clone Fabro made), the commits judged are base..HEAD.
+spec="${usage_spec:?}"
+mise run setup
+git fetch origin
+git config factory.spec "$spec"
+git config factory.base "$(git rev-parse origin/HEAD)"
+.tdd/qg local tooling --repo .

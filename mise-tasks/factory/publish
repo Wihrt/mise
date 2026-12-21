@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Factory: push HEAD to origin as factory/<spec name>"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+name=$(basename "$(git config factory.spec)" .md)
+name=${name#????-??-??-}
+name=${name%-design}
+git push origin "HEAD:refs/heads/factory/$name"
