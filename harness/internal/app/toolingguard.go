@@ -100,10 +100,10 @@ func judge(root string, a audit, inv domain.Invocation) domain.Decision {
 	if !ok {
 		return domain.Denied(state + "This commit gives no message the hook can read: pass plain text with -m " +
 			"(no variable, backtick or command substitution; chore(tooling): … or docs: … while the repository is not tooled). " +
-			"See `harness local tooling --repo " + root + "`.")
+			"See `qg local tooling --repo " + root + "`.")
 	}
 	if !domain.ToolingOrDocs(message) {
-		return domain.Denied(state + "Only chore(tooling) and docs commits pass until `harness local tooling --repo " +
+		return domain.Denied(state + "Only chore(tooling) and docs commits pass until `qg local tooling --repo " +
 			root + "` is PASS.")
 	}
 	return domain.Allowed()

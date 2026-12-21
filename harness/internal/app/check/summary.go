@@ -33,7 +33,7 @@ type ReportFiles interface {
 	List(dir string) ([]string, error)
 }
 
-// SummaryOptions is the command line of `harness check summary`.
+// SummaryOptions is the command line of `qg check summary`.
 type SummaryOptions struct {
 	// Report is the file `mise run --report-file` wrote.
 	Report string
@@ -189,7 +189,7 @@ func (s *Summarizer) Summarize(o SummaryOptions) int {
 		report, err = checkreport.Parse(data)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(s.errOut, "harness check summary: %s: %v\n", o.Report, err)
+		_, _ = fmt.Fprintf(s.errOut, "qg check summary: %s: %v\n", o.Report, err)
 		return 2
 	}
 	report = s.withTails(report, o)
@@ -198,7 +198,7 @@ func (s *Summarizer) Summarize(o SummaryOptions) int {
 	code := 0
 	for _, r := range s.renderers(o) {
 		if err := r.render(report, o.Level, suites, tests); err != nil {
-			_, _ = fmt.Fprintf(s.errOut, "harness check summary: %s: %v\n", r.target(), err)
+			_, _ = fmt.Fprintf(s.errOut, "qg check summary: %s: %v\n", r.target(), err)
 			code = 1
 		}
 	}

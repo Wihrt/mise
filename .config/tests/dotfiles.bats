@@ -47,14 +47,14 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
 
 # [HAR-004]
 @test "HAR-004 a skill without a deployment entry fails the check" {
-  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$REPO"
+  run "${QG:?set QG to the qg binary}" lint claude --root "$REPO"
   [ "$status" -eq 0 ]
 
   copy=$BATS_TEST_TMPDIR/copy
   mkdir -p "$copy/claude/skills/new-skill" "$copy/rtk" "$copy/conf.d"
   cp "$REPO/config.toml" "$copy/config.toml"
   cp "$REPO/conf.d/harness.toml" "$copy/conf.d/harness.toml"
-  run "${HARNESS:?set HARNESS to the harness binary}" lint claude --root "$copy"
+  run "${QG:?set QG to the qg binary}" lint claude --root "$copy"
   [ "$status" -ne 0 ]
   [[ $output == *"skill without a [dotfiles] entry: new-skill"* ]]
   [[ $output == *"source does not exist: ../claude/CLAUDE.md"* ]]

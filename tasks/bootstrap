@@ -95,11 +95,12 @@ if ! claude mcp get semble >/dev/null 2>&1; then
   claude mcp add semble --scope user -- "$shims/semble" >/dev/null
 fi
 
-# Binaire du harnais (hooks Claude Code), compilé depuis harness/ à chaque passage :
+# Binaires du harnais (hooks Claude Code) et de qg (validations), compilés depuis harness/ à chaque passage :
 # un changement de hook est pris en compte par `mise bootstrap --update`.
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 install -d "$HOME/.local/bin"
 (cd "$repo/harness" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$HOME/.local/bin/harness" ./cmd/harness)
+(cd "$repo/harness" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$HOME/.local/bin/qg" ./cmd/qg)
 
 # Cache partagé des providers OpenTofu (TF_PLUGIN_CACHE_DIR dans config.toml).
 install -d "$HOME/.cache/opentofu/providers"

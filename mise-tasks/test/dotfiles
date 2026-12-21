@@ -8,7 +8,7 @@ set -euo pipefail
 unset $(git rev-parse --local-env-vars)
 # Its own report directory: test:hooks writes .tdd/report.xml at the same time.
 mkdir -p .tdd/dotfiles
-export HARNESS="$PWD/.tdd/harness"
+export HARNESS="$PWD/.tdd/harness" QG="$PWD/.tdd/qg"
 status=0
 bats --report-formatter junit --output .tdd/dotfiles .config/tests/ "$@" || status=$?
 mv .tdd/dotfiles/report.xml .tdd/dotfiles.xml

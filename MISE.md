@@ -2,11 +2,11 @@
 
 - **Usage:** `build:harness`
 
-Build the harness binary the hook tests run
+Build the harness and qg binaries the tests and the tasks run
 
 ## `build:release`
 
-Build the release archives of harness into a folder
+Build the release archives of harness and qg into a folder
 
 
 - **Usage:** `build:release <version> <dir>`
@@ -84,7 +84,7 @@ Run every prek hook on the whole tree
 
 - **Usage:** `lint:catalog`
 
-Check the tool catalogue against the skills (harness local catalog)
+Check the tool catalogue against the skills (qg local catalog)
 
 ## `lint:ci`
 
@@ -158,7 +158,7 @@ Run every mutation:* task
 
 - **Usage:** `mutation:go`
 
-Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation
+Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is qg gate mutation
 
 ## `setup`
 

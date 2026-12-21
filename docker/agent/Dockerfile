@@ -30,6 +30,7 @@ RUN mise install go
 COPY harness harness
 WORKDIR /src/harness
 RUN CGO_ENABLED=0 mise exec go -- go build -trimpath -ldflags="-s -w" -o /out/harness ./cmd/harness
+RUN CGO_ENABLED=0 mise exec go -- go build -trimpath -ldflags="-s -w" -o /out/qg ./cmd/qg
 
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG MISE_VERSION
@@ -58,6 +59,7 @@ RUN curl -fsSL https://mise.jdx.dev/install.sh | MISE_VERSION="${MISE_VERSION}" 
 COPY --chown=${AGENT_UID}:${AGENT_UID} conf.d /home/agent/.config/mise/conf.d
 COPY --chown=${AGENT_UID}:${AGENT_UID} claude /home/agent/.config/mise/claude
 COPY --from=build --chown=${AGENT_UID}:${AGENT_UID} /out/harness /home/agent/.local/bin/harness
+COPY --from=build --chown=${AGENT_UID}:${AGENT_UID} /out/qg /home/agent/.local/bin/qg
 
 # The tools and the links of the harness. The optional secret github_token lifts the anonymous quota of the
 # GitHub API (60 calls an hour). git is authenticated on GitHub by gh (GITHUB_TOKEN at run time).

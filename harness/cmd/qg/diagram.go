@@ -16,7 +16,7 @@ import (
 	"github.com/Wihrt/mise/harness/internal/domain/catalog"
 )
 
-// runDiagram implements `harness diagram`: IDENTICAL exit 0, DIFF exit 1, ERROR exit 2. Without
+// runDiagram implements `qg diagram`: IDENTICAL exit 0, DIFF exit 1, ERROR exit 2. Without
 // --spec it prints the actual diagram of the files changed since --base.
 func runDiagram(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("diagram", flag.ContinueOnError)

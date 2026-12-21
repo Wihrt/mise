@@ -17,9 +17,9 @@ import (
 
 var gateUsage = strings.Join([]string{
 	"usage:",
-	"  harness gate mutation --report REPORT [--base REV] [--repo DIR]",
-	"  harness gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
-	"  harness gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
+	"  qg gate mutation --report REPORT [--base REV] [--repo DIR]",
+	"  qg gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
+	"  qg gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
 
@@ -33,7 +33,7 @@ func (l list) Set(v string) error {
 	return nil
 }
 
-// parseGate reads the command line of `harness gate`.
+// parseGate reads the command line of `qg gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
 		return gate.Options{}, errors.New("a mode is required: coverage, mutation or tests")
@@ -42,7 +42,7 @@ func parseGate(args []string) (gate.Options, error) {
 	if args[0] != "coverage" {
 		return o, fmt.Errorf("unknown mode %q", args[0])
 	}
-	fs := flag.NewFlagSet("harness gate coverage", flag.ContinueOnError)
+	fs := flag.NewFlagSet("qg gate coverage", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&o.Task, "task", "", "mise task")
 	fs.StringVar(&o.Repo, "repo", ".", "repository")
@@ -66,10 +66,10 @@ func parseGate(args []string) (gate.Options, error) {
 	return o, nil
 }
 
-// parseTests reads the command line of `harness gate tests`.
+// parseTests reads the command line of `qg gate tests`.
 func parseTests(args []string) (gate.TestsOptions, error) {
 	var o gate.TestsOptions
-	fs := flag.NewFlagSet("harness gate tests", flag.ContinueOnError)
+	fs := flag.NewFlagSet("qg gate tests", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&o.Report, "report", "", "mise report file of the pass")
 	fs.StringVar(&o.Level, "level", "", "level of the pass: normal or full")
@@ -91,10 +91,10 @@ func parseTests(args []string) (gate.TestsOptions, error) {
 	return o, nil
 }
 
-// parseMutation reads the command line of `harness gate mutation`.
+// parseMutation reads the command line of `qg gate mutation`.
 func parseMutation(args []string) (gate.MutationOptions, error) {
 	var o gate.MutationOptions
-	fs := flag.NewFlagSet("harness gate mutation", flag.ContinueOnError)
+	fs := flag.NewFlagSet("qg gate mutation", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&o.Report, "report", "", "gremlins JSON report")
 	fs.StringVar(&o.Base, "base", "", "git revision the changed lines are taken from")
@@ -137,7 +137,7 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 		return 0
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s\nharness gate: %v\n", gateUsage, err)
+		_, _ = fmt.Fprintf(stderr, "%s\nqg gate: %v\n", gateUsage, err)
 		return 2
 	}
 	return run()
@@ -145,12 +145,12 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 
 var localUsage = strings.Join([]string{
 	"usage:",
-	"  harness local forge --repo DIR   print the forge CLI (gh, glab) for the host of DIR's origin",
-	"  harness local cas-reels ID       print the lines of cas-reels.md that name ID",
-	"  harness local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
-	"  harness local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
-	"  harness local tools --repo DIR   print the tools detected in DIR (and its config_roots), one per line",
-	"  harness local catalog --repo DIR check the catalogue against the skills of DIR (then PASS or FAIL)",
+	"  qg local forge --repo DIR   print the forge CLI (gh, glab) for the host of DIR's origin",
+	"  qg local cas-reels ID       print the lines of cas-reels.md that name ID",
+	"  qg local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
+	"  qg local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
+	"  qg local tools --repo DIR   print the tools detected in DIR (and its config_roots), one per line",
+	"  qg local catalog --repo DIR check the catalogue against the skills of DIR (then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
 }, "\n")
 
@@ -164,7 +164,7 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog}[command]
 		code, err := call(repo)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "harness local: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "qg local: %v\n", err)
 		}
 		return code
 	}

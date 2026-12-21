@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +31,7 @@ func TestParseGateUsageErrors(t *testing.T) {
 	}
 	for _, argv := range bad {
 		var stdout, stderr bytes.Buffer
-		if code := runGate(argv, &stdout, &stderr, noEnv); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "harness gate:") {
+		if code := runGate(argv, &stdout, &stderr, noEnv); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "qg gate:") {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", argv, code, stdout.String(), stderr.String())
 		}
 	}
@@ -37,14 +39,14 @@ func TestParseGateUsageErrors(t *testing.T) {
 
 func TestRunGateHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runGate([]string{"coverage", "-h"}, &stdout, &stderr, noEnv); code != 0 || !strings.Contains(stdout.String(), "harness gate coverage") {
+	if code := runGate([]string{"coverage", "-h"}, &stdout, &stderr, noEnv); code != 0 || !strings.Contains(stdout.String(), "qg gate coverage") {
 		t.Errorf("exit %d, stdout %q", code, stdout.String())
 	}
 }
 
 func TestRunLocalUsage(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"local", "nope"}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 {
+	if code := run([]string{"local", "nope"}, &stdout, &stderr, noEnv); code != 2 {
 		t.Errorf("exit %d, want 2", code)
 	}
 }
@@ -58,14 +60,14 @@ func TestRunLocalStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"local", "stack", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv)
+	code := run([]string{"local", "stack", "--repo", dir}, &stdout, &stderr, noEnv)
 	if want := ". stack=stack-go-app image=no\n"; code != 0 || stdout.String() != want {
 		t.Errorf("exit %d, stdout %q, want %q", code, stdout.String(), want)
 	}
 	if err := os.WriteFile(dir+"/mise.toml", []byte("monorepo_root = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code := run([]string{"local", "stack", "--repo", dir}, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "config_roots") {
+	if code := run([]string{"local", "stack", "--repo", dir}, &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "config_roots") {
 		t.Errorf("exit %d, stderr %q", code, stderr.String())
 	}
 }
@@ -158,4 +160,14 @@ func TestRunGateTestsUsageError(t *testing.T) {
 	if code := runGate([]string{"tests"}, &out, &errOut, noEnv); code != 2 || !strings.Contains(errOut.String(), "--report is required") {
 		t.Errorf("code %d, stderr %q", code, errOut.String())
 	}
+}
+
+// gitDir is an empty git repository.
+func gitDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.CommandContext(context.Background(), "git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed test arguments
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	return dir
 }

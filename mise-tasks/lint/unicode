@@ -3,4 +3,4 @@
 #MISE depends=["build:harness"]
 #MISE dir="{{config_root}}"
 set -euo pipefail
-.tdd/harness lint unicode --root . "$@"
+.tdd/qg lint unicode --root . "$@"

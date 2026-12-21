@@ -1,9 +1,9 @@
 ---
 name: repo-init
-description: Use at the start of any work in a repository that has no stack.toml, when the repository changes nature (a new package shipped, a new exposure), or when `harness local tooling` or the tooling-guard hook says the repository is not tooled - writes stack.toml and lists what the audit still asks for.
+description: Use at the start of any work in a repository that has no stack.toml, when the repository changes nature (a new package shipped, a new exposure), or when `qg local tooling` or the tooling-guard hook says the repository is not tooled - writes stack.toml and lists what the audit still asks for.
 ---
 
-A repository declares what it is in `stack.toml`; `harness local tooling` computes what it must be equipped with from that declaration and checks it. This skill explores the repository, writes the declaration, and hands the list of what is missing to `repo-tooling`. It does not lay the baseline itself. Design: `claude/docs/specs/2026-12-01-outillage-impose-design.md` (ADR 0005).
+A repository declares what it is in `stack.toml`; `qg local tooling` computes what it must be equipped with from that declaration and checks it. This skill explores the repository, writes the declaration, and hands the list of what is missing to `repo-tooling`. It does not lay the baseline itself. Design: `claude/docs/specs/2026-12-01-outillage-impose-design.md` (ADR 0005).
 
 ## When
 - No `stack.toml` at the root of the working folder: the audit prints `MISSING stack.toml: lancer repo-init`. Run this skill before anything else.
@@ -12,7 +12,7 @@ A repository declares what it is in `stack.toml`; `harness local tooling` comput
 
 ## Explore, then write `stack.toml`
 Look before writing; a wrong declaration is a false green or a false red.
-- Tools: the catalogue detects them. Run `~/.local/bin/harness local tools --repo .` and copy its list into `tools`; add by hand a tool the detection cannot see. The audit takes a tracked `go.mod` at the root of the folder with `cmd/` or `internal/` as Go (as `harness local stack` does) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no tool has `tools = []`. The old keys `languages` and `packages` are an ERROR, which prints the translation; so are the old `[tests.<need>]` and `[exceptions]` tables (the error lists the `[tests.<tool>.<need>]` keys to write).
+- Tools: the catalogue detects them. Run `~/.local/bin/qg local tools --repo .` and copy its list into `tools`; add by hand a tool the detection cannot see. The audit takes a tracked `go.mod` at the root of the folder with `cmd/` or `internal/` as Go (as `qg local stack` does) and a `pyproject.toml` with a `src/` as Python; `Dockerfile` and any `Chart.yaml` give `docker` and `helm`. A repository with no tool has `tools = []`. The old keys `languages` and `packages` are an ERROR, which prints the translation; so are the old `[tests.<need>]` and `[exceptions]` tables (the error lists the `[tests.<tool>.<need>]` keys to write).
 - Layout: `single`, or `monorepo` when the root `mise.toml` has `monorepo_root = true` and `[monorepo] config_roots`.
 - What it runs: `exposes` = `api`, `ui`, `worker` (a background process that serves nothing). Empty for a library or infrastructure.
 - Existing runners and their targets (`Makefile`, `Taskfile.yml`, `justfile`): they go to `[legacy] tasks` until moved into `mise.toml`.
@@ -20,7 +20,7 @@ Look before writing; a wrong declaration is a false green or a false red.
 
 ```toml
 [project]
-tools     = ["go", "docker", "helm"]  # ids of the catalogue (`harness local tools`)
+tools     = ["go", "docker", "helm"]  # ids of the catalogue (`qg local tools`)
 layout    = "single"            # single | monorepo
 exposes   = ["api"]             # api, ui, worker ; empty = library, infrastructure
 
@@ -44,7 +44,7 @@ task = "test:image"
 # [exceptions.ci] check = "reason"   # CI made of include: only, which the audit cannot read
 ```
 
-- Closed values: `tools` ids of the catalogue (`harness local tools`); `layout` single, monorepo; `exposes` api, ui, worker. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, `sast`, `vuln`, `secrets`, and the reserved `api`, `ui`, `load`, `dast`, `deadcode`. An unknown value or key is an error of the audit.
+- Closed values: `tools` ids of the catalogue (`qg local tools`); `layout` single, monorepo; `exposes` api, ui, worker. Known needs: `unit`, `architecture`, `acceptance`, `mutation`, `sast`, `vuln`, `secrets`, and the reserved `api`, `ui`, `load`, `dast`, `deadcode`. An unknown value or key is an error of the audit.
 - Required needs: each tool of `tools` gives the needs of its catalogue entry (`go`, `python`: `unit`, `architecture`, `acceptance`, `mutation`; `docker`: `vuln`, `secrets`, `acceptance`; `helm`: `unit`, `mutation`, `architecture`, `sast`), and its dependencies (`MISSING dependency: <name> (<source>, for <id>)`). A detected tool absent from `tools` is `MISSING declaration: tool <id> detected by <Rule>`. A need is required when the catalogue entry of a listed tool requires it (`sast` by `helm`, `vuln` and `secrets` by `docker`); the other known needs (`api`, `ui`, `load`, `dast`, `deadcode`) are never required, but an entry written for one must name an existing task.
 - Name a need by its role, never by a tool. A need already served by a tool of the project keeps that tool (`tool = "gotestsum"`); the audit ignores `tool`. Any mise task can fill a need: `[tests.go.architecture] task = "lint:go"` is fine when lint rules hold the layers.
 - The task has to exist in the folder's resolved mise configuration (includes and bricks count), and, for a required need, the task has to be in `CHECK_TASKS` (the suites of `mise run check`) or run by a local prek hook of the pre-commit stage (`mise run <task>`; a pre-push hook does not count), directly or through `depends` or the task entries of `run`. A task named only inside a script (`mise run x` in a `.sh`, a string `run`) is not covered.
@@ -55,7 +55,7 @@ task = "test:image"
 
 ## Run the audit, hand over the list
 ```bash
-~/.local/bin/harness local tooling --repo .
+~/.local/bin/qg local tooling --repo .
 ```
 One line per requirement in a stable order, then `PASS` or `FAIL`. Exit 0 PASS, 1 FAIL (at least one `MISSING`), 2 error (`ERROR: <message>` then `FAIL`: unreadable `stack.toml`, unknown value or key, stale exception, mise missing, invalid monorepo).
 

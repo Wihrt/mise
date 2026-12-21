@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is harness gate mutation"
+#MISE description="Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is qg gate mutation"
 #MISE sources=["{{config_root}}/harness/**/*.go", "!{{config_root}}/harness/**/*_test.go", "{{config_root}}/harness/go.mod", "{{config_root}}/harness/go.sum", "{{config_root}}/.config/mise.toml", "{{config_root}}/mise-tasks/mutation/go", "{{config_root}}/mise-tasks/build/harness"]
 #MISE depends=["build:harness"]
 #MISE dir="{{config_root}}/harness"
@@ -12,7 +12,7 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true
 # build cache, and on a cold cache (CI) one run execs it while another still writes it ("text file busy"). Build it once first.
 go tool -n covdata >/dev/null
 mkdir -p ../.tdd
-# gremlins exits 19 when no mutant was killed or lived (only timed out, errored or not viable): the report is written, harness gate mutation judges.
+# gremlins exits 19 when no mutant was killed or lived (only timed out, errored or not viable): the report is written, qg gate mutation judges.
 if [ "${MUTATION_FULL:-}" = 1 ]; then
   gremlins unleash --cross-package --test-selection --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o ../.tdd/mutation-go.json || [ $? -eq 19 ]
 else
@@ -20,7 +20,7 @@ else
   gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$CHECK_BASE" -o ../.tdd/mutation-go.json || [ $? -eq 19 ]
 fi
 if [ "${MUTATION_FULL:-}" = 1 ]; then
-  ../.tdd/harness gate mutation --report ../.tdd/mutation-go.json "$@"
+  ../.tdd/qg gate mutation --report ../.tdd/mutation-go.json "$@"
 else
-  ../.tdd/harness gate mutation --report ../.tdd/mutation-go.json --base "$CHECK_BASE" "$@"
+  ../.tdd/qg gate mutation --report ../.tdd/mutation-go.json --base "$CHECK_BASE" "$@"
 fi
