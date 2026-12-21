@@ -114,7 +114,7 @@ classDiagram
 
 ### RGE-003 — Une caractérisation déclarée passe et se voit
 - **Étant donné** un dépôt dont une spec définit `ABC-001`, où le seul commit de la plage est un `test(x): acceptance` portant `Criteres: ABC-001` et `Caracterisation: ABC-001`, avec un test qui réussit à ce commit
-- **Quand** on lance `harness gate tests --level full --base <base> --summary <fichier>`
+- **Quand** on lance `harness gate tests --level full --base <base>` avec `GITHUB_STEP_SUMMARY=<fichier>`
 - **Alors**
   - le code de sortie est 0
   - la sortie contient `CHARACTERIZATION ABC-001`
