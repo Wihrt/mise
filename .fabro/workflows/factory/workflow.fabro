@@ -12,7 +12,7 @@ digraph Factory {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    prepare       [label="Préparer", shape=parallelogram, script="mise trust -q && mise run factory:prepare '{{ goal }}'", max_retries=0]
+    prepare       [label="Préparer", shape=parallelogram, script="mise trust -q && mise run factory:prepare '{{ goal }}'", max_retries=0, goal_gate=true]
     plan          [label="Plan", prompt="@prompts/plan.md", max_visits=3]
     criteria      [label="Critères complets ?", shape=parallelogram, script="mise trust -q && mise run factory:criteria", max_retries=0, goal_gate=true]
     approve_plan  [label="Approuver le plan", shape=hexagon]
@@ -22,11 +22,11 @@ digraph Factory {
     check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true]
     plan_done     [label="Plan terminé ?", shape=parallelogram, script="mise trust -q && mise run factory:plan-done", max_retries=0, goal_gate=true]
     diagram       [label="Diagramme", shape=parallelogram, script="mise trust -q && mise run factory:diagram", max_retries=0, goal_gate=true]
-    review_mark   [label="Marquer l'arbre", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0]
+    review_mark   [label="Marquer l'arbre", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0, goal_gate=true]
     review        [label="Revue", prompt="@prompts/revue.md"]
     review_clean  [label="Revue sans écriture ?", shape=parallelogram, script="mise trust -q && mise run factory:review-clean", max_retries=0, goal_gate=true]
     approve_final [label="Approuver la livraison", shape=hexagon]
-    publish       [label="Publier", shape=parallelogram, script="mise trust -q && mise run factory:publish", max_retries=0]
+    publish       [label="Publier", shape=parallelogram, script="mise trust -q && mise run factory:publish", max_retries=0, goal_gate=true]
 
     start -> prepare
     prepare -> plan [condition="outcome=succeeded"]
