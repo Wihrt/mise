@@ -1,0 +1,90 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func factoryGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir, "-c", "user.email=a@b", "-c", "user.name=a"}, args...)...).CombinedOutput() //nolint:gosec // G204: fixed test arguments
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func factoryVerb(dir, verb string) (int, string) {
+	var out bytes.Buffer
+	code := runFactory([]string{verb, "--repo", dir}, &out, &out)
+	return code, out.String()
+}
+
+func TestRunFactoryVerdicts(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
+	factoryGit(t, dir, "config", "factory.base", factoryGit(t, dir, "rev-parse", "HEAD"))
+	factoryGit(t, dir, "config", "factory.spec", "specs/2026-12-21-poc-fabro-design.md")
+	factoryGit(t, dir, "config", "factory.tree", factoryGit(t, dir, "rev-parse", "HEAD^{tree}"))
+	if code, out := factoryVerb(dir, "branch"); code != 0 || out != "factory/poc-fabro\n" {
+		t.Errorf("branch: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "review-clean"); code != 0 || out != "CLEAN\n" {
+		t.Errorf("review-clean: %d %q", code, out)
+	}
+	for _, verb := range []string{"plan-ready", "next", "done"} {
+		if code, out := factoryVerb(dir, verb); code != 2 || !strings.HasPrefix(out, "ERROR ") {
+			t.Errorf("%s without a plan: %d %q", verb, code, out)
+		}
+	}
+	plan := filepath.Join(dir, "docs", "superpowers", "plans", "p.md")
+	if err := os.MkdirAll(filepath.Dir(plan), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plan, []byte("### Task 1: a\n\n**Slug** `one`\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	factoryGit(t, dir, "add", ".")
+	factoryGit(t, dir, "commit", "-q", "-m", "docs: plan")
+	if code, out := factoryVerb(dir, "plan-ready"); code != 0 || out != "READY docs/superpowers/plans/p.md\n" {
+		t.Errorf("plan-ready: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "next"); code != 0 || out != "NEXT one\n" {
+		t.Errorf("next: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "done"); code != 1 || out != "REMAINING one\n" {
+		t.Errorf("done: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "review-clean"); code != 1 || !strings.HasPrefix(out, "WRITTEN ") {
+		t.Errorf("review-clean after a commit: %d %q", code, out)
+	}
+	factoryGit(t, dir, "commit", "-q", "--allow-empty", "-m", "feat(one): x")
+	if code, out := factoryVerb(dir, "next"); code != 1 || out != "DONE\n" {
+		t.Errorf("next when delivered: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "done"); code != 0 || out != "DONE\n" {
+		t.Errorf("done when delivered: %d %q", code, out)
+	}
+}
+
+func TestRunFactoryMissingKey(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
+	for verb, key := range map[string]string{"branch": "factory.spec", "review-clean": "factory.tree", "next": "factory.base"} {
+		if code, out := factoryVerb(dir, verb); code != 2 || !strings.Contains(out, "ERROR ") || !strings.Contains(out, key) {
+			t.Errorf("%s: %d %q", verb, code, out)
+		}
+	}
+}
+
+func TestRunFactoryUsage(t *testing.T) {
+	var out bytes.Buffer
+	for name, args := range map[string][]string{"no verb": {}, "unknown verb": {"nope"}, "bad flag": {"branch", "--nope"}} {
+		if code := runFactory(args, &out, &out); code != 2 {
+			t.Errorf("%s: code = %d", name, code)
+		}
+	}
+}

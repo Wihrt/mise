@@ -25,7 +25,7 @@ func Parse(markdown string) (Plan, error) {
 	number, title := "", ""
 	flush := func() error {
 		if number != "" {
-			return fmt.Errorf("Task %s has no **Slug** line", number)
+			return fmt.Errorf("Task %s (%s) has no **Slug** line", number, title)
 		}
 		return nil
 	}

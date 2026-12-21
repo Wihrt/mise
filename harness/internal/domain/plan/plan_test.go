@@ -32,6 +32,9 @@ func TestParseRejectsTaskWithoutSlug(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Task 1") {
 		t.Errorf("err = %v, want one naming Task 1", err)
 	}
+	if !strings.Contains(err.Error(), "(a)") {
+		t.Errorf("err = %v, want one naming the title", err)
+	}
 }
 
 func TestParseRejectsEmptyPlan(t *testing.T) {

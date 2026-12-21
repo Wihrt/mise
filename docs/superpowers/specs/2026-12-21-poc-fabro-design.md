@@ -103,6 +103,20 @@ Aucun alias : une sous-commande déplacée n'existe plus dans `harness`. Les app
 
 Nouvelle sous-commande : `qg plan next --plan <fichier> --base <révision> [--repo <dossier>]`. Elle lit les tâches du plan et les commits depuis la base, imprime le slug de la première tâche non livrée et sort 0 ; s'il n'en reste pas, elle sort 1 ; plan illisible ou tâche sans slug, elle sort 2 en nommant la tâche. Une tâche est livrée quand un commit depuis la base porte son slug en portée, hors `test(<slug>): acceptance`. Elle décide un résultat en lisant un fichier, donc elle est en Go avec ses tests. C'est une validation, donc elle naît dans `qg` ; ce n'est pas de l'enchaînement : le graphe boucle, la commande dit seulement où on en est.
 
+### Les verdicts du workflow vivent dans `qg`
+
+Les tâches `factory:*` enchaînent ; dès qu'une d'elles décide un résultat, la décision est une sous-commande `qg factory <verbe> [--repo <dossier>]`, en Go avec ses tests. Chacune lit l'état du run là où `factory:prepare` et `factory:review-mark` le rangent : la configuration git du clone (`factory.spec`, `factory.base`, `factory.tree`). Le plan du run est le seul fichier ajouté sous `docs/superpowers/plans/` depuis la base ; zéro ou plusieurs, c'est une erreur.
+
+| Sous-commande | Sortie et code |
+|---|---|
+| `qg factory plan-ready` | `READY <plan>` et 0 quand le plan se lit ; `ERROR <message>` et 2 sinon |
+| `qg factory next` | `NEXT <slug>` et 0, et le slug est écrit dans `.git/factory-current` ; `DONE` et 1 ; `ERROR <message>` et 2 |
+| `qg factory done` | `DONE` et 0 quand toute tâche est livrée ; `REMAINING <slug>` et 1 ; `ERROR <message>` et 2 |
+| `qg factory review-clean` | `CLEAN` et 0 quand l'arbre de `HEAD` est celui de `factory.tree` et que rien n'est modifié ni non suivi ; `WRITTEN <raison>` et 1 ; `ERROR <message>` et 2 |
+| `qg factory branch` | `factory/<nom>` et 0, `<nom>` étant le fichier de `factory.spec` sans dossier, sans date en tête ni `-design.md` en fin ; `ERROR <message>` et 2 |
+
+Les tâches `factory:criteria`, `factory:next`, `factory:plan-done`, `factory:review-clean` et `factory:publish` n'ont plus qu'à appeler ces commandes.
+
 ### Le serveur local
 
 - Fabro est épinglé dans `.config/mise.toml` (`"github:fabro-sh/fabro" = "0.451.0-nightly.1"`).
@@ -132,6 +146,8 @@ flowchart TD
     check["internal/app/check"]
     tooling["internal/app/tooling"]
     plan["internal/app/plan"]
+    factory["internal/app/factory"]
+    dfactory["internal/domain/factory"]
     domain["internal/domain/plan"]
     fsys["internal/adapters/fsys"]
     git["internal/adapters/git"]
@@ -147,6 +163,9 @@ flowchart TD
     qg --> fsys
     qg --> git
     plan --> domain
+    qg --> factory
+    factory --> plan
+    factory --> dfactory
 ```
 
 ```mermaid
@@ -282,6 +301,48 @@ classDiagram
   - le run finit en échec
 - **Frontière** : run Fabro du workflow `factory`, agents factices
 - **Cas réel** : relancer le workflow sur la même spec pousse vers la même branche `factory/<nom>`, et le push non accéléré est refusé
+
+### FAB-016 — Un plan illisible n'est pas prêt
+- **Étant donné** un clone dont `factory.base` est rangée, et une branche qui ajoute un plan dont une tâche n'a pas de slug
+- **Quand** `qg factory plan-ready` est lancé, puis relancé une fois le slug ajouté
+- **Alors**
+  - la première fois la commande sort 2 et nomme la tâche
+  - la seconde elle sort 0 et nomme le fichier du plan
+- **Frontière** : `qg factory plan-ready`
+
+### FAB-017 — La tâche suivante est nommée et rangée pour les agents
+- **Étant donné** un clone préparé, un plan de deux tâches dont la première est livrée
+- **Quand** `qg factory next` est lancé
+- **Alors**
+  - la sortie nomme la seconde tâche
+  - `.git/factory-current` contient son slug
+- **Frontière** : `qg factory next`
+
+### FAB-018 — Une erreur n'est pas prise pour « plan terminé »
+- **Étant donné** un clone préparé et un plan de deux tâches
+- **Quand** `qg factory done` est lancé avec une tâche restante, puis toutes livrées, puis avec une base qui n'existe pas
+- **Alors**
+  - il sort 1 et nomme la tâche restante
+  - il sort 0
+  - il sort 2
+- **Frontière** : `qg factory done`
+- **Cas réel** : `qg plan next` rend 1 pour « plus de tâche » et 2 pour une erreur ; la porte de fin ne doit pas confondre les deux
+
+### FAB-019 — Une revue qui écrit est vue, committée ou non
+- **Étant donné** un clone où l'arbre de `HEAD` est rangé dans `factory.tree`
+- **Quand** `qg factory review-clean` est lancé sans changement, puis après un fichier suivi modifié sans commit, puis après un commit
+- **Alors**
+  - il sort 0
+  - il sort 1
+  - il sort 1
+- **Frontière** : `qg factory review-clean`
+
+### FAB-020 — La branche publiée porte le nom de la spec
+- **Étant donné** un clone dont `factory.spec` vaut `docs/superpowers/specs/2026-12-21-poc-fabro-design.md`
+- **Quand** `qg factory branch` est lancé
+- **Alors**
+  - la sortie est `factory/poc-fabro`
+- **Frontière** : `qg factory branch`
 
 ## Constats du POC (hors critères)
 

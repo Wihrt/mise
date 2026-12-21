@@ -2,8 +2,4 @@
 #MISE description="Factory: name the first task of the plan not yet delivered (exit 1 when none remains)"
 #MISE dir="{{config_root}}"
 set -euo pipefail
-base=$(git config factory.base)
-plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/plans | head -1)
-out=$(.tdd/qg plan next --plan "$plan" --base "$base")
-echo "$out"
-echo "${out#NEXT }" >.git/factory-current
+.tdd/qg factory next
