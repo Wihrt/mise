@@ -26,6 +26,11 @@ shellcheck = "0.12.0"
 shfmt = "3.15.0"
 typos = "1.53.0"
 zizmor = "1.33.1"
+# La barrière du poste (srt sous bubblewrap) et OpenCode; bubblewrap est un paquet système, installé dans la CI.
+"npm:@anthropic-ai/sandbox-runtime" = "0.0.84"  # srt, runs on node
+"aqua:anomalyco/opencode" = "2.6.6"
+"conda:socat" = "1.8.1.3"  # srt on Linux needs socat, bwrap and rg on PATH
+ripgrep = "16.0.0"
 
 # rtk, pour les tests du poste (hook claude, recall); même backend et mêmes assets que config.toml.
 [tools."github:rtk-ai/rtk"]
