@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // Policy is what the barrier lets an agent reach, as declared by the user.
 type Policy struct {
@@ -29,13 +32,10 @@ type Settings struct {
 // Compute opens the work repository and its common git dir for writing, denies the home for reading and
 // re-opens what the policy and the work repository need inside it. A "~/" path of the policy is the home's.
 func Compute(p Policy, f Facts) Settings {
-	expand := func(paths []string) []string {
+	expandAll := func(paths []string) []string {
 		out := make([]string, len(paths))
-		for i, path := range paths {
-			out[i] = path
-			if rest, ok := strings.CutPrefix(path, "~/"); ok {
-				out[i] = f.Home + "/" + rest
-			}
+		for i, p := range paths {
+			out[i] = expand(p, f.Home)
 		}
 		return out
 	}
@@ -43,8 +43,8 @@ func Compute(p Policy, f Facts) Settings {
 	return Settings{
 		AllowedDomains:      p.Hosts,
 		DenyRead:            []string{f.Home},
-		AllowRead:           append(expand(p.Read), repo...),
-		AllowWrite:          append(expand(p.Write), repo...),
+		AllowRead:           append(expandAll(p.Read), repo...),
+		AllowWrite:          append(expandAll(p.Write), repo...),
 		AllowAllUnixSockets: p.Docker,
 	}
 }
@@ -55,15 +55,6 @@ var miseDirs = []string{"~/.local/share/mise", "~/.config/mise", "~/.local/state
 // Weaknesses lists the rules that weaken the barrier, one line per offending value: the home opened as a whole
 // for reading or writing, a mise directory (or a parent or a child of one) opened for writing, no host, the host "*".
 func (p Policy) Weaknesses(home string) []string {
-	expand := func(path string) string {
-		if path == "~" {
-			return home
-		}
-		if rest, ok := strings.CutPrefix(path, "~/"); ok {
-			return home + "/" + rest
-		}
-		return path
-	}
 	var out []string
 	if len(p.Hosts) == 0 {
 		out = append(out, "network.hosts is empty")
@@ -73,24 +64,35 @@ func (p Policy) Weaknesses(home string) []string {
 			out = append(out, `network.hosts opens every host: "*"`)
 		}
 	}
-	for _, path := range p.Read {
-		if expand(path) == home {
-			out = append(out, "filesystem.read opens the home: "+path)
+	for _, entry := range p.Read {
+		if expand(entry, home) == home {
+			out = append(out, "filesystem.read opens the home: "+entry)
 		}
 	}
-	for _, path := range p.Write {
-		full := expand(path)
+	for _, entry := range p.Write {
+		full := expand(entry, home)
 		if full == home {
-			out = append(out, "filesystem.write opens the home: "+path)
+			out = append(out, "filesystem.write opens the home: "+entry)
 			continue
 		}
 		for _, m := range miseDirs {
-			m = expand(m)
+			m = expand(m, home)
 			if full == m || strings.HasPrefix(full, m+"/") || strings.HasPrefix(m, full+"/") {
-				out = append(out, "filesystem.write opens a mise directory: "+path)
+				out = append(out, "filesystem.write opens a mise directory: "+entry)
 				break
 			}
 		}
 	}
 	return out
+}
+
+// expand makes a path of the policy absolute and clean: "~" and "~/x" are the home's.
+func expand(p, home string) string {
+	if p == "~" {
+		return path.Clean(home)
+	}
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		return path.Join(home, rest)
+	}
+	return path.Clean(p)
 }
