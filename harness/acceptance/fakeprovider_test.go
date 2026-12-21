@@ -42,11 +42,18 @@ func startFakeProvider(t *testing.T, script []step) *fakeProvider {
 	return p
 }
 
-// Requests returns the bodies of the chat requests received so far, in order.
+// Requests returns the bodies of the chat requests that carry a `tools` array (the agent's turns, not its
+// session-title request) received so far, in order.
 func (p *fakeProvider) Requests() []map[string]any {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]map[string]any(nil), p.requests...)
+	var out []map[string]any
+	for _, r := range p.requests {
+		if tools, _ := r["tools"].([]any); len(tools) > 0 {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func (p *fakeProvider) serve(w http.ResponseWriter, r *http.Request) {

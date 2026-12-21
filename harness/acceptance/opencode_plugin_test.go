@@ -129,39 +129,57 @@ func TestOCB009_ARefusedCommandIsNotRunAndTheModelGetsTheReason(t *testing.T) {
 }
 
 // [OCB-010]
-func TestOCB010_WithoutHarnessTheToolCallIsRefused(t *testing.T) {
-	_, worktree := worktreeRepo(t)
+func TestOCB010_WithoutAHarnessAnswerTheToolCallIsRefused(t *testing.T) {
 	opencode, err := exec.LookPath("opencode")
 	if err != nil {
 		t.Fatalf("opencode not found on PATH: %v", err)
 	}
-	path := []string{filepath.Dir(opencode), "/usr/bin", "/bin"}
-	for _, d := range path {
+	base := []string{filepath.Dir(opencode), "/usr/bin", "/bin"}
+	for _, d := range base {
 		if exists(filepath.Join(d, "harness")) {
 			t.Fatalf("setup: harness is resolvable in %s", d)
 		}
 	}
-
-	prov := runOpenCode(t, worktree, path, []step{{shell: "touch marker"}, {text: "done"}}, true)
-
-	if exists(filepath.Join(worktree, "marker")) {
-		t.Errorf("the command ran: marker exists")
+	cases := []struct{ name, fake string }{
+		{name: "harness not found"},
+		{name: "harness exits in error", fake: "#!/bin/sh\nexit 3\n"},
+		{name: "harness prints no decision", fake: "#!/bin/sh\necho 'not json'\n"},
 	}
-	var refused bool
-	var seen []string
-	for _, r := range prov.Requests() {
-		for _, res := range toolResults(r) {
-			seen = append(seen, res)
-			var parsed struct {
-				Error any `json:"error"`
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, worktree := worktreeRepo(t)
+			path := base
+			if c.fake != "" {
+				dir := t.TempDir()
+				write(t, filepath.Join(dir, "harness"), c.fake)
+				if err := os.Chmod(filepath.Join(dir, "harness"), 0o755); err != nil { //nolint:gosec // G302: a test executable
+					t.Fatal(err)
+				}
+				path = append([]string{dir}, base...)
 			}
-			if json.Unmarshal([]byte(res), &parsed) == nil && parsed.Error != nil {
-				refused = true
+
+			prov := runOpenCode(t, worktree, path, []step{{shell: "touch marker"}, {text: "done"}}, true)
+
+			if exists(filepath.Join(worktree, "marker")) {
+				t.Errorf("the command ran: marker exists")
 			}
-		}
-	}
-	if !refused {
-		t.Errorf("no tool result carries a refusal; tool results: %q", seen)
+			var refused bool
+			var seen []string
+			for _, r := range prov.Requests() {
+				for _, res := range toolResults(r) {
+					seen = append(seen, res)
+					var parsed struct {
+						Error any `json:"error"`
+					}
+					if json.Unmarshal([]byte(res), &parsed) == nil && parsed.Error != nil {
+						refused = true
+					}
+				}
+			}
+			if !refused {
+				t.Errorf("no tool result carries a refusal; tool results: %q", seen)
+			}
+		})
 	}
 }
 
