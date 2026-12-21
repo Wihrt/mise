@@ -16,13 +16,15 @@ func TestFindingLineJoinsTheFieldsThatAreNotEmpty(t *testing.T) {
 	}
 }
 
-func TestOnlyARuleChangeIsNotBlocking(t *testing.T) {
-	for _, kind := range []string{NotRun, NoReport, NoTests} {
+func TestOnlyInformationIsNotBlocking(t *testing.T) {
+	for _, kind := range []string{NotRun, NoReport, NoTests, NotRed, CharacterizationRefused, NoAcceptanceFor} {
 		if !(Finding{Kind: kind}).Blocking() {
 			t.Errorf("%s does not block", kind)
 		}
 	}
-	if (Finding{Kind: RuleChanged}).Blocking() {
-		t.Error("RULE CHANGED blocks")
+	for _, kind := range []string{RuleChanged, Red, Characterization} {
+		if (Finding{Kind: kind}).Blocking() {
+			t.Errorf("%s blocks", kind)
+		}
 	}
 }

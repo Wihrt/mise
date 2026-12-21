@@ -41,15 +41,18 @@ func (g *Gate) Tests(o TestsOptions) int {
 		r.out(f.Line())
 	}
 	pass := true
-	var blocking []evidence.Finding
+	var blocking, characterized []evidence.Finding
 	for _, f := range findings {
 		r.out(f.Line())
+		if f.Kind == evidence.Characterization {
+			characterized = append(characterized, f)
+		}
 		if f.Blocking() {
 			pass = false
 			blocking = append(blocking, f)
 		}
 	}
-	r.summarize(o.Summary, rules, blocking)
+	r.summarize(o.Summary, rules, characterized, blocking)
 	if pass {
 		r.out("PASS")
 		return 0
@@ -86,6 +89,11 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	findings = append(findings, evidence.Acceptance(commits)...)
 	if full {
 		findings = append(findings, r.criteria(o, commits, tests)...)
+		passedAt, err := r.replay(o, commits)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, evidence.RedProof(commits, passedAt)...)
 	}
 	return evidence.Excuse(findings, exceptions, full), nil
 }
@@ -128,7 +136,7 @@ func (r *run) history(o TestsOptions) []evidence.Commit {
 		sha, rest, _ := strings.Cut(rec, "\x1f")
 		msg, files, _ := strings.Cut(rest, "\x1f")
 		subject, _, _ := strings.Cut(msg, "\n")
-		commits = append(commits, evidence.Commit{SHA: sha, Subject: subject, Criteria: evidence.ParseCriteria(msg), Files: strings.Split(strings.TrimSpace(files), "\n")})
+		commits = append(commits, evidence.Commit{SHA: sha, Subject: subject, Criteria: evidence.ParseCriteria(msg), Characterization: evidence.ParseCharacterization(msg), Files: strings.Split(strings.TrimSpace(files), "\n")})
 	}
 	return commits
 }
@@ -175,12 +183,12 @@ func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
 
 // summarize appends the rule changes and the blocking lines to the job summary. No summary file, or nothing to say:
 // nothing.
-func (r *run) summarize(summary string, rules, blocking []evidence.Finding) {
-	if summary == "" || (len(rules) == 0 && len(blocking) == 0) {
+func (r *run) summarize(summary string, rules, characterized, blocking []evidence.Finding) {
+	if summary == "" || (len(rules) == 0 && len(characterized) == 0 && len(blocking) == 0) {
 		return
 	}
 	text, _ := r.g.files.Read(summary)
-	text += section("La règle a changé", rules) + section("La porte des tests", blocking)
+	text += section("La règle a changé", rules) + section("Caractérisation", characterized) + section("La porte des tests", blocking)
 	_ = r.g.files.Write(summary, text)
 }
 

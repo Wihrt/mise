@@ -138,6 +138,9 @@ func (*Files) HasNamed(dir, name string) bool {
 	return found
 }
 
+// MkdirAll creates a folder and the ones above it.
+func (*Files) MkdirAll(path string) error { return os.MkdirAll(path, 0o750) }
+
 // Remove deletes a file; a missing file is fine.
 func (*Files) Remove(path string) { _ = os.Remove(path) }
 

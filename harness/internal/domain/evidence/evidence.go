@@ -12,6 +12,15 @@ const (
 	RuleChanged = "RULE CHANGED"
 )
 
+// Kinds of finding of the proof of the red.
+const (
+	Red                     = "RED"
+	NotRed                  = "NOT RED"
+	Characterization        = "CHARACTERIZATION"
+	CharacterizationRefused = "CHARACTERIZATION REFUSED"
+	NoAcceptanceFor         = "NO ACCEPTANCE FOR"
+)
+
 // Finding is one line of the gate. Detail is empty when the kind and the subject say it all.
 type Finding struct{ Kind, Subject, Detail string }
 
@@ -26,5 +35,8 @@ func (f Finding) Line() string {
 	return strings.Join(parts, " ")
 }
 
-// Blocking says whether the finding fails the pass; a rule change is shown to the reviewer, not refused.
-func (f Finding) Blocking() bool { return f.Kind != RuleChanged }
+// Blocking says whether the finding fails the pass; a rule change, a red criterion and a characterization are shown
+// to the reviewer, not refused.
+func (f Finding) Blocking() bool {
+	return f.Kind != RuleChanged && f.Kind != Red && f.Kind != Characterization
+}
