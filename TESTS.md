@@ -1695,10 +1695,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/guard_opencode_test.go`
 
 **OCB-009 Sous OpenCode, une commande refusée n'est pas exécutée et le modèle en reçoit la raison**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/opencode_plugin_test.go`
 
 **OCB-010 Sans réponse du harnais, l'appel d'outil est refusé**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/opencode_plugin_test.go`
 
 **OCB-011 OpenCode répond sous la barrière**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
@@ -1720,3 +1720,12 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-017 Les formes d'appel propres à OpenCode sont jugées comme leur équivalent Claude Code**
 - Implemented by: `harness/acceptance/guard_opencode_forms_test.go`
+
+**OCB-018 Sous OpenCode, une commande refusée lancée par l'outil `execute` n'est pas exécutée**
+- Implemented by: `harness/acceptance/opencode_plugin_forms_test.go`
+
+**OCB-019 Sous OpenCode, une commande soumise à confirmation passe par la demande de permission d'OpenCode**
+- Implemented by: `harness/acceptance/opencode_plugin_forms_test.go`
+
+**OCB-020 Sous OpenCode, une commande soumise à confirmation lancée par l'outil `execute` n'est pas exécutée**
+- Implemented by: `harness/acceptance/opencode_plugin_execute_ask_test.go`

@@ -167,7 +167,7 @@
 
 ### Task 8: le plugin OpenCode
 
-**Slug** `plugin-opencode`, préfixe `OCB`, branche `feat/plugin-opencode`, sur `feat/garde-opencode`. **Criteria:** OCB-009, OCB-010. **Frontière** : OpenCode et son plugin.
+**Slug** `plugin-opencode`, préfixe `OCB`, branche `feat/plugin-opencode`, sur `feat/garde-opencode`. **Criteria:** OCB-009, OCB-010, OCB-018, OCB-019, OCB-020. **Frontière** : OpenCode et son plugin.
 
 **Files:**
 - Create: `opencode/plugins/harness.ts`.
