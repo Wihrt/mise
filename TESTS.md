@@ -1667,3 +1667,47 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then au premier appel les arguments de `gremlins unleash` ne contiennent ni `--cross-package` ni `--test-selection`, au second ils contiennent les deux, et la dernière ligne de chaque exécution est celle de la porte
 - Implemented by: `harness/acceptance/mutation_selection_test.go`
 - Replaces: GRM-004
+
+## `docs/superpowers/specs/2026-12-21-poc-fabro-design.md`
+
+**FAB-001 Un workflow invalide fait échouer le lint**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-002 Le serveur monté exécute un workflow sans jeton GitHub**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-003 Relancer le montage ne coupe pas l'accès**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-004 `plan next` nomme la première tâche non livrée**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-005 Une tâche qui n'a que son commit d'acceptation n'est pas livrée**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-006 `plan next` dit qu'il ne reste rien**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-007 Un check rouge renvoie à l'implémentation et rien n'est publié**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-008 Un check qui reste rouge arrête le run sans publier**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-009 Un plan qui oublie un critère est renvoyé**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-010 Chaque tâche du plan est livrée, dans l'ordre**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-011 Une revue qui écrit fait échouer le run**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-012 Sans approbation, rien n'est publié**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-013 Une validation déplacée n'existe plus dans `harness`**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
