@@ -77,6 +77,7 @@ func TestOCB005_MiseToolsRunByTheirShimsThroughTheBarrierNetwork(t *testing.T) {
 	script := filepath.Join(main, "mise.sh")
 	write(t, script, strings.Join([]string{
 		"PATH=" + shims + ":" + miseDir + ":$PATH; export PATH",
+		"echo jqpath=$(command -v jq)",
 		"jq --version >/dev/null 2>&1; echo shim=$?",
 		"echo viamise=$(mise exec -- curl -s -o /dev/null -m 30 -w '%{http_code}' https://api.github.com)",
 		"echo x > " + filepath.Join(miseConf, "written.toml") + " 2>/dev/null; echo write=$?",
@@ -93,6 +94,9 @@ func TestOCB005_MiseToolsRunByTheirShimsThroughTheBarrierNetwork(t *testing.T) {
 	code, out, errOut := runBoth(t, main, env, harness, "barrier", "run", "--agent", "opencode", "--policy", policy, "--", "/bin/sh", script)
 	if code != 0 {
 		t.Fatalf("barrier run exit %d, want 0:\n%s\n%s", code, out, errOut)
+	}
+	if got := fieldOf(out, "jqpath="); got != filepath.Join(shims, "jq") {
+		t.Errorf("jq resolves to %q, want the mise shim %q:\n%s", got, filepath.Join(shims, "jq"), out)
 	}
 	if got := fieldOf(out, "shim="); got != "0" {
 		t.Errorf("jq by its shim: exit %q, want 0:\n%s", got, out)
