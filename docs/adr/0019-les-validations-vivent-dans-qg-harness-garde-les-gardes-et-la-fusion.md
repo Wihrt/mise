@@ -30,5 +30,5 @@ Nous construisons deux binaires depuis le module `harness/`. `qg` porte les vali
 - Ce qui reste dans `harness` est la liste de ce qu'un orchestrateur externe pourrait rendre inutile : le rapport du POC la juge ligne par ligne.
 - Les appelants des validations changent de nom dans ce dépôt (tâches mise, `CHECK_HARNESS`, skills, gabarits) dans la même merge request.
 - Un dépôt consommateur épingle sa version (`"github:Wihrt/mise" = "X.Y.Z"`, ADR 0009) : rien ne casse chez lui tant qu'il ne monte pas de version, et la merge request de montée renomme ses appels.
-- La release doit fournir les deux binaires à un consommateur par une seule déclaration mise ; si le backend `github:` de mise ne sait pas le faire depuis une archive, cette décision est à revoir.
+- La release publie une archive par binaire. Un consommateur déclare chaque binaire qu'il utilise par un alias mise et son `asset_pattern`, comme ce dépôt le fait pour `rtk` et `rtk-proxy` (`config.toml`, `[tool_alias]`) : un dépôt qui n'a besoin que des validations ne reçoit que `qg`.
 - À revoir aussi si le POC conclut que les gardes doivent suivre les agents hors de Claude Code (ADR 0018, non fusionné) : `harness` changerait alors de contour.

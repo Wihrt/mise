@@ -94,7 +94,7 @@ Décision de l'ADR 0019. Le module `harness/` construit deux binaires qui partag
 - `qg` : `gate`, `check summary`, `criteria`, `diagram`, `lint`, `local`, `plan next` ;
 - `harness` : `hook`, `merge-stack`, `cleanup`, `check run`, `check verify`, et `k8s pss` jusqu'à sa propre spec.
 
-Aucun alias : une sous-commande déplacée n'existe plus dans `harness`. Les appelants de ce dépôt (tâches mise, `CHECK_HARNESS`, skills, gabarits, agents) changent de nom dans la même merge request ; les hooks de `settings.json` ne bougent pas. Les tests d'acceptation existants des sous-commandes déplacées visent `qg` sans changer de critère. La release fournit les deux binaires par la même déclaration mise (`"github:Wihrt/mise"`).
+Aucun alias : une sous-commande déplacée n'existe plus dans `harness`. Les appelants de ce dépôt (tâches mise, `CHECK_HARNESS`, skills, gabarits, agents) changent de nom dans la même merge request ; les hooks de `settings.json` ne bougent pas. Les tests d'acceptation existants des sous-commandes déplacées visent `qg` sans changer de critère. La release publie une archive par binaire ; un dépôt déclare chaque binaire qu'il utilise par un alias mise sur `github:Wihrt/mise` et son `asset_pattern`, comme ce dépôt le fait déjà pour `rtk` et `rtk-proxy` (`config.toml`, `[tool_alias]` et `[tools.rtk-proxy.platforms]`).
 
 ### `qg plan next`
 
@@ -149,7 +149,6 @@ classDiagram
 - Comment obtenir la branche publiée sans les commits de Fabro : réécriture à la publication, ou réglages `[run.checkpoint]` et `[run.git.author]`.
 - Comment `mise run check` tourne dans le clone de Fabro : confiance mise du clone, délai du nœud, variables absentes (le nœud ne reçoit ni proxy ni jeton).
 - Comment les tests servent les nœuds d'agent du graphe `factory` par le faux agent sans en faire une copie qui divergerait (réglage du run, variable, ou réécriture des seuls attributs de backend au lancement du test).
-- Comment la release fournit deux binaires par une seule déclaration mise (une archive à deux binaires, ou autre) ; si mise ne le permet pas, l'ADR 0019 est à revoir avant de construire.
 - Le nom de la branche publiée, celui de la tâche de montage, l'emplacement des réglages du serveur (`~/.fabro` par défaut).
 
 ## Critères d'acceptation
@@ -255,9 +254,9 @@ classDiagram
   - `qg` rend le verdict
 - **Frontière** : binaires `harness` et `qg`
 
-### FAB-014 — Une seule déclaration mise fournit les deux binaires
-- **Étant donné** une release publiée
-- **Quand** un dépôt qui déclare `"github:Wihrt/mise"` à cette version lance `mise exec -- qg version`, puis `mise exec -- harness version`
+### FAB-014 — Chaque binaire de la release s'obtient par sa déclaration mise
+- **Étant donné** une release publiée, et un dépôt qui déclare `qg` et `harness` par deux alias sur `github:Wihrt/mise`, chacun avec son `asset_pattern`
+- **Quand** il lance `mise exec -- qg version`, puis `mise exec -- harness version`
 - **Alors**
   - chacun imprime la version de la release
 - **Frontière** : release GitHub consommée par mise
