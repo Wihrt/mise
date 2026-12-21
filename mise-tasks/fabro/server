@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#MISE description="Mount a local Fabro server for the current user (dev-token, no GitHub token), start it and log the CLI in"
+set -euo pipefail
+# Fabro's `install` demands a GitHub token, so the settings are written by hand under $HOME/.fabro: settings.toml, the `local`
+# environment (written in its final form: a [environments.local] section of settings.toml is moved there by Fabro with a warning),
+# session.secret and dev.token (0600, never printed). Every file is written only when absent, so a second run keeps the access.
+# The server listens on a Unix socket under $HOME/.fabro, so two homes never clash on a port. Run workflows with `--environment local`.
+export FABRO_TELEMETRY=off FABRO_NO_UPGRADE_CHECK=1
+dir="$HOME/.fabro"
+umask 077
+mkdir -p "$dir/environments"
+if [ ! -f "$dir/settings.toml" ]; then
+  printf '_version = 1\n\n[server.auth]\nmethods = ["dev-token"]\n' >"$dir/settings.toml"
+  printf 'provider = "local"\n' >"$dir/environments/local.toml"
+fi
+[ -f "$dir/session.secret" ] || od -An -tx1 -N32 /dev/urandom | tr -d " \n" >"$dir/session.secret"
+[ -f "$dir/dev.token" ] || printf 'fabro_dev_%s\n' "$(od -An -tx1 -N32 /dev/urandom | tr -d " \n")" >"$dir/dev.token"
+SESSION_SECRET="$(<"$dir/session.secret")"
+FABRO_DEV_TOKEN="$(<"$dir/dev.token")"
+export SESSION_SECRET FABRO_DEV_TOKEN
+fabro server status >/dev/null 2>&1 || fabro server start
+# `fabro auth login` takes the token only as a flag (no environment variable, no stdin).
+fabro auth login --dev-token "$FABRO_DEV_TOKEN"
