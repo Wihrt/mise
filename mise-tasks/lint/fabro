@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Validate every Fabro workflow of .fabro/workflows"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+export FABRO_TELEMETRY=off FABRO_NO_UPGRADE_CHECK=1
+for dir in .fabro/workflows/*/; do
+  nom=$(basename "$dir")
+  fabro validate "$nom" || {
+    echo "lint:fabro: $nom"
+    exit 1
+  }
+done

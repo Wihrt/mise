@@ -1671,7 +1671,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-21-poc-fabro-design.md`
 
 **FAB-001 Un workflow invalide fait échouer le lint**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/lint_fabro_test.go`
 
 **FAB-002 Le serveur monté exécute un workflow sans jeton GitHub**
 - Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`

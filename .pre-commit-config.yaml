@@ -44,6 +44,12 @@ repos:
         entry: mise run lint:typos
         language: system
         pass_filenames: false
+      - id: lint-fabro
+        name: lint:fabro
+        entry: mise run lint:fabro
+        language: system
+        files: ^\.fabro/
+        pass_filenames: false
       - id: lint-unicode
         name: lint:unicode
         entry: mise run lint:unicode

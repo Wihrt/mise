@@ -98,6 +98,12 @@ Lint the GitHub Actions workflows
 
 Check files against .editorconfig
 
+## `lint:fabro`
+
+- **Usage:** `lint:fabro`
+
+Validate every Fabro workflow of .fabro/workflows
+
 ## `lint:go`
 
 - **Usage:** `lint:go`
