@@ -16,13 +16,13 @@ func TestFAB013_MovedValidationOnlyExistsInQg(t *testing.T) {
 
 	code, out, errOut := runBoth(t, dir, nil, harness, "criteria", "--repo", ".")
 	if code == 0 {
-		t.Errorf("harness criteria: exit 0, want a refusal\n%s%s", out, errOut)
+		t.Errorf("qg criteria: exit 0, want a refusal\n%s%s", out, errOut)
 	}
 	if !strings.Contains(errOut, "usage:") {
-		t.Errorf("harness criteria: no usage text on stderr:\n%s", errOut)
+		t.Errorf("qg criteria: no usage text on stderr:\n%s", errOut)
 	}
 	if naming(out+errOut, "ABC-001") {
-		t.Errorf("harness criteria rendered a verdict:\n%s%s", out, errOut)
+		t.Errorf("qg criteria rendered a verdict:\n%s%s", out, errOut)
 	}
 
 	code, out, errOut = runBoth(t, dir, nil, qg, "criteria", "--repo", ".")

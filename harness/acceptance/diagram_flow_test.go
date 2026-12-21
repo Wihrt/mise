@@ -41,7 +41,7 @@ func TestDIA007_FlowRequiresAndConsumesDiagram(t *testing.T) {
 	}
 	_, span, ok := strings.Cut(step, "qg diagram")
 	if !ok {
-		t.Fatal("step 8 does not contain \"harness diagram\"")
+		t.Fatal("step 8 does not contain \"qg diagram\"")
 	}
 	span, _, _ = strings.Cut(span, "Then watch CI")
 	span = "qg diagram" + span
