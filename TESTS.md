@@ -1726,3 +1726,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **OCB-019 Sous OpenCode, une commande soumise à confirmation passe par la demande de permission d'OpenCode**
 - Implemented by: `harness/acceptance/opencode_plugin_forms_test.go`
+
+**OCB-020 Sous OpenCode, une commande soumise à confirmation lancée par l'outil `execute` n'est pas exécutée**
+- Implemented by: `harness/acceptance/opencode_plugin_execute_ask_test.go`
