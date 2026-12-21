@@ -343,10 +343,32 @@ func TestFAB010_EveryTaskIsDeliveredAcceptanceFirst(t *testing.T) {
 		}
 	}
 	root := fabroRoot(t)
+	// cocogitto reads user.name through libgit2, which ignores GIT_CONFIG_GLOBAL: give the hook a home of its own
+	// holding an identity, so the test does not depend on the machine's git identity.
+	realHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallback := func(name, def string) string {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+		return filepath.Join(realHome, def)
+	}
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".gitconfig"), "[user]\n\tname = factory\n\temail = factory@example.com\n")
+	hookEnv := []string{
+		"HOME=" + home,
+		"XDG_CONFIG_HOME=" + home,
+		"GIT_CONFIG_SYSTEM=/dev/null",
+		"MISE_DATA_DIR=" + fallback("MISE_DATA_DIR", ".local/share/mise"),
+		"MISE_CACHE_DIR=" + fallback("MISE_CACHE_DIR", ".cache/mise"),
+		"MISE_STATE_DIR=" + fallback("MISE_STATE_DIR", ".local/state/mise"),
+	}
 	for _, s := range subjects {
 		msg := filepath.Join(t.TempDir(), "COMMIT_EDITMSG")
 		write(t, msg, s+"\n")
-		if code, o, e := runBoth(t, root, nil, "mise", "run", "hook:commit-msg", msg); code != 0 {
+		if code, o, e := runBoth(t, root, hookEnv, "mise", "run", "hook:commit-msg", msg); code != 0 {
 			t.Errorf("commit-msg hook refuses %q: exit %d\n%s%s", s, code, o, e)
 		}
 	}
