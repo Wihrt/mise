@@ -1,0 +1,42 @@
+# Politique de la barrière : ce que OpenCode peut joindre, lire et écrire sous srt.
+# Liée à ~/.config/harness/barrier.toml ; `harness barrier policy --policy <chemin>` en lit une autre.
+
+[network]
+hosts = [
+  "github.com",
+  "api.github.com",
+  "gitlab.com",
+  "proxy.golang.org",
+  "sum.golang.org",
+  "registry.npmjs.org",
+  "pypi.org",
+  "files.pythonhosted.org",
+  "api.anthropic.com",
+  "models.opencode.ai",
+]
+
+[filesystem]
+# Lecture rouverte dans le dossier personnel, refusé par ailleurs.
+read = [
+  "~/.local/bin",
+  "~/.local/share/mise",
+  "~/.config/mise",
+  "~/.local/state/mise",
+  "~/.gitconfig",
+  "~/.config/opencode",
+  "~/.claude/CLAUDE.md",
+  "~/.claude/skills",
+  "~/.claude/.credentials.json",
+  "~/.claude.json",
+]
+# Écriture, en plus du dépôt de travail et de son dossier git partagé.
+write = [
+  "~/.local/share/opencode",
+  "~/.local/state/opencode",
+  "~/.cache/opencode",
+  "~/.cache/go-build",
+  "~/go/pkg/mod",
+]
+
+[sockets]
+docker = true

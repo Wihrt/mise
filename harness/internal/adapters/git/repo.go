@@ -77,6 +77,12 @@ func (r *Repo) Toplevel(dir string) (string, bool) {
 	return top, ok && top != ""
 }
 
+// CommonDir is the git directory shared by every work tree of dir's repository, and false outside one.
+func (r *Repo) CommonDir(dir string) (string, bool) {
+	common, ok := run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return common, ok && common != ""
+}
+
 // WorktreeHome is <main checkout>/.claude/worktrees, the root of dir's worktree, and whether dir is in a
 // linked worktree of a repository with an origin remote that lies outside it.
 func (r *Repo) WorktreeHome(dir string) (home, root string, misplaced bool) {
