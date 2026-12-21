@@ -13,7 +13,7 @@ import (
 
 // Slug check: RES-001 to RES-011. The fixture is the one of check_levels_test.go (suite-a, suite-b that depends on
 // the start task up, FAIL=<suite> makes a suite fail); the built harness is put on the PATH of the pass so that
-// `check` can call `harness check summary`.
+// `check` can call `qg check summary`.
 
 // ciVars are the variables a CI sets that the summary reads; a run on a CI runner must not leak them into a fixture.
 var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR=", "CHECK_QG="}
@@ -260,13 +260,13 @@ func TestRES009_LiteAndPlanProduceNoSummary(t *testing.T) {
 	}
 }
 
-// summarize runs `harness check summary` on a report file with the content.
+// summarize runs `qg check summary` on a report file with the content.
 func summarize(t *testing.T, content string, env ...string) (code int, out, errOut string) {
 	t.Helper()
 	return summarizeWith(t, content, nil, env...)
 }
 
-// summarizeWith is summarize with more arguments for `harness check summary`.
+// summarizeWith is summarize with more arguments for `qg check summary`.
 func summarizeWith(t *testing.T, content string, more []string, env ...string) (code int, out, errOut string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "report.json")

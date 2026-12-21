@@ -26,6 +26,7 @@ type facOpts struct {
 	planOmits  bool     // the first plan omits criterion TRY-002, the next one names it
 	wrong      int      // wrong deliveries per task before the right one; -1: never a right one
 	reviewEdit bool     // the review modifies a tracked file
+	publishKO  bool     // the trial `factory:publish` task records its run and exits non-zero
 }
 
 type facTrial struct {
@@ -88,14 +89,14 @@ git add -A
 }
 
 // facMiseTasks returns the trial repository's `factory:*` tasks: small real scripts with a controlled verdict.
-func facMiseTasks() map[string]string {
+func facMiseTasks(count string, o facOpts) map[string]string {
 	plan := `base=$(git config factory.base)
 plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/plans | head -1)
 `
-	r := strings.NewReplacer("@QG@", qg)
+	r := strings.NewReplacer("@QG@", qg, "@C@", count)
 	body := map[string]string{
-		"prepare":      "git fetch -q origin\ngit config factory.base origin/main\n",
-		"criteria":     plan + "for id in $(grep -o 'TRY-[0-9]*' spec.md | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
+		"prepare":      "spec=\"${1:-}\"\n[ -n \"$spec\" ]\ngit config factory.spec \"$spec\"\ngit fetch -q origin\ngit config factory.base origin/main\n",
+		"criteria":     plan + "for id in $(grep -o 'TRY-[0-9]*' \"$(git config factory.spec)\" | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
 		"next":         plan + "out=$(@QG@ plan next --plan \"$plan\" --base \"$base\")\necho \"$out\"\necho \"${out#NEXT }\" > .git/factory-current\n",
 		"plan-done":    plan + "rc=0\n@QG@ plan next --plan \"$plan\" --base \"$base\" || rc=$?\n[ \"$rc\" -eq 1 ]\n",
 		"check":        "grep -q '^juste' code.txt\n",
@@ -103,6 +104,9 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 		"review-mark":  "git config factory.tree \"$(git rev-parse 'HEAD^{tree}')\"\n",
 		"review-clean": "[ \"$(git rev-parse 'HEAD^{tree}')\" = \"$(git config factory.tree)\" ] && [ -z \"$(git status --porcelain)\" ]\n",
 		"publish":      "git push -q origin HEAD:refs/heads/factory/essai\n",
+	}
+	if o.publishKO {
+		body["publish"] = "echo publish >> @C@/events\nexit 1\n"
 	}
 	tasks := map[string]string{}
 	for name, b := range body {
@@ -148,7 +152,7 @@ func facTrialRepo(t *testing.T, o facOpts) *facTrial {
 	// Offline: a fresh home makes mise wait for the network (about 40 s) on its first run in a node.
 	write(t, filepath.Join(dir, "mise.toml"), "[settings]\noffline = true\n")
 	write(t, filepath.Join(dir, "spec.md"), "Critères : TRY-001, TRY-002\n")
-	for name, s := range facMiseTasks() {
+	for name, s := range facMiseTasks(count, o) {
 		write(t, filepath.Join(dir, "mise-tasks", "factory", name), s)
 	}
 	for name, s := range facScripts(count, o) {
@@ -379,5 +383,17 @@ func TestFAB012_NoApprovalNothingPublished(t *testing.T) {
 	}
 	if b := f.branches(); len(b) != 0 {
 		t.Errorf("published branches %v, want none", b)
+	}
+}
+
+// [FAB-015] a publication that fails fails the run.
+func TestFAB015_FailingPublicationFailsTheRun(t *testing.T) {
+	f := facTrialRepo(t, facOpts{publishKO: true})
+	code, status, out := f.start(true)
+	if facCount(f.events(), "publish") == 0 {
+		t.Fatalf("the publication never ran: the run did not reach it\n%s", out)
+	}
+	if code == 0 || status != "FAILED" {
+		t.Errorf("exit %d, status %q, want a failure and Status FAILED\n%s", code, status, out)
 	}
 }
