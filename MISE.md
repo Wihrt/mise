@@ -94,6 +94,8 @@ Factory: store the spec and the base of the run, set the clone up, audit the too
 ### Arguments
 - **`<spec>`** — path of the approved spec, the goal of the run
 
+  **Environment Variable:** `FACTORY_SPEC`
+
 ## `factory:publish`
 
 - **Usage:** `factory:publish`
