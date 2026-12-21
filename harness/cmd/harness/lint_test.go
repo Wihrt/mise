@@ -13,7 +13,7 @@ func TestHookNamesMatchPolicy(t *testing.T) {
 		if name == "tooling-status" {
 			continue // not a policy: run answers it directly
 		}
-		if policy(name, "", func(string) string { return "" }) == nil {
+		if policy(name, func(string) string { return "" }) == nil {
 			t.Errorf("hook %q has no policy", name)
 		}
 	}

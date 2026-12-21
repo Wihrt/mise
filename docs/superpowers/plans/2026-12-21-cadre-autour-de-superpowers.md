@@ -109,7 +109,7 @@
 
 ### Task 3: retrait des agents
 
-**Slug** `retrait-des-agents`, branche `refactor/retrait-des-agents`, base `feat/garde-de-preuve`. **Criteria:** aucun (retrait, sans commit `feat`). Tâche mise : `test:go`. Brief : « Work without a test », l'implémenteur seul.
+**Slug** `retrait-des-agents`, préfixe `RTA`, branche `refactor/retrait-des-agents`, base `docs/prf-rouge`. **Criteria:** RTA-001 (MUT-005 perd sa clause sur les deux agents). **Frontière** : `mise dot apply`. Tâches mise : `test:dotfiles`, `test:go`, `test:hooks`. Le commit de code reste `refactor(agents)!`, sans commit `feat`.
 
 **Files:**
 - Delete: `claude/agents/acceptance-writer.md`, `claude/agents/implementer.md`, `harness/internal/app/agentguard.go`, `claude/hooks/tests/agent-guard.bats`.

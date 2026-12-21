@@ -91,4 +91,4 @@ When a principle conflicts with a simple function, keep the function and say so 
 An application that ships as a container image (a `Dockerfile` at the root) also follows `twelve-factor` and `compose-dev`.
 
 ## Acceptance tests
-- Written by the `acceptance-writer` from spec criteria (catalogue: `~/.claude/agents/acceptance-writer.md`). CLI: a test package that imports nothing of the module, builds the binary in `TestMain` and runs it as a subprocess; moving code into `internal/` keeps it green (dry run 2026-10-28). Go caches such tests across source changes: `harness gate coverage` runs with `GOFLAGS=-count=1`; do the same locally and in CI.
+- Written from spec criteria (catalogue: skill `acceptance-tests`). CLI: a test package that imports nothing of the module, builds the binary in `TestMain` and runs it as a subprocess; moving code into `internal/` keeps it green (dry run 2026-10-28). Go caches such tests across source changes: `harness gate coverage` runs with `GOFLAGS=-count=1`; do the same locally and in CI.

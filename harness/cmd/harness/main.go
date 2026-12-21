@@ -3,7 +3,7 @@
 //
 // Usage:
 //
-//	harness hook <name> [argument]                             hook input on stdin
+//	harness hook <name>                                                hook input on stdin
 //	harness gate coverage ...
 //	harness check <run|verify|summary> ...
 //	harness lint <claude|unicode> [--root <dir>] [paths...]
@@ -45,7 +45,7 @@ func main() {
 }
 
 // policy builds the named hook; the composition root of the program.
-func policy(name, arg string, getenv func(string) string) app.Policy {
+func policy(name string, getenv func(string) string) app.Policy {
 	home := getenv("HOME")
 	agents := getenv("CLAUDE_AGENTS_DIR")
 	if agents == "" {
@@ -63,8 +63,6 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewSubagentModel(agentfile.NewDir(agents), getenv("CLAUDE_CODE_SUBAGENT_MODEL"))
 	case "search-hint":
 		return app.NewSearchHint(parser, shell.NewPrograms())
-	case "agent-guard":
-		return app.NewAgentGuard(parser, arg)
 	case "proof-guard":
 		return app.NewProofGuard(parser)
 	case "tooling-guard":
@@ -82,11 +80,11 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 // hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
 var hookNames = []string{
 	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
-	"agent-guard", "proof-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
+	"proof-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
 }
 
 var usage = strings.Join([]string{
-	"usage: harness hook <name> [argument]",
+	"usage: harness hook <name>",
 	"       harness gate coverage ...",
 	"       harness local <forge|cas-reels|stack|tooling> ...",
 	"       harness check <run|verify|summary> ...",
@@ -218,11 +216,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	if args[1] == "tooling-status" {
 		return toolingStatus(stdin, stdout, stderr)
 	}
-	arg := ""
-	if len(args) > 2 {
-		arg = args[2]
-	}
-	p := policy(args[1], arg, getenv)
+	p := policy(args[1], getenv)
 	if p == nil {
 		_, _ = fmt.Fprintf(stderr, "harness: unknown hook %q\n", args[1])
 		return 2
