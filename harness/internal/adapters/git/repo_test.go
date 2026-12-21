@@ -160,3 +160,22 @@ func TestTrackedFilesOutsideARepository(t *testing.T) {
 		t.Error("want an error outside a git repository")
 	}
 }
+
+func TestSubjects(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "base")
+	r := NewRepo()
+	if got, err := r.Subjects(dir, "HEAD"); err != nil || len(got) != 0 {
+		t.Errorf("Subjects = %v, %v; want none", got, err)
+	}
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "feat(a): one")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "fix(b): two")
+	got, err := r.Subjects(dir, "HEAD~2")
+	if err != nil || len(got) != 2 || got[0] != "fix(b): two" || got[1] != "feat(a): one" {
+		t.Errorf("Subjects = %v, %v", got, err)
+	}
+	if _, err := r.Subjects(dir, "nope"); err == nil {
+		t.Error("want an error for an unknown base")
+	}
+}
