@@ -10,7 +10,7 @@ go tool -n covdata >/dev/null
 mkdir -p .tdd
 # gremlins exits 19 when no mutant was killed or lived (only timed out, errored or not viable): the report is written, harness gate mutation judges.
 if [ "${MUTATION_FULL:-}" = 1 ]; then
-  gremlins unleash --cross-package --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json || [ $? -eq 19 ]
+  gremlins unleash --cross-package --test-selection --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" -o .tdd/mutation-go.json || [ $? -eq 19 ]
 else
   [ -n "$(git diff --name-only --diff-filter=AMR "$CHECK_BASE" -- '*.go')" ] || exit 0
   gremlins unleash --timeout-coefficient "${MUTATION_TIMEOUT_COEFFICIENT:-10}" --diff "$CHECK_BASE" -o .tdd/mutation-go.json || [ $? -eq 19 ]
