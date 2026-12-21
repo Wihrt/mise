@@ -48,3 +48,49 @@ func Compute(p Policy, f Facts) Settings {
 		AllowAllUnixSockets: p.Docker,
 	}
 }
+
+// miseDirs are the mise directories of the home that a policy never opens for writing.
+var miseDirs = []string{"~/.local/share/mise", "~/.config/mise", "~/.local/state/mise"}
+
+// Weaknesses lists the rules that weaken the barrier, one line per offending value: the home opened as a whole
+// for reading or writing, a mise directory (or a parent or a child of one) opened for writing, no host, the host "*".
+func (p Policy) Weaknesses(home string) []string {
+	expand := func(path string) string {
+		if path == "~" {
+			return home
+		}
+		if rest, ok := strings.CutPrefix(path, "~/"); ok {
+			return home + "/" + rest
+		}
+		return path
+	}
+	var out []string
+	if len(p.Hosts) == 0 {
+		out = append(out, "network.hosts is empty")
+	}
+	for _, h := range p.Hosts {
+		if h == "*" {
+			out = append(out, `network.hosts opens every host: "*"`)
+		}
+	}
+	for _, path := range p.Read {
+		if expand(path) == home {
+			out = append(out, "filesystem.read opens the home: "+path)
+		}
+	}
+	for _, path := range p.Write {
+		full := expand(path)
+		if full == home {
+			out = append(out, "filesystem.write opens the home: "+path)
+			continue
+		}
+		for _, m := range miseDirs {
+			m = expand(m)
+			if full == m || strings.HasPrefix(full, m+"/") || strings.HasPrefix(m, full+"/") {
+				out = append(out, "filesystem.write opens a mise directory: "+path)
+				break
+			}
+		}
+	}
+	return out
+}

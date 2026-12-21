@@ -36,3 +36,29 @@ func TestComputeCarriesHostsAndDockerFromThePolicy(t *testing.T) {
 		t.Error("sockets opened without docker")
 	}
 }
+
+func TestWeaknesses(t *testing.T) {
+	cases := []struct {
+		name string
+		p    Policy
+		want []string
+	}{
+		{"conforming", Policy{Hosts: []string{"github.com"}, Read: []string{"~/.config/mise", "/etc/ssl"}, Write: []string{"~/.cache/x", "/tmp"}}, nil},
+		{"no host", Policy{}, []string{"network.hosts is empty"}},
+		{"wildcard", Policy{Hosts: []string{"a.com", "*"}}, []string{`network.hosts opens every host: "*"`}},
+		{"home read by tilde", Policy{Hosts: []string{"a"}, Read: []string{"~"}}, []string{"filesystem.read opens the home: ~"}},
+		{"home read by path", Policy{Hosts: []string{"a"}, Read: []string{"/h"}}, []string{"filesystem.read opens the home: /h"}},
+		{"home write", Policy{Hosts: []string{"a"}, Write: []string{"~"}}, []string{"filesystem.write opens the home: ~"}},
+		{"mise write", Policy{Hosts: []string{"a"}, Write: []string{"~/.config/mise"}}, []string{"filesystem.write opens a mise directory: ~/.config/mise"}},
+		{"mise parent write", Policy{Hosts: []string{"a"}, Write: []string{"~/.local/share"}}, []string{"filesystem.write opens a mise directory: ~/.local/share"}},
+		{"mise child write", Policy{Hosts: []string{"a"}, Write: []string{"~/.local/state/mise/x"}}, []string{"filesystem.write opens a mise directory: ~/.local/state/mise/x"}},
+		{"similar name write", Policy{Hosts: []string{"a"}, Write: []string{"~/.config/mise2", "~/.local/share/miser"}}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.p.Weaknesses("/h"); !slices.Equal(got, c.want) {
+				t.Errorf("Weaknesses = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
