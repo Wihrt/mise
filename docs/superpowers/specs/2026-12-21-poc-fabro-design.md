@@ -128,14 +128,25 @@ Un petit programme qui parle le protocole ACP sur son entrée et sa sortie stand
 flowchart TD
     qg["cmd/qg"]
     main["cmd/harness"]
-    app["internal/app/plan"]
+    app["internal/app"]
+    check["internal/app/check"]
+    tooling["internal/app/tooling"]
+    plan["internal/app/plan"]
     domain["internal/domain/plan"]
     fsys["internal/adapters/fsys"]
     git["internal/adapters/git"]
+    main --> app
+    main --> check
+    main --> tooling
+    main --> fsys
+    main --> git
     qg --> app
+    qg --> check
+    qg --> tooling
+    qg --> plan
     qg --> fsys
     qg --> git
-    app --> domain
+    plan --> domain
 ```
 
 ```mermaid
