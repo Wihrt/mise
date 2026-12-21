@@ -1680,13 +1680,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
 
 **FAB-004 `plan next` nomme la première tâche non livrée**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/plan_next_test.go`
 
 **FAB-005 Une tâche qui n'a que son commit d'acceptation n'est pas livrée**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/plan_next_test.go`
 
 **FAB-006 `plan next` dit qu'il ne reste rien**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/plan_next_test.go`
 
 **FAB-007 Un check rouge renvoie à l'implémentation et rien n'est publié**
 - Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`

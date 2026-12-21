@@ -130,3 +130,15 @@ func (r *Repo) TrackedFiles(dir string) ([]string, error) {
 	}
 	return files, nil
 }
+
+// Subjects lists the subjects of the commits of base..HEAD, newest first.
+func (r *Repo) Subjects(dir, base string) ([]string, error) {
+	out, ok := run(dir, "log", "--format=%s", base+"..HEAD")
+	if !ok {
+		return nil, fmt.Errorf("git log %s..HEAD failed", base)
+	}
+	if out == "" {
+		return nil, nil
+	}
+	return strings.Split(out, "\n"), nil
+}
