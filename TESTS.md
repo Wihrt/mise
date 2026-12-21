@@ -1714,3 +1714,18 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-015 Une publication qui échoue fait échouer le run**
 - Implemented by: `harness/acceptance/workflow_factory_test.go`
+
+**FAB-016 Un plan illisible n'est pas prêt**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-017 La tâche suivante est nommée et rangée pour les agents**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-018 Une erreur n'est pas prise pour « plan terminé »**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-019 Une revue qui écrit est vue, committée ou non**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-020 La branche publiée porte le nom de la spec**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
