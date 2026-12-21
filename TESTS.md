@@ -1680,10 +1680,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/barrier_run_test.go`
 
 **OCB-004 Le réseau est limité à la liste d'hôtes**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_network_test.go`
 
 **OCB-005 Les outils de mise tournent par leurs shims, par le réseau de la barrière**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_network_test.go`
 
 **OCB-006 Docker est joignable, l'agent SSH ne l'est pas**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
