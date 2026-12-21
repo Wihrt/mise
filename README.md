@@ -216,6 +216,17 @@ Sa configuration vient de l'environnement : `HOME`, `KUBECONFIG`,
 l'entrée standard, écrit sa décision sur la sortie standard et ses erreurs sur
 la sortie d'erreur.
 
+## Fabro
+
+Fabro (moteur de workflows, épinglé dans `.config/mise.toml`) se monte en local sans jeton GitHub : `mise run fabro:server` écrit sous `$HOME/.fabro` les réglages (authentification par jeton de développement), l'environnement `local`, `session.secret` et `dev.token` (mode 0600), démarre le serveur s'il ne tourne pas et connecte la CLI. Relancée, la tâche ne change ni secret ni jeton. Le serveur écoute sur une socket Unix de `$HOME/.fabro` : aucun port à choisir.
+
+Déposer ensuite la clé du fournisseur, puis lancer un workflow avec l'environnement `local` :
+
+```bash
+fabro provider login --provider anthropic --api-key-stdin
+fabro run hello --environment local
+```
+
 ## Recherche de code
 
 [Semble](https://github.com/MinishLab/semble) cherche du code par intention.

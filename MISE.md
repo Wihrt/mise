@@ -48,6 +48,12 @@ Check the change: lite (prek on the index), normal (the suites the diff touches)
 
 Regenerate MISE.md, the documentation of the mise tasks
 
+## `fabro:server`
+
+- **Usage:** `fabro:server`
+
+Mount a local Fabro server for the current user (dev-token, no GitHub token), start it and log the CLI in
+
 ## `fmt`
 
 - **Usage:** `fmt`
