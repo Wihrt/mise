@@ -57,8 +57,15 @@ func TestNextSkipsDelivered(t *testing.T) {
 }
 
 func TestNextIgnoresAcceptanceOnly(t *testing.T) {
-	task, ok := mustParse(t).Next([]string{"test(verrou): acceptance"})
+	task, ok := mustParse(t).Next([]string{"test(verrou): acceptance", "test(verrou): acceptance, CAT-009 reciblé vers qg"})
 	if !ok || task.Slug != "verrou" {
+		t.Errorf("Next = %+v, %v", task, ok)
+	}
+}
+
+func TestNextTestSubjectThatIsNotAcceptanceDelivers(t *testing.T) {
+	task, ok := mustParse(t).Next([]string{"test(verrou): accepted case"})
+	if !ok || task.Slug == "verrou" {
 		t.Errorf("Next = %+v, %v", task, ok)
 	}
 }

@@ -64,7 +64,8 @@ func (p Plan) Next(subjects []string) (Task, bool) {
 
 func delivered(slug string, subjects []string) bool {
 	for _, s := range subjects {
-		if s == "test("+slug+"): acceptance" {
+		acceptance := "test(" + slug + "): acceptance"
+		if s == acceptance || strings.HasPrefix(s, acceptance+", ") {
 			continue
 		}
 		if strings.Contains(s, "("+slug+"): ") {
