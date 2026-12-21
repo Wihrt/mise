@@ -44,12 +44,12 @@ type Run struct {
 	encode   Encoder
 	launcher Launcher
 	home     string
-	uid      int
+	session  string
 }
 
-// NewRun builds the use case for a user of this uid whose home is home.
-func NewRun(policies Policies, repo RunRepo, encode Encoder, launcher Launcher, home string, uid int) *Run {
-	return &Run{policies: policies, repo: repo, encode: encode, launcher: launcher, home: home, uid: uid}
+// NewRun builds the use case for a user whose home is home and whose session socket directory is session.
+func NewRun(policies Policies, repo RunRepo, encode Encoder, launcher Launcher, home, session string) *Run {
+	return &Run{policies: policies, repo: repo, encode: encode, launcher: launcher, home: home, session: session}
 }
 
 // Run replaces the process by command, started in dir under the settings of the policy at path. env is the
@@ -74,7 +74,7 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 	if err != nil {
 		return err
 	}
-	computed := domain.Compute(policy, domain.Facts{Home: r.home, WorkRoot: root, GitCommonDir: common, TmpDir: tmp, UID: r.uid})
+	computed := domain.Compute(policy, domain.Facts{Home: r.home, WorkRoot: root, GitCommonDir: common, TmpDir: tmp, SessionDir: r.session})
 	computed.AllowRead = domain.ReopenAround(computed.AllowRead, computed.AllowWrite, r.launcher.Children)
 	var settings bytes.Buffer
 	if err := r.encode(&settings, computed); err != nil {

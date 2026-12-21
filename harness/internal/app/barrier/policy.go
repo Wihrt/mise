@@ -31,11 +31,12 @@ type Policy struct {
 	repo     Repo
 	encode   Encoder
 	home     string
+	session  string
 }
 
 // NewPolicy builds the use case for a user whose home is home.
-func NewPolicy(policies Policies, repo Repo, encode Encoder, home string) *Policy {
-	return &Policy{policies: policies, repo: repo, encode: encode, home: home}
+func NewPolicy(policies Policies, repo Repo, encode Encoder, home, session string) *Policy {
+	return &Policy{policies: policies, repo: repo, encode: encode, home: home, session: session}
 }
 
 // Run writes to w the settings for dir: the policy at path, the root and the common git dir of dir's repository.
@@ -52,5 +53,5 @@ func (p *Policy) Run(dir, path string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return p.encode(w, domain.Compute(policy, domain.Facts{Home: p.home, WorkRoot: root, GitCommonDir: common}))
+	return p.encode(w, domain.Compute(policy, domain.Facts{Home: p.home, WorkRoot: root, GitCommonDir: common, SessionDir: p.session}))
 }

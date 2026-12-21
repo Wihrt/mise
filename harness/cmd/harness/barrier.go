@@ -44,7 +44,7 @@ func runBarrier(args []string, stdout, stderr io.Writer, getenv func(string) str
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if err := barrier.NewPolicy(policyReader{}, repo, srt.Encode, home).Run(".", *path, stdout); err != nil {
+	if err := barrier.NewPolicy(policyReader{}, repo, srt.Encode, home, sessionDir()).Run(".", *path, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
 		return 2
 	}
@@ -63,10 +63,13 @@ func runUnderBarrier(command []string, policy, home string, stderr io.Writer, re
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	err := barrier.NewRun(policyReader{}, repo, srt.Encode, srt.NewLauncher(), home, os.Getuid()).Run(".", policy, command, os.Environ())
+	err := barrier.NewRun(policyReader{}, repo, srt.Encode, srt.NewLauncher(), home, sessionDir()).Run(".", policy, command, os.Environ())
 	_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
 	if errors.Is(err, barrier.ErrNotFound) {
 		return 127
 	}
 	return 2
 }
+
+// sessionDir is the session socket directory of the user who launches the command.
+func sessionDir() string { return fmt.Sprintf("/run/user/%d", os.Getuid()) }

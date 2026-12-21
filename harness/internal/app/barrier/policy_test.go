@@ -41,7 +41,7 @@ func TestRunOpensTheRepositoryRootNotTheLaunchDirectory(t *testing.T) {
 	var got domain.Settings
 	pol := &fakePolicies{}
 	repo := fakeRepo{root: "/h/proj", common: "/h/proj/.git", inside: true, commonOK: true}
-	if err := NewPolicy(pol, repo, capture(&got), "/h").Run("/h/proj/sub/dir", "/p.toml", io.Discard); err != nil {
+	if err := NewPolicy(pol, repo, capture(&got), "/h", "").Run("/h/proj/sub/dir", "/p.toml", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(got.AllowWrite, []string{"/h/proj", "/h/proj/.git"}) {
@@ -58,7 +58,7 @@ func TestRunFailsOutsideARepositoryWithoutWriting(t *testing.T) {
 		err := NewPolicy(&fakePolicies{}, repo, func(w io.Writer, _ domain.Settings) error {
 			_, _ = w.Write([]byte("x"))
 			return nil
-		}, "/h").Run("/d", "/p", &out)
+		}, "/h", "").Run("/d", "/p", &out)
 		if !errors.Is(err, ErrNotARepository) || out.Len() != 0 {
 			t.Errorf("repo %+v: err %v, output %q", repo, err, out.String())
 		}
@@ -69,7 +69,7 @@ func TestRunFailsWhenThePolicyCannotBeRead(t *testing.T) {
 	boom := errors.New("boom")
 	repo := fakeRepo{root: "/r", common: "/r/.git", inside: true, commonOK: true}
 	var got domain.Settings
-	if err := NewPolicy(&fakePolicies{err: boom}, repo, capture(&got), "/h").Run("/r", "/p", io.Discard); !errors.Is(err, boom) {
+	if err := NewPolicy(&fakePolicies{err: boom}, repo, capture(&got), "/h", "").Run("/r", "/p", io.Discard); !errors.Is(err, boom) {
 		t.Errorf("err = %v, want %v", err, boom)
 	}
 }
@@ -77,8 +77,20 @@ func TestRunFailsWhenThePolicyCannotBeRead(t *testing.T) {
 func TestRunReturnsTheEncodingError(t *testing.T) {
 	boom := errors.New("boom")
 	repo := fakeRepo{root: "/r", common: "/r/.git", inside: true, commonOK: true}
-	err := NewPolicy(&fakePolicies{}, repo, func(io.Writer, domain.Settings) error { return boom }, "/h").Run("/r", "/p", io.Discard)
+	err := NewPolicy(&fakePolicies{}, repo, func(io.Writer, domain.Settings) error { return boom }, "/h", "").Run("/r", "/p", io.Discard)
 	if !errors.Is(err, boom) {
 		t.Errorf("err = %v, want %v", err, boom)
+	}
+}
+
+func TestPolicyHidesTheSessionSocketDirectoryWithDocker(t *testing.T) {
+	repo := fakeRepo{root: "/h/proj", common: "/h/proj/.git", inside: true, commonOK: true}
+	pol := &fakePolicies{policy: domain.Policy{Docker: true}}
+	var got domain.Settings
+	if err := NewPolicy(pol, repo, capture(&got), "/h", "/run/user/1000").Run("/h/proj", "/p.toml", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.DenyRead, "/run/user/1000") {
+		t.Errorf("DenyRead = %v, want /run/user/1000", got.DenyRead)
 	}
 }
