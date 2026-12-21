@@ -65,8 +65,15 @@ deployed() { [ "$(realpath "$HOME/$1")" = "$(realpath "$REPO/$2")" ] || { echo "
   run mise dot apply --yes
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.claude/agents/mutant-writer.md" ]
-  [ -e "$HOME/.claude/agents/acceptance-writer.md" ]
-  [ -e "$HOME/.claude/agents/implementer.md" ]
+}
+
+# [RTA-001]
+@test "RTA-001 the harness no longer deploys the execution agents" {
+  run mise dot apply --yes
+  [ "$status" -eq 0 ]
+  deployed ".claude/CLAUDE.md" "claude/CLAUDE.md"
+  [ ! -e "$HOME/.claude/agents/acceptance-writer.md" ]
+  [ ! -e "$HOME/.claude/agents/implementer.md" ]
 }
 
 @test "[WTL-005] .claude/worktrees/ is ignored by git after deployment" {

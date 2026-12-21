@@ -1729,4 +1729,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné la configuration `[dotfiles]` de la branche
 - Quand `test:dotfiles` déploie le harnais dans un HOME jetable
 - Alors `~/.claude/agents/acceptance-writer.md` n'existe pas ; `~/.claude/agents/implementer.md` n'existe pas
-- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`
+- Implemented by: `.config/tests/dotfiles.bats`
