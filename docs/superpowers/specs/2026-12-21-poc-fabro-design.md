@@ -67,8 +67,9 @@ start
  │ acceptation        [agent]  tests d'acceptation de la tâche, committés
  │ implémentation     [agent]  code et tests unitaires, committés
  └ check              [cmd]    mise run check                                 échec → implémentation ; succès → tâche suivante
+ → plan terminé       [cmd]    qg plan next dit qu'il ne reste rien           sinon → fin en échec
  → diagramme          [cmd]    qg diagram                                     échec → implémentation
- → revue              [agent]  autre modèle, n'écrit rien                     remarques → implémentation
+ → revue              [agent]  autre modèle, n'écrit rien, rend un verdict écrit
  → revue propre       [cmd]    l'arbre est inchangé depuis avant la revue     échec → fin en échec
  → approbation finale [humain] Approuver / Renvoyer                           renvoi → implémentation
  → publication        [cmd]    pousse la branche vers le dépôt d'origine
@@ -77,12 +78,14 @@ exit
 
 Règles du graphe :
 
-- **Portes.** `critères`, `check` et `diagramme` sont des portes (`goal_gate`) : le run ne finit pas en succès si la dernière exécution de l'une d'elles a échoué. Après un retour à `implémentation` depuis `diagramme`, `revue` ou `approbation finale`, le chemin repasse par `check`.
+- **Portes.** `critères`, `check` et `diagramme` sont des portes (`goal_gate`) : le run ne finit pas en succès si la dernière exécution de l'une d'elles a échoué. La revue ne route rien : ses remarques sont lues à l'approbation finale, qui seule renvoie. Après un retour à `implémentation` depuis `diagramme` ou `approbation finale`, le chemin repasse par `check`.
+- **Tâches mise.** Chaque nœud de commande lance une tâche mise `factory:<étape>` du dépôt cible, et rien d'autre : la tâche porte les arguments, le graphe porte l'ordre. Un dépôt d'essai fournit les mêmes noms de tâche avec un verdict contrôlé, ce qui permet de rejouer le graphe sans ce dépôt.
+- **Fin de boucle.** `tâche suivante` sort de la boucle sur tout code non nul ; `plan terminé` vérifie ensuite que la raison est bien « plus de tâche » et non une erreur, sinon le run échoue.
 - **Arguments.** Aucune de ces commandes ne marche nue dans un clone : `qg local tooling` exige `--repo`, `qg diagram` exige `--base` et ne juge qu'avec `--spec`, `mise run check` exige un arbre propre et une référence `CHECK_BASE` résolue, et le binaire qu'il appelle (sous `.tdd/`) n'existe qu'après `mise run setup`. Les nœuds passent ces arguments ; la base est la branche d'où le run est parti.
 - **Bornes.** Fabro arrête un run après trois échecs identiques d'un même nœud : c'est la borne par tâche. Un plafond de visites sur le graphe borne le run entier, assez haut pour un plan de dix tâches.
 - **Modèles.** Les agents tournent au niveau Sonnet, la revue au niveau Opus : c'est la règle actuelle des sous-agents, transposée. La revue ne tourne jamais sur le modèle de l'implémentation.
 - **Plan.** Il suit les règles du dépôt : chemin sous `docs/superpowers/plans/`, chaque tâche liste ses ID de critères, aucun code de test d'acceptation, critères inscrits dans `TESTS.md` en `Planned by`. Il est committé avant `critères`, qui en est le juge.
-- **Commits.** Les agents committent comme la chaîne actuelle : `docs(plan)`, `test(<slug>): acceptance`, puis `feat(<slug>)`. La branche publiée ne porte que ces commits, dans cet ordre, acceptés par le hook `commit-msg` du dépôt. Les commits que Fabro ajoute par nœud (`fabro(<id>): check (failure)`) n'y figurent pas.
+- **Commits.** Les agents committent comme la chaîne actuelle : `docs(plan)`, `test(<slug>): acceptance`, puis `feat(<slug>)`. La branche publiée ne porte que ces commits, dans cet ordre, acceptés par le hook `commit-msg` du dépôt. Le run désactive la branche de run de Fabro (`[run.run_branch] enabled = false`) : essai du 2026-12-21, la branche ne porte alors que les commits des agents, et la publication est un simple `git push`. On y perd la reprise d'un run à un point de contrôle.
 - **Tests d'acceptation protégés.** Le garde `agent-guard` ne s'applique pas aux agents Fabro. Ce qui empêche l'implémentation de retoucher un test d'acceptation est la porte `qg gate tests` jouée par `check` (`ACCEPTANCE TOUCHED`), d'où l'importance de l'ordre des commits.
 - **Consignes.** Celles des nœuds `acceptation` et `implémentation` reprennent le contenu des agents `acceptance-writer` et `implementer`, sans leur en-tête Claude Code.
 - **Couverture.** Pas de nœud `qg gate coverage` : ce dépôt ne produit aucun rapport de couverture (`mise-tasks/test/go` n'écrit que `.tdd/go.xml`). Le rapport le notera comme non exercé.
@@ -98,7 +101,7 @@ Aucun alias : une sous-commande déplacée n'existe plus dans `harness`. Les app
 
 ### `qg plan next`
 
-Nouvelle sous-commande : `qg plan next --plan <fichier> --base <révision> [--repo <dossier>]`. Elle lit les tâches du plan et les commits depuis la base, imprime le slug de la première tâche non livrée et sort 0 ; s'il n'en reste pas, elle sort 1 ; plan illisible, elle sort 2. Une tâche est livrée quand un commit depuis la base porte son slug en portée, hors `test(<slug>): acceptance`. Elle décide un résultat en lisant un fichier, donc elle est en Go avec ses tests. C'est une validation, donc elle naît dans `qg` ; ce n'est pas de l'enchaînement : le graphe boucle, la commande dit seulement où on en est.
+Nouvelle sous-commande : `qg plan next --plan <fichier> --base <révision> [--repo <dossier>]`. Elle lit les tâches du plan et les commits depuis la base, imprime le slug de la première tâche non livrée et sort 0 ; s'il n'en reste pas, elle sort 1 ; plan illisible ou tâche sans slug, elle sort 2 en nommant la tâche. Une tâche est livrée quand un commit depuis la base porte son slug en portée, hors `test(<slug>): acceptance`. Elle décide un résultat en lisant un fichier, donc elle est en Go avec ses tests. C'est une validation, donc elle naît dans `qg` ; ce n'est pas de l'enchaînement : le graphe boucle, la commande dit seulement où on en est.
 
 ### Le serveur local
 
@@ -123,12 +126,12 @@ Un petit programme qui parle le protocole ACP sur son entrée et sa sortie stand
 
 ```mermaid
 flowchart TD
-    qg["harness/cmd/qg"]
-    main["harness/cmd/harness"]
-    app["harness/internal/app/plan"]
-    domain["harness/internal/domain/plan"]
-    fsys["harness/internal/adapters/fsys"]
-    git["harness/internal/adapters/git"]
+    qg["cmd/qg"]
+    main["cmd/harness"]
+    app["internal/app/plan"]
+    domain["internal/domain/plan"]
+    fsys["internal/adapters/fsys"]
+    git["internal/adapters/git"]
     qg --> app
     qg --> fsys
     qg --> git
@@ -145,8 +148,8 @@ classDiagram
 ### Laissé au constructeur
 
 - Comment `qg plan next` reconnaît les tâches et leur slug : le format des plans déjà présents sous `docs/superpowers/plans/` fait foi.
-- Le diagramme ne montre que `plan next` ; les arêtes de `cmd/qg` et de `cmd/harness` vers les paquets existants, nées de la scission, sont à compléter d'après `harness diagram`. Les noms de nœuds : les specs du dépôt écrivent tantôt `cmd/harness`, tantôt `harness/cmd/harness` ; `harness diagram` tranche.
-- Comment obtenir la branche publiée sans les commits de Fabro : réécriture à la publication, ou réglages `[run.checkpoint]` et `[run.git.author]`.
+- Le diagramme ne montre que `plan next`, avec des noms relatifs au module (`harness diagram --repo harness`, `harness/internal/adapters/goextract/extract.go:57`) ; les arêtes de `cmd/qg` et de `cmd/harness` vers les paquets existants, nées de la scission, sont à compléter d'après la sortie de la commande.
+- L'auteur des commits des agents (`[run.git.author]`).
 - Comment `mise run check` tourne dans le clone de Fabro : confiance mise du clone, délai du nœud, variables absentes (le nœud ne reçoit ni proxy ni jeton).
 - Comment les tests servent les nœuds d'agent du graphe `factory` par le faux agent sans en faire une copie qui divergerait (réglage du run, variable, ou réécriture des seuls attributs de backend au lancement du test).
 - Le nom de la branche publiée, celui de la tâche de montage, l'emplacement des réglages du serveur (`~/.fabro` par défaut).
