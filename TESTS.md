@@ -1664,3 +1664,8 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **MFL-005 Les tâches de mutation des gabarits tournent sous le verrou**
 - Planned by: `docs/superpowers/plans/2026-12-18-mutation-fluide.md`
+
+## `docs/superpowers/specs/2026-12-21-test-selection-en-complet-design.md`
+
+**GRM-007 Le modèle Go élargit et sélectionne les tests en exécution complète seulement**
+- Planned by: `docs/superpowers/plans/2026-12-21-test-selection-en-complet.md`
