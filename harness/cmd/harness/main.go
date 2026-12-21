@@ -65,6 +65,8 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 		return app.NewSearchHint(parser, shell.NewPrograms())
 	case "agent-guard":
 		return app.NewAgentGuard(parser, arg)
+	case "proof-guard":
+		return app.NewProofGuard(parser)
 	case "tooling-guard":
 		return app.NewToolingGuard(parser, repo, git.NewIndexSnapshot(), snapshotAuditor{})
 	case "shell-guard":
@@ -80,7 +82,7 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 // hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
 var hookNames = []string{
 	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
-	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
+	"agent-guard", "proof-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
 }
 
 var usage = strings.Join([]string{

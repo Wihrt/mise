@@ -80,6 +80,15 @@
         ]
       },
       {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook proof-guard"
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
