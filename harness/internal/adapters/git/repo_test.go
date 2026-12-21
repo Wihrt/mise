@@ -160,3 +160,22 @@ func TestTrackedFilesOutsideARepository(t *testing.T) {
 		t.Error("want an error outside a git repository")
 	}
 }
+
+func TestCommonDirIsTheMainGitDirFromALinkedWorktree(t *testing.T) {
+	main, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, main, "init", "-q", "-b", "main")
+	gitIn(t, main, "commit", "-q", "--allow-empty", "-m", "init")
+	wt := filepath.Join(main, "wt")
+	gitIn(t, main, "worktree", "add", "-q", "-b", "w", wt)
+	for _, dir := range []string{main, wt} {
+		if got, ok := NewRepo().CommonDir(dir); !ok || got != filepath.Join(main, ".git") {
+			t.Errorf("CommonDir(%s) = %q, %v; want %s", dir, got, ok, filepath.Join(main, ".git"))
+		}
+	}
+	if got, ok := NewRepo().CommonDir(filepath.Join(main, "missing")); ok || got != "" {
+		t.Errorf("a missing directory is no repository: %q, %v", got, ok)
+	}
+}

@@ -1671,7 +1671,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-21-opencode-sous-barriere-design.md`
 
 **OCB-001 La politique calculée ouvre le dépôt de travail et lui seul**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_policy_test.go`
 
 **OCB-002 Une politique affaiblie est refusée**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
