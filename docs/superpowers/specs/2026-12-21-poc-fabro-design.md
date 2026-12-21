@@ -151,8 +151,8 @@ flowchart TD
 
 ```mermaid
 classDiagram
-    class Plan
-    class Task
+    class Plan["internal/domain/plan.Plan"]
+    class Task["internal/domain/plan.Task"]
     Plan --> Task
 ```
 
