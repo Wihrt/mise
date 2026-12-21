@@ -29,6 +29,9 @@ func TestMain(m *testing.M) {
 }
 
 func runTests(m *testing.M) int {
+	if addr := os.Getenv(providerModeEnv); addr != "" {
+		return serveFakeProviderProcess(addr)
+	}
 	// Inside a git hook, git exports the repository it runs in: the tests work on their own repositories.
 	if out, err := exec.CommandContext(context.Background(), "git", "rev-parse", "--local-env-vars").Output(); err == nil {
 		for _, name := range strings.Fields(string(out)) {

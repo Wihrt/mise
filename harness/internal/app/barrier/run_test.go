@@ -72,12 +72,12 @@ func TestRunLaunchesTheCommandWithSettingsOpeningTheTempDir(t *testing.T) {
 
 func TestRunSetsTmpdirAndMiseIgnoredConfigReplacingTheInherited(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b"}
-	env := []string{"A=1", "TMPDIR=/nope", "MISE_IGNORED_CONFIG_PATHS=/x"}
+	env := []string{"A=1", "TMPDIR=/nope", "CLAUDE_CODE_TMPDIR=/nope", "MISE_IGNORED_CONFIG_PATHS=/x"}
 	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h", "/run/user/1000").Run("/h/proj", "/p.toml", []string{"x"}, env); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(l.env)
-	want := []string{"A=1", "MISE_IGNORED_CONFIG_PATHS=/h/.config/mise/config.local.toml", "TMPDIR=/tmp/b"}
+	want := []string{"A=1", "CLAUDE_CODE_TMPDIR=/tmp/b", "MISE_IGNORED_CONFIG_PATHS=/h/.config/mise/config.local.toml", "TMPDIR=/tmp/b"}
 	l.env = slices.DeleteFunc(l.env, func(e string) bool { return strings.HasPrefix(e, "GIT_CONFIG_") })
 	if !slices.Equal(l.env, want) {
 		t.Errorf("env = %v, want %v", l.env, want)

@@ -320,3 +320,12 @@ classDiagram
   - la requête suivante d'OpenCode au fournisseur contient la raison du garde
 - **Frontière** : OpenCode et son plugin
 - Cas réel : essai du 2026-12-21 sur OpenCode 2.6.6. Pour un appel de shell fait depuis `execute`, la demande de permission d'OpenCode porte l'identifiant de l'appel `execute` et non celui de l'appel de shell que le plugin a jugé : la confirmation ne peut pas être rattachée à la commande.
+
+### OCB-021 — Dans la barrière, le dossier temporaire existe et accepte l'écriture
+- **Étant donné** un dépôt d'essai et une politique valide
+- **Quand** `harness barrier run` lance une commande qui crée un fichier temporaire avec `mktemp`, sans que l'appelant ait réglé de dossier temporaire
+- **Alors**
+  - la commande sort en succès
+  - le fichier créé est dans le dossier que la variable `TMPDIR` désigne dans la barrière
+- **Frontière** : `harness barrier run`
+- Cas réel : essai du 2026-12-21 sur ce dépôt. Dans la barrière, `TMPDIR` vaut `/tmp/claude`, qui n'existe pas (`mktemp: failed to create file via template '/tmp/claude/tmp.XXXXXXXXXX': No such file or directory`), et OpenCode s'arrête sur `EROFS: read-only file system, mkdir '/tmp/claude'`. srt 0.0.84 remplace `TMPDIR` par la valeur de `CLAUDE_CODE_TMPDIR`, ou `/tmp/claude` à défaut (`sandbox-utils.js` l.681-692).

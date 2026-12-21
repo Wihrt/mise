@@ -53,7 +53,7 @@ func NewRun(policies Policies, repo RunRepo, encode Encoder, launcher Launcher, 
 }
 
 // Run replaces the process by command, started in dir under the settings of the policy at path. env is the
-// environment of the command, to which TMPDIR and MISE_IGNORED_CONFIG_PATHS are added.
+// environment of the command, to which TMPDIR, CLAUDE_CODE_TMPDIR (srt overrides TMPDIR with it) and MISE_IGNORED_CONFIG_PATHS are added.
 func (r *Run) Run(dir, path string, command, env []string) error {
 	if !r.launcher.Exists(command[0]) {
 		return fmt.Errorf("%w: %s", ErrNotFound, command[0])
@@ -94,6 +94,7 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 		"GIT_CONFIG_KEY_0":          "core.excludesFile",
 		"GIT_CONFIG_VALUE_0":        excludes,
 		"TMPDIR":                    tmp,
+		"CLAUDE_CODE_TMPDIR":        tmp,
 		"MISE_IGNORED_CONFIG_PATHS": r.home + "/.config/mise/config.local.toml",
 	})
 	return r.launcher.Exec(settings.Bytes(), command, env)
