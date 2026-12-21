@@ -2,10 +2,5 @@
 #MISE description="Factory: the criteria of the spec are all planned (qg criteria), and the plan is readable"
 #MISE dir="{{config_root}}"
 set -euo pipefail
-base=$(git config factory.base)
-plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/plans | head -1)
-.tdd/qg criteria --base "$base"
-# qg plan next: 0 a task remains, 1 none remains, 2 the plan is unreadable (a task without **Slug**): only 2 fails the gate.
-rc=0
-.tdd/qg plan next --plan "$plan" --base "$base" || rc=$?
-[ "$rc" -ne 2 ]
+.tdd/qg criteria --base "$(git config factory.base)"
+.tdd/qg factory plan-ready

@@ -142,3 +142,44 @@ func (r *Repo) Subjects(dir, base string) ([]string, error) {
 	}
 	return strings.Split(out, "\n"), nil
 }
+
+// Config is the value of a configuration key of the repository, and false when it is not set.
+func (r *Repo) Config(dir, key string) (string, bool) {
+	return run(dir, "config", "--get", key)
+}
+
+// AddedFiles lists the files under prefix that base..HEAD adds, relative to the repository root.
+func (r *Repo) AddedFiles(dir, base, prefix string) ([]string, error) {
+	out, ok := run(dir, "diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", prefix)
+	if !ok {
+		return nil, fmt.Errorf("git diff %s HEAD failed", base)
+	}
+	return strings.Fields(out), nil
+}
+
+// HeadTree is the tree object of HEAD.
+func (r *Repo) HeadTree(dir string) (string, error) {
+	out, ok := run(dir, "rev-parse", "HEAD^{tree}")
+	if !ok {
+		return "", fmt.Errorf("git rev-parse HEAD^{tree} failed in %s", dir)
+	}
+	return out, nil
+}
+
+// Status is the porcelain status of the work tree, untracked files included.
+func (r *Repo) Status(dir string) (string, error) {
+	out, ok := run(dir, "status", "--porcelain")
+	if !ok {
+		return "", fmt.Errorf("git status failed in %s", dir)
+	}
+	return out, nil
+}
+
+// WriteState writes content to the file name of the git directory, which is a file, not a folder, in a linked worktree.
+func (r *Repo) WriteState(dir, name, content string) error {
+	path, ok := run(dir, "rev-parse", "--path-format=absolute", "--git-path", name)
+	if !ok {
+		return fmt.Errorf("git rev-parse --git-path %s failed in %s", name, dir)
+	}
+	return os.WriteFile(path, []byte(content), 0o600)
+}

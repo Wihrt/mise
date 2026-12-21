@@ -82,7 +82,7 @@ Factory: name the first task of the plan not yet delivered (exit 1 when none rem
 
 - **Usage:** `factory:plan-done`
 
-Factory: the plan has no task left (qg plan next exits exactly 1, not 2)
+Factory: the plan has no task left (exit 0 when all are delivered)
 
 ## `factory:prepare`
 

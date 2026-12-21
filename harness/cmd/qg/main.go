@@ -8,6 +8,7 @@
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
 //	qg plan next --plan <file> --base <revision> [--repo <dir>]
+//	qg factory <plan-ready|next|done|review-clean|branch> [--repo <dir>]
 //	qg lint <claude|unicode> [--root <dir>] [paths...]
 //	qg local <forge|cas-reels|stack|tooling|tools|catalog> ...
 //	qg version
@@ -32,6 +33,7 @@ var usage = strings.Join([]string{
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       qg plan next --plan <file> --base <revision> [--repo <dir>]",
+	"       qg factory <plan-ready|next|done|review-clean|branch> [--repo <dir>]",
 	"       qg lint <claude|unicode> [--root <dir>] [paths...]",
 	"       qg local <forge|cas-reels|stack|tooling|tools|catalog> ...",
 	"       qg version",
@@ -56,6 +58,8 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 			return runCriteria(args[1:], stdout, stderr)
 		case "plan":
 			return runPlan(args[1:], stdout, stderr)
+		case "factory":
+			return runFactory(args[1:], stdout, stderr)
 		case "lint":
 			return runLint(args[1:], stdout, stderr)
 		case "local":
