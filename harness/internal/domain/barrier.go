@@ -19,6 +19,7 @@ type Facts struct {
 	WorkRoot     string
 	GitCommonDir string
 	TmpDir       string // opened for writing when not empty
+	SessionDir   string // the launcher's session socket directory (/run/user/<uid>), hidden when Docker is reachable; empty: none
 }
 
 // Settings are the sandbox settings computed from a policy and the facts.
@@ -45,9 +46,14 @@ func Compute(p Policy, f Facts) Settings {
 	if f.TmpDir != "" {
 		write = append(write, f.TmpDir)
 	}
+	deny := []string{f.Home}
+	if p.Docker && f.SessionDir != "" {
+		// allowAllUnixSockets lets the SSH agent's socket through with Docker's: the directory that holds it is hidden.
+		deny = append(deny, f.SessionDir)
+	}
 	return Settings{
 		AllowedDomains:      p.Hosts,
-		DenyRead:            []string{f.Home},
+		DenyRead:            deny,
 		AllowRead:           append(expandAll(p.Read), repo...),
 		AllowWrite:          write,
 		AllowAllUnixSockets: p.Docker,
