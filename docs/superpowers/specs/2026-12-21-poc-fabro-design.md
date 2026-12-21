@@ -146,6 +146,8 @@ flowchart TD
     check["internal/app/check"]
     tooling["internal/app/tooling"]
     plan["internal/app/plan"]
+    factory["internal/app/factory"]
+    dfactory["internal/domain/factory"]
     domain["internal/domain/plan"]
     fsys["internal/adapters/fsys"]
     git["internal/adapters/git"]
@@ -161,6 +163,9 @@ flowchart TD
     qg --> fsys
     qg --> git
     plan --> domain
+    qg --> factory
+    factory --> plan
+    factory --> dfactory
 ```
 
 ```mermaid
