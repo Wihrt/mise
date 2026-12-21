@@ -36,6 +36,7 @@ jobs:
             test "$(id -u)" != 0
             claude --version
             harness version
+            qg version
             mise --version
             gh --version
             glab --version
