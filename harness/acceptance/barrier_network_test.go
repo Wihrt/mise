@@ -70,7 +70,7 @@ func TestOCB005_MiseToolsRunByTheirShimsThroughTheBarrierNetwork(t *testing.T) {
 	mkdir(t, state)
 	write(t, filepath.Join(miseConf, "config.toml"), "[tools]\njq = \"1.8.2\"\n")
 	write(t, filepath.Join(miseConf, "config.local.toml"),
-		"[env]\nHTTPS_PROXY = \"http://127.0.0.1:9\"\nHTTP_PROXY = \"http://127.0.0.1:9\"\n")
+		"[env]\nHTTPS_PROXY = \"http://127.0.0.1:9\"\nhttps_proxy = \"http://127.0.0.1:9\"\nHTTP_PROXY = \"http://127.0.0.1:9\"\nhttp_proxy = \"http://127.0.0.1:9\"\n")
 	write(t, policy, networkPolicy([]string{"api.github.com"},
 		[]string{miseConf, dataDir, miseDir, shims}, []string{cache, state}))
 
