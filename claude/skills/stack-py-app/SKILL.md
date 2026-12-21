@@ -33,4 +33,4 @@ What a Python application must respect. Each line names the skill that details i
 - Not verified: a multi-process server (gunicorn, uvicorn workers), distroless, macOS, coverage.py before 7.14.0, a pytest killed by SIGKILL, several `test:*` suites each starting an instrumented product on one measure directory; `uv run` in the two parallel `test:*` tasks reinstalled the package while the other ran: seen, no failure.
 
 ## Order in a repo that has none of this
-`chore(tooling)`, then the baseline tasks, then the features (`stacked-tdd-mr`, Setup).
+`chore(tooling)`, then the baseline tasks, then the features (`stacked-tdd-mr`).
