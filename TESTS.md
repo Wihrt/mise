@@ -1734,10 +1734,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/barrier_run_tmp_test.go`
 
 **OCB-022 Depuis un worktree, les hooks et la configuration git du dépôt principal ne sont pas inscriptibles**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_git_common_test.go`
 
 **OCB-023 La politique donne à la commande des variables d'environnement, et la politique livrée garde les caches Go de l'hôte fermés**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/barrier_env_test.go`
 
 **OCB-024 Une politique qui ouvre un parent du dossier personnel est refusée**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/lint_barrier_parents_test.go`
