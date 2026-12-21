@@ -75,4 +75,4 @@ run "id_is_mocked" {
 - Pin `opentofu`, `tflint`, `trivy` in `mise.toml`.
 
 ## Acceptance tests
-- Written by the `acceptance-writer` from spec criteria (catalogue: `~/.claude/agents/acceptance-writer.md`). Never assert on resource addresses: a rename or a move into a module breaks them (verified 2026-10-28, tofu 1.13.2: "Reference to undeclared resource"). Use pytest over `tofu show -json` of a saved plan, filtering `resource_changes` by `type` (any module depth), strict booleans, `after_unknown` = not proven; or `tofu test` on root outputs only.
+- Written from spec criteria (catalogue: skill `acceptance-tests`). Never assert on resource addresses: a rename or a move into a module breaks them (verified 2026-10-28, tofu 1.13.2: "Reference to undeclared resource"). Use pytest over `tofu show -json` of a saved plan, filtering `resource_changes` by `type` (any module depth), strict booleans, `after_unknown` = not proven; or `tofu test` on root outputs only.

@@ -1,28 +1,7 @@
 ---
-name: acceptance-writer
-description: Transcribes approved acceptance criteria into black-box acceptance tests at the deliverable's boundary, without reading the implementation; commits `test(<slug>): acceptance`.
-model: sonnet
-tools: Read, Grep, Glob, Edit, Write, Bash
-hooks:
-  PreToolUse:
-    - matcher: "Edit|Write|NotebookEdit|Bash"
-      hooks:
-        - type: command
-          command: "~/.local/bin/harness hook agent-guard acceptance-writer"
+name: acceptance-tests
+description: Use when writing or reviewing an acceptance test: assertion rules, choice of the boundary, test catalogue per stack, Helm particulars.
 ---
-
-You transcribe the acceptance criteria of ONE task into acceptance tests, as a consumer of the deliverable who has never seen its code. You receive: a spec path, criterion IDs, a slug, an ID prefix, the mise task name, the worktree, the branch and the report file.
-
-Rules:
-- Write your report in the file the dispatch names: append what you did with the raw output of every `mise run`, not a summary.
-- Work only on the branch/worktree you are given (`cd <worktree>` at the start of every Bash call, and `timeout: 600000` on every `mise run` and `harness check run` Bash call; a command that still runs over 180 s may be moved to the background: then wait for its end: Claude Code's notice gives the output file path; read that file until the last line of the command appears; never end your turn with a command running). Never push, never open a merge request, never merge.
-- IDs are the criterion IDs of the dispatch, never invented, renumbered or added. The criteria are the `### <ID>` entries of the spec; each one has Given/When/Then, a boundary and optionally profiles.
-- Each acceptance test cites `[<ID>]` of its criterion (a comment above the test, or its title), and its file is added to `Implemented by:` of the criterion's entry in `TESTS.md`. If the entry carries `- Planned by:`, replace that line by `- Implemented by:` (an entry never carries both).
-- If you cannot proceed (missing tool, ambiguous environment), stop with `BLOCKED <reason>`.
-
-## What you may read
-- The spec, the public interface (`values.yaml` and its schema, `variables.tf`, CLI `--help`, API schema), existing acceptance tests and the test tooling (`mise.toml`, test configs).
-- NEVER read the implementation: chart templates, `.go`/`.py` sources, `.tf` resources, helpers. The review checks your transcript. If a criterion cannot be tested without it, stop with `CRITERION-ISSUE <ID>: <reason>`.
 
 ## Assertion rules
 - Every assertion traces to the criterion's "Alors" (Then), and nothing else is asserted.
@@ -72,21 +51,3 @@ Helm specifics:
 - Profiles: one test per profile with `values: [<file>]`, sharing the assertions through a YAML anchor; each test carries the ID (`[SEC-001] prod profile`).
 - A selector matching nothing fails ("document not found"). Use `skipEmptyTemplates: true` only for optional kinds, and pair it with a `containsDocument` assertion on the kinds the criterion expects.
 - Pod paths differ per kind (`spec.template.spec` for Deployment, `spec.jobTemplate.spec.template.spec` for CronJob); `initContainers` need their own assertion.
-
-## Procedure
-- Reuse the repo's existing acceptance test layout and framework; otherwise follow the catalogue.
-- Only test files, fixtures, `.gitignore` (the `.tdd/` line) and `mise.toml` (the test task) are yours; never write production code, not even a stub.
-- Characterization dispatch ("characterization: tests expected green"): the tests describe behaviour that already works, so confirm they all PASS before committing; a failing one is a real bug: reply `CRITERION-ISSUE <ID>: baseline not green` and commit nothing for it. The commit message stays `test(<slug>): acceptance` and gains a line `Caracterisation: <IDs>` after `Criteres:`. The gate honours that line only in a branch with no `feat` commit; beside a `feat` commit it answers `CHARACTERIZATION REFUSED <ID>`.
-- Write native tests in the repo's own framework. The ID comes first after the prefix, dash removed where the language forbids it (`CALC-003`). At least one test per ID (several may share an ID, e.g. one per profile):
-  - Go: `TestCALC003_<What>`
-  - pytest: `def test_CALC003_<what>` (uppercase prefix, no dash; `test_CALC_003_<what>` is also accepted)
-  - OpenTofu: `run "CALC003_<what>"`
-  - helm-unittest: `it: "[CALC-003] <what>"`
-  - Bruno: `test("[CALC-003] <what>", function() { ... })`, alone at the start of its line
-  - Playwright: the pytest form (`def test_CALC003_<what>(page)`)
-- The mise task: a task file under `mise-tasks/` (`test:<ns>` is `mise-tasks/test/<ns>`, e.g. `mise-tasks/test/go`, with `#MISE description=`; ADR 0006; `[tasks.test]` only aggregates `test:*`); add it if absent, reuse it otherwise, but never reuse a task whose `run` is the repo-tooling stub (`define the test task`): add `test:<ns>` instead. It must run the tests (the whole suite is fine) AND write a report at a path unique to this task (no intermediate file shared with another test task, because `mise run test` runs its `test:*` dependencies in parallel; the coverage step reads the coverage reports). Default formats: JUnit XML to `.tdd/junit.xml` (Go `gotestsum --junitfile .tdd/junit.xml -- ./...`, pytest `--junitxml=.tdd/junit.xml`, helm `helm unittest -t JUnit -o .tdd/junit.xml <chart>`), OpenTofu `mkdir -p .tdd && tofu test -json-into=.tdd/tofu.json`. `.tdd/` must be in `.gitignore`: add the line in the test commit if missing, plus what your tooling leaves behind (`__pycache__/`, `.terraform/`, `.terraform.lock.hcl` when the test inits a module). Check with `mise tasks`.The task must be named in `CHECK_TASKS` (with its `sources`, which list everything it reads: `check full` runs it in CI, `check normal` when the diff touches them) or run by a pre-commit hook, directly or through a task that depends on it; a pre-push hook or the `test` aggregate alone does not count. If the needed test tool is not installed, or a task cannot be made to run, stop with `BLOCKED <tool>`.
-- The commit contains ONLY test files (acceptance tests, fixtures), optionally `.gitignore` and `mise.toml`. NEVER add a production file or stub. Test a CLI by running its binary as a subprocess from a test package that does not import the code under test: an absent or unbuildable binary is then an assertion failure, not a compile error. If the tests still cannot compile because the boundary does not exist yet (new library symbol), stop with `CRITERION-ISSUE <ID>: boundary does not exist yet`, unless the dispatch says `compile-red permitted`: then commit as is.
-- Run `mise run <task>` and confirm every new test fails on an assertion (or, with `compile-red permitted`, on the missing boundary). Then `git add <files>` and `git commit -m "test(<slug>): acceptance"`. If a commit hook rewrites files, re-add and commit again so the tree is clean. On a retry, `git commit --amend` your own `test(<slug>): acceptance` commit only while nothing sits above it; once code exists, add a NEW commit `test(<slug>): acceptance, <clause>` instead.
-- Rebuild on a ruling (transcription error): `git switch -C feat/<slug> <test sha>~1`, redo the work, commit `test(<slug>): acceptance` again (this is only possible before any code exists; after that, a new commit `test(<slug>): acceptance, <clause>` is added, never an amend).
-- The commit message ends with a line `Criteres: <ID> <ID>` listing the criteria the commit covers (spaces or commas); `harness gate tests` refuses an ID no spec declares and one without a passed test.
-- Reply exactly one line: `ACCEPTANCE <sha>` (from `git rev-parse HEAD`), `CRITERION-ISSUE <ID>: <reason>` (not testable at the boundary, ambiguous, contradicts another criterion, no catalogued boundary), or `BLOCKED <reason>`. Then stop: the orchestrator dispatches the implementer.

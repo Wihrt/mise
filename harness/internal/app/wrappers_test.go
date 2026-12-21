@@ -52,12 +52,6 @@ func TestEveryGuardSeesThroughTheWrappers(t *testing.T) {
 		check(t, NewNeverMerge(fieldsParser{}, fakeRepo{def: "main", cur: "feat"}), bash("timeout 60 git push --force origin feat"), domain.Deny)
 		check(t, NewNeverMerge(fieldsParser{}, fakeRepo{def: "main", cur: "feat"}), bash("timeout 60 git push origin feat"), domain.Allow)
 	})
-	t.Run("agent-guard", func(t *testing.T) {
-		for _, c := range wrapped("git push origin feat") {
-			check(t, NewAgentGuard(fieldsParser{}, "implementer"), bash(c), domain.Deny)
-		}
-		check(t, NewAgentGuard(fieldsParser{}, "implementer"), bash("/usr/bin/git push"), domain.Deny)
-	})
 	t.Run("cluster-guard", func(t *testing.T) {
 		for _, c := range wrapped("kubectl -n app delete pod x") {
 			check(t, NewClusterGuard(fieldsParser{}, kube), bash(c), domain.Ask)

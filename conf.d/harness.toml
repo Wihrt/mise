@@ -47,6 +47,7 @@ jq = "latest"
 "~/.claude/skills/renovate-mr-review" = { source = "../claude/skills/renovate-mr-review", mode = "symlink" }
 "~/.claude/skills/repo-init" = { source = "../claude/skills/repo-init", mode = "symlink" }
 "~/.claude/skills/repo-stack" = { source = "../claude/skills/repo-stack", mode = "symlink" }
+"~/.claude/skills/acceptance-tests" = { source = "../claude/skills/acceptance-tests", mode = "symlink" }
 "~/.claude/skills/add-harness-tool" = { source = "../claude/skills/add-harness-tool", mode = "symlink" }
 "~/.claude/skills/repo-tooling" = { source = "../claude/skills/repo-tooling", mode = "symlink" }
 "~/.claude/skills/stack-go-app" = { source = "../claude/skills/stack-go-app", mode = "symlink" }

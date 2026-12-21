@@ -31,21 +31,6 @@ func gitSub(inv domain.Invocation, subs ...string) bool {
 	return len(ops) > 0 && slices.Contains(subs, ops[0])
 }
 
-// gitCalls returns, unwrapped, the git invocations of a Bash request whose
-// subcommand is one of subs.
-func gitCalls(parser CommandParser, req domain.Request, subs ...string) []domain.Invocation {
-	if req.Tool != "Bash" {
-		return nil
-	}
-	var calls []domain.Invocation
-	for _, inv := range parser.Parse(req.Command) {
-		if inv = inv.Unwrap(); gitSub(inv, subs...) {
-			calls = append(calls, inv)
-		}
-	}
-	return calls
-}
-
 // gitDir is the directory a git invocation works in: the -C options written
 // before its subcommand (each relative to the previous), else the call's cwd.
 // A -C after the subcommand belongs to the subcommand (`git commit -C HEAD`).

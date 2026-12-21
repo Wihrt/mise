@@ -139,31 +139,6 @@ func TestSubagentModel(t *testing.T) {
 	}
 }
 
-func TestAgentGuard(t *testing.T) {
-	write := func(path string) domain.Request {
-		return domain.Request{Tool: "Write", Path: path, Cwd: "/repo"}
-	}
-	tests := []struct {
-		name string
-		role string
-		req  domain.Request
-		want domain.Verdict
-	}{
-		{"acceptance-writer writes a test", "acceptance-writer", write("pkg/calc_test.go"), domain.Allow},
-		{"acceptance-writer writes under tests/", "acceptance-writer", write("/repo/tests/api/x.bru"), domain.Allow},
-		{"acceptance-writer writes production code", "acceptance-writer", write("pkg/calc.go"), domain.Deny},
-		{"implementer writes production code", "implementer", write("pkg/calc.go"), domain.Allow},
-		{"implementer pushes", "implementer", bash("git -C /repo push"), domain.Deny},
-		{"implementer commits", "implementer", bash("git commit -m x"), domain.Allow},
-		{"unknown role pushes", "reviewer", bash("git push"), domain.Allow},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			check(t, NewAgentGuard(fieldsParser{}, tt.role), tt.req, tt.want)
-		})
-	}
-}
-
 func TestClusterGuard(t *testing.T) {
 	tests := []struct {
 		name    string
