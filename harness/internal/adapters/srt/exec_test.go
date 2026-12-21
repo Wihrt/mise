@@ -79,3 +79,48 @@ func TestChildrenListsTheNamesInsideADirectory(t *testing.T) {
 		t.Errorf("Children of a missing dir = %v, want none", got)
 	}
 }
+
+func TestPresentAndWriteFile(t *testing.T) {
+	dir := t.TempDir()
+	l := NewLauncher()
+	path, err := l.WriteFile(dir, "x", "content")
+	if err != nil || path != filepath.Join(dir, "x") {
+		t.Fatalf("WriteFile = %q, %v", path, err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "content" { //nolint:gosec // G304: test file
+		t.Errorf("content = %q", data)
+	}
+	if !l.Present(path) || l.Present(filepath.Join(dir, "none")) {
+		t.Errorf("Present wrong")
+	}
+}
+
+func TestGlobalExcludesReadsTheConfiguredFileElseTheXdgOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, "gitconfig"))
+	l := NewLauncher()
+	if got := l.GlobalExcludes(); got != "" {
+		t.Errorf("without any file: %q", got)
+	}
+	if err := os.MkdirAll(filepath.Join(home, "xdg", "git"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "xdg", "git", "ignore"), []byte("xdg\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.GlobalExcludes(); got != "xdg\n" {
+		t.Errorf("xdg: %q", got)
+	}
+	own := filepath.Join(home, "own")
+	if err := os.WriteFile(own, []byte("own\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "gitconfig"), []byte("[core]\n\texcludesFile = "+own+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.GlobalExcludes(); got != "own\n" {
+		t.Errorf("configured: %q", got)
+	}
+}

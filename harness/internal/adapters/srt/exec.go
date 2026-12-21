@@ -1,9 +1,12 @@
 package srt
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -59,4 +62,33 @@ func (l *Launcher) Children(dir string) []string {
 		names[i] = e.Name()
 	}
 	return names
+}
+
+// Present reports whether something exists at path.
+func (l *Launcher) Present(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// WriteFile writes content to dir/name and returns its path.
+func (l *Launcher) WriteFile(dir, name, content string) (string, error) {
+	path := filepath.Join(dir, name)
+	return path, os.WriteFile(path, []byte(content), 0o600)
+}
+
+// GlobalExcludes is the content of the user's global git ignore file: core.excludesFile, else git's default
+// $XDG_CONFIG_HOME/git/ignore; empty when there is none.
+func (l *Launcher) GlobalExcludes() string {
+	path, _ := exec.CommandContext(context.Background(), "git", "config", "--get", "--type=path", "core.excludesFile").Output() //nolint:gosec // G204: fixed arguments
+	file := strings.TrimSpace(string(path))
+	if file == "" {
+		base := os.Getenv("XDG_CONFIG_HOME")
+		if base == "" {
+			home, _ := os.UserHomeDir()
+			base = filepath.Join(home, ".config")
+		}
+		file = filepath.Join(base, "git", "ignore")
+	}
+	content, _ := os.ReadFile(file) //nolint:gosec // G304: the user's own ignore file
+	return string(content)
 }

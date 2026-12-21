@@ -132,3 +132,23 @@ func split(dir string, write []string, children func(string) []string) []string 
 	}
 	return out
 }
+
+// maskNames are the files and directories srt 0.0.84 protects in the launch directory (DANGEROUS_FILES and
+// DANGEROUS_DIRECTORIES of its sandbox-utils.js, less ".git"): one that does not exist is bound to /dev/null for the
+// command, and git then lists it as untracked.
+var maskNames = []string{
+	".bash_profile", ".bashrc", ".gitconfig", ".gitmodules", ".idea", ".mcp.json",
+	".profile", ".ripgreprc", ".vscode", ".zprofile", ".zshrc",
+}
+
+// MaskExcludes lists the git ignore patterns, anchored at the repository root, of the masks srt makes in the
+// launch directory prefix (relative to the root, "" or ending in "/"): the names for which present is false.
+func MaskExcludes(prefix string, present func(name string) bool) []string {
+	var out []string
+	for _, n := range maskNames {
+		if !present(n) {
+			out = append(out, "/"+prefix+n)
+		}
+	}
+	return out
+}

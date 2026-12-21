@@ -136,3 +136,8 @@ func (r *Repo) TrackedFiles(dir string) ([]string, error) {
 	}
 	return files, nil
 }
+
+// Prefix is the path of dir relative to the root of its work tree: "" at the root, else ending in "/".
+func (r *Repo) Prefix(dir string) (string, bool) {
+	return run(dir, "rev-parse", "--show-prefix")
+}

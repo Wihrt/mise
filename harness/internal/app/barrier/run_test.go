@@ -19,10 +19,22 @@ type fakeLauncher struct {
 	command  []string
 	env      []string
 	kids     map[string][]string
+	present  map[string]bool
+	global   string
+	files    map[string]string
 }
 
-func (f *fakeLauncher) TempDir() (string, error)     { return f.tmp, nil }
-func (f *fakeLauncher) Exists(string) bool           { return !f.missing }
+func (f *fakeLauncher) TempDir() (string, error) { return f.tmp, nil }
+func (f *fakeLauncher) Exists(string) bool       { return !f.missing }
+func (f *fakeLauncher) Present(p string) bool    { return f.present[p] }
+func (f *fakeLauncher) GlobalExcludes() string   { return f.global }
+func (f *fakeLauncher) WriteFile(dir, name, content string) (string, error) {
+	if f.files == nil {
+		f.files = map[string]string{}
+	}
+	f.files[dir+"/"+name] = content
+	return dir + "/" + name, nil
+}
 func (f *fakeLauncher) Children(dir string) []string { return f.kids[dir] }
 func (f *fakeLauncher) Exec(settings []byte, command, env []string) error {
 	f.executed, f.settings, f.command, f.env = true, string(settings), command, env
@@ -34,7 +46,15 @@ func encodeWrite(w io.Writer, s domain.Settings) error {
 	return err
 }
 
-var insideRepo = fakeRepo{root: "/h/proj", common: "/h/proj/.git", inside: true, commonOK: true}
+var insideRepo = fakeRunRepo{fakeRepo: fakeRepo{root: "/h/proj", common: "/h/proj/.git", inside: true, commonOK: true}, prefix: "sub/", prefixOK: true}
+
+type fakeRunRepo struct {
+	fakeRepo
+	prefix   string
+	prefixOK bool
+}
+
+func (f fakeRunRepo) Prefix(string) (string, bool) { return f.prefix, f.prefixOK }
 
 func TestRunLaunchesTheCommandWithSettingsOpeningTheTempDir(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b"}
@@ -58,6 +78,7 @@ func TestRunSetsTmpdirAndMiseIgnoredConfigReplacingTheInherited(t *testing.T) {
 	}
 	slices.Sort(l.env)
 	want := []string{"A=1", "MISE_IGNORED_CONFIG_PATHS=/h/.config/mise/config.local.toml", "TMPDIR=/tmp/b"}
+	l.env = slices.DeleteFunc(l.env, func(e string) bool { return strings.HasPrefix(e, "GIT_CONFIG_") })
 	if !slices.Equal(l.env, want) {
 		t.Errorf("env = %v, want %v", l.env, want)
 	}
@@ -72,7 +93,7 @@ func TestRunReportsAMissingCommandWithoutLaunching(t *testing.T) {
 }
 
 func TestRunFailsOutsideARepositoryWithoutLaunching(t *testing.T) {
-	for _, repo := range []fakeRepo{{}, {root: "/r", inside: true}} {
+	for _, repo := range []fakeRunRepo{{}, {fakeRepo: fakeRepo{root: "/r", inside: true}}, {fakeRepo: insideRepo.fakeRepo}} {
 		l := &fakeLauncher{}
 		err := NewRun(&fakePolicies{}, repo, encodeWrite, l, "/h").Run("/x", "/p.toml", []string{"x"}, nil)
 		if !errors.Is(err, ErrNotARepository) || l.executed {
@@ -96,7 +117,7 @@ func TestRunReturnsWhatTheFailingPartsReport(t *testing.T) {
 
 func TestRunSplitsAReadPathHoldingTheRepository(t *testing.T) {
 	l := &fakeLauncher{tmp: "/tmp/b", kids: map[string][]string{"/h/cfg": {"proj", "other"}}}
-	repo := fakeRepo{root: "/h/cfg/proj", common: "/h/cfg/proj/.git", inside: true, commonOK: true}
+	repo := fakeRunRepo{fakeRepo: fakeRepo{root: "/h/cfg/proj", common: "/h/cfg/proj/.git", inside: true, commonOK: true}, prefixOK: true}
 	pol := &fakePolicies{policy: domain.Policy{Read: []string{"/h/cfg"}}}
 	var got domain.Settings
 	if err := NewRun(pol, repo, capture(&got), l, "/h").Run("/h/cfg/proj", "/p.toml", []string{"x"}, nil); err != nil {
@@ -104,5 +125,22 @@ func TestRunSplitsAReadPathHoldingTheRepository(t *testing.T) {
 	}
 	if slices.Contains(got.AllowRead, "/h/cfg") || !slices.Contains(got.AllowRead, "/h/cfg/other") {
 		t.Errorf("AllowRead = %v, want /h/cfg split into its entries", got.AllowRead)
+	}
+}
+
+func TestRunHidesTheMissingMasksFromGitKeepingTheGlobalExcludes(t *testing.T) {
+	l := &fakeLauncher{tmp: "/tmp/b", global: "*.swp", present: map[string]bool{"/h/proj/sub/.gitmodules": true}}
+	if err := NewRun(&fakePolicies{}, insideRepo, encodeWrite, l, "/h").Run("/h/proj/sub", "/p.toml", []string{"x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := l.files["/tmp/b/git-excludes"]
+	if !strings.HasPrefix(got, "*.swp\n") || !strings.Contains(got, "\n/sub/.bashrc\n") || strings.Contains(got, ".gitmodules") {
+		t.Errorf("excludes = %q, want the global ones then the absent masks anchored at the root, not the present .gitmodules", got)
+	}
+	env := strings.Join(l.env, " ")
+	for _, want := range []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.excludesFile", "GIT_CONFIG_VALUE_0=/tmp/b/git-excludes"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("env %v lacks %s", l.env, want)
+		}
 	}
 }

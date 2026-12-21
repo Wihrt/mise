@@ -113,3 +113,15 @@ func TestReopenAroundKeepsAReadPathInsideAWritePathAndOneHoldingNoWritePath(t *t
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestMaskExcludesListsTheAbsentMasksAnchoredAtTheRoot(t *testing.T) {
+	got := MaskExcludes("sub/", func(n string) bool { return n != ".bashrc" && n != ".vscode" })
+	if !slices.Equal(got, []string{"/sub/.bashrc", "/sub/.vscode"}) {
+		t.Errorf("got %v", got)
+	}
+	all := MaskExcludes("", func(string) bool { return false })
+	want := []string{"/.bash_profile", "/.bashrc", "/.gitconfig", "/.gitmodules", "/.idea", "/.mcp.json", "/.profile", "/.ripgreprc", "/.vscode", "/.zprofile", "/.zshrc"}
+	if !slices.Equal(all, want) {
+		t.Errorf("masks of srt 0.0.84 = %v, want %v", all, want)
+	}
+}

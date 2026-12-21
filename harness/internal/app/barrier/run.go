@@ -20,21 +20,34 @@ type Launcher interface {
 	Exists(command string) bool
 	// Children lists the names inside a directory.
 	Children(dir string) []string
+	// Present reports whether a file or directory exists at path.
+	Present(path string) bool
+	// GlobalExcludes is the content of the user's global git ignore file, empty when there is none.
+	GlobalExcludes() string
+	// WriteFile writes content to dir/name and returns its path.
+	WriteFile(dir, name, content string) (string, error)
 	// Exec replaces the process by the command under the sandbox with these settings; it returns only on failure.
 	Exec(settings []byte, command, env []string) error
+}
+
+// RunRepo is a Repo that also tells where in the repository a directory lies.
+type RunRepo interface {
+	Repo
+	// Prefix is the path of dir relative to the root of its repository: "" at the root, else ending in "/".
+	Prefix(dir string) (string, bool)
 }
 
 // Run is the `barrier run` use case.
 type Run struct {
 	policies Policies
-	repo     Repo
+	repo     RunRepo
 	encode   Encoder
 	launcher Launcher
 	home     string
 }
 
 // NewRun builds the use case for a user whose home is home.
-func NewRun(policies Policies, repo Repo, encode Encoder, launcher Launcher, home string) *Run {
+func NewRun(policies Policies, repo RunRepo, encode Encoder, launcher Launcher, home string) *Run {
 	return &Run{policies: policies, repo: repo, encode: encode, launcher: launcher, home: home}
 }
 
@@ -66,7 +79,19 @@ func (r *Run) Run(dir, path string, command, env []string) error {
 	if err := r.encode(&settings, computed); err != nil {
 		return err
 	}
+	prefix, ok := r.repo.Prefix(dir)
+	if !ok {
+		return ErrNotARepository
+	}
+	patterns := domain.MaskExcludes(prefix, func(name string) bool { return r.launcher.Present(root + "/" + prefix + name) })
+	excludes, err := r.launcher.WriteFile(tmp, "git-excludes", r.launcher.GlobalExcludes()+"\n"+strings.Join(patterns, "\n")+"\n")
+	if err != nil {
+		return err
+	}
 	env = withVars(env, map[string]string{
+		"GIT_CONFIG_COUNT":          "1",
+		"GIT_CONFIG_KEY_0":          "core.excludesFile",
+		"GIT_CONFIG_VALUE_0":        excludes,
 		"TMPDIR":                    tmp,
 		"MISE_IGNORED_CONFIG_PATHS": r.home + "/.config/mise/config.local.toml",
 	})

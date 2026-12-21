@@ -58,7 +58,7 @@ func (policyReader) Read(path string) (domain.Policy, error) { return policyfile
 
 // runUnderBarrier replaces the process by command under the barrier. It returns only on failure: 127 when the
 // command is not found, 2 otherwise.
-func runUnderBarrier(command []string, policy, home string, stderr io.Writer, repo barrier.Repo) int {
+func runUnderBarrier(command []string, policy, home string, stderr io.Writer, repo *git.Repo) int {
 	if len(command) == 0 {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
