@@ -225,7 +225,7 @@ classDiagram
 - **Frontière** : OpenCode et son plugin
 
 ### OCB-010 — Sans réponse du harnais, l'appel d'outil est refusé
-- **Étant donné** OpenCode avec le plugin du dépôt, un `harness` introuvable, et un faux fournisseur qui demande d'exécuter une commande légitime
+- **Étant donné** OpenCode avec le plugin du dépôt, un `harness` introuvable, ou qui sort en erreur, ou dont la sortie n'est pas une décision lisible, et un faux fournisseur qui demande d'exécuter une commande légitime
 - **Quand** OpenCode est lancé sans interface
 - **Alors**
   - la commande n'a laissé aucun effet
