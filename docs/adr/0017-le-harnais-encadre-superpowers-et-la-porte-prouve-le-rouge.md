@@ -17,7 +17,7 @@ Proposé
 - Décision d'Arnaud (2026-12-21) : la valeur du harnais est l'outillage qui cadre un dépôt (mise, prek, `stack.toml`, les portes). L'orchestration des agents est laissée à superpowers. La vérification reste isolée de celui qui construit, et contraignante. Une consigne donnée à un agent n'est pas une garantie.
 - Mesure du 2026-12-21 sur les transcriptions locales du dépôt : 88 des 341 sous-agents lancés sont des `acceptance-writer`.
 
-Spec : `docs/superpowers/specs/2026-12-21-cadre-autour-de-superpowers-design.md` (RGE-001 à RGE-007, PRG-001 et PRG-002).
+Spec : `docs/superpowers/specs/2026-12-21-cadre-autour-de-superpowers-design.md` (RGE-001 à RGE-008, PRG-001 et PRG-002).
 
 Options :
 

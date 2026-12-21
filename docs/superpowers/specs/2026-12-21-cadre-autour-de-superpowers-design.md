@@ -47,7 +47,7 @@ La livraison se fait en deux étapes. L'étape 2 attend le feu vert d'Arnaud apr
 - Pour chaque commit d'acceptation de `Base..HEAD` (`evidence.IsAcceptance`) qui déclare des critères (`Criteres:`), la porte sort ce commit dans une copie de travail temporaire, y lance les suites de test de `CHECK_TASKS` et lit leurs rapports JUnit.
 - Un critère est rouge à ce commit quand aucun test réussi ne porte son identifiant, selon la règle de nom qui sert déjà à `NO TEST FOR` (`evidence.Normalize`). Une suite qui échoue sans écrire de rapport donne donc du rouge : c'est le cas d'un test Go qui appelle un symbole encore absent (`acceptance-writer.md:88`, « compile-red permitted »).
 - Sortie : `RED <ID> <sha7>` (information), ou `NOT RED <ID> <sha7>` (bloquant).
-- Caractérisation : un commit d'acceptation peut porter une ligne `Caracterisation: <ID> <ID>` pour des tests qui décrivent un comportement déjà en place (`acceptance-writer.md:79`). Ces critères ne sont pas jugés ; la porte écrit `CHARACTERIZATION <ID> <sha7>`, aussi dans le résumé du job, pour que l'exception se voie.
+- Caractérisation : un commit d'acceptation peut porter une ligne `Caracterisation: <ID> <ID>` pour des tests qui décrivent un comportement déjà en place (`acceptance-writer.md:79`). La ligne n'est acceptée que dans une plage `Base..HEAD` sans commit `feat` (décision d'Arnaud, 2026-12-21) : elle ne peut pas faire passer du code nouveau sans rouge. Ces critères ne sont alors pas jugés ; la porte écrit `CHARACTERIZATION <ID> <sha7>`, aussi dans le résumé du job, pour que l'exception se voie. Dans une plage qui contient un commit `feat`, la ligne est sans effet et la porte écrit `CHARACTERIZATION REFUSED <ID>` (bloquant).
 - Un critère déclaré dans `Base..HEAD` par un commit qui n'est pas un commit d'acceptation, alors que la plage contient un commit `feat`, donne `NO ACCEPTANCE FOR <ID>` (bloquant).
 - La copie temporaire vit sous `.tdd/` du dépôt (ignoré par git) et est retirée à la fin, que la porte passe ou non.
 - Au niveau `normal`, rien n'est rejoué : la preuve d'une merge request est ce que la CI a jugé (ADR 0014).
@@ -113,7 +113,7 @@ classDiagram
 - **Frontière** : `harness gate tests`
 
 ### RGE-003 — Une caractérisation déclarée passe et se voit
-- **Étant donné** le dépôt de RGE-002, où le commit d'acceptation porte aussi `Caracterisation: ABC-001`
+- **Étant donné** un dépôt dont une spec définit `ABC-001`, où le seul commit de la plage est un `test(x): acceptance` portant `Criteres: ABC-001` et `Caracterisation: ABC-001`, avec un test qui réussit à ce commit
 - **Quand** on lance `harness gate tests --level full --base <base> --summary <fichier>`
 - **Alors**
   - le code de sortie est 0
@@ -150,6 +150,14 @@ classDiagram
 - **Alors**
   - `git status --short` est vide après la commande
   - `git worktree list` ne compte qu'une ligne après la commande
+- **Frontière** : `harness gate tests`
+
+### RGE-008 — Une caractérisation à côté d'une fonctionnalité est refusée
+- **Étant donné** le dépôt de RGE-002 (plage avec un commit `feat(x)`), où le commit d'acceptation porte aussi `Caracterisation: ABC-001`
+- **Quand** on lance `harness gate tests --level full --base <base>`
+- **Alors**
+  - le code de sortie est 1
+  - la sortie contient `CHARACTERIZATION REFUSED ABC-001`
 - **Frontière** : `harness gate tests`
 
 ### PRG-001 — La preuve de check ne s'écrit pas à la main
