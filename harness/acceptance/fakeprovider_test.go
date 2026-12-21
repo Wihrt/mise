@@ -1,13 +1,18 @@
 package acceptance
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
 
 // step is one scripted answer of the fake model provider: a call to the shell tool, or plain text.
@@ -131,4 +136,23 @@ func toolResults(req map[string]any) []string {
 		}
 	}
 	return out
+}
+
+// providerModeEnv, when set to a listen address, makes the test binary serve a fake provider instead of running
+// tests: it is how a launcher starts the provider as a process of its own, inside a barrier.
+const providerModeEnv = "ACCEPTANCE_FAKE_PROVIDER_ADDR"
+
+// providerShellEnv is the shell command the provider process makes the model run.
+const providerShellEnv = "ACCEPTANCE_FAKE_PROVIDER_SHELL"
+
+// serveFakeProviderProcess serves until it is killed.
+func serveFakeProviderProcess(addr string) int {
+	p := &fakeProvider{script: []step{{shell: os.Getenv(providerShellEnv)}, {text: "done"}}}
+	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	_ = (&http.Server{Handler: http.HandlerFunc(p.serve), ReadHeaderTimeout: 10 * time.Second}).Serve(l)
+	return 1
 }

@@ -1701,7 +1701,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/opencode_plugin_test.go`
 
 **OCB-011 OpenCode répond sous la barrière**
-- Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
+- Implemented by: `harness/acceptance/opencode_barrier_test.go`
 
 **OCB-012 La commande du poste passe par la barrière**
 - Planned by: `docs/superpowers/plans/2026-12-21-opencode-sous-barriere.md`
