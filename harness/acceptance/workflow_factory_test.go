@@ -1,0 +1,383 @@
+package acceptance
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// These tests run the real graph of .fabro/workflows/factory on a trial repository, with the four agent nodes served by
+// the fake ACP agent (testdata/fake-acp-agent/agent.py) and the command nodes served by the trial repository's own
+// `factory:*` mise tasks, whose verdicts are controlled. The graph's routing is what is under test.
+//
+// Contract read from the graph: nodes plan, acceptance, implement, review are agent nodes written on one line;
+// every command node runs `mise run factory:<step>`; the run publishes with `git push origin HEAD:refs/heads/factory/<name>`.
+
+// facOpts shapes the fake agents and the trial repository of one test.
+type facOpts struct {
+	slugs      []string // the tasks the plan lists (default: one task)
+	planOmits  bool     // the first plan omits criterion TRY-002, the next one names it
+	wrong      int      // wrong deliveries per task before the right one; -1: never a right one
+	reviewEdit bool     // the review modifies a tracked file
+}
+
+type facTrial struct {
+	t     *testing.T
+	dir   string // the trial repository, also the origin the run publishes to
+	count string // folder outside the clone where the fake scripts write their events
+	env   []string
+	fabro string
+}
+
+const facGit = "git -c user.name=fake -c user.email=fake@example.com -c commit.gpgsign=false"
+
+// facScripts returns the fake scripts of the roles, by file name under fake/.
+func facScripts(count string, o facOpts) map[string]string {
+	if len(o.slugs) == 0 {
+		o.slugs = []string{"un"}
+	}
+	omit := "0"
+	if o.planOmits {
+		omit = "1"
+	}
+	edit := ""
+	if o.reviewEdit {
+		edit = "echo modifie >> code.txt\n"
+	}
+	r := strings.NewReplacer("@C@", count, "@SLUGS@", strings.Join(o.slugs, " "), "@OMIT@", omit, "@WRONG@", strconv.Itoa(o.wrong),
+		"@GIT@", facGit, "@EDIT@", edit, "BQ", "`")
+	scripts := map[string]string{
+		"plan": `set -e
+n=$(grep -c '^plan$' @C@/events || true); n=$((n+1))
+echo plan >> @C@/events
+ids="TRY-001 TRY-002"
+if [ @OMIT@ = 1 ] && [ $n -eq 1 ]; then ids="TRY-001"; fi
+mkdir -p docs/superpowers/plans
+{ echo "# Plan"; echo; i=0; for s in @SLUGS@; do i=$((i+1)); printf '### Task %s: titre\n\n**Slug** BQ%sBQ, critères %s.\n\n' $i $s "$ids"; done; } > docs/superpowers/plans/plan.md
+git add -A
+@GIT@ commit -qm 'docs(plan): plan'
+`,
+		"acceptance": `set -e
+slug=$(cat .git/factory-current)
+echo "acceptance $slug" >> @C@/events
+echo "$slug" > acc-$slug.txt
+git add -A
+@GIT@ commit -qm "test($slug): acceptance"
+`,
+		"implement": `set -e
+slug=$(cat .git/factory-current)
+n=$(grep -c "^implement $slug\$" @C@/events || true); n=$((n+1))
+echo "implement $slug" >> @C@/events
+if [ @WRONG@ -lt 0 ] || [ $n -le @WRONG@ ]; then echo "faux $n" > code.txt; else echo "juste $slug" > code.txt; fi
+git add -A
+@GIT@ commit -qm "feat($slug): livraison"
+`,
+		"review": "echo review >> @C@/events\n@EDIT@",
+	}
+	for name, s := range scripts {
+		scripts[name] = r.Replace(s)
+	}
+	return scripts
+}
+
+// facMiseTasks returns the trial repository's `factory:*` tasks: small real scripts with a controlled verdict.
+func facMiseTasks() map[string]string {
+	plan := `base=$(git config factory.base)
+plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/plans | head -1)
+`
+	r := strings.NewReplacer("@QG@", qg)
+	body := map[string]string{
+		"prepare":      "git fetch -q origin\ngit config factory.base origin/main\n",
+		"criteria":     plan + "for id in $(grep -o 'TRY-[0-9]*' spec.md | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
+		"next":         plan + "out=$(@QG@ plan next --plan \"$plan\" --base \"$base\")\necho \"$out\"\necho \"${out#NEXT }\" > .git/factory-current\n",
+		"plan-done":    plan + "rc=0\n@QG@ plan next --plan \"$plan\" --base \"$base\" || rc=$?\n[ \"$rc\" -eq 1 ]\n",
+		"check":        "grep -q '^juste' code.txt\n",
+		"diagram":      "true\n",
+		"review-mark":  "git config factory.tree \"$(git rev-parse 'HEAD^{tree}')\"\n",
+		"review-clean": "[ \"$(git rev-parse 'HEAD^{tree}')\" = \"$(git config factory.tree)\" ] && [ -z \"$(git status --porcelain)\" ]\n",
+		"publish":      "git push -q origin HEAD:refs/heads/factory/essai\n",
+	}
+	tasks := map[string]string{}
+	for name, b := range body {
+		tasks[name] = "#!/usr/bin/env bash\nset -euo pipefail\n" + r.Replace(b)
+	}
+	return tasks
+}
+
+var facAgentLine = regexp.MustCompile(`(?m)^(\s*(?:plan|acceptance|implement|review)\s*\[.*)\]\s*$`)
+
+// facTrialRepo builds the trial repository: a copy of the real workflow folder with its four agent nodes served by the
+// fake agent, the controlled `factory:*` tasks, the fake scripts, one commit on `main`.
+func facTrialRepo(t *testing.T, o facOpts) *facTrial {
+	t.Helper()
+	root := fabroRoot(t)
+	serverDir, env := fabroServerFixture(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := t.TempDir()
+	fabroCopy(t, root, dir, ".fabro/project.toml")
+	fabroCopy(t, root, dir, ".fabro/workflows/factory")
+
+	agent, err := filepath.Abs(filepath.Join("testdata", "fake-acp-agent", "agent.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wf := filepath.Join(dir, ".fabro", "workflows", "factory", "workflow.fabro"); exists(wf) {
+		src := read(t, wf)
+		found := 0
+		src = facAgentLine.ReplaceAllStringFunc(src, func(line string) string {
+			found++
+			id := strings.Fields(strings.NewReplacer("[", " ", "=", " ").Replace(line))[0]
+			return strings.TrimRight(line, " \t]") + `, backend="acp", acp.command="python3 ` + agent + ` ` + id + `"]`
+		})
+		if found != 4 {
+			t.Fatalf("the workflow has %d agent node lines (plan, acceptance, implement, review), want 4", found)
+		}
+		write(t, wf, src)
+	}
+
+	// Offline: a fresh home makes mise wait for the network (about 40 s) on its first run in a node.
+	write(t, filepath.Join(dir, "mise.toml"), "[settings]\noffline = true\n")
+	write(t, filepath.Join(dir, "spec.md"), "Critères : TRY-001, TRY-002\n")
+	for name, s := range facMiseTasks() {
+		write(t, filepath.Join(dir, "mise-tasks", "factory", name), s)
+	}
+	for name, s := range facScripts(count, o) {
+		write(t, filepath.Join(dir, "fake", name+".sh"), s)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		full := append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"}, args...)
+		if code, out := run(t, dir, nil, "git", full...); code != 0 {
+			t.Fatalf("git %v: exit %d\n%s", args, code, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	git("add", "-A")
+	git("commit", "-q", "-m", "chore: trial")
+
+	// The server of the test, with the dummy key without which Fabro refuses to create a run.
+	if code, out, e := runBoth(t, serverDir, env, "mise", "run", "fabro:server"); code != 0 {
+		t.Fatalf("fabro:server: exit %d, want 0:\n%s%s", code, out, e)
+	}
+	if code, out, e := runBoth(t, serverDir, env, "mise", "exec", "--", "fabro", "secret", "set", "ANTHROPIC_API_KEY", "factice"); code != 0 {
+		t.Fatalf("fabro secret set: exit %d\n%s%s", code, out, e)
+	}
+	code, bin, e := runBoth(t, serverDir, env, "mise", "which", "fabro")
+	if code != 0 {
+		t.Fatalf("mise which fabro: exit %d\n%s%s", code, bin, e)
+	}
+	return &facTrial{t: t, dir: dir, count: count, env: env, fabro: strings.TrimSpace(bin)}
+}
+
+var facStatus = regexp.MustCompile(`Status:\s+(SUCCEEDED|FAILED)`)
+
+// start runs the workflow from the trial repository, bounded to 60 s, and returns the exit code, the status line (empty
+// when there is none) and the whole output.
+func (f *facTrial) start(autoApprove bool) (int, string, string) {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	args := []string{"run", "factory", "--environment", "local", "--goal", "spec.md"}
+	if autoApprove {
+		args = append(args, "--auto-approve")
+	}
+	cmd := exec.CommandContext(ctx, f.fabro, args...) //nolint:gosec // G204: the binary is the pinned fabro
+	var out bytes.Buffer
+	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, &out, &out, append(os.Environ(), f.env...)
+	err := cmd.Run() // standard input is empty: a human gate nobody answers ends the interview
+	if ctx.Err() != nil {
+		f.t.Fatalf("fabro run did not end within 60 s:\n%s", out.String())
+	}
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok { //nolint:errorlint // ExitError is returned as is by Cmd.Run
+		code = ee.ExitCode()
+	} else if err != nil {
+		f.t.Fatalf("fabro run: %v", err)
+	}
+	status := ""
+	if m := facStatus.FindStringSubmatch(out.String()); m != nil {
+		status = m[1]
+	}
+	return code, status, out.String()
+}
+
+// events returns the lines the fake scripts wrote, in order.
+func (f *facTrial) events() []string {
+	f.t.Helper()
+	p := filepath.Join(f.count, "events")
+	if !exists(p) {
+		return nil
+	}
+	return lines(read(f.t, p))
+}
+
+func facCount(events []string, want string) int {
+	n := 0
+	for _, e := range events {
+		if e == want {
+			n++
+		}
+	}
+	return n
+}
+
+func facIndex(events []string, want string) int {
+	for i, e := range events {
+		if e == want {
+			return i
+		}
+	}
+	return -1
+}
+
+// branches returns the branches the run published to the origin (the trial repository).
+func (f *facTrial) branches() []string {
+	f.t.Helper()
+	code, out := run(f.t, f.dir, nil, "git", "branch", "--list", "--format=%(refname:short)", "factory/*")
+	if code != 0 {
+		f.t.Fatalf("git branch --list: exit %d\n%s", code, out)
+	}
+	return lines(strings.TrimSpace(out))
+}
+
+// subjects returns the commit subjects a branch carries beyond main, oldest first.
+func (f *facTrial) subjects(branch string) []string {
+	f.t.Helper()
+	code, out := run(f.t, f.dir, nil, "git", "log", "--reverse", "--format=%s", "main.."+branch)
+	if code != 0 {
+		f.t.Fatalf("git log %s: exit %d\n%s", branch, code, out)
+	}
+	return lines(strings.TrimSpace(out))
+}
+
+// [FAB-007] a red check sends the run back to the implementation, which delivers right the second time.
+func TestFAB007_RedCheckGoesBackToImplementation(t *testing.T) {
+	f := facTrialRepo(t, facOpts{wrong: 1})
+	_, _, out := f.start(true)
+	if n := facCount(f.events(), "implement un"); n != 2 {
+		t.Errorf("implementation visited %d times for the task, want 2\n%s", n, out)
+	}
+	branches := f.branches()
+	if len(branches) == 0 {
+		t.Fatalf("no branch published to the origin\n%s", out)
+	}
+	code, got := run(t, f.dir, nil, "git", "show", branches[0]+":code.txt")
+	if code != 0 || !strings.HasPrefix(got, "juste") {
+		t.Errorf("code.txt on %s = %q (exit %d), want the right code (starts with juste)", branches[0], got, code)
+	}
+}
+
+// [FAB-008] a check that stays red ends the run in failure and publishes nothing.
+func TestFAB008_CheckStaysRedFailsWithoutPublishing(t *testing.T) {
+	f := facTrialRepo(t, facOpts{wrong: -1})
+	code, status, out := f.start(true)
+	if code == 0 || status != "FAILED" {
+		t.Errorf("exit %d, status %q, want a failure and Status FAILED\n%s", code, status, out)
+	}
+	if facCount(f.events(), "implement un") == 0 {
+		t.Errorf("the implementation never ran: the run did not fail at the check\n%s", out)
+	}
+	if b := f.branches(); len(b) != 0 {
+		t.Errorf("published branches %v, want none", b)
+	}
+}
+
+// [FAB-009] a plan that forgets a criterion is sent back; no task starts before the plan is complete.
+func TestFAB009_IncompletePlanIsSentBack(t *testing.T) {
+	f := facTrialRepo(t, facOpts{planOmits: true})
+	_, _, out := f.start(true)
+	ev := f.events()
+	if n := facCount(ev, "plan"); n != 2 {
+		t.Errorf("plan visited %d times, want 2\n%s", n, out)
+	}
+	first, plans := facIndex(ev, "acceptance un"), 0
+	if first < 0 {
+		t.Fatalf("no task started: the run did not go on after the complete plan\n%s", out)
+	}
+	for _, e := range ev[:first] {
+		if e == "plan" {
+			plans++
+		}
+	}
+	if plans != 2 {
+		t.Errorf("the first task started after %d plan visits, want it after both: %v", plans, ev)
+	}
+}
+
+// [FAB-010] each task of the plan is delivered, its acceptance commit before its delivery commit, and every commit is
+// accepted by the repository's own commit-msg hook (`mise run hook:commit-msg`, cocogitto).
+func TestFAB010_EveryTaskIsDeliveredAcceptanceFirst(t *testing.T) {
+	f := facTrialRepo(t, facOpts{slugs: []string{"un", "deux"}})
+	_, _, out := f.start(true)
+	branches := f.branches()
+	if len(branches) == 0 {
+		t.Fatalf("no branch published to the origin\n%s", out)
+	}
+	subjects := f.subjects(branches[0])
+	index := func(want string) int {
+		for i, s := range subjects {
+			if strings.HasPrefix(s, want) {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, slug := range []string{"un", "deux"} {
+		acc, feat := index("test("+slug+"): acceptance"), index("feat("+slug+"):")
+		if acc < 0 || feat < 0 || acc > feat {
+			t.Errorf("task %s: acceptance commit at %d, delivery commit at %d, want both with acceptance first: %v", slug, acc, feat, subjects)
+		}
+	}
+	root := fabroRoot(t)
+	for _, s := range subjects {
+		msg := filepath.Join(t.TempDir(), "COMMIT_EDITMSG")
+		write(t, msg, s+"\n")
+		if code, o, e := runBoth(t, root, nil, "mise", "run", "hook:commit-msg", msg); code != 0 {
+			t.Errorf("commit-msg hook refuses %q: exit %d\n%s%s", s, code, o, e)
+		}
+	}
+}
+
+// [FAB-011] a review that writes a file fails the run and nothing is published.
+func TestFAB011_ReviewThatWritesFailsTheRun(t *testing.T) {
+	f := facTrialRepo(t, facOpts{reviewEdit: true})
+	code, status, out := f.start(true)
+	if code == 0 || status != "FAILED" {
+		t.Errorf("exit %d, status %q, want a failure and Status FAILED\n%s", code, status, out)
+	}
+	if facCount(f.events(), "review") == 0 {
+		t.Errorf("the review never ran: the run did not fail at the review\n%s", out)
+	}
+	if b := f.branches(); len(b) != 0 {
+		t.Errorf("published branches %v, want none", b)
+	}
+}
+
+// [FAB-012] without automatic approval and with nobody to answer, no task starts and nothing is published.
+func TestFAB012_NoApprovalNothingPublished(t *testing.T) {
+	f := facTrialRepo(t, facOpts{})
+	_, _, out := f.start(false)
+	ev := f.events()
+	if facCount(ev, "plan") == 0 {
+		t.Fatalf("the plan never ran: the run did not reach the approval\n%s", out)
+	}
+	for _, e := range ev {
+		if strings.HasPrefix(e, "acceptance") || strings.HasPrefix(e, "implement") {
+			t.Errorf("a task started without approval: %v", ev)
+			break
+		}
+	}
+	if b := f.branches(); len(b) != 0 {
+		t.Errorf("published branches %v, want none", b)
+	}
+}
