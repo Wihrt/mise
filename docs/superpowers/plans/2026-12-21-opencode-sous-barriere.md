@@ -145,7 +145,7 @@
 
 ### Task 7: les gardes jugent un appel d'OpenCode
 
-**Slug** `garde-opencode`, préfixe `OCB`, branche `feat/garde-opencode`, sur `feat/barriere-sockets`. **Criteria:** OCB-008. **Frontière** : binaire `harness`.
+**Slug** `garde-opencode`, préfixe `OCB`, branche `feat/garde-opencode`, sur `feat/barriere-sockets`. **Criteria:** OCB-008, OCB-017. **Frontière** : binaire `harness`.
 
 **Files:**
 - Create: `harness/internal/adapters/opencode/call.go` ; Test: `…/call_test.go`.
