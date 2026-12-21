@@ -1707,7 +1707,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
 
 **FAB-013 Une validation déplacée n'existe plus dans `harness`**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/scission_qg_test.go`
 
 **FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/scission_qg_test.go`

@@ -39,12 +39,12 @@ func TestDIA007_FlowRequiresAndConsumesDiagram(t *testing.T) {
 	if step == "" {
 		t.Fatal("SKILL.md has no step 8 line `8. **End.**`")
 	}
-	_, span, ok := strings.Cut(step, "harness diagram")
+	_, span, ok := strings.Cut(step, "qg diagram")
 	if !ok {
 		t.Fatal("step 8 does not contain \"harness diagram\"")
 	}
 	span, _, _ = strings.Cut(span, "Then watch CI")
-	span = "harness diagram" + span
+	span = "qg diagram" + span
 	for _, tok := range []string{"--spec", "--base", "top of the stack", "status report", "final review brief", "before"} {
 		if !strings.Contains(span, tok) {
 			t.Errorf("step 8 diagram span does not contain %q", tok)

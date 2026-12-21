@@ -30,7 +30,7 @@ func local(t *testing.T, f files, args ...string) (int, string) {
 	for name, text := range f {
 		write(t, filepath.Join(dir, name), text)
 	}
-	return run(t, dir, []string{"CLAUDE_LOCAL_DIR=" + dir}, harness, append([]string{"local"}, args...)...)
+	return run(t, dir, []string{"CLAUDE_LOCAL_DIR=" + dir}, qg, append([]string{"local"}, args...)...)
 }
 
 func forge(t *testing.T, origin string, f files, wantCode int, want string) {
