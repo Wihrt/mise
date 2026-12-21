@@ -152,3 +152,20 @@ func TestVersionPrintsDev(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", got, "dev\n")
 	}
 }
+
+func TestGuardJudgesAnUnreadableCallAndRefusesAnotherAgent(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"guard", "--agent", "opencode"}, strings.NewReader("nope"), &stdout, &stderr, noEnv); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if got := stdout.String(); !strings.HasPrefix(got, `{"decision":"deny","reason":"`) {
+		t.Errorf("stdout = %q", got)
+	}
+	stdout.Reset()
+	if code := run([]string{"guard", "--agent", "claude"}, strings.NewReader("{}"), &stdout, &stderr, noEnv); code != 2 || stdout.Len() != 0 {
+		t.Errorf("exit %d, stdout %q", code, stdout.String())
+	}
+	if code := run([]string{"guard", "--agent", "opencode", "extra"}, strings.NewReader("{}"), &stdout, &stderr, noEnv); code != 2 {
+		t.Errorf("extra argument: exit %d", code)
+	}
+}

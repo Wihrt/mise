@@ -94,6 +94,7 @@ var usage = strings.Join([]string{
 	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       harness criteria [--repo <dir>] [--base <rev>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
+	"       harness guard --agent opencode",
 	"       harness barrier policy --agent opencode [--policy <path>]",
 	"       harness barrier run --agent opencode [--policy <path>] -- <command> [arguments...]",
 	"       harness cleanup",
@@ -199,6 +200,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if len(args) > 0 && args[0] == "k8s" {
 		return runK8s(args[1:], stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "guard" {
+		return runGuard(args[1:], stdin, stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "barrier" {
 		return runBarrier(args[1:], stdout, stderr, getenv)
