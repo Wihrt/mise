@@ -21,7 +21,7 @@ digraph Factory {
     delivered     [label="Livré ?", shape=parallelogram, script="mise trust -q && mise run factory:delivered", max_retries=0]
     arbitrate     [label="Arbitrer", shape=hexagon]
     implement     [label="Implémenter", prompt="@prompts/implementation.md"]
-    check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true]
+    check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true, timeout="30m"]
     plan_done     [label="Plan terminé ?", shape=parallelogram, script="mise trust -q && mise run factory:plan-done", max_retries=0, goal_gate=true]
     diagram       [label="Diagramme", shape=parallelogram, script="mise trust -q && mise run factory:diagram", max_retries=0, goal_gate=true]
     review_mark   [label="Marquer l'arbre", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0, goal_gate=true]
