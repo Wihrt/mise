@@ -39,7 +39,19 @@ Domain raises domain exceptions. Adapters translate library errors (`sqlalchemy.
 ## Tooling (verified: ruff 0.17.1, ty 0.0.90)
 `lint:py` runs `ruff check`, `ruff format --check` and `ty check src`. ty is 0.0.x beta: pin the exact version in `mise.toml`.
 
-Root `ruff.toml` selects `TID` (plus `E,F,I`). Ban frameworks in the domain with a per-directory `src/<pkg>/domain/ruff.toml`:
+Root `ruff.toml` selects `TID` and `C90` (plus `E,F,I`):
+```toml
+[lint]
+select = ["E", "F", "I", "TID", "C90"]
+[lint.mccabe]
+max-complexity = 10
+[lint.per-file-ignores]
+"tests/**" = ["C901"]
+```
+- `C901` bounds the cyclomatic complexity of a function; it fails strictly above the threshold, in the domain too through `extend` (verified 2026-12-22, ruff 0.17.1: 10 passes, 11 fails, a file under `tests/` is not judged). ruff has no cognitive complexity rule.
+- A function that is clearer whole carries `# noqa: C901  <reason>`. Never raise the threshold for one function; an existing repo starts with one commented exception per function above it.
+
+Ban frameworks in the domain with a per-directory `src/<pkg>/domain/ruff.toml`:
 ```toml
 extend = "../../../ruff.toml"   # path relative to this file; REQUIRED
 [lint.flake8-tidy-imports.banned-api]

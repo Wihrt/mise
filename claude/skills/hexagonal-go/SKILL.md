@@ -40,7 +40,7 @@ Commands live in `mise.toml` (see `repo-tooling`); `lint:go` and `test:go` run t
 | Layer | Control | Where |
 |---|---|---|
 | Vulnerabilities | `govulncheck ./...`, mise tool `"go:golang.org/x/vuln/cmd/govulncheck"` (not in the registry) | pre-push, CI |
-| Static analysis | golangci-lint with `gosec`, `errcheck`, `staticcheck`, `errorlint`, `bodyclose`, `noctx`, `sqlclosecheck`, `forbidigo` | pre-commit, CI |
+| Static analysis | golangci-lint with `gosec`, `errcheck`, `staticcheck`, `errorlint`, `bodyclose`, `noctx`, `sqlclosecheck`, `forbidigo`, `cyclop`, `gocognit` | pre-commit, CI |
 | Dependencies | `go mod verify`, `go mod tidy -diff`, `GOFLAGS=-mod=readonly`, `GOSUMDB` left on, `toolchain` line pinned in `go.mod` | CI |
 | Tests | `go test -race` (needs `CGO_ENABLED=1` and a C compiler); native fuzzing (`go test -fuzz`) on external inputs, corpus in `testdata/fuzz` committed | pre-push, CI |
 | Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`, image `scratch` or distroless | Dockerfile |
@@ -63,14 +63,18 @@ The architecture test is the guarantee; forbidigo is fast feedback at commit.
 - A Go package is named like its directory: `TestARC_PackageNameMatchesDirectory` fails otherwise (`main` and external `_test` packages excepted).
 - Reason: gremlins finds the test package of a file by matching the directory name to the Go package name; on a mismatch it tests the module root (real case: iam-core `internal/adapters/http` declaring `package httpadapter`).
 
-### forbidigo
-golangci-lint v2 config (`version: "2"`); forbidigo keeps process execution out of the domain and applies only there:
+### golangci-lint: forbidigo and complexity
+golangci-lint v2 config (`version: "2"`); forbidigo keeps process execution out of the domain and applies only there, `cyclop` and `gocognit` bound every function outside the tests:
 
 ```yaml
 version: "2"
 linters:
-  enable: [gosec, errcheck, staticcheck, errorlint, bodyclose, noctx, sqlclosecheck, forbidigo]
+  enable: [gosec, errcheck, staticcheck, errorlint, bodyclose, noctx, sqlclosecheck, forbidigo, cyclop, gocognit]
   settings:
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
     forbidigo:
       analyze-types: true
       forbid:
@@ -80,10 +84,14 @@ linters:
     rules:
       - path-except: internal/domain/
         linters: [forbidigo]
+      - path: _test\.go
+        linters: [cyclop, gocognit]
 ```
 
 - The pattern matches the package name, so an aliased import (`import x "os/exec"`) escapes it; review aliases in `internal/domain`. The architecture test has no such limit, but it only judges packages outside the standard library.
 - Add the same kind of pattern for driver packages (`^sql\.`, `^http\.`) as the domain grows.
+- `cyclop` counts the paths of a function, `gocognit` how nested they are: a flat `switch` trips the first, deep `if`s the second. Both fail strictly above the threshold (verified 2026-12-22, golangci-lint 2.14.0: cyclomatic 10 and cognitive 15 pass, 11 and 21 fail, a test file is not judged).
+- A function that is clearer whole carries `//nolint:cyclop // <reason>` (`gocognit` likewise). Never raise the threshold for one function. An existing repo starts the same way: one commented exception per function above the threshold, removed when the function is next reworked.
 - Verified by the fixture: `exec.Command` in `internal/domain` fails `golangci-lint run`; removing it passes; the same call in `cmd/` is not flagged by forbidigo.
 
 When a principle conflicts with a simple function, keep the function and say so in the review.
