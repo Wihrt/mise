@@ -140,4 +140,11 @@ func TestStack(t *testing.T) {
 	if _, err := Stack([]string{"a", "b"}, commits[:6], "factory/x", "main"); err == nil || !strings.Contains(err.Error(), "task b has no commit") {
 		t.Errorf("not delivered: %v", err)
 	}
+	got, err = Stack([]string{"a"}, commits[1:3], "factory/x", "main")
+	if err != nil || len(got) != 1 || got[0] != (Slice{Branch: "factory/x-a", Base: "main", Sha: "a2", Title: "feat(a): un"}) {
+		t.Errorf("no commit before the tests: %+v, %v", got, err)
+	}
+	if got, err := Stack([]string{"a", "a"}, commits, "factory/x", "main"); err == nil {
+		t.Errorf("same task twice: %+v; want an error", got)
+	}
 }

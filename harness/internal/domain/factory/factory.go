@@ -68,15 +68,15 @@ type Slice struct{ Branch, Base, Sha, Title string }
 // what comes before its tests (the plan). Its branch is <branch>-<slug>, not <branch>/<slug>: git cannot hold
 // both <branch> and a branch under it.
 func Stack(slugs []string, commits []Commit, branch, target string) ([]Slice, error) {
-	starts := make([]int, 0, len(slugs)+1)
+	var starts []int
 	from := 0
 	for _, slug := range slugs {
-		i := indexFrom(commits, from, func(c Commit) bool { return c.Subject == "test("+slug+"): acceptance" })
-		if i < 0 {
+		i, ok := indexFrom(commits, from, func(c Commit) bool { return c.Subject == "test("+slug+"): acceptance" })
+		if !ok {
 			return nil, fmt.Errorf("task %s has no acceptance commit after the task before it", slug)
 		}
 		starts = append(starts, i)
-		from = i + 1
+		from = i
 	}
 	starts = append(starts, len(commits))
 
@@ -84,10 +84,10 @@ func Stack(slugs []string, commits []Commit, branch, target string) ([]Slice, er
 	base := target
 	for i, slug := range slugs {
 		end := starts[i+1]
-		d := indexFrom(commits[:end], starts[i], func(c Commit) bool {
+		d, ok := indexFrom(commits[:end], starts[i], func(c Commit) bool {
 			return strings.Contains(c.Subject, "("+slug+"): ") && !strings.HasPrefix(c.Subject, "test("+slug+"): acceptance")
 		})
-		if d < 0 {
+		if !ok {
 			return nil, fmt.Errorf("task %s has no commit that delivers it", slug)
 		}
 		s := Slice{Branch: branch + "-" + slug, Base: base, Sha: commits[end-1].Sha, Title: commits[d].Subject}
@@ -97,13 +97,13 @@ func Stack(slugs []string, commits []Commit, branch, target string) ([]Slice, er
 	return slices, nil
 }
 
-func indexFrom(commits []Commit, from int, match func(Commit) bool) int {
+func indexFrom(commits []Commit, from int, match func(Commit) bool) (int, bool) {
 	for i := from; i < len(commits); i++ {
 		if match(commits[i]) {
-			return i
+			return i, true
 		}
 	}
-	return -1
+	return 0, false
 }
 
 // Approved is true when the last non-empty line of the review's answer ends with REVUE OK: the answer ends
