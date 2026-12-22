@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Validate every Archon workflow of .archon/workflows (an ignored key fails too)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+# A home of its own: the validation needs neither the login nor the providers of the user, and writes nothing under theirs.
+ARCHON_HOME=$(mktemp -d)
+export ARCHON_HOME
+trap 'rm -rf "$ARCHON_HOME"' EXIT
+report="$ARCHON_HOME/report.json"
+archon validate workflows --json >"$report" || [ -s "$report" ]
+# Archon only warns about a key it ignores (`depend_on`), so every issue counts, except the provider this home does not have.
+issues=$(jq -r '.results[] | .workflowName as $name | .issues[] | select(.field != "provider") | "lint:archon: \($name): \(.message)"' "$report")
+[ -z "$issues" ] || {
+  echo "$issues"
+  exit 1
+}

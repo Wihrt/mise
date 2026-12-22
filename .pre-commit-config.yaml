@@ -50,6 +50,12 @@ repos:
         language: system
         files: ^\.fabro/
         pass_filenames: false
+      - id: lint-archon
+        name: lint:archon
+        entry: mise run lint:archon
+        language: system
+        files: ^\.archon/
+        pass_filenames: false
       - id: lint-unicode
         name: lint:unicode
         entry: mise run lint:unicode
