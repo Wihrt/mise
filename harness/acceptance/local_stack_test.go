@@ -9,7 +9,7 @@ import (
 
 func stack(t *testing.T, dir string) (int, string, string) {
 	t.Helper()
-	return runBoth(t, dir, nil, harness, "local", "stack", "--repo", dir)
+	return runBoth(t, dir, nil, qg, "local", "stack", "--repo", dir)
 }
 
 // [MNR-001]

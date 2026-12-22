@@ -6,8 +6,8 @@ Ce dépôt est la configuration mise globale d'un poste et le harnais de Claude 
 
 - `config.toml` est le modèle de la configuration mise globale (`~/.config/mise`) : outils, activation de mise et fnox, `[dotfiles]` qui lie le harnais dans `~/.claude`. Ce n'est pas la configuration de ce dépôt, qui est `.config/mise.toml`.
 - `claude/` est le harnais déployé : instructions (`CLAUDE.md`), skills, agents, hooks, `settings.json`.
-- `harness/` est un module Go : la commande `harness` fait tourner les hooks de Claude Code (`harness hook <nom>`), les portes de couverture (`harness gate coverage`), les consultations de fichiers locaux (`harness local forge|stack|tooling`), le résumé d'une passe de `check`, par suite puis par test en échec (`harness check summary`) et la fusion d'une pile de merge requests (`harness merge-stack`).
-- `harness local tooling --repo DIR` dit si un dépôt est outillé, d'après son `stack.toml` (la tâche `check` et ses niveaux, `CHECK_TASKS` et les `sources` des suites comprises) ; les hooks `tooling-guard` et `tooling-status` s'appuient dessus, et `shell-guard` refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`).
+- `harness/` est un module Go : la commande `harness` fait tourner les hooks de Claude Code (`harness hook <nom>`), la preuve de `check` (`harness check run|verify`) et la fusion d'une pile de merge requests (`harness merge-stack`) ; la commande `qg` (même module, `cmd/qg`) porte les validations : les portes de couverture, de mutation et de tests (`qg gate`), les consultations de fichiers locaux (`qg local forge|stack|tooling`), le résumé d'une passe de `check`, par suite puis par test en échec (`qg check summary`), `qg criteria`, `qg diagram` et `qg lint`.
+- `qg local tooling --repo DIR` dit si un dépôt est outillé, d'après son `stack.toml` (la tâche `check` et ses niveaux, `CHECK_TASKS` et les `sources` des suites comprises) ; les hooks `tooling-guard` et `tooling-status` s'appuient dessus, et `shell-guard` refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`).
 
 ## Comment c'est construit
 
@@ -18,4 +18,4 @@ Ce dépôt est la configuration mise globale d'un poste et le harnais de Claude 
 ## Comment la lancer
 
 - `mise run setup` installe les hooks git ; `mise run check lite` (prek sur l'index), `mise run check normal` (lint et les suites que le diff depuis `CHECK_BASE` touche) et `mise run check full` (tout, la porte de la CI) sont les trois niveaux de la porte d'une fonctionnalité.
-- `mise run build:harness` construit le binaire dans `.tdd/harness` ; `harness local tooling --repo .` audite ce dépôt.
+- `mise run build:harness` construit les binaires dans `.tdd/harness` et `.tdd/qg` ; `qg local tooling --repo .` audite ce dépôt.

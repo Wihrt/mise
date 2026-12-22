@@ -7,7 +7,7 @@ set -euo pipefail
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 mkdir -p .tdd
-export HARNESS="$PWD/.tdd/harness"
+export HARNESS="$PWD/.tdd/harness" QG="$PWD/.tdd/qg"
 rm -f .tdd/junit.xml .tdd/report.xml
 status=0
 bats --report-formatter junit --output .tdd claude/hooks/tests/ "$@" || status=$?

@@ -8,17 +8,6 @@ import (
 	"testing"
 )
 
-func TestHookNamesMatchPolicy(t *testing.T) {
-	for _, name := range hookNames {
-		if name == "tooling-status" || name == "agent-env" {
-			continue // not a policy: run answers it directly
-		}
-		if policy(name, "", func(string) string { return "" }) == nil {
-			t.Errorf("hook %q has no policy", name)
-		}
-	}
-}
-
 func lintRoot(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()

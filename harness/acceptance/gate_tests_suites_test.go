@@ -10,7 +10,7 @@ import (
 
 // Slug preuve: PRF-001, PRF-006. A throwaway repository is built from the templates (levelRepo) with CHECK_TASKS
 // reduced to one test suite, test:a, a task file that can fail (FAIL=test:a) and writes the JUnit of JUNIT_A to
-// $CHECK_REPORT_DIR/test-a.xml. `mise run check` runs with the built harness given through CHECK_HARNESS.
+// $CHECK_REPORT_DIR/test-a.xml. `mise run check` runs with the built harness given through CHECK_QG.
 
 const (
 	suiteTestA = "#!/usr/bin/env bash\n#MISE description=\"Fake test suite\"\n#MISE sources=[\"a/**\"]\n" +
@@ -30,10 +30,10 @@ func gateRepo(t *testing.T) *levels {
 	return l
 }
 
-// gatePass runs `mise run check <level>` with the harness under test as CHECK_HARNESS, JUNIT_A as the report of test:a.
+// gatePass runs `mise run check <level>` with the harness under test as CHECK_QG, JUNIT_A as the report of test:a.
 func gatePass(l *levels, level, junit string, extra ...string) (code int, out, errOut string) {
 	l.t.Helper()
-	env := summaryEnv(append([]string{"CHECK_HARNESS=" + harness, "JUNIT_A=" + junit}, extra...)...)
+	env := summaryEnv(append([]string{"CHECK_QG=" + qg, "JUNIT_A=" + junit}, extra...)...)
 	return l.split(l.base, env, level)
 }
 
@@ -79,7 +79,7 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 		{"a failing", failing},
 	} {
 		run := func(level string) (int, string) {
-			env := summaryEnv("JUNIT_A="+junitOnePassed, "CHECK_HARNESS="+c.harness)
+			env := summaryEnv("JUNIT_A="+junitOnePassed, "CHECK_QG="+c.harness)
 			code, _, e := l.split(l.base, env, level)
 			return code, e
 		}
@@ -87,18 +87,18 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 			// An absent harness fails both levels at the criteria step (RES-030).
 			for _, level := range []string{"full", "normal"} {
 				if code, errOut := run(level); code == 0 {
-					t.Errorf("%s with %s CHECK_HARNESS: exit %d\n%s", level, c.name, code, errOut)
+					t.Errorf("%s with %s CHECK_QG: exit %d\n%s", level, c.name, code, errOut)
 				}
 			}
 			continue
 		}
 		code, errOut := run("full")
 		if code == 0 || !strings.Contains(errOut, "no gate on the tests") {
-			t.Errorf("full with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+			t.Errorf("full with %s CHECK_QG: exit %d\n%s", c.name, code, errOut)
 		}
 		code, errOut = run("normal")
 		if code != 0 || !strings.Contains(errOut, "no gate on the tests") {
-			t.Errorf("normal with %s CHECK_HARNESS: exit %d\n%s", c.name, code, errOut)
+			t.Errorf("normal with %s CHECK_QG: exit %d\n%s", c.name, code, errOut)
 		}
 	}
 }

@@ -85,5 +85,7 @@ jobs:
       - name: Verify the injected version
         run: |
           tmp="$(mktemp -d)"
-          tar -xzf dist/harness_0.0.0_linux_amd64.tar.gz -C "$tmp" harness
-          test "$("$tmp/harness" version)" = "v0.0.0"
+          for binary in harness qg; do
+            tar -xzf "dist/${binary}_0.0.0_linux_amd64.tar.gz" -C "$tmp" "$binary"
+            test "$("$tmp/$binary" version)" = "v0.0.0"
+          done

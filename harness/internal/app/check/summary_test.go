@@ -113,7 +113,7 @@ func TestSummarizeRefusesAnUnreadableReport(t *testing.T) {
 	for name, content := range map[string]string{"malformed": "{nope", "no tasks": `{"version":1,"status":"passed"}`} {
 		files := &memFiles{files: map[string]string{"r.json": content}}
 		code, out, errOut := summarize(files, nil, "r.json")
-		if code != 2 || out != "" || !strings.Contains(errOut, "harness check summary: r.json: ") {
+		if code != 2 || out != "" || !strings.Contains(errOut, "qg check summary: r.json: ") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", name, code, out, errOut)
 		}
 	}

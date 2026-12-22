@@ -21,15 +21,15 @@ set -euo pipefail
 # - `--affected` does not refuse a dirty tree (uncommitted changes count unless --affected-committed), so `normal` refuses
 #   it itself, and the diff it judges is exactly base..HEAD.
 # The pass writes mise's report (--report-file, a JSON of the status of each task, kept in a temporary file) and, when the suites
-# are done, whatever their result, `harness check summary` renders it: the table, the job summary and the annotations of a CI.
-# Between the suites and the summary `harness gate tests` judges what the suites proved (a suite that did not run, wrote no
+# are done, whatever their result, `qg check summary` renders it: the table, the job summary and the annotations of a CI.
+# Between the suites and the summary `qg gate tests` judges what the suites proved (a suite that did not run, wrote no
 # JUnit file or played no test); this script only passes it the report and reads its exit code, to fail a pass that succeeded: 1
-# fails it, never turns a failed pass green. A harness that is absent or exits 2 (an older one that does not know the gate) fails
+# fails it, never turns a failed pass green. A qg that is absent or exits 2 (an older one that does not know the gate) fails
 # a full pass with `check: no gate on the tests: <reason>` on stderr; a normal pass prints the same line and keeps its status.
-# CHECK_HARNESS (default `harness`) is the harness command used for the criteria control and for the summary: a repo whose
-# PATH holds no working harness, a mise shim with no version for one, names its own binary there, and builds it before the pass
+# CHECK_QG (default `qg`) is the qg command used for the criteria control and for the summary: a repo whose
+# PATH holds no working qg, a mise shim with no version for one, names its own binary there, and builds it before the pass
 # (a dependency of setup). The summary never changes the status of the pass, but the criteria control does: a missing or
-# failing harness fails `normal` and `full` at the criteria step (`lite` does not run it).
+# failing qg fails `normal` and `full` at the criteria step (`lite` does not run it).
 # CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
 # its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
 # .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
@@ -68,14 +68,14 @@ lite() {
 
 # refuse_unseen: normal judges commits, so it refuses what it cannot see (a dirty tree) or compare with (no base).
 refuse_unseen() {
-  # harness local dirty ignores the decoys the sandbox of the shell mounts over untracked paths (exit 1: modified).
+  # qg local dirty ignores the decoys the sandbox of the shell mounts over untracked paths (exit 1: modified).
   local status=0
-  "${CHECK_HARNESS:-harness}" local dirty --repo . >/dev/null || status=$?
+  "${CHECK_QG:-qg}" local dirty --repo . >/dev/null || status=$?
   if [ "$status" -eq 1 ]; then
     echo "check normal: commit first, it judges the commits since $CHECK_BASE, not the working tree" >&2
     exit 1
   elif [ "$status" -ne 0 ]; then
-    echo "check normal: cannot tell whether the tree is modified: harness local dirty exited $status (name its binary in CHECK_HARNESS)" >&2
+    echo "check normal: cannot tell whether the tree is modified: qg local dirty exited $status (name its binary in CHECK_QG)" >&2
     exit 1
   fi
   if ! git rev-parse --verify --quiet "$CHECK_BASE^{commit}" >/dev/null; then
@@ -101,10 +101,10 @@ tasks() {
 # plan says what the level would run, and why, without launching a suite or what a suite depends on.
 plan() {
   if [ "$level" = full ]; then
-    echo "check full runs lint, harness criteria, then every task of CHECK_TASKS:"
+    echo "check full runs lint, qg criteria, then every task of CHECK_TASKS:"
     printf '  %s\n' "${names[@]}"
   else
-    echo "check normal runs prek, harness criteria, then the suites the diff selects:"
+    echo "check normal runs prek, qg criteria, then the suites the diff selects:"
     # --affected-head HEAD: on a CI mise would otherwise take the commit the CI announces (GITHUB_SHA) as the head.
     mise run --affected --affected-base "$CHECK_BASE" --affected-head HEAD --affected-json "${suites[@]}"
   fi
@@ -137,34 +137,34 @@ prepare_reports() {
 # set, is the output of the pass: the summary quotes the end of a failed suite's own output from it.
 summarize() {
   [ -n "$report" ] || return 0
-  local harness="${CHECK_HARNESS:-harness}" status=0
-  if ! command -v "$harness" >/dev/null 2>&1; then
-    echo "check: no summary of the suites: $harness is not on the PATH (name its binary in CHECK_HARNESS)" >&2
+  local qg="${CHECK_QG:-qg}" status=0
+  if ! command -v "$qg" >/dev/null 2>&1; then
+    echo "check: no summary of the suites: $qg is not on the PATH (name its binary in CHECK_QG)" >&2
     return 0
   fi
-  # The command's own stderr stays: it says why a shim or an older harness cannot summarize.
-  "$harness" check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || status=$?
+  # The command's own stderr stays: it says why a shim or an older qg cannot summarize.
+  "$qg" check summary --report "$report" --level "$level" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} ${log:+--log "$log"} || status=$?
   if [ "$status" -ne 0 ]; then
-    echo "check: no summary of the suites: $harness check summary failed (exit $status)" >&2
+    echo "check: no summary of the suites: $qg check summary failed (exit $status)" >&2
   fi
   return 0
 }
 
 # judge runs the gate on the tests and returns 1 when it fails the pass. A gate that cannot run (no report of the pass, no
-# harness, one that does not answer to `gate tests --help` (a shim with no version fails on every call, which is no refusal of the gate), an exit other than 0 and 1) fails the pass in full, and only warns in normal. The gate's own output is on stdout.
+# qg, one that does not answer to `gate tests --help` (a shim with no version fails on every call, which is no refusal of the gate), an exit other than 0 and 1) fails the pass in full, and only warns in normal. The gate's own output is on stdout.
 judge() {
-  local harness="${CHECK_HARNESS:-harness}" status=0 reason=""
+  local qg="${CHECK_QG:-qg}" status=0 reason=""
   if [ -z "$report" ]; then
     reason="no report of the pass"
-  elif ! command -v "$harness" >/dev/null 2>&1; then
-    reason="$harness is not on the PATH (name its binary in CHECK_HARNESS)"
-  elif ! "$harness" gate tests --help >/dev/null 2>&1; then
-    reason="$harness does not answer to 'gate tests' (name its binary in CHECK_HARNESS)"
+  elif ! command -v "$qg" >/dev/null 2>&1; then
+    reason="$qg is not on the PATH (name its binary in CHECK_QG)"
+  elif ! "$qg" gate tests --help >/dev/null 2>&1; then
+    reason="$qg does not answer to 'gate tests' (name its binary in CHECK_QG)"
   else
-    "$harness" gate tests --report "$report" --level "$level" --base "$CHECK_BASE" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} || status=$?
+    "$qg" gate tests --report "$report" --level "$level" --base "$CHECK_BASE" ${CHECK_REPORT_DIR:+--reports "$CHECK_REPORT_DIR"} || status=$?
     [ "$status" -ne 1 ] || return 1
     [ "$status" -eq 0 ] && return 0
-    reason="$harness gate tests failed (exit $status)"
+    reason="$qg gate tests failed (exit $status)"
   fi
   echo "check: no gate on the tests: $reason" >&2
   [ "$level" = full ] && return 1
@@ -211,11 +211,11 @@ down() {
   exit "$status"
 }
 
-# criteria plays the registry check (harness criteria). The registry read is the same with or without a base; given a base,
+# criteria plays the registry check (qg criteria). The registry read is the same with or without a base; given a base,
 # only the violations involving a file changed since that base are reported.
 criteria() {
-  local harness="${CHECK_HARNESS:-harness}"
-  "$harness" criteria --repo . ${1:+--base "$1"}
+  local qg="${CHECK_QG:-qg}"
+  "$qg" criteria --repo . ${1:+--base "$1"}
 }
 
 normal() {

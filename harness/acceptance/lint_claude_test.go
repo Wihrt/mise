@@ -50,7 +50,7 @@ func lntBuild(t *testing.T, f files) string {
 // [LNT-001]
 func TestLNT001_ACompliantRepositoryPasses(t *testing.T) {
 	dir := lntBuild(t, lntRepo())
-	code, stdout, stderr := runBoth(t, dir, nil, harness, "lint", "claude", "--root", dir)
+	code, stdout, stderr := runBoth(t, dir, nil, qg, "lint", "claude", "--root", dir)
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and no output", code, stdout, stderr)
 	}
@@ -84,7 +84,7 @@ func TestLNT002_EachDefectIsNamed(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := lntBuild(t, merge(lntRepo(), c.patch))
-			code, out := run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+			code, out := run(t, dir, nil, qg, "lint", "claude", "--root", dir)
 			if code != 1 {
 				t.Fatalf("exit %d, want 1:\n%s", code, out)
 			}
@@ -99,7 +99,7 @@ func TestLNT002_EachDefectIsNamed(t *testing.T) {
 // [SEP-004]
 func TestSEP004_ASkillWithoutALinkInTheHarnessPartIsRefused(t *testing.T) {
 	lint := func(dir string) (int, string) {
-		return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+		return run(t, dir, nil, qg, "lint", "claude", "--root", dir)
 	}
 	unlinked := lntRepo()
 	unlinked["claude/skills/new/SKILL.md"] = strings.ReplaceAll(lntSkill, "name: s", "name: new")

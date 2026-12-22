@@ -155,16 +155,17 @@ docker run --rm -it -e ANTHROPIC_API_KEY -e GITHUB_TOKEN -v "$PWD:/workspace" mi
 
 ## Harnais
 
-Les hooks Claude Code, la porte de couverture (`harness gate coverage`)
-et la lecture des fichiers locaux (`harness local forge|cas-reels`) sont un
-binaire Go, `harness`, dont les sources sont dans [`harness/`](harness/)
+Les hooks Claude Code et la fusion des piles sont un binaire Go, `harness` ;
+la porte de couverture (`qg gate coverage`) et la lecture des fichiers locaux
+(`qg local forge|cas-reels`) sont un second binaire, `qg`, construit du même
+module. Les sources sont dans [`harness/`](harness/)
 (architecture hexagonale : `internal/domain`, `internal/app`,
-`internal/adapters`, assemblage dans `cmd/harness/`).
+`internal/adapters`, assemblage dans `cmd/harness/` et `cmd/qg/`).
 Ses tests sont en Go : tests unitaires à côté du code, tests d'acceptation en
 boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
-`mise run check normal|full` appelle aussi `harness gate tests` après les suites :
+`mise run check normal|full` appelle aussi `qg gate tests` après les suites :
 la passe échoue quand une suite de `CHECK_TASKS` nommée `test:*` n'a pas tourné
 (`NOT RUN`, en `full`), n'a écrit aucun JUnit (`NO REPORT`) ou n'y a joué aucun
 test (`NO TESTS`), et, en `full`, quand un test est sauté (`SKIPPED`) ; la table
@@ -198,7 +199,7 @@ Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hoo
 - `never-merge` : refuse la fusion à la main ; `harness merge-stack` est lancé par l'utilisateur, jamais par l'agent (le hook demande l'accord) ;
 - `cluster-guard` : demande l'accord avant une écriture sur un cluster ou sur de l'infrastructure réelle ;
 - `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`, shell nu donné par un lanceur ou `xargs`, `sudo -s`/`-i`, `su -c`, `runuser -c`, `flock -c`, `env -S`, `npx -c`, `parallel` sans commande) : lancer la commande directement, ou en faire une tâche mise, et le refus dit l'alternative (`runuser -u USER -- CMD`, `sudo -u USER CMD`, `flock FICHIER CMD`, `mise exec -- CMD`) ;
-- `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
+- `tooling-guard` : tant que `qg local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
 - `search-hint` : rappelle Semble quand une recherche se lit comme une question.
 
 Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt ; `agent-env` donne aux commandes Bash de l'agent leurs variables mise et caches.

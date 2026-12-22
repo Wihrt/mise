@@ -10,7 +10,7 @@ import (
 	appcriteria "github.com/Wihrt/mise/harness/internal/app/criteria"
 )
 
-// runCriteria implements `harness criteria`: the violations, then PASS exit 0 or FAIL exit 1; ERROR exit 2.
+// runCriteria implements `qg criteria`: the violations, then PASS exit 0 or FAIL exit 1; ERROR exit 2.
 func runCriteria(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("criteria", flag.ContinueOnError)
 	flags.SetOutput(stderr)

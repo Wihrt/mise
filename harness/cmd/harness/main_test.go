@@ -8,17 +8,45 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/app"
 )
 
 func noEnv(string) string { return "" }
 
-func TestUsageNamesOnlyCoverageGate(t *testing.T) {
+func TestUsageNamesNoMovedSubcommand(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run(nil, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if got := stderr.String(); !strings.Contains(got, "\n       harness gate coverage ...\n       harness local ") {
+	got := stderr.String()
+	if !strings.Contains(got, "usage: harness hook <name> [argument]\n       harness check <run|verify> ...\n       harness merge-stack") {
 		t.Errorf("usage = %q", got)
+	}
+	for _, moved := range []string{"gate", "diagram", "criteria", "lint", "local", "summary"} {
+		if strings.Contains(got, moved) {
+			t.Errorf("usage names %q: %q", moved, got)
+		}
+	}
+}
+
+func TestRunRejectsMovedSubcommand(t *testing.T) {
+	for _, args := range [][]string{{"gate"}, {"diagram"}, {"criteria"}, {"lint"}, {"local"}, {"check", "summary"}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, strings.NewReader(""), &stdout, &stderr, noEnv); code != 2 || !strings.Contains(stderr.String(), "usage:") || stdout.Len() != 0 {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestHookNamesMatchPolicy(t *testing.T) {
+	for _, name := range app.HookNames {
+		if name == "tooling-status" || name == "agent-env" {
+			continue // not a policy: run answers it directly
+		}
+		if policy(name, "", func(string) string { return "" }) == nil {
+			t.Errorf("hook %q has no policy", name)
+		}
 	}
 }
 
@@ -151,6 +179,17 @@ func TestVersionPrintsDev(t *testing.T) {
 	}
 	if got := stdout.String(); got != "dev\n" {
 		t.Errorf("stdout = %q, want %q", got, "dev\n")
+	}
+}
+
+func TestLocalDir(t *testing.T) {
+	env := map[string]string{"HOME": "/home/u", "CLAUDE_LOCAL_DIR": "/elsewhere"}
+	if got := localDir(func(k string) string { return env[k] }); got != "/elsewhere" {
+		t.Errorf("with CLAUDE_LOCAL_DIR: %q", got)
+	}
+	delete(env, "CLAUDE_LOCAL_DIR")
+	if got := localDir(func(k string) string { return env[k] }); got != "/home/u/.claude/local" {
+		t.Errorf("without it: %q", got)
 	}
 }
 

@@ -66,7 +66,7 @@ func moduleWithChange(t *testing.T, changed ...int) (*repo, string) {
 
 func gateMutation(t *testing.T, args ...string) (int, string) {
 	t.Helper()
-	code, out, errOut := runBoth(t, t.TempDir(), nil, harness, append([]string{"gate", "mutation"}, args...)...)
+	code, out, errOut := runBoth(t, t.TempDir(), nil, qg, append([]string{"gate", "mutation"}, args...)...)
 	return code, out + errOut
 }
 

@@ -28,5 +28,5 @@ func TestHFP004_AnUntooledIndexIsStillRefused(t *testing.T) {
 	}
 	t.Errorf("the refusal does not cite the MISSING line of the api task:\n%s", out)
 cited:
-	with(t, out, "harness local tooling --repo "+dir)
+	with(t, out, "qg local tooling --repo "+dir)
 }
