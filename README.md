@@ -51,7 +51,7 @@ mise bootstrap --update
 | shell          | Ajoute l'activation de mise : complète dans `~/.bashrc`, par shims dans `~/.bash_profile`                                        |
 | packages       | Installe Docker (`docker.io`, Compose, Buildx) et `skopeo` avec apt (sudo)                                                                         |
 | tools          | Installe les outils de `[tools]`                                                                                                 |
-| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN` et clé API Anthropic `RTK_ANTHROPIC_API_KEY` (la tâche déplace une clé stockée sous l'ancien nom `ANTHROPIC_API_KEY` vers `RTK_ANTHROPIC_API_KEY`), identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
+| tâche          | [`tasks/bootstrap`](tasks/bootstrap) : clé age et config fnox globale, `GITHUB_TOKEN`, jetons facultatifs de l'agent `AGENT_GITHUB_TOKEN` et `AGENT_GITLAB_TOKEN` (donnés à `claude` seul par la fonction de `shell/claude-agent.bash`) et clé API Anthropic `RTK_ANTHROPIC_API_KEY` (la tâche déplace une clé stockée sous l'ancien nom `ANTHROPIC_API_KEY` vers `RTK_ANTHROPIC_API_KEY`), identité et authentification git GitHub, `rtk init --global`, groupe `docker`, complétions bash |
 
 Chaque étape ne modifie que ce qui diffère de la configuration, et la tâche
 peut être relancée sans effet de bord.
@@ -70,6 +70,10 @@ La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 | ----------------------- | ---------------------------------------------------- |
 | `GITHUB_TOKEN`          | `gh`, et mise pour éviter la limite de l'API GitHub  |
 | `RTK_ANTHROPIC_API_KEY` | Clé API Anthropic des tâches que rtk délègue à Haiku |
+| `AGENT_GITHUB_TOKEN`    | Facultatif : `GH_TOKEN` du seul processus `claude`   |
+| `AGENT_GITLAB_TOKEN`    | Facultatif : `GITLAB_ACCESS_TOKEN` du seul `claude`  |
+
+L'agent `claude` a ses propres dossiers mise (`~/.local/share/mise-agent`, `~/.cache/mise-agent`) et lit les installations de l'utilisateur en lecture seule ; les variables viennent du hook de session `harness hook agent-env`, qui les donne aux seules commandes Bash, avec les caches de l'agent sous `~/.cache/agent` (prek, modules et build Go, uv).
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
 
@@ -192,13 +196,13 @@ la tentative de l'agent de le recompiler comprise.
 Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hook claude` (qui condense la sortie des commandes, voir `claude/RTK.md`), déclaré sur `PreToolUse` et sur `PostToolUse`. Avant chaque appel d'outil (`PreToolUse`) :
 - `require-worktree` : refuse les éditions et les commits du checkout principal ;
 - `guard-subagent-model` : refuse un sous-agent sur un modèle plus fort que celui permis ;
-- `never-merge` : refuse la fusion à la main, demande l'accord pour `harness merge-stack` ;
+- `never-merge` : refuse la fusion à la main ; `harness merge-stack` est lancé par l'utilisateur, jamais par l'agent (le hook demande l'accord) ;
 - `cluster-guard` : demande l'accord avant une écriture sur un cluster ou sur de l'infrastructure réelle ;
 - `shell-guard` : refuse un shell lancé pour exécuter une chaîne (`bash -c`, `eval`, tube vers `sh`, shell nu donné par un lanceur ou `xargs`, `sudo -s`/`-i`, `su -c`, `runuser -c`, `flock -c`, `env -S`, `npx -c`, `parallel` sans commande) : lancer la commande directement, ou en faire une tâche mise, et le refus dit l'alternative (`runuser -u USER -- CMD`, `sudo -u USER CMD`, `flock FICHIER CMD`, `mise exec -- CMD`) ;
 - `tooling-guard` : tant que `qg local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
 - `search-hint` : rappelle Semble quand une recherche se lit comme une question.
 
-Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt.
+Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt ; `agent-env` donne aux commandes Bash de l'agent leurs variables mise et caches.
 
 `permissions.deny` de `claude/settings.json` interdit à Claude de lire et de modifier `~/.ssh`, `~/.aws`, `~/.config/fnox/age.txt` et `~/.config/fnox/bw_session` avec ses outils `Read` et `Edit`.
 La limite : ces règles ne couvrent pas Bash (`grep -r`, un script qui ouvre le fichier), voir https://code.claude.com/docs/en/permissions.md.
@@ -207,8 +211,9 @@ Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que
 la branche par défaut porte le code du haut de la pile et que son pipeline est
 vert (`--validate '<commande>'` quand le dépôt n'a pas de pipeline, `--dry-run`
-pour vérifier sans fusionner). Le hook `never-merge` demande votre accord à
-chaque appel ; `gh pr merge` et `glab mr merge` restent refusés. Spec :
+pour vérifier sans fusionner). Vous la lancez vous-même, depuis votre terminal ; l'agent
+s'arrête au lien de la merge request, et `gh pr merge` et `glab mr merge`
+restent refusés. Spec :
 [`claude/docs/specs/2026-11-13-fusion-de-pile-design.md`](claude/docs/specs/2026-11-13-fusion-de-pile-design.md).
 
 Sa configuration vient de l'environnement : `HOME`, `KUBECONFIG`,

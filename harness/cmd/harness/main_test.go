@@ -41,7 +41,7 @@ func TestRunRejectsMovedSubcommand(t *testing.T) {
 
 func TestHookNamesMatchPolicy(t *testing.T) {
 	for _, name := range app.HookNames {
-		if name == "tooling-status" {
+		if name == "tooling-status" || name == "agent-env" {
 			continue // not a policy: run answers it directly
 		}
 		if policy(name, "", func(string) string { return "" }) == nil {
@@ -68,6 +68,7 @@ func TestRun(t *testing.T) {
 		{"exact search writes nothing", []string{"hook", "search-hint"}, `{"tool_name":"Grep","tool_input":{"pattern":"NewMergeStack"}}`, 0, ""},
 		{"tooling-status with an unreadable input says nothing and does not refuse", []string{"hook", "tooling-status"}, "not json", 0, ""},
 		{"tooling-status outside a repository says nothing", []string{"hook", "tooling-status"}, `{"hook_event_name":"SessionStart","cwd":"/nonexistent-dir-for-harness"}`, 0, ""},
+		{"agent-env without an env file says nothing", []string{"hook", "agent-env"}, "", 0, ""},
 		{"tooling-guard outside a repository allows", []string{"hook", "tooling-guard"}, `{"tool_name":"Bash","cwd":"/nonexistent-dir-for-harness","tool_input":{"command":"git commit -m \"feat: x\""}}`, 0, ""},
 		{"shell-guard refuses a shell running a string", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"bash -c ls"}}`, 0, `"permissionDecision":"deny"`},
 		{"shell-guard lets a script run", []string{"hook", "shell-guard"}, `{"tool_name":"Bash","tool_input":{"command":"bash script.sh"}}`, 0, ""},
@@ -189,5 +190,18 @@ func TestLocalDir(t *testing.T) {
 	delete(env, "CLAUDE_LOCAL_DIR")
 	if got := localDir(func(k string) string { return env[k] }); got != "/home/u/.claude/local" {
 		t.Errorf("without it: %q", got)
+	}
+}
+
+func TestAgentEnvHookWritesTheEnvFileNamedByTheEnvironment(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "env")
+	env := map[string]string{"HOME": "/h", "CLAUDE_ENV_FILE": file}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"hook", "agent-env"}, strings.NewReader(""), &stdout, &stderr, func(k string) string { return env[k] }); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	data, err := os.ReadFile(file) //nolint:gosec // G304: a temporary file of the test
+	if err != nil || !strings.Contains(string(data), "export GOCACHE='/h/.cache/agent/go-build'\n") {
+		t.Errorf("env file %q, err %v", data, err)
 	}
 }

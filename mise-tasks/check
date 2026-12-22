@@ -68,8 +68,14 @@ lite() {
 
 # refuse_unseen: normal judges commits, so it refuses what it cannot see (a dirty tree) or compare with (no base).
 refuse_unseen() {
-  if [ -n "$(git status --porcelain)" ]; then
+  # qg local dirty ignores the decoys the sandbox of the shell mounts over untracked paths (exit 1: modified).
+  local status=0
+  "${CHECK_QG:-qg}" local dirty --repo . >/dev/null || status=$?
+  if [ "$status" -eq 1 ]; then
     echo "check normal: commit first, it judges the commits since $CHECK_BASE, not the working tree" >&2
+    exit 1
+  elif [ "$status" -ne 0 ]; then
+    echo "check normal: cannot tell whether the tree is modified: qg local dirty exited $status (name its binary in CHECK_QG)" >&2
     exit 1
   fi
   if ! git rev-parse --verify --quiet "$CHECK_BASE^{commit}" >/dev/null; then

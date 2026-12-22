@@ -8,7 +8,7 @@
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
 //	qg lint <claude|unicode> [--root <dir>] [paths...]
-//	qg local <forge|cas-reels|stack|tooling|tools|catalog> ...
+//	qg local <forge|cas-reels|stack|tooling|dirty|tools|catalog> ...
 //	qg version
 //
 // Configuration comes from the environment: HOME, CLAUDE_LOCAL_DIR (default <HOME>/.claude/local).
@@ -31,7 +31,7 @@ var usage = strings.Join([]string{
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       qg lint <claude|unicode> [--root <dir>] [paths...]",
-	"       qg local <forge|cas-reels|stack|tooling|tools|catalog> ...",
+	"       qg local <forge|cas-reels|stack|tooling|dirty|tools|catalog> ...",
 	"       qg version",
 }, "\n")
 

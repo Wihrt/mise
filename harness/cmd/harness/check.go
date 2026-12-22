@@ -57,7 +57,7 @@ func runCheck(args []string, stdout, stderr io.Writer, getenv func(string) strin
 		return 2
 	}
 	if mode == "verify" {
-		return check.NewVerifier(git.NewRunner(), fsys.New(), stdout).Verify(repo, base)
+		return check.NewVerifier(git.NewRunner(), fsys.New(), fsys.New(), stdout).Verify(repo, base)
 	}
-	return check.NewRunner(git.NewRunner(), mise.NewRunner(), fsys.New(), stdout, getenv, time.Now).Run(check.Options{Repo: repo, Args: rest})
+	return check.NewRunner(git.NewRunner(), mise.NewRunner(), fsys.New(), fsys.New(), stdout, getenv, time.Now).Run(check.Options{Repo: repo, Args: rest})
 }

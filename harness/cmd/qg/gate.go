@@ -149,6 +149,7 @@ var localUsage = strings.Join([]string{
 	"  qg local cas-reels ID       print the lines of cas-reels.md that name ID",
 	"  qg local stack --repo DIR   print the stack of each service of DIR (one line per folder of a monorepo)",
 	"  qg local tooling --repo DIR audit the tooling DIR's stack.toml requires (one line per requirement, then PASS or FAIL)",
+	"  qg local dirty --repo DIR   print the modified paths of DIR's working tree (decoy devices left out), exit 1 when there are some",
 	"  qg local tools --repo DIR   print the tools detected in DIR (and its config_roots), one per line",
 	"  qg local catalog --repo DIR check the catalogue against the skills of DIR (then PASS or FAIL)",
 	"The local directory is $CLAUDE_LOCAL_DIR, default ~/.claude/local.",
@@ -160,8 +161,8 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	if len(args) > 0 {
 		command, rest = args[0], args[1:]
 	}
-	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog") && len(rest) <= 2 && repo != "" {
-		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog}[command]
+	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog" || command == "dirty") && len(rest) <= 2 && repo != "" {
+		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog, "dirty": local.NewDirty(git.NewRunner(), fsys.New(), stdout).Run}[command]
 		code, err := call(repo)
 		if err != nil {
 			_, _ = fmt.Fprintf(stderr, "qg local: %v\n", err)
@@ -190,6 +191,6 @@ func localDir(getenv func(string) string) string {
 type proofVerifier struct{}
 
 func (proofVerifier) Verify(repo string) (bool, string) {
-	r := check.NewVerifier(git.NewRunner(), fsys.New(), io.Discard).Judge(repo, "")
+	r := check.NewVerifier(git.NewRunner(), fsys.New(), fsys.New(), io.Discard).Judge(repo, "")
 	return r.OK(), strings.Join(r.Reasons, "; ")
 }

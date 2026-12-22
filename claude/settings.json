@@ -36,6 +36,47 @@
       "Edit(~/.config/fnox/bw_session)"
     ]
   },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "credentials": {
+      "envVars": [
+        { "name": "GITHUB_TOKEN", "mode": "deny" },
+        { "name": "GITLAB_TOKEN", "mode": "deny" },
+        { "name": "OAUTH_TOKEN", "mode": "deny" },
+        { "name": "VAULT_TOKEN", "mode": "deny" },
+        { "name": "RTK_ANTHROPIC_API_KEY", "mode": "deny" }
+      ],
+      "files": [
+        { "path": "~/.config/gh", "mode": "deny" },
+        { "path": "~/.config/glab-cli", "mode": "deny" },
+        { "path": "~/.kube", "mode": "deny" },
+        { "path": "~/.config/fnox", "mode": "deny" },
+        { "path": "~/.ssh", "mode": "deny" },
+        { "path": "~/.aws", "mode": "deny" },
+        { "path": "~/.netrc", "mode": "deny" },
+        { "path": "~/.docker/config.json", "mode": "deny" },
+        { "path": "~/.claude/.credentials.json", "mode": "deny" }
+      ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/agent",
+        "~/.local/share/mise-agent",
+        "~/.cache/mise-agent",
+        "~/.docker/buildx",
+        "~/.local/state/mise/task-sources",
+        "~/.local/state/mise/task-history",
+        "~/.local/state/mise/task-auto-outputs"
+      ],
+      "denyRead": ["/mnt/c"]
+    },
+    "network": {
+      "allowAllUnixSockets": true,
+      "allowedDomains": ["github.com", "api.github.com", "gitlab.com", "proxy.golang.org", "sum.golang.org", "registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
+    }
+  },
   "model": "opus",
   "hooks": {
     "PreToolUse": [
@@ -137,6 +178,11 @@
           {
             "type": "command",
             "command": "~/.local/bin/harness hook tooling-status",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.local/bin/harness hook agent-env",
             "timeout": 30
           }
         ]

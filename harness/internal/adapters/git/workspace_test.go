@@ -31,7 +31,7 @@ func workspaceRepo(t *testing.T) (*Workspace, string) {
 	run(base, "clone", "-q", origin, work)
 	run(work, "commit", "-q", "--allow-empty", "-m", "init")
 	run(work, "push", "-q", "origin", "main")
-	return NewWorkspace(work), base
+	return NewWorkspace(work, deviceNamed("")), base
 }
 
 func TestWorktreesParsesPathsBranchesAndDirt(t *testing.T) {
@@ -145,5 +145,40 @@ func TestTipIsTheCommitOfALocalBranch(t *testing.T) {
 	}
 	if _, err := w.Tip("nope"); err == nil {
 		t.Fatal("a missing branch has no tip")
+	}
+}
+
+// deviceNamed is a file-type port whose only character device is the file of that name.
+type deviceNamed string
+
+func (d deviceNamed) IsCharDevice(path string) bool { return filepath.Base(path) == string(d) }
+
+func TestWorktreesDeviceOnlyTreeIsClean(t *testing.T) {
+	w, base := workspaceRepo(t)
+	tree := filepath.Join(base, "decoys")
+	if out, err := execGit("-C", w.dir, "worktree", "add", "-q", "-b", "feat/d", tree); err != nil {
+		t.Fatal(string(out), err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, ".mcp.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.types = deviceNamed(".mcp.json")
+	trees, err := w.Worktrees()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range trees {
+		if tr.Path == tree && tr.Dirty {
+			t.Fatal("a tree holding only a decoy is clean")
+		}
+	}
+	if err := os.WriteFile(filepath.Join(tree, "note.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trees, _ = w.Worktrees()
+	for _, tr := range trees {
+		if tr.Path == tree && !tr.Dirty {
+			t.Fatal("a real untracked file makes the tree dirty")
+		}
 	}
 }
