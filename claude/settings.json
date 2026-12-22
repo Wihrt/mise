@@ -58,9 +58,9 @@
         "~/.cache/prek",
         "~/.cache/go-build",
         "~/go/pkg/mod",
-        "~/.cache/mise",
-        "~/.local/share/mise",
-        "~/.local/state/mise"
+        "~/.cache/uv",
+        "~/.local/share/mise-agent",
+        "~/.cache/mise-agent"
       ]
     },
     "network": {
