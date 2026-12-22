@@ -115,6 +115,13 @@ Les tâches `factory:*` enchaînent ; dès qu'une d'elles décide un résultat, 
 | `qg factory review-clean` | `CLEAN` et 0 quand l'arbre de `HEAD` est celui de `factory.tree` et que rien n'est modifié ni non suivi ; `WRITTEN <raison>` et 1 ; `ERROR <message>` et 2 |
 | `qg factory branch` | `factory/<nom>` et 0, `<nom>` étant le fichier de `factory.spec` sans dossier, sans date en tête ni `-design.md` en fin ; `ERROR <message>` et 2 |
 | `qg factory delivered` | `DELIVERED` et 0 quand rien n'est modifié ni non suivi et que le dernier commit n'est pas le commit `test(<slug>): acceptance` de la tâche de `.git/factory-current` ; `PENDING <raison>` et 1 sinon ; `ERROR <message>` et 2 |
+| `qg factory task-base` | le sha du parent du premier commit `test(<slug>): acceptance` de la tâche de `.git/factory-current` depuis `factory.base`, et 0 ; `ERROR <message>` et 2 |
+| `qg factory review-verdict` | lit la réponse de la revue sur l'entrée standard ; `APPROVED` et 0 quand sa dernière ligne non vide est `REVUE OK`, et la consigne rangée est effacée ; `REJECTED <n>` et 1 sinon, la réponse devient la consigne et `<n>` est le nombre de refus de la tâche courante ; `ERROR <message>` et 2 (entrée vide, pas de tâche courante) |
+| `qg factory review-budget` | `REMAINING <n>` et 0 tant que la tâche courante compte moins de trois refus ; `EXHAUSTED` et 1 à partir de trois ; `ERROR <message>` et 2 |
+| `qg factory feedback` | la consigne rangée et 0 ; `NONE` et 0 quand il n'y en a pas ; `ERROR <message>` et 2 |
+| `qg factory instruct --for <lettre>` | lit le texte d'une porte sur l'entrée standard ; `INSTRUCTED` et 0 quand il commence par `<lettre>:` suivi d'un texte non vide, et ce texte devient la consigne ; `OTHER` et 1 sinon, sans rien écrire ; `ERROR <message>` et 2 |
+
+La consigne et le compte des refus sont rangés comme `.git/factory-current`, par `git rev-parse --git-path` (`factory-feedback`, `factory-rejections`). Le compte porte le slug : une autre tâche repart de zéro.
 
 Les tâches `factory:criteria`, `factory:next`, `factory:plan-done`, `factory:review-clean` et `factory:publish` n'ont plus qu'à appeler ces commandes.
 
@@ -127,7 +134,27 @@ Constat du run mesuré du 2026-12-22 (`01MAEHAD2AGXG1S1ZPRR445N05`) : l'agent d'
 - Les consignes des deux agents disent qu'ils peuvent être rappelés après un arbitrage, et que l'objection figure dans le contexte.
 - Un agent rappelé après un check rouge qui ne change rien alors qu'un commit de code existe déjà reste borné par les trois échecs identiques.
 
-### Les tests qui montent leur serveur
+### La revue par tâche
+
+Constat du run mesuré du 2026-12-22 (`01MAF83H2ADMG1FFW53WW7ACZ1`), le premier allé jusqu'à la publication : l'agent d'implémentation a levé son blocage en acceptant deux déclarations là où la spec en remplace une par l'autre, `check` est resté vert, et seule la revue finale l'a vu, sans rien pouvoir arrêter. La méthode manuelle a une revue par tâche qui bloque ; le workflow n'avait qu'une revue finale consultative.
+
+Approches considérées : (1) rendre la revue finale bloquante, écartée parce qu'un écart de la première tâche ne se voit qu'à la fin et que tout repart de l'implémentation ; (2) laisser l'agent de revue router lui-même par un objet JSON que Fabro sait lire, écartée parce que le verdict serait décidé par l'agent ; (3) une revue par tâche dont la réponse est lue par `qg`, retenue.
+
+- Après un `check` vert, quatre nœuds : `marquer` (`factory:review-mark`), l'agent `revue de tâche`, `revue sans écriture` (`factory:review-clean`, dont l'échec fait échouer le run comme pour la revue finale), puis `verdict` (`qg factory review-verdict`, qui reçoit la réponse de l'agent sur son entrée standard par `stdin_source="context.response.<nœud>"`).
+- L'agent de revue de tâche lit le diff depuis `qg factory task-base`, les critères de la tâche et la spec ; il n'écrit rien et termine par `REVUE OK` ou `REVUE KO` suivi des écarts. Il tourne sur le modèle par défaut du graphe, dans son propre contexte ; la revue finale garde le sien.
+- Approuvé : tâche suivante. Refusé : `qg factory review-budget` ; il reste du budget, retour à l'implémentation ; il n'en reste plus, porte d'arbitrage.
+- Fabro ne passe pas la réponse d'un agent au suivant (les clés `response.*` sont exclues du préambule) : l'agent rappelé lit la consigne par `mise run factory:feedback`, que les consignes des agents d'acceptation et d'implémentation demandent de lancer en premier.
+- Une réponse sans ligne de verdict est un refus : la porte se ferme par défaut.
+
+### La consigne aux portes
+
+Constat du même run : à l'arbitrage, « renvoyer à l'acceptation » ne dit pas quoi corriger ; l'agent d'acceptation a été rappelé vingt-trois secondes sans rien committer.
+
+Approches considérées : (1) deux portes successives, la lettre puis le texte, écartée parce qu'elle double les interventions ; (2) une seule porte où la lettre peut être suivie d'un texte, retenue, vérifiée par un essai sur Fabro `0.451.0-nightly.1` (un texte qui ne correspond à aucun choix prend l'arête `freeform=true`, et `stdin_source="context.human.gate.text"` le remet tel quel à une commande).
+
+- La porte d'arbitrage garde ses trois choix et gagne une arête de texte libre. `A: <consigne>` renvoie à l'acceptation, `I: <consigne>` à l'implémentation ; la lettre seule marche comme avant. Deux nœuds `qg factory instruct --for A` puis `--for I` lisent le texte ; un texte qui ne commence par aucune des deux lettres ramène à la porte.
+- La porte de livraison gagne la même arête : `R: <consigne>` renvoie à l'implémentation avec la consigne ; un autre texte ramène à la porte.
+- La consigne passe par le même rangement que les écarts de revue, donc par le même `mise run factory:feedback`.
 
 Fabro passe `FABRO_CONFIG` aux commandes de ses nœuds et aux outils de ses agents. Les aides communes des tests d'acceptation qui montent leur propre serveur retirent cette variable de l'environnement des commandes qu'elles lancent : ces tests donnent le même résultat dans un nœud Fabro et hors de Fabro. FAB-021 reste : il couvre `check` même pour un dépôt dont les tests ne font pas ce ménage.
 
@@ -398,6 +425,96 @@ Origine : run mesuré `01MADC71EVANRH9BJ3H68GNVAG` du 2026-12-22. Fabro passe `F
 - **Quand** le workflow `factory` tourne
 - **Alors**
   - le run se termine sans avoir joué `check`
+  - aucune branche n'est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-026 — La réponse de la revue donne le verdict, et un refus devient la consigne
+- **Étant donné** un clone dont `.git/factory-current` nomme `alpha`
+- **Quand** `qg factory review-verdict` reçoit sur son entrée standard une réponse qui finit par `REVUE KO` et une ligne d'écart, puis `qg factory feedback` est lancé, puis `qg factory review-verdict` reçoit une réponse qui finit par `REVUE OK`, puis `qg factory feedback` est relancé
+- **Alors**
+  - le premier verdict sort 1 et imprime `REJECTED 1`
+  - `feedback` imprime la réponse refusée, écart compris
+  - le second verdict sort 0 et imprime `APPROVED`
+  - `feedback` imprime `NONE`
+- **Frontière** : `qg factory review-verdict`, `qg factory feedback`
+
+### FAB-027 — Une réponse sans verdict est un refus
+- **Étant donné** un clone dont `.git/factory-current` nomme `alpha`
+- **Quand** `qg factory review-verdict` reçoit une réponse dont la dernière ligne n'est ni `REVUE OK` ni `REVUE KO`
+- **Alors** il sort 1 et imprime `REJECTED 1`
+- **Frontière** : `qg factory review-verdict`
+
+### FAB-028 — Le troisième refus d'une tâche épuise le budget
+- **Étant donné** un clone dont `.git/factory-current` nomme `alpha`
+- **Quand** `qg factory review-budget` est lancé après deux refus de `alpha`, puis après un troisième, puis après que `.git/factory-current` nomme `beta`
+- **Alors**
+  - il sort 0 et imprime `REMAINING` suivi du nombre de refus restants
+  - il sort 1 et imprime `EXHAUSTED`
+  - il sort 0 et imprime `REMAINING`
+- **Frontière** : `qg factory review-budget`
+
+### FAB-029 — La base d'une tâche est le commit d'avant ses tests d'acceptation
+- **Étant donné** un clone dont `factory.base` est posé, avec dans l'ordre un commit `feat(alpha)`, un commit `test(beta): acceptance`, un commit `feat(beta)` et un second commit `test(beta): acceptance, retouche`, et dont `.git/factory-current` nomme `beta`
+- **Quand** `qg factory task-base` est lancé
+- **Alors** il sort 0 et imprime le sha du commit `feat(alpha)`
+- **Frontière** : `qg factory task-base`
+
+### FAB-030 — Une revue de tâche qui refuse renvoie à l'implémentation avec ses écarts
+- **Étant donné** un plan d'une tâche et un agent de revue de tâche qui répond `REVUE KO` avec un écart à son premier passage, puis `REVUE OK`
+- **Quand** le workflow `factory` tourne, les portes approuvées
+- **Alors**
+  - l'agent d'implémentation est rappelé, et `mise run factory:feedback` lui rend l'écart
+  - `check` est rejoué avant la seconde revue
+  - le run se termine et la branche est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-031 — Trois refus de la même tâche mènent à l'arbitrage
+- **Étant donné** un plan d'une tâche, un agent de revue de tâche qui répond toujours `REVUE KO`, et une réponse « arrêter » à la porte d'arbitrage
+- **Quand** le workflow `factory` tourne, la porte du plan approuvée
+- **Alors**
+  - l'agent d'implémentation est passé trois fois avant la porte d'arbitrage
+  - le run se termine et aucune branche n'est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-032 — Une revue de tâche qui écrit fait échouer le run
+- **Étant donné** un plan d'une tâche et un agent de revue de tâche qui modifie un fichier puis répond `REVUE OK`
+- **Quand** le workflow `factory` tourne, la porte du plan approuvée
+- **Alors**
+  - le run échoue
+  - aucune branche n'est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-033 — Le texte d'une porte devient la consigne quand il commence par la lettre attendue
+- **Étant donné** un clone sans consigne rangée
+- **Quand** `qg factory instruct --for A` reçoit `I: reprends le gabarit`, puis `A:`, puis `A: corrige PSS-005`, chaque fois suivi de `qg factory feedback`
+- **Alors**
+  - il sort 1 et imprime `OTHER`, et `feedback` imprime `NONE`
+  - il sort 1 et imprime `OTHER`, et `feedback` imprime `NONE`
+  - il sort 0 et imprime `INSTRUCTED`, et `feedback` imprime `corrige PSS-005`
+- **Frontière** : `qg factory instruct`, `qg factory feedback`
+
+### FAB-034 — Une consigne à l'arbitrage route par sa lettre et arrive à l'agent
+- **Étant donné** un plan d'une tâche, un agent d'implémentation qui ne committe rien à son premier passage, et la réponse `A: corrige le test caduc` à la porte d'arbitrage
+- **Quand** le workflow `factory` tourne, les autres portes approuvées
+- **Alors**
+  - l'agent d'acceptation est rappelé, et `mise run factory:feedback` lui rend `corrige le test caduc`
+  - le run se termine et la branche est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-035 — Une consigne à la porte de livraison renvoie à l'implémentation
+- **Étant donné** un plan d'une tâche et, à la porte de livraison, la réponse `R: mets le gabarit à jour` puis, au second passage, « approuver »
+- **Quand** le workflow `factory` tourne, la porte du plan approuvée
+- **Alors**
+  - l'agent d'implémentation est rappelé, et `mise run factory:feedback` lui rend `mets le gabarit à jour`
+  - le run se termine et la branche est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-036 — Un texte sans lettre reconnue repose la question
+- **Étant donné** un plan d'une tâche, un agent d'implémentation qui ne committe rien à son premier passage, et à la porte d'arbitrage la réponse `je ne sais pas` puis « arrêter »
+- **Quand** le workflow `factory` tourne, la porte du plan approuvée
+- **Alors**
+  - la porte d'arbitrage est posée deux fois
+  - ni l'agent d'acceptation ni l'agent d'implémentation n'est rappelé entre les deux
   - aucune branche n'est publiée
 - **Frontière** : `fabro run factory`
 
