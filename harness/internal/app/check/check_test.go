@@ -56,10 +56,13 @@ type fakeFiles struct {
 	files   map[string]string
 	putErr  error
 	readErr error
+	// devices are the paths that are character devices.
+	devices map[string]bool
 }
 
 func (f *fakeFiles) Read(path string) (string, error) { return f.files[path], f.readErr }
 func (f *fakeFiles) IsFile(path string) bool          { _, ok := f.files[path]; return ok }
+func (f *fakeFiles) IsCharDevice(path string) bool    { return f.devices[path] }
 func (f *fakeFiles) Put(path, content string) error {
 	if f.putErr != nil {
 		return f.putErr
@@ -215,5 +218,14 @@ func TestVerifyReadsTheProofAtTheToplevel(t *testing.T) {
 	code, out := verify(&fakeGit{head: sha, statuses: []string{""}, top: "root"}, files, "")
 	if code != 0 || out != "check: all green\nPASS\n" {
 		t.Errorf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunTreeWithOnlyDecoysIsClean(t *testing.T) {
+	g := &fakeGit{head: sha, statuses: []string{"?? .mcp.json\n"}}
+	files := &fakeFiles{files: map[string]string{}, devices: map[string]bool{"r/.mcp.json": true}}
+	out := &bytes.Buffer{}
+	if code := NewRunner(g, &fakeTasks{}, files, out, env(nil), clock()).Run(Options{Repo: "r"}); code != 0 {
+		t.Fatalf("exit %d, out %q", code, out)
 	}
 }

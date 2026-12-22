@@ -152,3 +152,10 @@ func (*Files) Resolve(path string) string {
 	}
 	return abs
 }
+
+// IsCharDevice reports whether path is itself a character device (a symbolic link is not followed). A path
+// that cannot be read is not one.
+func (*Files) IsCharDevice(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&(os.ModeDevice|os.ModeCharDevice) == os.ModeDevice|os.ModeCharDevice
+}
