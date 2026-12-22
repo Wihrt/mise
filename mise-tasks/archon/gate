@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Archon: run a command, keep its output for the next agent when it fails"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+log=$(git rev-parse --git-path archon-gate)
+if "$@" >"$log" 2>&1; then
+  : >"$log"
+else
+  status=$?
+  tail -n 80 "$log"
+  exit "$status"
+fi

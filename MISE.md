@@ -1,3 +1,32 @@
+## `archon:file`
+
+- **Usage:** `archon:file`
+
+Archon: what the human reads at the arbitration (task, state, instruction, last failed output)
+
+## `archon:gate`
+
+- **Usage:** `archon:gate`
+
+Archon: run a command, keep its output for the next agent when it fails
+
+## `archon:prepare`
+
+Archon: store the spec and the base of the run in the worktree's own git config, set it up, audit the tooling
+
+
+- **Usage:** `archon:prepare <spec> <target>`
+
+### Arguments
+- **`<spec>`** — path of the approved spec
+- **`<target>`** — branch the first merge request of the stack goes to
+
+## `archon:verify`
+
+- **Usage:** `archon:verify`
+
+Archon: after an implementation pass, record PENDING, RED or GREEN (exit 1 on RED: the agent is called again)
+
 ## `build:harness`
 
 - **Usage:** `build:harness`
