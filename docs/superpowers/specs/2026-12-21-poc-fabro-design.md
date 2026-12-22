@@ -344,6 +344,16 @@ classDiagram
   - la sortie est `factory/poc-fabro`
 - **Frontière** : `qg factory branch`
 
+### FAB-021 — Le check d'un nœud n'hérite pas de la configuration du serveur Fabro
+- **Étant donné** un dépôt dont la tâche `check` écrit dans un fichier si elle reçoit `FABRO_CONFIG`, et dont `factory.base` est réglé
+- **Quand** `mise run factory:check` est lancé avec `FABRO_CONFIG` dans son environnement
+- **Alors**
+  - la tâche `check` ne reçoit pas `FABRO_CONFIG`
+  - `factory:check` sort 0
+- **Frontière** : `mise run factory:check`
+
+Origine : run mesuré `01MADC71EVANRH9BJ3H68GNVAG` du 2026-12-22. Fabro passe `FABRO_CONFIG` aux commandes de ses nœuds ; les tests d'acceptation qui montent leur propre serveur Fabro parlent alors à celui du run et échouent (`Authentication required`), et la boucle `implement` → `check` ne peut pas en sortir.
+
 ## Constats du POC (hors critères)
 
 Ce que seul le run réel sur la spec PSS montre, et que le rapport consigne avec ses preuves :

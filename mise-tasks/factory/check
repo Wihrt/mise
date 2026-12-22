@@ -2,4 +2,4 @@
 #MISE description="Factory: check the change since the base of the run"
 #MISE dir="{{config_root}}"
 set -euo pipefail
-CHECK_BASE=$(git config factory.base) mise run check
+CHECK_BASE=$(git config factory.base) env -u FABRO_CONFIG mise run check
