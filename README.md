@@ -73,7 +73,7 @@ La tâche demande ensuite, une seule fois par poste, les secrets globaux que
 | `AGENT_GITHUB_TOKEN`    | Facultatif : `GH_TOKEN` du seul processus `claude`   |
 | `AGENT_GITLAB_TOKEN`    | Facultatif : `GITLAB_ACCESS_TOKEN` du seul `claude`  |
 
-L'agent `claude` a ses propres dossiers mise (`~/.local/share/mise-agent`, `~/.cache/mise-agent`) et lit les installations de l'utilisateur en lecture seule.
+L'agent `claude` a ses propres dossiers mise (`~/.local/share/mise-agent`, `~/.cache/mise-agent`) et lit les installations de l'utilisateur en lecture seule ; les variables viennent du hook de session `harness hook agent-env`, qui les donne aux seules commandes Bash, avec les caches de l'agent sous `~/.cache/agent` (prek, modules et build Go, uv).
 
 Pour changer une valeur : `fnox set --global <SECRET>`.
 
@@ -201,7 +201,7 @@ Les hooks de `claude/settings.json`, un par ligne, sans compter le hook `rtk hoo
 - `tooling-guard` : tant que `harness local tooling` échoue sur le dépôt du commit, ne laisse passer que les commits `chore(tooling)` et `docs` ;
 - `search-hint` : rappelle Semble quand une recherche se lit comme une question.
 
-Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt.
+Au début d'une session (`SessionStart`) : `tooling-status` montre le résultat de l'audit d'outillage du dépôt ; `agent-env` donne aux commandes Bash de l'agent leurs variables mise et caches.
 
 `permissions.deny` de `claude/settings.json` interdit à Claude de lire et de modifier `~/.ssh`, `~/.aws`, `~/.config/fnox/age.txt` et `~/.config/fnox/bw_session` avec ses outils `Read` et `Edit`.
 La limite : ces règles ne couvrent pas Bash (`grep -r`, un script qui ouvre le fichier), voir https://code.claude.com/docs/en/permissions.md.

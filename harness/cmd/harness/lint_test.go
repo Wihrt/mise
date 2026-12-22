@@ -10,7 +10,7 @@ import (
 
 func TestHookNamesMatchPolicy(t *testing.T) {
 	for _, name := range hookNames {
-		if name == "tooling-status" {
+		if name == "tooling-status" || name == "agent-env" {
 			continue // not a policy: run answers it directly
 		}
 		if policy(name, "", func(string) string { return "" }) == nil {

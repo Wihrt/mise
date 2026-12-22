@@ -37,12 +37,12 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 `claude/settings.json` reçoit un bloc `sandbox` :
 
 - `enabled: true`, `failIfUnavailable: true`, `allowUnsandboxedCommands: false`.
-- `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`.
-- `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`.
-- `filesystem.allowWrite` : `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.local/share/mise-agent`, `~/.cache/mise-agent`, `~/.docker/buildx`, et les trois sous-dossiers de suivi des tâches de mise : `~/.local/state/mise/task-sources`, `~/.local/state/mise/task-history`, `~/.local/state/mise/task-auto-outputs`.
+- `credentials.envVars`, en mode `deny` : `GITHUB_TOKEN`, `GITLAB_TOKEN`, `OAUTH_TOKEN`, `VAULT_TOKEN`, `RTK_ANTHROPIC_API_KEY`.
+- `credentials.files`, en mode `deny` : `~/.config/gh`, `~/.config/glab-cli`, `~/.kube`, `~/.config/fnox`, `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.docker/config.json`, `~/.claude/.credentials.json`.
+- `filesystem.allowWrite` : `~/.cache/agent` (caches de l'agent, voir « Variables du shell de l'agent »), `~/.local/share/mise-agent`, `~/.cache/mise-agent`, `~/.docker/buildx`, et les trois sous-dossiers de suivi des tâches de mise : `~/.local/state/mise/task-sources`, `~/.local/state/mise/task-history`, `~/.local/state/mise/task-auto-outputs`.
 - `filesystem.denyRead` : `/mnt/c` (voir « Docker »).
 - `network.allowAllUnixSockets` : `true` (voir « Docker »). Les dossiers de mise de l'utilisateur (`~/.local/share/mise`, `~/.cache/mise`, `~/.local/state/mise`) n'y figurent pas : voir « Outils de l'agent ».
-- `network.allowedDomains` : `github.com`, `api.github.com`, `gitlab.com`, `proxy.golang.org`, `sum.golang.org`. Un hôte d'entreprise (GitLab, Artifactory) ne va pas dans ce fichier suivi : il s'ajoute sur le poste dans `~/.claude/settings.local.json`.
+- `network.allowedDomains` : `github.com`, `api.github.com`, `gitlab.com`, `proxy.golang.org`, `sum.golang.org`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`. Un hôte d'entreprise (GitLab, Artifactory) ne va pas dans ce fichier suivi : il s'ajoute sur le poste dans `~/.claude/settings.local.json`.
 
 `GH_TOKEN` et `GITLAB_ACCESS_TOKEN` ne sont pas retirés : c'est par eux que les jetons de l'agent arrivent. `gh` lit `GH_TOKEN` avant `GITHUB_TOKEN` ; `glab` lit `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN` ou `OAUTH_TOKEN` (`glab --help`).
 
@@ -53,10 +53,12 @@ Les gardes du harnais refusent une action en lisant le texte d'une commande. Cet
 `harness lint claude` lit le bloc `sandbox` de `claude/settings.json` et rend un problème, qui nomme la clé ou la valeur, quand :
 
 - `enabled` ou `failIfUnavailable` n'est pas `true`, ou `allowUnsandboxedCommands` n'est pas `false` ;
-- l'une des quatre variables ou l'un des trois chemins ci-dessus manque à `credentials` en mode `deny` ;
-- `GH_TOKEN` ou `GITLAB_ACCESS_TOKEN` figure dans `credentials.envVars`.
+- l'une des variables ou l'un des chemins ci-dessus manque à `credentials` en mode `deny` ;
+- `GH_TOKEN` ou `GITLAB_ACCESS_TOKEN` figure dans `credentials.envVars` ;
+- un chemin de `filesystem.allowWrite` recouvre un dossier mise ou un cache de l'utilisateur (voir « Corrections de la relecture finale » et « Variables du shell de l'agent ») ;
+- le hook `harness hook agent-env` manque à `hooks.SessionStart`.
 
-Le contrôle ne juge ni `allowWrite` ni `allowedDomains` : ces listes suivent les outils.
+Le contrôle ne juge pas `allowedDomains`, et de `allowWrite` il ne juge que ce recouvrement : ces listes suivent les outils.
 
 ### Jetons de l'agent
 
@@ -72,7 +74,7 @@ Le contrôle ne juge ni `allowWrite` ni `allowedDomains` : ces listes suivent le
 
 Décision du 2026-12-18 (option 3). Tous les binaires du poste viennent de mise : si la sandbox pouvait écrire dans `~/.local/share/mise`, une commande de l'agent pourrait remplacer `git` ou un raccourci de mise, lancé ensuite hors sandbox par l'utilisateur ou par un hook. L'agent reçoit donc son propre dossier mise et lit les outils de l'utilisateur sans pouvoir y écrire.
 
-La fonction `claude` (`shell/claude-agent.bash`, déjà chargée de passer les jetons) exporte au seul processus `claude` :
+L'agent reçoit trois variables (depuis le 2026-12-19 par le hook de début de session et non plus par la fonction `claude` : voir « Variables du shell de l'agent ») :
 
 - `MISE_DATA_DIR=$HOME/.local/share/mise-agent` et `MISE_CACHE_DIR=$HOME/.cache/mise-agent` : ce que l'agent installe ou met en cache va là ;
 - `MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs` : mise y cherche les outils déjà installés et n'y installe jamais de lui-même.
@@ -81,7 +83,7 @@ Le dossier d'état (`~/.local/state/mise`, qui porte la confiance accordée aux 
 
 Essai du 2026-12-18, sous sandbox avec ces trois variables : `mise ls --current` rend 60 outils marqués `(shared)`, `mise exec -- go version` répond, `mise run lint:harness` et `mise run build:harness` passent, l'écriture dans `~/.local/share/mise/installs` est refusée (« Read-only file system »), et les tests de `.config/tests/sandbox-agent.bats`, qui partaient en avalanche de `git ls-remote` sans ces variables, passent en moins de 90 secondes.
 
-Le contrôle des réglages (`harness lint claude`) refuse un `filesystem.allowWrite` qui contient `~/.local/share/mise` ou `~/.local/state/mise`.
+Le contrôle des réglages (`harness lint claude`) refuse un `filesystem.allowWrite` qui recouvre `~/.local/share/mise` ou `~/.local/state/mise`, et, depuis le 2026-12-19, les caches de l'utilisateur.
 
 ### Leurres de la sandbox
 
@@ -124,6 +126,36 @@ Relecture de toute la pile, le 2026-12-19. Trois corrections de comportement :
 
 Deux corrections sans critère : les skills `forge-gh` et `forge-glab` et le README disaient encore que l'agent lance `harness merge-stack` ; le port `check.Files` portait quatre méthodes, `IsCharDevice` passe dans sa propre interface.
 
+### Variables du shell de l'agent
+
+Décisions du 2026-12-19 (A1, B2), après la relecture finale. Elles remplacent, dans « Outils de l'agent », l'export des variables mise par la fonction `claude`.
+
+**Le défaut.** Exportées sur le processus `claude`, les variables mise sont héritées par tout ce qu'il lance hors sandbox (hooks, serveurs MCP, commandes `!`), et mise lit le dossier de l'agent avant le dossier partagé. Essai du 2026-12-19 : un faux `jq` posé dans `installs/jq/1.8.2/` du dossier de l'agent est celui que rend `mise which jq`, et le raccourci `~/.local/share/mise/shims/jq` affiche `AGENT-PLANTED`. Un binaire écrit sous sandbox était donc lancé ensuite hors sandbox. Même mécanisme pour `~/.cache/prek` (dépôts de hooks que les `git commit` de l'utilisateur exécutent), `~/go/pkg/mod`, `~/.cache/go-build` et `~/.cache/uv`, jusque-là inscriptibles.
+
+**La règle.** Rien de ce que l'agent écrit sous sandbox n'est lu par un processus hors sandbox. Les variables ne sont données qu'aux commandes Bash, par un hook de début de session, `harness hook agent-env`, qui les ajoute au fichier que Claude Code nomme dans `CLAUDE_ENV_FILE` :
+
+- `MISE_DATA_DIR=$HOME/.local/share/mise-agent`, `MISE_CACHE_DIR=$HOME/.cache/mise-agent`, `MISE_SHARED_INSTALL_DIRS=$HOME/.local/share/mise/installs` ;
+- `MISE_IGNORED_CONFIG_PATHS=$HOME/.config/mise/config.local.toml` ;
+- `PREK_HOME=$HOME/.cache/agent/prek`, `GOMODCACHE=$HOME/.cache/agent/go-mod`, `GOCACHE=$HOME/.cache/agent/go-build`, `UV_CACHE_DIR=$HOME/.cache/agent/uv`.
+
+Sans `CLAUDE_ENV_FILE`, le hook n'écrit rien et rend 0. La fonction `claude` n'exporte plus aucune variable mise ; elle garde les jetons.
+
+`filesystem.allowWrite` perd `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod` et `~/.cache/uv`, et gagne `~/.cache/agent`. Le contrôle (`harness lint claude`) refuse ces quatre chemins comme il refuse les dossiers mise de l'utilisateur (égal, dessous, ou qui le contient), et exige le hook `harness hook agent-env` dans `hooks.SessionStart`.
+
+**Le proxy.** `config.local.toml` (hors dépôt) pose le proxy du poste dans `[env]`. Toute commande lancée par mise recevait donc ce proxy à la place de celui de la sandbox, et sa connexion était refusée : c'est la cause, restée inexpliquée le 2026-12-18, de l'échec de `npm` lancé par prek (`ENETUNREACH`), et de `go build` avec un cache vide (`proxyconnect tcp: dial tcp …: network is unreachable`). Avec `MISE_IGNORED_CONFIG_PATHS`, mise ne lit plus ce fichier pour l'agent : `mise exec -- printenv HTTPS_PROXY` rend le proxy de la sandbox (`127.0.0.1:3128`). L'agent perd du même coup les tâches `purge` de ce fichier, ce qui est voulu.
+
+**Les registres.** Des caches vides obligent l'agent à installer lui-même les environnements des hooks : `network.allowedDomains` gagne `registry.npmjs.org`, `pypi.org` et `files.pythonhosted.org`.
+
+**La clé de rtk (B2).** `RTK_ANTHROPIC_API_KEY` rejoint `credentials.envVars`, et le contrôle l'exige. `rtk bulk-read` et `rtk code-write` ne marchent donc plus depuis le shell de l'agent ; les hooks rtk, hors sandbox, continuent.
+
+Essai du 2026-12-19, sous sandbox, caches de l'agent vides au départ, ces variables posées : `go build ./...` rend 0 (168 Mo de modules téléchargés), `prek run --all-files` rend 0 (640 Mo d'environnements de hooks installés), l'écriture dans `~/.cache/prek` est refusée (« Read-only file system »). Essai séparé du hook : une commande Bash sous sandbox voit les variables écrites dans `CLAUDE_ENV_FILE` ; un hook `PreToolUse`, hors sandbox, ne les voit pas.
+
+Le mode harnais seul (`conf.d/harness.toml`, qui pose `claude/settings.harness.json`) reçoit le hook mais pas de bloc `sandbox`, et le contrôle ne lit que `claude/settings.json` : la sandbox n'y est pas en service.
+
+Les serveurs MCP tournent hors sandbox. Essai du 2026-12-19 avec le MCP Kubernetes : dans une session lancée avec le hook, la commande Bash voit `MISE_DATA_DIR` de l'agent, et le processus `kubernetes-mcp-server` lancé par cette session (parent `claude`) ne porte aucune des huit variables (lecture de son environnement dans `/proc`).
+
+Non vérifié : `uv` avec son cache déplacé ; le proxy de la sandbox derrière le proxy d'entreprise, sur le réseau de l'entreprise.
+
 ### Restes d'une session interrompue
 
 La sandbox pose ses leurres sur des fichiers vides qu'elle crée puis retire. Une session tuée (vu le 2026-12-18, arrêt pour manque de mémoire) peut les laisser : des fichiers vides ordinaires dans le dossier de travail (`.bashrc`, `.mcp.json`, des fichiers sous `.claude/`...) et un `.git/config.lock` vide dans le dépôt, qui bloque toute écriture de la configuration git (« could not lock config file »). Ce sont alors de vrais fichiers, que `git status` et `harness local dirty` comptent. Remède : les supprimer après avoir vérifié qu'ils sont vides et qu'aucun processus git ne tient le verrou.
@@ -163,8 +195,6 @@ classDiagram
 - Le contrôle complet (`mise run check`) n'a pas été joué d'un seul tenant sous sandbox : une commande d'une session d'essai est plafonnée à dix minutes. Ses suites l'ont été une à une.
 - Le push et `gh pr create` avec le jeton de l'agent attendent le compte robot.
 - Avec `~/.ssh` et `~/.aws` refusés, la sandbox y montre encore une et deux entrées (essai du 2026-12-19) : ce qu'elles sont, et si leur contenu est lisible, n'a pas été regardé.
-- Ce que l'agent écrit et qui s'exécute ensuite hors sandbox reste ouvert, en attente de décision : son dossier mise est lu avant le dossier partagé par les hooks et les serveurs MCP du même processus `claude`, et `~/.cache/prek`, `~/go/pkg/mod`, `~/.cache/uv` sont partagés avec l'utilisateur.
-- `RTK_ANTHROPIC_API_KEY` reste lisible par le shell de l'agent, en attente de décision : `rtk bulk-read` en a besoin.
 - Le comportement derrière le proxy d'entreprise et sa rotation n'a pas été essayé.
 - GitLab n'a pas été essayé : les portées qu'autorise l'instance, ce que `glab` accepte avec `read_api` seul, et le push git avec `GITLAB_ACCESS_TOKEN` sont à vérifier à la mise en service.
 
@@ -234,12 +264,10 @@ classDiagram
   - hors dépôt git : le code de sortie est 2
 - **Frontière** : binaire `harness`, sous-commande `local dirty`
 
-### SBX-010 — `claude` reçoit un dossier mise à lui et lit les outils de l'utilisateur
-- **Étant donné** un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit
-- **Quand** un bash interactif charge le `.bashrc` posé, lance `claude`, puis écrit les mêmes variables telles que le shell les voit après le retour de `claude`
-- **Alors**
-  - `claude` reçoit `MISE_DATA_DIR=<dossier personnel>/.local/share/mise-agent`, `MISE_CACHE_DIR=<dossier personnel>/.cache/mise-agent` et `MISE_SHARED_INSTALL_DIRS=<dossier personnel>/.local/share/mise/installs`
-  - dans le shell, après `claude`, ces trois variables ont la valeur qu'elles avaient avant
+### SBX-010 — `claude` ne reçoit aucune variable mise
+- **Étant donné** un dossier personnel vide où `mise dot apply` a posé les dotfiles de `config.toml`, une doublure de `fnox` et une doublure de `claude` sur le `PATH` qui écrit les variables `MISE_DATA_DIR`, `MISE_CACHE_DIR` et `MISE_SHARED_INSTALL_DIRS` qu'elle reçoit, le shell de départ portant `MISE_DATA_DIR=/depart/data`, `MISE_CACHE_DIR=/depart/cache` et pas de `MISE_SHARED_INSTALL_DIRS`
+- **Quand** un bash interactif charge le `.bashrc` posé puis lance `claude`
+- **Alors** `claude` reçoit `MISE_DATA_DIR=/depart/data`, `MISE_CACHE_DIR=/depart/cache` et pas de `MISE_SHARED_INSTALL_DIRS`
 - **Frontière** : bloc shell posé par `config.toml`, testé par bats (`.config/tests`)
 
 ### SBX-011 — Les outils de l'utilisateur ne sont pas inscriptibles sous sandbox
@@ -270,6 +298,28 @@ classDiagram
 - **Alors**, pour chacun
   - le code de sortie est différent de 0
   - une ligne nomme `claude/settings.json` et le chemin retiré
+- **Frontière** : binaire `harness`, sous-commande `lint claude`
+
+### SBX-015 — Le hook de début de session donne ses variables au shell de l'agent
+- **Étant donné** un dossier personnel `<H>` et un fichier vide `<F>`
+- **Quand** on lance `harness hook agent-env` avec `HOME=<H>` et `CLAUDE_ENV_FILE=<F>` ; puis, à part, sans `CLAUDE_ENV_FILE`
+- **Alors**
+  - avec `CLAUDE_ENV_FILE` : le code de sortie est 0, et un bash qui charge `<F>` voit `MISE_DATA_DIR=<H>/.local/share/mise-agent`, `MISE_CACHE_DIR=<H>/.cache/mise-agent`, `MISE_SHARED_INSTALL_DIRS=<H>/.local/share/mise/installs`, `MISE_IGNORED_CONFIG_PATHS=<H>/.config/mise/config.local.toml`, `PREK_HOME=<H>/.cache/agent/prek`, `GOMODCACHE=<H>/.cache/agent/go-mod`, `GOCACHE=<H>/.cache/agent/go-build`, `UV_CACHE_DIR=<H>/.cache/agent/uv`
+  - sans `CLAUDE_ENV_FILE` : le code de sortie est 0 et rien n'est écrit sur la sortie standard
+- **Frontière** : binaire `harness`, sous-commande `hook agent-env`
+
+### SBX-016 — Les caches de l'utilisateur ne sont pas inscriptibles sous sandbox
+- **Étant donné** un dépôt dont `claude/settings.json` porte un bloc `sandbox` conforme, auquel on ajoute dans `filesystem.allowWrite`, tour à tour, `~/.cache/prek`, `~/.cache/go-build`, `~/go/pkg/mod`, `~/.cache/uv`, `~/.cache` ; le bloc conforme, lui, contient `~/.cache/agent`
+- **Quand** on lance `harness lint claude --root <dépôt>`
+- **Alors**
+  - pour chacun des cinq chemins ajoutés : le code de sortie est différent de 0 et une ligne nomme `claude/settings.json` et `allowWrite`
+  - pour le bloc conforme seul : le code de sortie est 0
+- **Frontière** : binaire `harness`, sous-commande `lint claude`
+
+### SBX-017 — La clé de rtk et le hook des variables sont exigés
+- **Étant donné** un dépôt dont `claude/settings.json` est conforme, auquel on retire, tour à tour, l'entrée `RTK_ANTHROPIC_API_KEY` de `sandbox.credentials.envVars`, puis le hook `harness hook agent-env` de `hooks.SessionStart`
+- **Quand** on lance `harness lint claude --root <dépôt>`
+- **Alors**, pour chacun : le code de sortie est différent de 0 ; une ligne nomme `claude/settings.json` et, selon le cas, `RTK_ANTHROPIC_API_KEY` ou `agent-env`
 - **Frontière** : binaire `harness`, sous-commande `lint claude`
 
 ### SBX-006 — `claude` reçoit les jetons de l'agent, et eux seuls
