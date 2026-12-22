@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Fake Claude Code for the tests of the Archon workflows: no model, no network.
+
+It speaks what Archon's Claude provider reads of the stream-json protocol: the version, the plugin list, the initialize
+request, then one turn. The turn's role is the command file of .archon/commands the prompt starts with; its answer is the
+output of `bash fake/<role>.sh`, run in the session's folder.
+"""
+
+import glob
+import json
+import os
+import subprocess
+import sys
+
+SESSION = "00000000-0000-4000-8000-000000000001"
+
+
+def send(message):
+    print(json.dumps({"session_id": SESSION, "uuid": SESSION, **message}), flush=True)
+
+
+def body(command):
+    """The text without its front matter, which Archon leaves in the prompt of a loop."""
+    return (command.split("---\n", 2)[-1] if command.startswith("---\n") else command).strip()
+
+
+def role(prompt):
+    for path in glob.glob(".archon/commands/*.md"):
+        with open(path, encoding="utf-8") as f:
+            start = body(f.read())[:60]
+        if body(prompt).startswith(start):
+            return os.path.basename(path)[: -len(".md")]
+    sys.exit(f"fake claude: no command file starts like {prompt[:80]!r}")
+
+
+def text(content):
+    if isinstance(content, str):
+        return content
+    return "".join(block.get("text", "") for block in content)
+
+
+def turn(prompt):
+    done = subprocess.run(
+        ["bash", f"fake/{role(prompt)}.sh"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
+    )
+    answer = done.stdout.strip() or "fini"
+    usage = {"input_tokens": 1, "output_tokens": 1}
+    send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "tools": [], "mcp_servers": [], "model": "fake",
+          "permissionMode": "bypassPermissions", "apiKeySource": "ANTHROPIC_API_KEY", "slash_commands": [],
+          "output_style": "default", "skills": [], "plugins": []})  # fmt: skip
+    send({"type": "assistant", "parent_tool_use_id": None, "message": {
+        "id": "m", "type": "message", "role": "assistant", "model": "fake", "stop_reason": "end_turn",
+        "content": [{"type": "text", "text": answer}], "usage": usage}})  # fmt: skip
+    send({"type": "result", "subtype": "success", "is_error": False, "result": answer, "duration_ms": 1,
+          "duration_api_ms": 1, "num_turns": 1, "total_cost_usd": 0, "stop_reason": "end_turn", "usage": usage,
+          "modelUsage": {}, "permission_denials": []})  # fmt: skip
+    # What tells Archon the turn is over: without it, it waits.
+    send({"type": "system", "subtype": "session_state_changed", "state": "idle"})
+
+
+def main():
+    if "--version" in sys.argv:
+        print("9.9.9 (Claude Code)")
+        return
+    if sys.argv[1:2] == ["plugin"]:
+        print("[]")
+        return
+    account = {"apiKeySource": "ANTHROPIC_API_KEY", "tokenSource": "ANTHROPIC_API_KEY"}
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        message = json.loads(line)
+        if message.get("type") == "control_request":
+            response = {"commands": [], "output_style": "default", "available_output_styles": [], "models": [], "account": account}
+            send({"type": "control_response", "response": {
+                "subtype": "success", "request_id": message["request_id"], "response": response}})  # fmt: skip
+        elif message.get("type") == "user":
+            turn(text(message["message"]["content"]))
+
+
+main()
