@@ -1744,3 +1744,36 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-025 Arrêter à l'arbitrage ne publie rien**
 - Implemented by: `harness/acceptance/workflow_factory_test.go`
+
+**FAB-026 La réponse de la revue donne le verdict, et un refus devient la consigne**
+- Implemented by: `harness/acceptance/factory_review_test.go`
+
+**FAB-027 Une réponse sans verdict est un refus**
+- Implemented by: `harness/acceptance/factory_review_test.go`
+
+**FAB-028 Le troisième refus d'une tâche épuise le budget**
+- Implemented by: `harness/acceptance/factory_review_test.go`
+
+**FAB-029 La base d'une tâche est le commit d'avant ses tests d'acceptation**
+- Implemented by: `harness/acceptance/factory_review_test.go`
+
+**FAB-030 Une revue de tâche qui refuse renvoie à l'implémentation avec ses écarts**
+- Implemented by: `harness/acceptance/workflow_factory_review_test.go`
+
+**FAB-031 Trois refus de la même tâche mènent à l'arbitrage**
+- Implemented by: `harness/acceptance/workflow_factory_review_test.go`
+
+**FAB-032 Une revue de tâche qui écrit fait échouer le run**
+- Implemented by: `harness/acceptance/workflow_factory_review_test.go`
+
+**FAB-033 Le texte d'une porte devient la consigne quand il commence par la lettre attendue**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-034 Une consigne à l'arbitrage route par sa lettre et arrive à l'agent**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-035 Une consigne à la porte de livraison renvoie à l'implémentation**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-036 Un texte sans lettre reconnue repose la question**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`

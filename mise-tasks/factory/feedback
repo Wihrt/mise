@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: print the instruction kept for the agents (NONE when there is none)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory feedback

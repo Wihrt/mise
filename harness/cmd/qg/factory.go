@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
@@ -11,7 +13,10 @@ import (
 	appplan "github.com/Wihrt/mise/harness/internal/app/plan"
 )
 
-// runFactory implements `qg factory <plan-ready|next|done|review-clean|delivered|branch> [--repo <dir>]`: each verb
+// factoryStdin is where the review's answer is read from.
+var factoryStdin io.Reader = os.Stdin
+
+// runFactory implements `qg factory <plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|branch> [--repo <dir>]`: each verb
 // prints its verdict on stdout and exits 0, 1 or 2 (ERROR <message>).
 func runFactory(args []string, stdout, stderr io.Writer) int {
 	verdicts := map[string]func(*appfactory.Service, string) (string, int, error){
@@ -46,6 +51,35 @@ func runFactory(args []string, stdout, stderr io.Writer) int {
 				return "PENDING " + why, 1, err
 			}
 			return "DELIVERED", 0, err
+		},
+		"task-base": func(s *appfactory.Service, dir string) (string, int, error) {
+			sha, err := s.TaskBase(dir)
+			return sha, 0, err
+		},
+		"review-verdict": func(s *appfactory.Service, dir string) (string, int, error) {
+			answer, err := io.ReadAll(factoryStdin)
+			if err != nil {
+				return "", 0, err
+			}
+			approved, n, err := s.ReviewVerdict(dir, string(answer))
+			if approved {
+				return "APPROVED", 0, err
+			}
+			return fmt.Sprintf("REJECTED %d", n), 1, err
+		},
+		"review-budget": func(s *appfactory.Service, dir string) (string, int, error) {
+			left, ok, err := s.ReviewBudget(dir)
+			if !ok {
+				return "EXHAUSTED", 1, err
+			}
+			return fmt.Sprintf("REMAINING %d", left), 0, err
+		},
+		"feedback": func(s *appfactory.Service, dir string) (string, int, error) {
+			text, err := s.Feedback(dir)
+			if text == "" {
+				return "NONE", 0, err
+			}
+			return strings.TrimRight(text, "\n"), 0, err
 		},
 		"branch": func(s *appfactory.Service, dir string) (string, int, error) {
 			name, err := s.Branch(dir)

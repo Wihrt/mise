@@ -3,8 +3,10 @@
 package factory
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	appplan "github.com/Wihrt/mise/harness/internal/app/plan"
 	"github.com/Wihrt/mise/harness/internal/domain/factory"
@@ -26,6 +28,10 @@ type Repo interface {
 	ReadState(dir, name string) (string, error)
 	// WriteState stores content in the private file name of the git directory.
 	WriteState(dir, name, content string) error
+	// ReadStateOrEmpty is the content of the private file name of the git directory, "" when it is absent.
+	ReadStateOrEmpty(dir, name string) (string, error)
+	// Commits lists the commits of base..HEAD, oldest first.
+	Commits(dir, base string) ([]factory.Commit, error)
 }
 
 // Service gives the verdicts.
@@ -37,7 +43,11 @@ type Service struct {
 // New builds the service.
 func New(repo Repo, plan *appplan.Service) *Service { return &Service{repo: repo, plan: plan} }
 
-const plansDir = "docs/superpowers/plans"
+const (
+	plansDir      = "docs/superpowers/plans"
+	feedbackFile  = "factory-feedback"
+	rejectionFile = "factory-rejections"
+)
 
 func (s *Service) config(dir, key string) (string, error) {
 	v, ok := s.repo.Config(dir, key)
@@ -86,7 +96,10 @@ func (s *Service) Next(dir string) (string, bool, error) {
 	if err != nil || !ok {
 		return "", false, err
 	}
-	return slug, true, s.repo.WriteState(dir, "factory-current", slug+"\n")
+	if err := s.repo.WriteState(dir, "factory-current", slug+"\n"); err != nil {
+		return "", false, err
+	}
+	return slug, true, s.repo.WriteState(dir, feedbackFile, "")
 }
 
 // Remaining is the first task not delivered, and false when all are.
@@ -136,4 +149,72 @@ func (s *Service) NotDelivered(dir string) (string, error) {
 		return "", err
 	}
 	return factory.Delivered(status, subject, slug), nil
+}
+
+// TaskBase is the commit before the first acceptance commit of the current task.
+func (s *Service) TaskBase(dir string) (string, error) {
+	slug, err := s.repo.ReadState(dir, "factory-current")
+	if err != nil {
+		return "", err
+	}
+	base, err := s.config(dir, "factory.base")
+	if err != nil {
+		return "", err
+	}
+	commits, err := s.repo.Commits(dir, base)
+	if err != nil {
+		return "", err
+	}
+	parent, ok := factory.TaskBase(commits, slug)
+	if !ok {
+		return "", fmt.Errorf("no acceptance commit of %s since %s", slug, base)
+	}
+	return parent, nil
+}
+
+// ReviewVerdict reads the answer of the task review. Approved, the stored instruction is cleared; refused,
+// the answer becomes the instruction and n is the number of refusals of the current task.
+func (s *Service) ReviewVerdict(dir, answer string) (approved bool, n int, err error) {
+	if strings.TrimSpace(answer) == "" {
+		return false, 0, errors.New("the review gave no answer")
+	}
+	slug, err := s.repo.ReadState(dir, "factory-current")
+	if err != nil {
+		return false, 0, err
+	}
+	if factory.Approved(answer) {
+		return true, 0, s.repo.WriteState(dir, feedbackFile, "")
+	}
+	n, err = s.rejections(dir, slug)
+	if err != nil {
+		return false, 0, err
+	}
+	n++
+	if err := s.repo.WriteState(dir, rejectionFile, factory.Record(slug, n)); err != nil {
+		return false, 0, err
+	}
+	return false, n, s.repo.WriteState(dir, feedbackFile, answer)
+}
+
+func (s *Service) rejections(dir, slug string) (int, error) {
+	record, err := s.repo.ReadStateOrEmpty(dir, rejectionFile)
+	return factory.Rejections(record, slug), err
+}
+
+// ReviewBudget is the number of refusals the current task may still get, and false when it has none left.
+func (s *Service) ReviewBudget(dir string) (int, bool, error) {
+	slug, err := s.repo.ReadState(dir, "factory-current")
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := s.rejections(dir, slug)
+	if err != nil {
+		return 0, false, err
+	}
+	return factory.MaxRejections - n, n < factory.MaxRejections, nil
+}
+
+// Feedback is the instruction kept for the agents, "" when there is none.
+func (s *Service) Feedback(dir string) (string, error) {
+	return s.repo.ReadStateOrEmpty(dir, feedbackFile)
 }

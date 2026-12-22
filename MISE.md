@@ -78,6 +78,12 @@ Factory: check the agent delivered something beyond the acceptance tests (exit 1
 
 Factory: the diagram of the spec holds for harness since the base
 
+## `factory:feedback`
+
+- **Usage:** `factory:feedback`
+
+Factory: print the instruction kept for the agents (NONE when there is none)
+
 ## `factory:next`
 
 - **Usage:** `factory:next`
@@ -108,6 +114,12 @@ Factory: store the spec and the base of the run, set the clone up, audit the too
 
 Factory: push HEAD to origin as factory/&lt;spec name>
 
+## `factory:review-budget`
+
+- **Usage:** `factory:review-budget`
+
+Factory: say whether the current task may still be refused by the review (exit 1 when not)
+
 ## `factory:review-clean`
 
 - **Usage:** `factory:review-clean`
@@ -119,6 +131,18 @@ Factory: the review wrote nothing (same tree as before, clean working tree)
 - **Usage:** `factory:review-mark`
 
 Factory: remember the tree of HEAD before the review
+
+## `factory:review-verdict`
+
+- **Usage:** `factory:review-verdict`
+
+Factory: read the task review's answer on stdin (exit 1 when refused)
+
+## `factory:task-base`
+
+- **Usage:** `factory:task-base`
+
+Factory: the commit before the acceptance tests of the current task
 
 ## `fmt`
 

@@ -25,7 +25,7 @@ def run_script(role: str, cwd: str) -> str:
     if not script.is_file():
         return f"[{role}] no script"
     out = subprocess.run(["bash", str(script)], cwd=cwd, capture_output=True, text=True, check=False)
-    return f"[{role}] rc={out.returncode} {out.stdout.strip()} {out.stderr.strip()}"
+    return f"[{role}] rc={out.returncode} {out.stdout.strip()} {out.stderr.strip()}".strip()
 
 
 def main() -> None:

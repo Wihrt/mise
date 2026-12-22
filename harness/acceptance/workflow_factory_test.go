@@ -13,11 +13,11 @@ import (
 	"time"
 )
 
-// These tests run the real graph of .fabro/workflows/factory on a trial repository, with the four agent nodes served by
+// These tests run the real graph of .fabro/workflows/factory on a trial repository, with the five agent nodes served by
 // the fake ACP agent (testdata/fake-acp-agent/agent.py) and the command nodes served by the trial repository's own
 // `factory:*` mise tasks, whose verdicts are controlled. The graph's routing is what is under test.
 //
-// Contract read from the graph: nodes plan, acceptance, implement, review are agent nodes written on one line;
+// Contract read from the graph: nodes plan, acceptance, implement, task_review, review are agent nodes written on one line;
 // every command node runs `mise run factory:<step>`; the run publishes with `git push origin HEAD:refs/heads/factory/<name>`.
 
 // facOpts shapes the fake agents and the trial repository of one test.
@@ -28,6 +28,8 @@ type facOpts struct {
 	reviewEdit bool     // the review modifies a tracked file
 	publishKO  bool     // the trial `factory:publish` task records its run and exits non-zero
 	silent     int      // passes per task where the implementer commits nothing
+	taskKO     int      // refusals of the task review per task before it approves; -1: always refuses
+	taskEdit   bool     // the task review modifies a tracked file
 }
 
 type facTrial struct {
@@ -53,8 +55,13 @@ func facScripts(count string, o facOpts) map[string]string {
 	if o.reviewEdit {
 		edit = "echo modifie >> code.txt\n"
 	}
+	tedit := ""
+	if o.taskEdit {
+		tedit = "echo modifie >> code.txt\n"
+	}
 	r := strings.NewReplacer("@C@", count, "@SLUGS@", strings.Join(o.slugs, " "), "@OMIT@", omit, "@WRONG@", strconv.Itoa(o.wrong),
-		"@GIT@", facGit, "@EDIT@", edit, "BQ", "`", "@SILENT@", strconv.Itoa(o.silent))
+		"@GIT@", facGit, "@EDIT@", edit, "BQ", "`", "@SILENT@", strconv.Itoa(o.silent),
+		"@TKO@", strconv.Itoa(o.taskKO), "@TEDIT@", tedit)
 	scripts := map[string]string{
 		"plan": `set -e
 n=$(grep -c '^plan$' @C@/events || true); n=$((n+1))
@@ -78,10 +85,16 @@ git add -A
 slug=$(cat .git/factory-current)
 n=$(grep -c "^implement $slug\$" @C@/events || true); n=$((n+1))
 echo "implement $slug" >> @C@/events
+mise trust -q >/dev/null 2>&1 || true
+mise run factory:feedback > "@C@/feedback-$slug-$n" 2>/dev/null || true
 if [ $n -le @SILENT@ ]; then exit 0; fi
 if [ @WRONG@ -lt 0 ] || [ $n -le @WRONG@ ]; then echo "faux $n" > code.txt; else echo "juste $slug" > code.txt; fi
 git add -A
 @GIT@ commit -qm "feat($slug): livraison"
+`,
+		"task_review": `n=$(grep -c '^task_review$' @C@/events || true); n=$((n+1))
+echo task_review >> @C@/events
+@TEDIT@if [ @TKO@ -lt 0 ] || [ $n -le @TKO@ ]; then echo "ecart: il manque un test pour le cas vide"; echo "REVUE KO"; else echo "REVUE OK"; fi
 `,
 		"review": "echo review >> @C@/events\n@EDIT@",
 	}
@@ -98,16 +111,20 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 `
 	r := strings.NewReplacer("@QG@", qg, "@C@", count)
 	body := map[string]string{
-		"prepare":      "spec=\"${1:-}\"\n[ -n \"$spec\" ]\ngit config factory.spec \"$spec\"\ngit fetch -q origin\ngit config factory.base origin/main\n",
-		"criteria":     plan + "for id in $(grep -o 'TRY-[0-9]*' \"$(git config factory.spec)\" | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
-		"next":         plan + "out=$(@QG@ plan next --plan \"$plan\" --base \"$base\")\necho \"$out\"\necho \"${out#NEXT }\" > .git/factory-current\n",
-		"plan-done":    plan + "rc=0\n@QG@ plan next --plan \"$plan\" --base \"$base\" || rc=$?\n[ \"$rc\" -eq 1 ]\n",
-		"check":        "echo check >> @C@/events\ngrep -q '^juste' code.txt\n",
-		"delivered":    "slug=$(cat .git/factory-current)\n[ -z \"$(git status --porcelain)\" ] && [ \"$(git log -1 --format=%s)\" != \"test($slug): acceptance\" ]\n",
-		"diagram":      "true\n",
-		"review-mark":  "git config factory.tree \"$(git rev-parse 'HEAD^{tree}')\"\n",
-		"review-clean": "[ \"$(git rev-parse 'HEAD^{tree}')\" = \"$(git config factory.tree)\" ] && [ -z \"$(git status --porcelain)\" ]\n",
-		"publish":      "git push -q origin HEAD:refs/heads/factory/essai\n",
+		"prepare":        "spec=\"${1:-}\"\n[ -n \"$spec\" ]\ngit config factory.spec \"$spec\"\ngit fetch -q origin\ngit config factory.base origin/main\n",
+		"criteria":       plan + "for id in $(grep -o 'TRY-[0-9]*' \"$(git config factory.spec)\" | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
+		"next":           plan + "out=$(@QG@ plan next --plan \"$plan\" --base \"$base\")\necho \"$out\"\necho \"${out#NEXT }\" > .git/factory-current\n",
+		"plan-done":      plan + "rc=0\n@QG@ plan next --plan \"$plan\" --base \"$base\" || rc=$?\n[ \"$rc\" -eq 1 ]\n",
+		"check":          "echo check >> @C@/events\ngrep -q '^juste' code.txt\n",
+		"delivered":      "slug=$(cat .git/factory-current)\n[ -z \"$(git status --porcelain)\" ] && [ \"$(git log -1 --format=%s)\" != \"test($slug): acceptance\" ]\n",
+		"diagram":        "true\n",
+		"review-mark":    "git config factory.tree \"$(git rev-parse 'HEAD^{tree}')\"\n",
+		"review-clean":   "[ \"$(git rev-parse 'HEAD^{tree}')\" = \"$(git config factory.tree)\" ] && [ -z \"$(git status --porcelain)\" ]\n",
+		"task-base":      "@QG@ factory task-base\n",
+		"review-verdict": "@QG@ factory review-verdict\n",
+		"review-budget":  "@QG@ factory review-budget\n",
+		"feedback":       "@QG@ factory feedback\n",
+		"publish":        "git push -q origin HEAD:refs/heads/factory/essai\n",
 	}
 	if o.publishKO {
 		body["publish"] = "echo publish >> @C@/events\nexit 1\n"
@@ -119,7 +136,7 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 	return tasks
 }
 
-var facAgentLine = regexp.MustCompile(`(?m)^(\s*(?:plan|acceptance|implement|review)\s*\[.*)\]\s*$`)
+var facAgentLine = regexp.MustCompile(`(?m)^(\s*(?:plan|acceptance|implement|task_review|review)\s*\[.*)\]\s*$`)
 
 // facTrialRepo builds the trial repository: a copy of the real workflow folder with its four agent nodes served by the
 // fake agent, the controlled `factory:*` tasks, the fake scripts, one commit on `main`.
@@ -147,8 +164,8 @@ func facTrialRepo(t *testing.T, o facOpts) *facTrial {
 			id := strings.Fields(strings.NewReplacer("[", " ", "=", " ").Replace(line))[0]
 			return strings.TrimRight(line, " \t]") + `, backend="acp", acp.command="python3 ` + agent + ` ` + id + `"]`
 		})
-		if found != 4 {
-			t.Fatalf("the workflow has %d agent node lines (plan, acceptance, implement, review), want 4", found)
+		if found != 5 {
+			t.Fatalf("the workflow has %d agent node lines (plan, acceptance, implement, task_review, review), want 5", found)
 		}
 		write(t, wf, src)
 	}

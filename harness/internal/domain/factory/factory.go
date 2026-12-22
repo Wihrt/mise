@@ -2,6 +2,7 @@
 package factory
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -40,3 +41,41 @@ func Delivered(status, lastSubject, slug string) string {
 	}
 	return ""
 }
+
+// MaxRejections is the number of refusals of the review after which a task goes to the arbitration.
+const MaxRejections = 3
+
+// Commit is a commit of the run: its sha, the sha of its first parent and its subject.
+type Commit struct{ Sha, Parent, Subject string }
+
+// TaskBase is the sha of the parent of the first acceptance commit of the task, and false when there is none.
+// The commits come oldest first.
+func TaskBase(commits []Commit, slug string) (string, bool) {
+	for _, c := range commits {
+		if c.Subject == "test("+slug+"): acceptance" {
+			return c.Parent, true
+		}
+	}
+	return "", false
+}
+
+// Approved is true when the last non-empty line of the review's answer ends with REVUE OK: the answer ends
+// with its verdict.
+func Approved(answer string) bool {
+	lines := strings.Split(strings.TrimRight(answer, " \t\r\n"), "\n")
+	return strings.HasSuffix(strings.TrimSpace(lines[len(lines)-1]), "REVUE OK")
+}
+
+// Rejections is the number of refusals recorded for the task: the record reads "<slug> <n>", and the
+// refusals of another task count for nothing.
+func Rejections(record, slug string) int {
+	var recorded string
+	var n int
+	if _, err := fmt.Sscanf(record, "%s %d", &recorded, &n); err != nil || recorded != slug {
+		return 0
+	}
+	return n
+}
+
+// Record is the line that keeps the number of refusals of the task.
+func Record(slug string, n int) string { return fmt.Sprintf("%s %d\n", slug, n) }

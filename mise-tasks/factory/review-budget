@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: say whether the current task may still be refused by the review (exit 1 when not)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory review-budget

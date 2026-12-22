@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: the commit before the acceptance tests of the current task"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory task-base
