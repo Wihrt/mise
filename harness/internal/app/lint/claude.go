@@ -33,6 +33,20 @@ func Claude(repo fs.FS, hooks []string) []domain.Problem {
 	out = append(out, skills(repo)...)
 	out = append(out, agents(repo)...)
 	out = append(out, hookCommands(repo, hooks)...)
+	out = append(out, sandboxProblems(repo)...)
+	return out
+}
+
+// sandboxProblems checks the sandbox block of settings.json.
+func sandboxProblems(repo fs.FS) []domain.Problem {
+	data, err := fs.ReadFile(repo, "claude/settings.json")
+	if err != nil {
+		return nil
+	}
+	var out []domain.Problem
+	for _, text := range domain.SandboxProblems(data) {
+		out = append(out, domain.Problem{File: "claude/settings.json", Text: text})
+	}
 	return out
 }
 
