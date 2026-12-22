@@ -202,7 +202,7 @@ if true { return }                    // « empty » : fonction sans résultat
 
 **Files:**
 - Create: `harness/internal/domain/gofunc/complexity.go`, `harness/internal/app/gate/complexity.go`, et les `_test.go`.
-- Modify: `harness/go.mod`, `harness/go.sum`, `harness/cmd/qg/gate.go`, `harness/cmd/qg/run.go`, `claude/skills/repo-tooling/templates/py/` (règle `C901` de ruff, `max-complexity = 10`).
+- Modify: `harness/go.mod`, `harness/go.sum`, `harness/cmd/qg/gate.go`, `harness/cmd/qg/run.go`, `claude/skills/{hexagonal-go,hexagonal-py,repo-tooling}/SKILL.md`.
 - Test: `harness/acceptance/gate_complexity_test.go`.
 
 **Interfaces:**
@@ -212,8 +212,9 @@ if true { return }                    // « empty » : fonction sans résultat
 `Worse` rend une fonction quand une mesure dépasse son seuil (10, 15) **et** qu'elle est absente avant ou que cette mesure a augmenté. Une fonction déplacée d'un fichier à l'autre du même paquet se compare à elle-même. Sortie : `TOO COMPLEX <fichier>:<ligne> <fonction> cyclomatic=<n> cognitive=<n>`. Les tests sont exclus.
 
 - [ ] **Step 1 :** `TestWorse` (nouvelle à 11 ; 14→20 ; 14→14 ; 20→12 ; 9→10 ; déplacée) → FAIL, implémenter → PASS.
-- [ ] **Step 2 :** commande, contrôle dans `qg run`, gabarit Python.
-- [ ] **Step 3 : commit** `feat(complexite): une fonction ne peut pas dépasser le seuil ni s'aggraver`.
+- [ ] **Step 2 :** commande, contrôle dans `qg run`.
+- [ ] **Step 3 :** les skills prescrivent déjà `cyclop`, `gocognit` et `C901` aux dépôts sans dette. Y remplacer la consigne « ne pas les activer » des dépôts Go qui ont une dette par `qg gate complexity`, qui la tolère sans la laisser grossir. En Python, la consigne reste.
+- [ ] **Step 4 : commit** `feat(complexite): une fonction ne peut pas dépasser le seuil ni s'aggraver`.
 
 ### Task 7: `check full` disparaît, et un garde illisible refuse
 
