@@ -6,9 +6,9 @@ set -euo pipefail
 stack=$(.tdd/qg factory stack)
 # The configured URL, not `git remote get-url`, which applies the insteadOf rewrites.
 case "$(git config remote.origin.url)" in
-  *github*) forge=gh ;;
-  *gitlab*) forge=glab ;;
-  *) forge=none ;;
+*github*) forge=gh ;;
+*gitlab*) forge=glab ;;
+*) forge=none ;;
 esac
 while IFS=$'\t' read -r branch base sha title; do
   git push origin "$sha:refs/heads/$branch"
@@ -16,14 +16,14 @@ while IFS=$'\t' read -r branch base sha title; do
 
 Tâche d'une pile : cette merge request a pour base $base, qui se fusionne avant elle."
   case "$forge" in
-    gh)
-      [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != 0 ] ||
-        gh pr create --head "$branch" --base "$base" --title "$title" --body "$body"
-      ;;
-    glab)
-      [ "$(glab mr list --source-branch "$branch" --output json | jq length)" != 0 ] ||
-        glab mr create --source-branch "$branch" --target-branch "$base" --title "$title" --description "$body" --yes
-      ;;
-    none) echo "factory:publish-stack: forge inconnue, $branch est poussée sans merge request (base : $base)" ;;
+  gh)
+    [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != 0 ] ||
+      gh pr create --head "$branch" --base "$base" --title "$title" --body "$body"
+    ;;
+  glab)
+    [ "$(glab mr list --source-branch "$branch" --output json | jq length)" != 0 ] ||
+      glab mr create --source-branch "$branch" --target-branch "$base" --title "$title" --description "$body" --yes
+    ;;
+  none) echo "factory:publish-stack: forge inconnue, $branch est poussée sans merge request (base : $base)" ;;
   esac
 done <<<"$stack"
