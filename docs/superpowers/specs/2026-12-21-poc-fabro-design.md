@@ -114,8 +114,22 @@ Les tâches `factory:*` enchaînent ; dès qu'une d'elles décide un résultat, 
 | `qg factory done` | `DONE` et 0 quand toute tâche est livrée ; `REMAINING <slug>` et 1 ; `ERROR <message>` et 2 |
 | `qg factory review-clean` | `CLEAN` et 0 quand l'arbre de `HEAD` est celui de `factory.tree` et que rien n'est modifié ni non suivi ; `WRITTEN <raison>` et 1 ; `ERROR <message>` et 2 |
 | `qg factory branch` | `factory/<nom>` et 0, `<nom>` étant le fichier de `factory.spec` sans dossier, sans date en tête ni `-design.md` en fin ; `ERROR <message>` et 2 |
+| `qg factory delivered` | `DELIVERED` et 0 quand rien n'est modifié ni non suivi et que le dernier commit n'est pas le commit `test(<slug>): acceptance` de la tâche de `.git/factory-current` ; `PENDING <raison>` et 1 sinon ; `ERROR <message>` et 2 |
 
 Les tâches `factory:criteria`, `factory:next`, `factory:plan-done`, `factory:review-clean` et `factory:publish` n'ont plus qu'à appeler ces commandes.
+
+### L'arbitrage
+
+Constat du run mesuré du 2026-12-22 (`01MAEHAD2AGXG1S1ZPRR445N05`) : l'agent d'implémentation a trouvé un critère nouveau contredit par des tests d'acceptation existants, n'a rien committé et l'a écrit ; le run s'est arrêté en échec après trois refus identiques de `check`, sans rien proposer. La bonne suite était de renvoyer la tâche à l'agent d'acceptation.
+
+- Après `implémentation`, un nœud de commande `livré` joue `qg factory delivered`. Livré : `check`. Sinon : une porte humaine `arbitrer`, qui montre le dernier message de l'agent.
+- La porte offre trois choix : renvoyer à l'acceptation (l'agent ajoute un nouveau commit `test(<slug>): acceptance`, qui retouche les tests que le critère rend caducs), renvoyer à l'implémentation, ou arrêter le run.
+- Les consignes des deux agents disent qu'ils peuvent être rappelés après un arbitrage, et que l'objection figure dans le contexte.
+- Un agent rappelé après un check rouge qui ne change rien alors qu'un commit de code existe déjà reste borné par les trois échecs identiques.
+
+### Les tests qui montent leur serveur
+
+Fabro passe `FABRO_CONFIG` aux commandes de ses nœuds et aux outils de ses agents. Les aides communes des tests d'acceptation qui montent leur propre serveur retirent cette variable de l'environnement des commandes qu'elles lancent : ces tests donnent le même résultat dans un nœud Fabro et hors de Fabro. FAB-021 reste : il couvre `check` même pour un dépôt dont les tests ne font pas ce ménage.
 
 ### Le serveur local
 
@@ -353,6 +367,39 @@ classDiagram
 - **Frontière** : `mise run factory:check`
 
 Origine : run mesuré `01MADC71EVANRH9BJ3H68GNVAG` du 2026-12-22. Fabro passe `FABRO_CONFIG` aux commandes de ses nœuds ; les tests d'acceptation qui montent leur propre serveur Fabro parlent alors à celui du run et échouent (`Authentication required`), et la boucle `implement` → `check` ne peut pas en sortir.
+
+### FAB-022 — Les tests qui montent leur serveur Fabro ignorent celui de l'appelant
+- **Étant donné** `FABRO_CONFIG` qui désigne les réglages d'un autre serveur dans l'environnement
+- **Quand** `mise run test:go -- -run 'FAB009' ./acceptance/` est lancé
+- **Alors**
+  - la tâche sort 0
+- **Frontière** : `mise run test:go`
+
+### FAB-023 — Une tâche est livrée quand l'agent a committé autre chose que ses tests
+- **Étant donné** un clone dont `.git/factory-current` nomme `alpha`
+- **Quand** `qg factory delivered` est lancé quand le dernier commit est `test(alpha): acceptance`, puis après un commit `feat(alpha)`, puis avec un fichier modifié sans commit
+- **Alors**
+  - il sort 1 et imprime `PENDING` suivi de la raison
+  - il sort 0 et imprime `DELIVERED`
+  - il sort 1 et imprime `PENDING` suivi de la raison
+- **Frontière** : `qg factory delivered`
+
+### FAB-024 — Un agent qui ne livre rien mène à l'arbitrage, et le renvoi à l'acceptation fait repartir la tâche
+- **Étant donné** un plan d'une tâche, un agent d'implémentation qui ne committe rien à son premier passage, et une réponse « renvoyer à l'acceptation » à la porte d'arbitrage
+- **Quand** le workflow `factory` tourne, les autres portes approuvées
+- **Alors**
+  - le run passe par la porte d'arbitrage sans avoir joué `check`
+  - l'agent d'acceptation est rappelé et ajoute un second commit `test(<slug>): acceptance`
+  - le run se termine et la branche est publiée
+- **Frontière** : `fabro run factory`
+
+### FAB-025 — Arrêter à l'arbitrage ne publie rien
+- **Étant donné** un plan d'une tâche, un agent d'implémentation qui ne committe rien, et une réponse « arrêter » à la porte d'arbitrage
+- **Quand** le workflow `factory` tourne
+- **Alors**
+  - le run se termine sans avoir joué `check`
+  - aucune branche n'est publiée
+- **Frontière** : `fabro run factory`
 
 ## Constats du POC (hors critères)
 
