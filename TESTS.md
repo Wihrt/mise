@@ -1732,3 +1732,15 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-021 Le check d'un nœud n'hérite pas de la configuration du serveur Fabro**
 - Implemented by: `harness/acceptance/factory_check_env_test.go`
+
+**FAB-022 Les tests qui montent leur serveur Fabro ignorent celui de l'appelant**
+- Implemented by: `harness/acceptance/fabro_isolated_env_test.go`
+
+**FAB-023 Une tâche est livrée quand l'agent a committé autre chose que ses tests**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-024 Un agent qui ne livre rien mène à l'arbitrage, et le renvoi à l'acceptation fait repartir la tâche**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-025 Arrêter à l'arbitrage ne publie rien**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`

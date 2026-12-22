@@ -197,7 +197,7 @@ func (f *facTrial) start(autoApprove bool) (int, string, string) {
 	}
 	cmd := exec.CommandContext(ctx, f.fabro, args...) //nolint:gosec // G204: the binary is the pinned fabro
 	var out bytes.Buffer
-	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, &out, &out, append(os.Environ(), f.env...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, &out, &out, append(inheritedEnv(), f.env...)
 	err := cmd.Run() // standard input is empty: a human gate nobody answers ends the interview
 	if ctx.Err() != nil {
 		f.t.Fatalf("fabro run did not end within 60 s:\n%s", out.String())
