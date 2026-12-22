@@ -11,7 +11,7 @@ import (
 	appplan "github.com/Wihrt/mise/harness/internal/app/plan"
 )
 
-// runFactory implements `qg factory <plan-ready|next|done|review-clean|branch> [--repo <dir>]`: each verb
+// runFactory implements `qg factory <plan-ready|next|done|review-clean|delivered|branch> [--repo <dir>]`: each verb
 // prints its verdict on stdout and exits 0, 1 or 2 (ERROR <message>).
 func runFactory(args []string, stdout, stderr io.Writer) int {
 	verdicts := map[string]func(*appfactory.Service, string) (string, int, error){
@@ -39,6 +39,13 @@ func runFactory(args []string, stdout, stderr io.Writer) int {
 				return "WRITTEN " + why, 1, err
 			}
 			return "CLEAN", 0, err
+		},
+		"delivered": func(s *appfactory.Service, dir string) (string, int, error) {
+			why, err := s.NotDelivered(dir)
+			if why != "" {
+				return "PENDING " + why, 1, err
+			}
+			return "DELIVERED", 0, err
 		},
 		"branch": func(s *appfactory.Service, dir string) (string, int, error) {
 			name, err := s.Branch(dir)

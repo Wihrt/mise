@@ -71,6 +71,24 @@ func TestRunFactoryVerdicts(t *testing.T) {
 	}
 }
 
+func TestRunFactoryDelivered(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
+	if code, out := factoryVerb(dir, "delivered"); code != 2 || !strings.HasPrefix(out, "ERROR ") {
+		t.Errorf("without factory-current: %d %q", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "factory-current"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	factoryGit(t, dir, "commit", "-q", "--allow-empty", "-m", "test(one): acceptance")
+	if code, out := factoryVerb(dir, "delivered"); code != 1 || !strings.HasPrefix(out, "PENDING ") {
+		t.Errorf("acceptance last: %d %q", code, out)
+	}
+	factoryGit(t, dir, "commit", "-q", "--allow-empty", "-m", "feat(one): x")
+	if code, out := factoryVerb(dir, "delivered"); code != 0 || out != "DELIVERED\n" {
+		t.Errorf("delivered: %d %q", code, out)
+	}
+}
+
 func TestRunFactoryMissingKey(t *testing.T) {
 	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
 	for verb, key := range map[string]string{"branch": "factory.spec", "review-clean": "factory.tree", "next": "factory.base"} {

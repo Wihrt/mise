@@ -18,6 +18,8 @@ digraph Factory {
     approve_plan  [label="Approuver le plan", shape=hexagon]
     next          [label="Tâche suivante", shape=parallelogram, script="mise trust -q && mise run factory:next", max_retries=0]
     acceptance    [label="Tests d'acceptation", prompt="@prompts/acceptation.md"]
+    delivered     [label="Livré ?", shape=parallelogram, script="mise trust -q && mise run factory:delivered", max_retries=0]
+    arbitrate     [label="Arbitrer", shape=hexagon]
     implement     [label="Implémenter", prompt="@prompts/implementation.md"]
     check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true]
     plan_done     [label="Plan terminé ?", shape=parallelogram, script="mise trust -q && mise run factory:plan-done", max_retries=0, goal_gate=true]
@@ -39,7 +41,12 @@ digraph Factory {
     next -> acceptance [condition="outcome=succeeded"]
     next -> plan_done
     acceptance -> implement
-    implement -> check
+    implement -> delivered
+    delivered -> check [condition="outcome=succeeded"]
+    delivered -> arbitrate
+    arbitrate -> acceptance [label="[A] Renvoyer à l'acceptation"]
+    arbitrate -> implement [label="[I] Renvoyer à l'implémentation"]
+    arbitrate -> exit [label="[S] Arrêter"]
     check -> next [condition="outcome=succeeded"]
     check -> implement
     plan_done -> diagram [condition="outcome=succeeded"]

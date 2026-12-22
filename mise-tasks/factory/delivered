@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: check the agent delivered something beyond the acceptance tests (exit 1 when not)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory delivered
