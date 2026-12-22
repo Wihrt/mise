@@ -16,7 +16,7 @@ import (
 // factoryStdin is where the review's answer is read from.
 var factoryStdin io.Reader = os.Stdin
 
-// runFactory implements `qg factory <plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|instruct|branch> [--repo <dir>] [--for <letter>]`: each verb
+// runFactory implements `qg factory <plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|instruct|branch|stack> [--repo <dir>] [--for <letter>]`: each verb
 // prints its verdict on stdout and exits 0, 1 or 2 (ERROR <message>).
 func runFactory(args []string, stdout, stderr io.Writer) int {
 	var letter string
@@ -92,6 +92,14 @@ func runFactory(args []string, stdout, stderr io.Writer) int {
 				return "OTHER", 1, err
 			}
 			return "INSTRUCTED", 0, err
+		},
+		"stack": func(s *appfactory.Service, dir string) (string, int, error) {
+			slices, err := s.Stack(dir)
+			lines := make([]string, 0, len(slices))
+			for _, l := range slices {
+				lines = append(lines, strings.Join([]string{l.Branch, l.Base, l.Sha, l.Title}, "\t"))
+			}
+			return strings.Join(lines, "\n"), 0, err
 		},
 		"branch": func(s *appfactory.Service, dir string) (string, int, error) {
 			name, err := s.Branch(dir)

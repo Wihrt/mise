@@ -2,6 +2,7 @@ package factory
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -326,5 +327,43 @@ func TestInstruct(t *testing.T) {
 	repo.gitErr = errors.New("disk")
 	if _, err := svc.Instruct("/r", "A", "A: x"); err == nil {
 		t.Error("write error not returned")
+	}
+}
+
+func TestStackReadsThePlanAndTheTarget(t *testing.T) {
+	repo := func() *fakeRepo {
+		return &fakeRepo{
+			cfg:     map[string]string{"factory.base": "b", "factory.spec": "specs/2026-01-01-x-design.md", "factory.target": "main"},
+			added:   []string{"plans/p.md"},
+			commits: []factory.Commit{{Sha: "1", Subject: "test(one): acceptance"}, {Sha: "2", Subject: "feat(one): x"}, {Sha: "3", Subject: "test(two): acceptance"}, {Sha: "4", Subject: "feat(two): y"}},
+		}
+	}
+	got, err := service(repo(), doc).Stack("/r")
+	want := []factory.Slice{
+		{Branch: "factory/x-one", Base: "main", Sha: "2", Title: "feat(one): x"},
+		{Branch: "factory/x-two", Base: "factory/x-one", Sha: "4", Title: "feat(two): y"},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Stack = %+v, %v; want %+v", got, err, want)
+	}
+	for _, key := range []string{"factory.base", "factory.spec", "factory.target"} {
+		r := repo()
+		delete(r.cfg, key)
+		if _, err := service(r, doc).Stack("/r"); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("without %s: %v", key, err)
+		}
+	}
+	for name, change := range map[string]func(*fakeRepo){
+		"no plan": func(r *fakeRepo) { r.added = nil },
+		"git log": func(r *fakeRepo) { r.gitErr = errors.New("boom") },
+	} {
+		r := repo()
+		change(r)
+		if _, err := service(r, doc).Stack("/r"); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+	if _, err := service(repo(), "rien").Stack("/r"); err == nil {
+		t.Error("unreadable plan: want an error")
 	}
 }

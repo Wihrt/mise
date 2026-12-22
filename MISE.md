@@ -120,6 +120,12 @@ Factory: store the spec and the base of the run, set the clone up, audit the too
 
 Factory: push HEAD to origin as factory/&lt;spec name>
 
+## `factory:publish-stack`
+
+- **Usage:** `factory:publish-stack`
+
+Factory: push one branch per task of the plan and open their merge requests, each on the one below
+
 ## `factory:review-budget`
 
 - **Usage:** `factory:review-budget`

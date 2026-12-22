@@ -134,6 +134,39 @@ func (s *Service) Branch(dir string) (string, error) {
 	return factory.Branch(spec), nil
 }
 
+// Stack is one slice per task of the plan, the first one based on the target branch of the run.
+func (s *Service) Stack(dir string) ([]factory.Slice, error) {
+	base, err := s.config(dir, "factory.base")
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.config(dir, "factory.target")
+	if err != nil {
+		return nil, err
+	}
+	branch, err := s.Branch(dir)
+	if err != nil {
+		return nil, err
+	}
+	file, err := s.planFile(dir, base)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.plan.Read(filepath.Join(dir, file))
+	if err != nil {
+		return nil, err
+	}
+	commits, err := s.repo.Commits(dir, base)
+	if err != nil {
+		return nil, err
+	}
+	slugs := make([]string, 0, len(p.Tasks))
+	for _, t := range p.Tasks {
+		slugs = append(slugs, t.Slug)
+	}
+	return factory.Stack(slugs, commits, branch, target)
+}
+
 // NotDelivered is why the current task is not delivered, or "" when it is.
 func (s *Service) NotDelivered(dir string) (string, error) {
 	slug, err := s.repo.ReadState(dir, "factory-current")
