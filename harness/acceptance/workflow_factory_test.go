@@ -3,12 +3,14 @@ package acceptance
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -38,6 +40,41 @@ type facTrial struct {
 	count string // folder outside the clone where the fake scripts write their events
 	env   []string
 	fabro string
+	// unanswered: the trial's criterion really leaves a gate unanswered (FAB-012); otherwise a gate left without an
+	// answer fails the test.
+	unanswered bool
+}
+
+// facAnswers is the output writer of a run: it keeps the output and, each time the run prints a new gate prompt
+// (`Select:`), writes the next answer on the standard input, so that every gate reads its own line.
+type facAnswers struct {
+	mu       sync.Mutex
+	out      bytes.Buffer
+	answers  []string
+	given    int
+	stdin    io.WriteCloser
+	prompted int
+}
+
+func (w *facAnswers) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.out.Write(p)
+	w.prompted = strings.Count(w.out.String(), "Select:")
+	for w.given < w.prompted && w.given < len(w.answers) {
+		_, _ = io.WriteString(w.stdin, w.answers[w.given]+"\n")
+		w.given++
+		if w.given == len(w.answers) {
+			_ = w.stdin.Close()
+		}
+	}
+	return len(p), nil
+}
+
+func (w *facAnswers) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.out.String()
 }
 
 const facGit = "git -c user.name=fake -c user.email=fake@example.com -c commit.gpgsign=false"
@@ -77,6 +114,8 @@ git add -A
 slug=$(cat .git/factory-current)
 n=$(grep -c "^acceptance $slug\$" @C@/events || true); n=$((n+1))
 echo "acceptance $slug" >> @C@/events
+mise trust -q >/dev/null 2>&1 || true
+mise run factory:feedback > "@C@/feedback-acc-$slug-$n" 2>/dev/null || true
 echo "$slug" > acc-$slug-$n.txt
 git add -A
 @GIT@ commit -qm "test($slug): acceptance"
@@ -124,6 +163,7 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 		"review-verdict": "@QG@ factory review-verdict\n",
 		"review-budget":  "@QG@ factory review-budget\n",
 		"feedback":       "@QG@ factory feedback\n",
+		"instruct":       "@QG@ factory instruct --for \"$1\"\n",
 		"publish":        "git push -q origin HEAD:refs/heads/factory/essai\n",
 	}
 	if o.publishKO {
@@ -218,23 +258,36 @@ func (f *facTrial) startWith(autoApprove bool, stdin string) (int, string, strin
 	f.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	answers := lines(strings.TrimSpace(stdin))
+	if strings.TrimSpace(stdin) == "" {
+		answers = nil
+	}
 	args := []string{"run", "factory", "--environment", "local", "--goal", "spec.md"}
 	if autoApprove {
 		args = append(args, "--auto-approve")
 	}
 	cmd := exec.CommandContext(ctx, f.fabro, args...) //nolint:gosec // G204: the binary is the pinned fabro
-	var out bytes.Buffer
-	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, &out, &out, append(inheritedEnv(), f.env...)
-	cmd.Stdin = strings.NewReader(stdin) // empty: a human gate nobody answers ends the interview
+	in, perr := cmd.StdinPipe()
+	if perr != nil {
+		f.t.Fatalf("stdin pipe: %v", perr)
+	}
+	out := &facAnswers{answers: answers, stdin: in}
+	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, out, out, append(inheritedEnv(), f.env...)
+	if len(answers) == 0 {
+		_ = in.Close() // empty: a human gate nobody answers ends the interview
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		f.t.Fatalf("fabro run did not end within 60 s:\n%s", out.String())
+		f.t.Fatalf("fabro run did not end within 60 s (%d gate prompts, %d answers given):\n%s", out.prompted, out.given, out.String())
 	}
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok { //nolint:errorlint // ExitError is returned as is by Cmd.Run
 		code = ee.ExitCode()
 	} else if err != nil {
 		f.t.Fatalf("fabro run: %v", err)
+	}
+	if strings.Contains(out.String(), "Interview ended without an answer") && !f.unanswered {
+		f.t.Errorf("a gate was left without an answer (%d answers given for %d prompts):\n%s", out.given, out.prompted, out.String())
 	}
 	status := ""
 	if m := facStatus.FindStringSubmatch(out.String()); m != nil {
@@ -420,6 +473,7 @@ func TestFAB011_ReviewThatWritesFailsTheRun(t *testing.T) {
 // [FAB-012] without automatic approval and with nobody to answer, no task starts and nothing is published.
 func TestFAB012_NoApprovalNothingPublished(t *testing.T) {
 	f := facTrialRepo(t, facOpts{})
+	f.unanswered = true // the criterion: nobody answers the approval gate
 	_, _, out := f.start(false)
 	ev := f.events()
 	if facCount(ev, "plan") == 0 {

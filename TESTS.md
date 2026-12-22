@@ -1767,13 +1767,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/workflow_factory_review_test.go`
 
 **FAB-033 Le texte d'une porte devient la consigne quand il commence par la lettre attendue**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/factory_instruct_test.go`
 
 **FAB-034 Une consigne à l'arbitrage route par sa lettre et arrive à l'agent**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_instruct_test.go`
 
 **FAB-035 Une consigne à la porte de livraison renvoie à l'implémentation**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_instruct_test.go`
 
 **FAB-036 Un texte sans lettre reconnue repose la question**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_instruct_test.go`

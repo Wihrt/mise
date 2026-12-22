@@ -84,6 +84,12 @@ Factory: the diagram of the spec holds for harness since the base
 
 Factory: print the instruction kept for the agents (NONE when there is none)
 
+## `factory:instruct`
+
+- **Usage:** `factory:instruct`
+
+Factory: keep the gate's text as the instruction when it starts with the letter given (exit 1 otherwise)
+
 ## `factory:next`
 
 - **Usage:** `factory:next`

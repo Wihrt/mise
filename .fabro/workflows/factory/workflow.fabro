@@ -33,6 +33,9 @@ digraph Factory {
     review        [label="Revue", prompt="@prompts/revue.md"]
     review_clean  [label="Revue sans écriture ?", shape=parallelogram, script="mise trust -q && mise run factory:review-clean", max_retries=0, goal_gate=true]
     approve_final [label="Approuver la livraison", shape=hexagon]
+    instruct_a    [label="Consigne à l'acceptation", shape=parallelogram, script="mise trust -q && mise run factory:instruct A", stdin_source="context.human.gate.text", max_retries=0]
+    instruct_i    [label="Consigne à l'implémentation", shape=parallelogram, script="mise trust -q && mise run factory:instruct I", stdin_source="context.human.gate.text", max_retries=0]
+    instruct_r    [label="Consigne de livraison", shape=parallelogram, script="mise trust -q && mise run factory:instruct R", stdin_source="context.human.gate.text", max_retries=0]
     publish       [label="Publier", shape=parallelogram, script="mise trust -q && mise run factory:publish", max_retries=0, goal_gate=true]
 
     start -> prepare
@@ -52,6 +55,11 @@ digraph Factory {
     arbitrate -> acceptance [label="[A] Renvoyer à l'acceptation"]
     arbitrate -> implement [label="[I] Renvoyer à l'implémentation"]
     arbitrate -> exit [label="[S] Arrêter"]
+    arbitrate -> instruct_a [freeform=true]
+    instruct_a -> acceptance [condition="outcome=succeeded"]
+    instruct_a -> instruct_i
+    instruct_i -> implement [condition="outcome=succeeded"]
+    instruct_i -> arbitrate
     check -> task_mark [condition="outcome=succeeded"]
     check -> implement
     task_mark -> task_review [condition="outcome=succeeded"]
@@ -74,5 +82,8 @@ digraph Factory {
     review_clean -> exit
     approve_final -> publish [label="[A] Approuver"]
     approve_final -> implement [label="[R] Renvoyer"]
+    approve_final -> instruct_r [freeform=true]
+    instruct_r -> implement [condition="outcome=succeeded"]
+    instruct_r -> approve_final
     publish -> exit
 }

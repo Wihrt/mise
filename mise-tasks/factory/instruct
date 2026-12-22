@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: keep the gate's text as the instruction when it starts with the letter given (exit 1 otherwise)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory instruct --for "$1"

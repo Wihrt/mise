@@ -92,3 +92,21 @@ func TestRejections(t *testing.T) {
 		t.Errorf("Record = %q", got)
 	}
 }
+
+func TestInstruction(t *testing.T) {
+	for name, tc := range map[string]struct {
+		letter, text, want string
+		ok                 bool
+	}{
+		"expected letter":  {"A", "A:  corrige PSS-005 \n", "corrige PSS-005", true},
+		"other letter":     {"A", "I: reprends le gabarit", "", false},
+		"nothing after":    {"A", "A:  ", "", false},
+		"no colon":         {"A", "A corrige", "", false},
+		"letter not first": {"A", "je dis A: non", "", false},
+	} {
+		got, ok := Instruction(tc.letter, tc.text)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s: Instruction = %q, %v, want %q, %v", name, got, ok, tc.want, tc.ok)
+		}
+	}
+}

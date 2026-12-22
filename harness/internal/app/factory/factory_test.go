@@ -313,3 +313,18 @@ func TestFeedback(t *testing.T) {
 		t.Errorf("Feedback = %q, %v", got, err)
 	}
 }
+
+func TestInstruct(t *testing.T) {
+	repo := newRepo()
+	svc := service(repo, doc)
+	if ok, err := svc.Instruct("/r", "A", "I: autre"); err != nil || ok || repo.state["factory-feedback"] != "" {
+		t.Errorf("other letter = %v, %v, state %v", ok, err, repo.state)
+	}
+	if ok, err := svc.Instruct("/r", "A", "A:  corrige \n"); err != nil || !ok || repo.state["factory-feedback"] != "corrige" {
+		t.Errorf("instruction = %v, %v, state %v", ok, err, repo.state)
+	}
+	repo.gitErr = errors.New("disk")
+	if _, err := svc.Instruct("/r", "A", "A: x"); err == nil {
+		t.Error("write error not returned")
+	}
+}
