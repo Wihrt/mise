@@ -152,3 +152,23 @@ func TestRunFactoryReview(t *testing.T) {
 		t.Errorf("exhausted budget: %d %q", code, out)
 	}
 }
+
+func TestRunFactoryInstruct(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
+	run := func(letter, stdin string) (int, string) {
+		factoryStdin = strings.NewReader(stdin)
+		defer func() { factoryStdin = os.Stdin }()
+		var out bytes.Buffer
+		code := runFactory([]string{"instruct", "--for", letter, "--repo", dir}, &out, &out)
+		return code, out.String()
+	}
+	if code, out := run("A", "I: autre"); code != 1 || out != "OTHER\n" {
+		t.Errorf("other letter: %d %q", code, out)
+	}
+	if code, out := run("A", "A:  corrige \n"); code != 0 || out != "INSTRUCTED\n" {
+		t.Errorf("instruction: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "feedback"); code != 0 || out != "corrige\n" {
+		t.Errorf("feedback: %d %q", code, out)
+	}
+}

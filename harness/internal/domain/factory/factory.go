@@ -79,3 +79,14 @@ func Rejections(record, slug string) int {
 
 // Record is the line that keeps the number of refusals of the task.
 func Record(slug string, n int) string { return fmt.Sprintf("%s %d\n", slug, n) }
+
+// Instruction is the text a gate keeps for the agents: what follows "<letter>:" without its leading and
+// trailing blanks, and false when the text does not start with the letter or says nothing after it.
+func Instruction(letter, text string) (string, bool) {
+	rest, ok := strings.CutPrefix(text, letter+":")
+	rest = strings.TrimSpace(rest)
+	if !ok || rest == "" {
+		return "", false
+	}
+	return rest, true
+}

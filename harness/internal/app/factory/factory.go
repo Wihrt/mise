@@ -218,3 +218,13 @@ func (s *Service) ReviewBudget(dir string) (int, bool, error) {
 func (s *Service) Feedback(dir string) (string, error) {
 	return s.repo.ReadStateOrEmpty(dir, feedbackFile)
 }
+
+// Instruct keeps the text of a gate as the instruction for the agents when it starts with the letter, and
+// reports whether it did.
+func (s *Service) Instruct(dir, letter, text string) (bool, error) {
+	instruction, ok := factory.Instruction(letter, text)
+	if !ok {
+		return false, nil
+	}
+	return true, s.repo.WriteState(dir, feedbackFile, instruction)
+}
