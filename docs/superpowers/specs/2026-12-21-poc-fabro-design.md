@@ -116,7 +116,7 @@ Les tâches `factory:*` enchaînent ; dès qu'une d'elles décide un résultat, 
 | `qg factory branch` | `factory/<nom>` et 0, `<nom>` étant le fichier de `factory.spec` sans dossier, sans date en tête ni `-design.md` en fin ; `ERROR <message>` et 2 |
 | `qg factory delivered` | `DELIVERED` et 0 quand rien n'est modifié ni non suivi et que le dernier commit n'est pas le commit `test(<slug>): acceptance` de la tâche de `.git/factory-current` ; `PENDING <raison>` et 1 sinon ; `ERROR <message>` et 2 |
 | `qg factory task-base` | le sha du parent du premier commit `test(<slug>): acceptance` de la tâche de `.git/factory-current` depuis `factory.base`, et 0 ; `ERROR <message>` et 2 |
-| `qg factory review-verdict` | lit la réponse de la revue sur l'entrée standard ; `APPROVED` et 0 quand sa dernière ligne non vide est `REVUE OK`, et la consigne rangée est effacée ; `REJECTED <n>` et 1 sinon, la réponse devient la consigne et `<n>` est le nombre de refus de la tâche courante ; `ERROR <message>` et 2 (entrée vide, pas de tâche courante) |
+| `qg factory review-verdict` | lit la réponse de la revue sur l'entrée standard ; `APPROVED` et 0 quand sa dernière ligne non vide finit par `REVUE OK`, et la consigne rangée est effacée ; `REJECTED <n>` et 1 sinon, la réponse devient la consigne et `<n>` est le nombre de refus de la tâche courante ; `ERROR <message>` et 2 (entrée vide, pas de tâche courante) |
 | `qg factory review-budget` | `REMAINING <n>` et 0 tant que la tâche courante compte moins de trois refus ; `EXHAUSTED` et 1 à partir de trois ; `ERROR <message>` et 2 |
 | `qg factory feedback` | la consigne rangée et 0 ; `NONE` et 0 quand il n'y en a pas ; `ERROR <message>` et 2 |
 | `qg factory instruct --for <lettre>` | lit le texte d'une porte sur l'entrée standard ; `INSTRUCTED` et 0 quand il commence par `<lettre>:` suivi d'un texte non vide, et ce texte devient la consigne ; `OTHER` et 1 sinon, sans rien écrire ; `ERROR <message>` et 2 |
@@ -207,12 +207,14 @@ flowchart TD
     qg --> factory
     factory --> plan
     factory --> dfactory
+    git --> dfactory
 ```
 
 ```mermaid
 classDiagram
     class Plan["internal/domain/plan.Plan"]
     class Task["internal/domain/plan.Task"]
+    class Commit["internal/domain/factory.Commit"]
     Plan --> Task
 ```
 
