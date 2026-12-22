@@ -1777,3 +1777,53 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-036 Un texte sans lettre reconnue repose la question**
 - Implemented by: `harness/acceptance/workflow_factory_instruct_test.go`
+
+## `docs/superpowers/specs/2026-12-22-archon-design.md`
+
+**ARN-001 Un workflow Archon invalide fait échouer le lint**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-002 La pile a une branche par tâche, sur celle du dessous**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-003 Une tâche sans ses commits ne donne aucune pile**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-004 La publication ouvre une merge request par tâche, chacune sur celle du dessous**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-005 Publier deux fois n'ouvre rien de plus**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-006 Le plan devient une pile de merge requests, tests d'abord**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-007 Un check rouge renvoie à l'implémentation avec sa sortie**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-008 Un check qui reste rouge pose la question, et arrêter ne publie rien**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-009 Un plan qui oublie un critère est renvoyé, et rien ne commence sans approbation**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-010 Un plan refusé est repris avec le texte de l'humain**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-011 Un agent qui ne livre rien mène à l'arbitrage, et le texte de l'humain arrive à l'agent**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-012 Une tâche refusée retourne à l'implémentation, le troisième refus pose la question**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-013 Une revue qui écrit fait échouer le run**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-014 Une livraison refusée est reprise puis redemandée**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-015 Le worktree du run est un endroit où les gardes laissent éditer**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+
+**ARN-016 Une publication refusée fait échouer le run**
+- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
