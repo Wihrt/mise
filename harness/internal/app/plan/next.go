@@ -26,11 +26,7 @@ func New(r Reader, l Log) *Service { return &Service{reader: r, log: l} }
 
 // Next is the first task of the plan not delivered since base, and false when none is left.
 func (s *Service) Next(repo, planPath, base string) (plan.Task, bool, error) {
-	data, err := s.reader.Read(planPath)
-	if err != nil {
-		return plan.Task{}, false, fmt.Errorf("read plan: %w", err)
-	}
-	p, err := plan.Parse(data)
+	p, err := s.Read(planPath)
 	if err != nil {
 		return plan.Task{}, false, err
 	}
@@ -40,4 +36,13 @@ func (s *Service) Next(repo, planPath, base string) (plan.Task, bool, error) {
 	}
 	task, ok := p.Next(subjects)
 	return task, ok, nil
+}
+
+// Read is the plan of the file.
+func (s *Service) Read(planPath string) (plan.Plan, error) {
+	data, err := s.reader.Read(planPath)
+	if err != nil {
+		return plan.Plan{}, fmt.Errorf("read plan: %w", err)
+	}
+	return plan.Parse(data)
 }

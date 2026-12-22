@@ -1,6 +1,9 @@
 package factory
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBranch(t *testing.T) {
 	for spec, want := range map[string]string{
@@ -108,5 +111,40 @@ func TestInstruction(t *testing.T) {
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("%s: Instruction = %q, %v, want %q, %v", name, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+func TestStack(t *testing.T) {
+	commits := []Commit{
+		{Sha: "p", Subject: "docs(plan): plan"},
+		{Sha: "a1", Subject: "test(a): acceptance"},
+		{Sha: "a2", Subject: "feat(a): un"},
+		{Sha: "a3", Subject: "test(a): acceptance"},
+		{Sha: "a4", Subject: "feat(a): reprise"},
+		{Sha: "b1", Subject: "test(b): acceptance"},
+		{Sha: "b2", Subject: "fix(b): deux"},
+	}
+	got, err := Stack([]string{"a", "b"}, commits, "factory/x", "main")
+	want := []Slice{
+		{Branch: "factory/x-a", Base: "main", Sha: "a4", Title: "feat(a): un"},
+		{Branch: "factory/x-b", Base: "factory/x-a", Sha: "b2", Title: "fix(b): deux"},
+	}
+	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("Stack = %+v, %v; want %+v", got, err, want)
+	}
+	for name, c := range map[string][]string{"no tests": {"a", "c"}, "wrong order": {"b", "a"}} {
+		if got, err := Stack(c, commits, "factory/x", "main"); err == nil || got != nil {
+			t.Errorf("%s: %+v, %v; want an error", name, got, err)
+		}
+	}
+	if _, err := Stack([]string{"a", "b"}, commits[:6], "factory/x", "main"); err == nil || !strings.Contains(err.Error(), "task b has no commit") {
+		t.Errorf("not delivered: %v", err)
+	}
+	got, err = Stack([]string{"a"}, commits[1:3], "factory/x", "main")
+	if err != nil || len(got) != 1 || got[0] != (Slice{Branch: "factory/x-a", Base: "main", Sha: "a2", Title: "feat(a): un"}) {
+		t.Errorf("no commit before the tests: %+v, %v", got, err)
+	}
+	if got, err := Stack([]string{"a", "a"}, commits, "factory/x", "main"); err == nil {
+		t.Errorf("same task twice: %+v; want an error", got)
 	}
 }

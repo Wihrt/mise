@@ -59,6 +59,53 @@ func TaskBase(commits []Commit, slug string) (string, bool) {
 	return "", false
 }
 
+// Slice is one merge request of the stack: the branch of a task, the branch below it, its last commit and
+// the subject of the commit that delivers it.
+type Slice struct{ Branch, Base, Sha, Title string }
+
+// Stack cuts the commits of a run, oldest first, into one slice per task of the plan. A slice ends just before
+// the first acceptance commit of the next task, the last one at the last commit; the first slice also carries
+// what comes before its tests (the plan). Its branch is <branch>-<slug>, not <branch>/<slug>: git cannot hold
+// both <branch> and a branch under it.
+func Stack(slugs []string, commits []Commit, branch, target string) ([]Slice, error) {
+	var starts []int
+	from := 0
+	for _, slug := range slugs {
+		i, ok := indexFrom(commits, from, func(c Commit) bool { return c.Subject == "test("+slug+"): acceptance" })
+		if !ok {
+			return nil, fmt.Errorf("task %s has no acceptance commit after the task before it", slug)
+		}
+		starts = append(starts, i)
+		from = i
+	}
+	starts = append(starts, len(commits))
+
+	slices := make([]Slice, 0, len(slugs))
+	base := target
+	for i, slug := range slugs {
+		end := starts[i+1]
+		d, ok := indexFrom(commits[:end], starts[i], func(c Commit) bool {
+			return strings.Contains(c.Subject, "("+slug+"): ") && !strings.HasPrefix(c.Subject, "test("+slug+"): acceptance")
+		})
+		if !ok {
+			return nil, fmt.Errorf("task %s has no commit that delivers it", slug)
+		}
+		s := Slice{Branch: branch + "-" + slug, Base: base, Sha: commits[end-1].Sha, Title: commits[d].Subject}
+		slices = append(slices, s)
+		base = s.Branch
+	}
+	return slices, nil
+}
+
+func indexFrom(commits []Commit, from int, match func(Commit) bool) (int, bool) {
+	for i := from; i < len(commits); i++ {
+		if match(commits[i]) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
 // Approved is true when the last non-empty line of the review's answer ends with REVUE OK: the answer ends
 // with its verdict.
 func Approved(answer string) bool {
