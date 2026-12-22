@@ -183,3 +183,29 @@ func (r *Repo) WriteState(dir, name, content string) error {
 	}
 	return os.WriteFile(path, []byte(content), 0o600)
 }
+
+// LastSubject is the subject of the last commit.
+func (r *Repo) LastSubject(dir string) (string, error) {
+	out, ok := run(dir, "log", "-1", "--format=%s")
+	if !ok {
+		return "", fmt.Errorf("git log -1 failed in %s", dir)
+	}
+	return out, nil
+}
+
+// ReadState is the first line of the file name of the git directory, and an error when it is absent or empty.
+func (r *Repo) ReadState(dir, name string) (string, error) {
+	path, ok := run(dir, "rev-parse", "--path-format=absolute", "--git-path", name)
+	if !ok {
+		return "", fmt.Errorf("git rev-parse --git-path %s failed in %s", name, dir)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: path comes from git rev-parse
+	if err != nil {
+		return "", err
+	}
+	v := strings.TrimSpace(string(b))
+	if v == "" {
+		return "", fmt.Errorf("%s is empty", path)
+	}
+	return v, nil
+}

@@ -20,6 +20,10 @@ type Repo interface {
 	HeadTree(dir string) (string, error)
 	// Status is the porcelain status of the working tree, untracked files included.
 	Status(dir string) (string, error)
+	// LastSubject is the subject of the last commit.
+	LastSubject(dir string) (string, error)
+	// ReadState is the content of the private file name of the git directory.
+	ReadState(dir, name string) (string, error)
 	// WriteState stores content in the private file name of the git directory.
 	WriteState(dir, name, content string) error
 }
@@ -115,4 +119,21 @@ func (s *Service) Branch(dir string) (string, error) {
 		return "", err
 	}
 	return factory.Branch(spec), nil
+}
+
+// NotDelivered is why the current task is not delivered, or "" when it is.
+func (s *Service) NotDelivered(dir string) (string, error) {
+	slug, err := s.repo.ReadState(dir, "factory-current")
+	if err != nil {
+		return "", err
+	}
+	subject, err := s.repo.LastSubject(dir)
+	if err != nil {
+		return "", err
+	}
+	status, err := s.repo.Status(dir)
+	if err != nil {
+		return "", err
+	}
+	return factory.Delivered(status, subject, slug), nil
 }

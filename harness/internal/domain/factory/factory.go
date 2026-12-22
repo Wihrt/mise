@@ -28,3 +28,15 @@ func Review(headTree, wantTree, status string) string {
 	}
 	return ""
 }
+
+// Delivered is why the task is not delivered, or "" when it is: the working tree is clean and the last
+// commit is not the acceptance commit of the task.
+func Delivered(status, lastSubject, slug string) string {
+	if status != "" {
+		return "the working tree is not clean"
+	}
+	if lastSubject == "test("+slug+"): acceptance" {
+		return "the last commit is the acceptance commit"
+	}
+	return ""
+}

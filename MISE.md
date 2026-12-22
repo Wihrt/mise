@@ -66,6 +66,12 @@ Factory: check the change since the base of the run
 
 Factory: the criteria of the spec are all planned (qg criteria), and the plan is readable
 
+## `factory:delivered`
+
+- **Usage:** `factory:delivered`
+
+Factory: check the agent delivered something beyond the acceptance tests (exit 1 when not)
+
 ## `factory:diagram`
 
 - **Usage:** `factory:diagram`

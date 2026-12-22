@@ -16,6 +16,8 @@ type fakeRepo struct {
 	status  string
 	written map[string]string
 	gitErr  error
+	subject string
+	current string
 }
 
 func (f *fakeRepo) Config(_, key string) (string, bool) { v, ok := f.cfg[key]; return v, ok }
@@ -27,6 +29,13 @@ func (f *fakeRepo) AddedFiles(_, _, prefix string) ([]string, error) {
 }
 func (f *fakeRepo) HeadTree(string) (string, error) { return f.tree, f.gitErr }
 func (f *fakeRepo) Status(string) (string, error)   { return f.status, f.gitErr }
+func (f *fakeRepo) LastSubject(string) (string, error) { return f.subject, f.gitErr }
+func (f *fakeRepo) ReadState(_, name string) (string, error) {
+	if name != "factory-current" {
+		return "", errors.New("wrong state " + name)
+	}
+	return f.current, f.gitErr
+}
 func (f *fakeRepo) WriteState(_, name, content string) error {
 	f.written = map[string]string{name: content}
 	return f.gitErr
@@ -154,5 +163,21 @@ func TestBranch(t *testing.T) {
 	delete(repo.cfg, "factory.spec")
 	if _, err := service(repo, doc).Branch("/r"); err == nil || !strings.Contains(err.Error(), "factory.spec") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNotDelivered(t *testing.T) {
+	repo := newRepo()
+	repo.current, repo.subject = "one", "feat(one): x"
+	if why, err := service(repo, doc).NotDelivered("/r"); err != nil || why != "" {
+		t.Errorf("delivered = %q, %v", why, err)
+	}
+	repo.subject = "test(one): acceptance"
+	if why, err := service(repo, doc).NotDelivered("/r"); err != nil || why == "" {
+		t.Errorf("acceptance last = %q, %v", why, err)
+	}
+	repo.gitErr = errors.New("disk")
+	if _, err := service(repo, doc).NotDelivered("/r"); err == nil {
+		t.Error("git error not returned")
 	}
 }

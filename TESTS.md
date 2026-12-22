@@ -1737,10 +1737,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/fabro_isolated_env_test.go`
 
 **FAB-023 Une tâche est livrée quand l'agent a committé autre chose que ses tests**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/factory_delivered_test.go`
 
 **FAB-024 Un agent qui ne livre rien mène à l'arbitrage, et le renvoi à l'acceptation fait repartir la tâche**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`
 
 **FAB-025 Arrêter à l'arbitrage ne publie rien**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/workflow_factory_test.go`

@@ -179,3 +179,41 @@ func TestSubjects(t *testing.T) {
 		t.Error("want an error for an unknown base")
 	}
 }
+
+func TestLastSubject(t *testing.T) {
+	dir := t.TempDir()
+	r := NewRepo()
+	if _, err := r.LastSubject(dir); err == nil {
+		t.Error("want an error without a commit")
+	}
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "feat(a): one")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "fix(b): two")
+	if got, err := r.LastSubject(dir); err != nil || got != "fix(b): two" {
+		t.Errorf("LastSubject = %q, %v", got, err)
+	}
+}
+
+func TestReadState(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	r := NewRepo()
+	if _, err := r.ReadState(dir, "factory-current"); err == nil {
+		t.Error("want an error for an absent file")
+	}
+	if err := r.WriteState(dir, "factory-current", "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadState(dir, "factory-current"); err == nil {
+		t.Error("want an error for an empty file")
+	}
+	if err := r.WriteState(dir, "factory-current", "alpha\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.ReadState(dir, "factory-current"); err != nil || got != "alpha" {
+		t.Errorf("ReadState = %q, %v", got, err)
+	}
+	if _, err := r.ReadState(t.TempDir(), "factory-current"); err == nil {
+		t.Error("want an error outside a repository")
+	}
+}

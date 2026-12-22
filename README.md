@@ -155,7 +155,7 @@ Les hooks Claude Code et la fusion des piles sont un binaire Go, `harness` ;
 la porte de couverture (`qg gate coverage`) et la lecture des fichiers locaux
 (`qg local forge|cas-reels`) sont un second binaire, `qg`, construit du même
 module, qui porte aussi les verdicts du workflow factory
-(`qg factory plan-ready|next|done|review-clean|branch`). Les sources sont dans [`harness/`](harness/)
+(`qg factory plan-ready|next|done|review-clean|delivered|branch`). Les sources sont dans [`harness/`](harness/)
 (architecture hexagonale : `internal/domain`, `internal/app`,
 `internal/adapters`, assemblage dans `cmd/harness/` et `cmd/qg/`).
 Ses tests sont en Go : tests unitaires à côté du code, tests d'acceptation en

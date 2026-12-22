@@ -17,6 +17,21 @@ func TestBranch(t *testing.T) {
 	}
 }
 
+func TestDelivered(t *testing.T) {
+	if got := Delivered("", "feat(a): x", "a"); got != "" {
+		t.Errorf("delivered = %q", got)
+	}
+	if got := Delivered(" M f", "feat(a): x", "a"); got != "the working tree is not clean" {
+		t.Errorf("status = %q", got)
+	}
+	if got := Delivered("", "test(a): acceptance", "a"); got != "the last commit is the acceptance commit" {
+		t.Errorf("acceptance = %q", got)
+	}
+	if got := Delivered("", "test(a): acceptance", "b"); got != "" {
+		t.Errorf("other slug = %q", got)
+	}
+}
+
 func TestReview(t *testing.T) {
 	if got := Review("t", "t", ""); got != "" {
 		t.Errorf("clean = %q", got)

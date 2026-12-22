@@ -27,6 +27,7 @@ type facOpts struct {
 	wrong      int      // wrong deliveries per task before the right one; -1: never a right one
 	reviewEdit bool     // the review modifies a tracked file
 	publishKO  bool     // the trial `factory:publish` task records its run and exits non-zero
+	silent     int      // passes per task where the implementer commits nothing
 }
 
 type facTrial struct {
@@ -53,7 +54,7 @@ func facScripts(count string, o facOpts) map[string]string {
 		edit = "echo modifie >> code.txt\n"
 	}
 	r := strings.NewReplacer("@C@", count, "@SLUGS@", strings.Join(o.slugs, " "), "@OMIT@", omit, "@WRONG@", strconv.Itoa(o.wrong),
-		"@GIT@", facGit, "@EDIT@", edit, "BQ", "`")
+		"@GIT@", facGit, "@EDIT@", edit, "BQ", "`", "@SILENT@", strconv.Itoa(o.silent))
 	scripts := map[string]string{
 		"plan": `set -e
 n=$(grep -c '^plan$' @C@/events || true); n=$((n+1))
@@ -67,8 +68,9 @@ git add -A
 `,
 		"acceptance": `set -e
 slug=$(cat .git/factory-current)
+n=$(grep -c "^acceptance $slug\$" @C@/events || true); n=$((n+1))
 echo "acceptance $slug" >> @C@/events
-echo "$slug" > acc-$slug.txt
+echo "$slug" > acc-$slug-$n.txt
 git add -A
 @GIT@ commit -qm "test($slug): acceptance"
 `,
@@ -76,6 +78,7 @@ git add -A
 slug=$(cat .git/factory-current)
 n=$(grep -c "^implement $slug\$" @C@/events || true); n=$((n+1))
 echo "implement $slug" >> @C@/events
+if [ $n -le @SILENT@ ]; then exit 0; fi
 if [ @WRONG@ -lt 0 ] || [ $n -le @WRONG@ ]; then echo "faux $n" > code.txt; else echo "juste $slug" > code.txt; fi
 git add -A
 @GIT@ commit -qm "feat($slug): livraison"
@@ -99,7 +102,8 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 		"criteria":     plan + "for id in $(grep -o 'TRY-[0-9]*' \"$(git config factory.spec)\" | sort -u); do grep -q \"$id\" \"$plan\" || { echo \"manque $id\"; exit 1; }; done\n",
 		"next":         plan + "out=$(@QG@ plan next --plan \"$plan\" --base \"$base\")\necho \"$out\"\necho \"${out#NEXT }\" > .git/factory-current\n",
 		"plan-done":    plan + "rc=0\n@QG@ plan next --plan \"$plan\" --base \"$base\" || rc=$?\n[ \"$rc\" -eq 1 ]\n",
-		"check":        "grep -q '^juste' code.txt\n",
+		"check":        "echo check >> @C@/events\ngrep -q '^juste' code.txt\n",
+		"delivered":    "slug=$(cat .git/factory-current)\n[ -z \"$(git status --porcelain)\" ] && [ \"$(git log -1 --format=%s)\" != \"test($slug): acceptance\" ]\n",
 		"diagram":      "true\n",
 		"review-mark":  "git config factory.tree \"$(git rev-parse 'HEAD^{tree}')\"\n",
 		"review-clean": "[ \"$(git rev-parse 'HEAD^{tree}')\" = \"$(git config factory.tree)\" ] && [ -z \"$(git status --porcelain)\" ]\n",
@@ -189,6 +193,12 @@ var facStatus = regexp.MustCompile(`Status:\s+(SUCCEEDED|FAILED)`)
 // when there is none) and the whole output.
 func (f *facTrial) start(autoApprove bool) (int, string, string) {
 	f.t.Helper()
+	return f.startWith(autoApprove, "")
+}
+
+// startWith is start with the answers of the human gates on the standard input, one letter per line.
+func (f *facTrial) startWith(autoApprove bool, stdin string) (int, string, string) {
+	f.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	args := []string{"run", "factory", "--environment", "local", "--goal", "spec.md"}
@@ -198,7 +208,8 @@ func (f *facTrial) start(autoApprove bool) (int, string, string) {
 	cmd := exec.CommandContext(ctx, f.fabro, args...) //nolint:gosec // G204: the binary is the pinned fabro
 	var out bytes.Buffer
 	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = f.dir, &out, &out, append(inheritedEnv(), f.env...)
-	err := cmd.Run() // standard input is empty: a human gate nobody answers ends the interview
+	cmd.Stdin = strings.NewReader(stdin) // empty: a human gate nobody answers ends the interview
+	err := cmd.Run()
 	if ctx.Err() != nil {
 		f.t.Fatalf("fabro run did not end within 60 s:\n%s", out.String())
 	}
@@ -417,5 +428,52 @@ func TestFAB015_FailingPublicationFailsTheRun(t *testing.T) {
 	}
 	if code == 0 || status != "FAILED" {
 		t.Errorf("exit %d, status %q, want a failure and Status FAILED\n%s", code, status, out)
+	}
+}
+
+// [FAB-024] an agent that delivers nothing leads to the arbitration gate, and sending back to the acceptance restarts the task.
+func TestFAB024_NothingDeliveredLeadsToArbitrationAndBackToAcceptance(t *testing.T) {
+	f := facTrialRepo(t, facOpts{silent: 1})
+	_, _, out := f.start(true)
+	ev := f.events()
+	first := facIndex(ev, "implement un")
+	if first < 0 {
+		t.Fatalf("the implementation never ran\n%s", out)
+	}
+	again := first + 1 + facIndex(ev[first+1:], "acceptance un") // the acceptance recalled after the arbitration
+	if again <= first || facCount(ev[:again], "check") != 0 {
+		t.Errorf("check played before the arbitration sent the task back to the acceptance: %v", ev)
+	}
+	if n := facCount(ev, "acceptance un"); n != 2 {
+		t.Errorf("acceptance visited %d times, want 2: %v", n, ev)
+	}
+	branches := f.branches()
+	if len(branches) == 0 {
+		t.Fatalf("no branch published to the origin\n%s", out)
+	}
+	n := 0
+	for _, s := range f.subjects(branches[0]) {
+		if strings.HasPrefix(s, "test(un): acceptance") {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d acceptance commits on %s, want 2: %v", n, branches[0], f.subjects(branches[0]))
+	}
+}
+
+// [FAB-025] stopping at the arbitration gate publishes nothing.
+func TestFAB025_StoppingAtArbitrationPublishesNothing(t *testing.T) {
+	f := facTrialRepo(t, facOpts{silent: 1})
+	_, _, out := f.startWith(false, "A\nS\n")
+	ev := f.events()
+	if facCount(ev, "implement un") != 1 {
+		t.Fatalf("the run did not reach the arbitration after one empty implementation: %v\n%s", ev, out)
+	}
+	if facCount(ev, "check") != 0 {
+		t.Errorf("check played: %v", ev)
+	}
+	if b := f.branches(); len(b) != 0 {
+		t.Errorf("published branches %v, want none", b)
 	}
 }
