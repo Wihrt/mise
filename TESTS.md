@@ -1781,7 +1781,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-22-archon-design.md`
 
 **ARN-001 Un workflow Archon invalide fait échouer le lint**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/lint_archon_test.go`
 
 **ARN-002 La pile a une branche par tâche, sur celle du dessous**
 - Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
