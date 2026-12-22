@@ -77,6 +77,8 @@ git add -A
 slug=$(cat .git/factory-current)
 n=$(grep -c "^acceptance $slug\$" @C@/events || true); n=$((n+1))
 echo "acceptance $slug" >> @C@/events
+mise trust -q >/dev/null 2>&1 || true
+mise run factory:feedback > "@C@/feedback-acc-$slug-$n" 2>/dev/null || true
 echo "$slug" > acc-$slug-$n.txt
 git add -A
 @GIT@ commit -qm "test($slug): acceptance"
@@ -124,6 +126,7 @@ plan=$(git diff --name-only --diff-filter=A "$base" HEAD -- docs/superpowers/pla
 		"review-verdict": "@QG@ factory review-verdict\n",
 		"review-budget":  "@QG@ factory review-budget\n",
 		"feedback":       "@QG@ factory feedback\n",
+		"instruct":       "@QG@ factory instruct --for \"$1\"\n",
 		"publish":        "git push -q origin HEAD:refs/heads/factory/essai\n",
 	}
 	if o.publishKO {
