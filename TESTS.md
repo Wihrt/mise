@@ -1729,3 +1729,6 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-020 La branche publiée porte le nom de la spec**
 - Implemented by: `harness/acceptance/factory_gates_test.go`
+
+**FAB-021 Le check d'un nœud n'hérite pas de la configuration du serveur Fabro**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
