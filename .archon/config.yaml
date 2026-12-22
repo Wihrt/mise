@@ -1,0 +1,7 @@
+# The worktrees of the runs live where the require-worktree guard of harness accepts edits and commits.
+worktree:
+  path: .claude/worktrees
+# Only the workflows of this repository: neither the lint nor the assistant sees the ones Archon ships.
+defaults:
+  loadDefaultWorkflows: false
+  loadDefaultCommands: false

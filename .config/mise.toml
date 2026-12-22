@@ -38,7 +38,18 @@ linux-arm64 = { asset_pattern = "rtk-aarch64-unknown-linux-gnu.tar.gz" }
 macos-x64   = { asset_pattern = "rtk-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "rtk-aarch64-apple-darwin.tar.gz" }
 
+# The release publishes bare binaries, several per platform (server, plugins): the CLI is the one named without a suffix.
+[tools."github:coleam00/Archon"]
+version = "0.20.2"
+bin = "archon"
+[tools."github:coleam00/Archon".platforms]
+linux-x64   = { asset_pattern = "archon-linux-x64" }
+linux-arm64 = { asset_pattern = "archon-linux-arm64" }
+macos-x64   = { asset_pattern = "archon-darwin-x64" }
+macos-arm64 = { asset_pattern = "archon-darwin-arm64" }
+
 [env]
+ARCHON_TELEMETRY_DISABLED = "1"
 # Every fabro call: no telemetry, no upgrade check.
 FABRO_TELEMETRY = "off"
 FABRO_NO_UPGRADE_CHECK = "1"

@@ -180,6 +180,12 @@ Check a commit message with cocogitto (commit-msg hook only)
 
 Run every prek hook on the whole tree
 
+## `lint:archon`
+
+- **Usage:** `lint:archon`
+
+Validate every Archon workflow of .archon/workflows (an ignored key fails too)
+
 ## `lint:catalog`
 
 - Depends: build:harness
