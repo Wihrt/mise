@@ -138,6 +138,12 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// inheritedEnv is the caller's environment without FABRO_CONFIG: Fabro hands that variable to the commands of its nodes,
+// and a test that mounts its own server must not talk to the server of the run it runs in.
+func inheritedEnv() []string {
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "FABRO_CONFIG=") })
+}
+
 // run runs a command in dir and returns its exit code and its standard output.
 func run(t *testing.T, dir string, env []string, name string, args ...string) (int, string) {
 	t.Helper()
@@ -151,7 +157,7 @@ func runBoth(t *testing.T, dir string, env []string, name string, args ...string
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...) //nolint:gosec // G204: the tests choose the command
 	var out, errOut bytes.Buffer
-	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = dir, &out, &errOut, append(os.Environ(), env...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr, cmd.Env = dir, &out, &errOut, append(inheritedEnv(), env...)
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {

@@ -53,7 +53,7 @@ func fabroServerFixture(t *testing.T) (string, []string) {
 	// t.Context() is already cancelled when the cleanups run: the stop needs a command of its own.
 	t.Cleanup(func() {
 		stop := exec.CommandContext(context.Background(), "mise", "exec", "--", "fabro", "server", "stop") //nolint:gosec // G204: fixed command
-		stop.Dir, stop.Env = dir, append(os.Environ(), env...)
+		stop.Dir, stop.Env = dir, append(inheritedEnv(), env...)
 		_ = stop.Run()
 	})
 	return dir, env

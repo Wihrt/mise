@@ -1734,7 +1734,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/factory_check_env_test.go`
 
 **FAB-022 Les tests qui montent leur serveur Fabro ignorent celui de l'appelant**
-- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+- Implemented by: `harness/acceptance/fabro_isolated_env_test.go`
 
 **FAB-023 Une tâche est livrée quand l'agent a committé autre chose que ses tests**
 - Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
