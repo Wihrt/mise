@@ -127,7 +127,7 @@ Si la plage ajoute ou modifie des lignes de code de production Go ou Python, ell
 
 gremlins ne mute que des opérateurs : `return true` n'en a pas. La spec du 2026-12-08 sur la porte de mutation accepte zéro mutant pour éviter un faux rouge sur un diff sans ligne mutable. Nous gardons ce choix et ajoutons un second contrôle.
 
-Pour chaque fonction Go de production ajoutée ou modifiée, `qg` remplace le corps dans une copie de travail et rejoue les tests du paquet :
+Pour chaque fonction Go de production ajoutée ou modifiée, `qg` remplace le corps sans toucher au dépôt (`go test -overlay`) et rejoue les tests du paquet :
 
 - une fonction qui rend des valeurs est essayée avec des valeurs nulles, puis non nulles (`true`, `1`, une chaîne, une erreur) quand le type le permet ;
 - une fonction sans résultat est essayée avec un corps vide.
@@ -136,7 +136,7 @@ Si aucun remplacement ne fait échouer un test, la fonction est refusée : `BODY
 
 ### Complexité
 
-Seuils : 10 en complexité cyclomatique (`cyclop`), 15 en complexité cognitive (`gocognit`). Une fonction au-dessus d'un seuil est refusée si elle est nouvelle, ou si elle est plus complexe qu'à la base. Le code de production du harnais compte 52 dépassements ; ils restent tolérés tant qu'ils ne grossissent pas.
+Seuils : 10 en complexité cyclomatique (bibliothèque `gocyclo`), 15 en complexité cognitive (bibliothèque `gocognit`). Une fonction au-dessus d'un seuil est refusée si elle est nouvelle, ou si elle est plus complexe qu'à la base. Le code de production du harnais compte 52 dépassements ; ils restent tolérés tant qu'ils ne grossissent pas.
 
 L'option `--new-from-merge-base` de golangci-lint ne suffit pas : une fonction passée de 14 à 20 `if` n'est pas signalée, parce que sa première ligne n'a pas changé (essai du 2026-12-22). `qg` compare donc les mesures des deux révisions. En Python, le gabarit active la règle `C901` de ruff au seuil 10.
 
