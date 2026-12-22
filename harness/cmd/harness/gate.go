@@ -191,6 +191,6 @@ func localDir(getenv func(string) string) string {
 type proofVerifier struct{}
 
 func (proofVerifier) Verify(repo string) (bool, string) {
-	r := check.NewVerifier(git.NewRunner(), fsys.New(), io.Discard).Judge(repo, "")
+	r := check.NewVerifier(git.NewRunner(), fsys.New(), fsys.New(), io.Discard).Judge(repo, "")
 	return r.OK(), strings.Join(r.Reasons, "; ")
 }

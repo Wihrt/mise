@@ -8,8 +8,11 @@ import (
 
 var (
 	deniedEnvVars   = []string{"GITHUB_TOKEN", "GITLAB_TOKEN", "OAUTH_TOKEN", "VAULT_TOKEN"}
-	deniedFiles     = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube"}
-	miseUserDirs    = []string{"~/.local/share/mise", "~/.local/state/mise"}
+	deniedFiles     = []string{"~/.config/gh", "~/.config/glab-cli", "~/.kube",
+		"~/.config/fnox", "~/.ssh", "~/.aws", "~/.netrc", "~/.docker/config.json", "~/.claude/.credentials.json"}
+	miseUserDirs = []string{"~/.local/share/mise", "~/.local/state/mise"}
+	// miseWritable are the folders of the mise user dirs the tasks may write.
+	miseWritable = []string{"~/.local/state/mise/task-sources", "~/.local/state/mise/task-history", "~/.local/state/mise/task-auto-outputs"}
 	agentEnvVars    = []string{"GH_TOKEN", "GITLAB_ACCESS_TOKEN"}
 	sandboxRequired = []struct {
 		key  string
@@ -81,11 +84,43 @@ func SandboxProblems(settings []byte) []string {
 		}
 	}
 	for _, p := range s.Filesystem.AllowWrite {
-		p = strings.TrimSuffix(strings.Replace(p, "$HOME", "~", 1), "/")
-		if slices.Contains(miseUserDirs, p) {
+		p = homeRelative(p)
+		if coversMiseTools(p) {
 			out = append(out, "sandbox.filesystem.allowWrite: "+p+" must not be writable")
 		}
 	}
 	slices.Sort(out)
 	return out
+}
+
+// homeRelative writes a path under the home folder with a leading ~, without a trailing slash.
+func homeRelative(p string) string {
+	p = strings.Replace(p, "$HOME", "~", 1)
+	if p != "/" {
+		p = strings.TrimSuffix(p, "/")
+	}
+	if rest, ok := strings.CutPrefix(p, "/home/"); ok {
+		_, after, _ := strings.Cut(rest, "/")
+		if after == "" {
+			return "~"
+		}
+		return "~/" + after
+	}
+	return p
+}
+
+// within says whether path is dir or sits under it, by whole segments.
+func within(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
+
+// coversMiseTools says whether a writable path is a user mise folder, sits under one or contains one
+// (so does / and /home, which hold the home folder),
+// bar the folders the tasks write.
+func coversMiseTools(p string) bool {
+	if slices.ContainsFunc(miseWritable, func(d string) bool { return within(p, d) }) {
+		return false
+	}
+	if p == "/" || p == "/home" {
+		return true
+	}
+	return slices.ContainsFunc(miseUserDirs, func(d string) bool { return within(p, d) || within(d, p) })
 }
