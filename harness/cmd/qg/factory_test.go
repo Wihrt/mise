@@ -106,3 +106,49 @@ func TestRunFactoryUsage(t *testing.T) {
 		}
 	}
 }
+
+func factoryVerbWith(dir, verb, stdin string) (int, string) {
+	factoryStdin = strings.NewReader(stdin)
+	defer func() { factoryStdin = os.Stdin }()
+	return factoryVerb(dir, verb)
+}
+
+func TestRunFactoryReview(t *testing.T) {
+	dir := criteriaRepo(t, map[string]string{"README.md": "base"})
+	base := factoryGit(t, dir, "rev-parse", "HEAD")
+	factoryGit(t, dir, "config", "factory.base", base)
+	if err := os.WriteFile(filepath.Join(dir, ".git", "factory-current"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := factoryVerb(dir, "task-base"); code != 2 || !strings.HasPrefix(out, "ERROR ") {
+		t.Errorf("task-base without acceptance commit: %d %q", code, out)
+	}
+	factoryGit(t, dir, "commit", "-q", "--allow-empty", "-m", "test(one): acceptance")
+	if code, out := factoryVerb(dir, "task-base"); code != 0 || out != base+"\n" {
+		t.Errorf("task-base: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "feedback"); code != 0 || out != "NONE\n" {
+		t.Errorf("feedback: %d %q", code, out)
+	}
+	if code, out := factoryVerbWith(dir, "review-verdict", ""); code != 2 || !strings.HasPrefix(out, "ERROR ") {
+		t.Errorf("empty answer: %d %q", code, out)
+	}
+	if code, out := factoryVerbWith(dir, "review-verdict", "ecart\nREVUE KO\n"); code != 1 || out != "REJECTED 1\n" {
+		t.Errorf("refusal: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "feedback"); code != 0 || out != "ecart\nREVUE KO\n" {
+		t.Errorf("feedback after the refusal: %d %q", code, out)
+	}
+	if code, out := factoryVerb(dir, "review-budget"); code != 0 || out != "REMAINING 2\n" {
+		t.Errorf("budget: %d %q", code, out)
+	}
+	if code, out := factoryVerbWith(dir, "review-verdict", "REVUE OK\n"); code != 0 || out != "APPROVED\n" {
+		t.Errorf("approval: %d %q", code, out)
+	}
+	for range 3 {
+		factoryVerbWith(dir, "review-verdict", "ko")
+	}
+	if code, out := factoryVerb(dir, "review-budget"); code != 1 || out != "EXHAUSTED\n" {
+		t.Errorf("exhausted budget: %d %q", code, out)
+	}
+}

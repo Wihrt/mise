@@ -22,6 +22,11 @@ digraph Factory {
     arbitrate     [label="Arbitrer", shape=hexagon]
     implement     [label="Implémenter", prompt="@prompts/implementation.md"]
     check         [label="Check", shape=parallelogram, script="mise trust -q && mise run factory:check", max_retries=0, goal_gate=true, timeout="30m"]
+    task_mark     [label="Marquer l'arbre (tâche)", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0, goal_gate=true]
+    task_review   [label="Revue de tâche", prompt="@prompts/revue-tache.md"]
+    task_clean    [label="Revue de tâche sans écriture ?", shape=parallelogram, script="mise trust -q && mise run factory:review-clean", max_retries=0, goal_gate=true]
+    task_verdict  [label="Verdict de la revue de tâche", shape=parallelogram, script="mise trust -q && mise run factory:review-verdict", stdin_source="context.response.task_review", max_retries=0]
+    review_budget [label="Reste-t-il du budget ?", shape=parallelogram, script="mise trust -q && mise run factory:review-budget", max_retries=0]
     plan_done     [label="Plan terminé ?", shape=parallelogram, script="mise trust -q && mise run factory:plan-done", max_retries=0, goal_gate=true]
     diagram       [label="Diagramme", shape=parallelogram, script="mise trust -q && mise run factory:diagram", max_retries=0, goal_gate=true]
     review_mark   [label="Marquer l'arbre", shape=parallelogram, script="mise trust -q && mise run factory:review-mark", max_retries=0, goal_gate=true]
@@ -47,8 +52,17 @@ digraph Factory {
     arbitrate -> acceptance [label="[A] Renvoyer à l'acceptation"]
     arbitrate -> implement [label="[I] Renvoyer à l'implémentation"]
     arbitrate -> exit [label="[S] Arrêter"]
-    check -> next [condition="outcome=succeeded"]
+    check -> task_mark [condition="outcome=succeeded"]
     check -> implement
+    task_mark -> task_review [condition="outcome=succeeded"]
+    task_mark -> exit
+    task_review -> task_clean
+    task_clean -> task_verdict [condition="outcome=succeeded"]
+    task_clean -> exit
+    task_verdict -> next [condition="outcome=succeeded"]
+    task_verdict -> review_budget
+    review_budget -> implement [condition="outcome=succeeded"]
+    review_budget -> arbitrate
     plan_done -> diagram [condition="outcome=succeeded"]
     plan_done -> exit
     diagram -> review_mark [condition="outcome=succeeded"]

@@ -3,12 +3,16 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Wihrt/mise/harness/internal/domain/factory"
 )
 
 // Repo reads the state of the repository a directory belongs to.
@@ -208,4 +212,34 @@ func (r *Repo) ReadState(dir, name string) (string, error) {
 		return "", fmt.Errorf("%s is empty", path)
 	}
 	return v, nil
+}
+
+// Commits lists the commits of base..HEAD, oldest first, with their first parent and subject.
+func (r *Repo) Commits(dir, base string) ([]factory.Commit, error) {
+	out, ok := run(dir, "log", "--reverse", "--format=%H\t%P\t%s", base+"..HEAD")
+	if !ok {
+		return nil, fmt.Errorf("git log %s..HEAD failed", base)
+	}
+	var commits []factory.Commit
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
+		f := strings.SplitN(line, "\t", 3)
+		commits = append(commits, factory.Commit{Sha: f[0], Parent: strings.Fields(f[1])[0], Subject: f[2]})
+	}
+	return commits, nil
+}
+
+// ReadStateOrEmpty is the content of the file name of the git directory, and "" when it is absent.
+func (r *Repo) ReadStateOrEmpty(dir, name string) (string, error) {
+	path, ok := run(dir, "rev-parse", "--path-format=absolute", "--git-path", name)
+	if !ok {
+		return "", fmt.Errorf("git rev-parse --git-path %s failed in %s", name, dir)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: path comes from git rev-parse
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	return string(b), err
 }

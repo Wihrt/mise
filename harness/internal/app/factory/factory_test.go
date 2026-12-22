@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	appplan "github.com/Wihrt/mise/harness/internal/app/plan"
+	"github.com/Wihrt/mise/harness/internal/domain/factory"
 )
 
 type fakeRepo struct {
@@ -18,6 +19,8 @@ type fakeRepo struct {
 	gitErr  error
 	subject string
 	current string
+	state   map[string]string
+	commits []factory.Commit
 }
 
 func (f *fakeRepo) Config(_, key string) (string, bool) { v, ok := f.cfg[key]; return v, ok }
@@ -27,8 +30,8 @@ func (f *fakeRepo) AddedFiles(_, _, prefix string) ([]string, error) {
 	}
 	return f.added, f.addErr
 }
-func (f *fakeRepo) HeadTree(string) (string, error) { return f.tree, f.gitErr }
-func (f *fakeRepo) Status(string) (string, error)   { return f.status, f.gitErr }
+func (f *fakeRepo) HeadTree(string) (string, error)    { return f.tree, f.gitErr }
+func (f *fakeRepo) Status(string) (string, error)      { return f.status, f.gitErr }
 func (f *fakeRepo) LastSubject(string) (string, error) { return f.subject, f.gitErr }
 func (f *fakeRepo) ReadState(_, name string) (string, error) {
 	if name != "factory-current" {
@@ -37,8 +40,19 @@ func (f *fakeRepo) ReadState(_, name string) (string, error) {
 	return f.current, f.gitErr
 }
 func (f *fakeRepo) WriteState(_, name, content string) error {
-	f.written = map[string]string{name: content}
+	if f.written == nil {
+		f.written = map[string]string{}
+	}
+	f.written[name] = content
+	f.state[name] = content
 	return f.gitErr
+}
+func (f *fakeRepo) ReadStateOrEmpty(_, name string) (string, error) { return f.state[name], f.gitErr }
+func (f *fakeRepo) Commits(_, base string) ([]factory.Commit, error) {
+	if base != "b" {
+		return nil, errors.New("unknown base " + base)
+	}
+	return f.commits, f.gitErr
 }
 
 type fakeReader struct{ text string }
@@ -66,7 +80,7 @@ func service(repo *fakeRepo, text string, subjects ...string) *Service {
 }
 
 func newRepo() *fakeRepo {
-	return &fakeRepo{cfg: map[string]string{"factory.base": "b", "factory.spec": "specs/2026-12-21-x-design.md", "factory.tree": "t"}, added: []string{"plans/p.md"}, tree: "t"}
+	return &fakeRepo{cfg: map[string]string{"factory.base": "b", "factory.spec": "specs/2026-12-21-x-design.md", "factory.tree": "t"}, added: []string{"plans/p.md"}, tree: "t", state: map[string]string{}}
 }
 
 func TestPlanReady(t *testing.T) {
@@ -82,7 +96,7 @@ func TestPlanReady(t *testing.T) {
 func TestNextStoresSlug(t *testing.T) {
 	repo := newRepo()
 	slug, ok, err := service(repo, doc, "feat(one): x").Next("/r")
-	if err != nil || !ok || slug != "two" || repo.written["factory-current"] != "two\n" {
+	if err != nil || !ok || slug != "two" || repo.written["factory-current"] != "two\n" || repo.written["factory-feedback"] != "" {
 		t.Errorf("Next = %q, %v, %v, written %v", slug, ok, err, repo.written)
 	}
 	repo = newRepo()
@@ -179,5 +193,123 @@ func TestNotDelivered(t *testing.T) {
 	repo.gitErr = errors.New("disk")
 	if _, err := service(repo, doc).NotDelivered("/r"); err == nil {
 		t.Error("git error not returned")
+	}
+}
+
+func TestNextClearsTheFeedback(t *testing.T) {
+	repo := newRepo()
+	repo.state["factory-feedback"] = "ecart"
+	if _, _, err := service(repo, doc, "feat(one): x").Next("/r"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := service(repo, doc).Feedback("/r"); got != "" {
+		t.Errorf("feedback after next = %q", got)
+	}
+	repo = newRepo()
+	repo.state["factory-feedback"] = "ecart"
+	if _, _, err := service(repo, doc, "feat(one): x", "feat(two): y").Next("/r"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := service(repo, doc).Feedback("/r"); got != "ecart" {
+		t.Errorf("feedback kept when no task is named = %q", got)
+	}
+}
+
+func TestTaskBase(t *testing.T) {
+	repo := newRepo()
+	repo.current = "beta"
+	repo.commits = []factory.Commit{{Sha: "c1", Parent: "c0", Subject: "feat(alpha): x"}, {Sha: "c2", Parent: "c1", Subject: "test(beta): acceptance"}}
+	if got, err := service(repo, doc).TaskBase("/r"); err != nil || got != "c1" {
+		t.Errorf("TaskBase = %q, %v", got, err)
+	}
+	repo.current = "gamma"
+	if _, err := service(repo, doc).TaskBase("/r"); err == nil || !strings.Contains(err.Error(), "gamma") {
+		t.Errorf("no acceptance commit: %v", err)
+	}
+	repo = newRepo()
+	delete(repo.cfg, "factory.base")
+	repo.current = "beta"
+	if _, err := service(repo, doc).TaskBase("/r"); err == nil || !strings.Contains(err.Error(), "factory.base") {
+		t.Errorf("no base: %v", err)
+	}
+	repo = newRepo()
+	repo.cfg["factory.base"] = "zz"
+	repo.current = "beta"
+	if _, err := service(repo, doc).TaskBase("/r"); err == nil {
+		t.Error("log error not returned")
+	}
+	repo = newRepo()
+	repo.gitErr = errors.New("disk")
+	if _, err := service(repo, doc).TaskBase("/r"); err == nil {
+		t.Error("state error not returned")
+	}
+}
+
+func TestReviewVerdict(t *testing.T) {
+	repo := newRepo()
+	repo.current = "alpha"
+	svc := service(repo, doc)
+	approved, n, err := svc.ReviewVerdict("/r", "ecart\nREVUE KO\n")
+	if err != nil || approved || n != 1 || repo.state["factory-feedback"] != "ecart\nREVUE KO\n" || repo.state["factory-rejections"] != "alpha 1\n" {
+		t.Errorf("first refusal = %v, %d, %v, state %v", approved, n, err, repo.state)
+	}
+	if _, n, _ = svc.ReviewVerdict("/r", "rien\n"); n != 2 || repo.state["factory-rejections"] != "alpha 2\n" {
+		t.Errorf("second refusal = %d, state %v", n, repo.state)
+	}
+	approved, _, err = svc.ReviewVerdict("/r", "bien\nREVUE OK\n")
+	if err != nil || !approved || repo.state["factory-feedback"] != "" || repo.state["factory-rejections"] != "alpha 2\n" {
+		t.Errorf("approval = %v, %v, state %v", approved, err, repo.state)
+	}
+	repo.current = "beta"
+	if _, n, _ = svc.ReviewVerdict("/r", "ko\n"); n != 1 {
+		t.Errorf("refusal of another task = %d, want 1", n)
+	}
+}
+
+func TestReviewVerdictErrors(t *testing.T) {
+	repo := newRepo()
+	repo.current = "alpha"
+	for _, answer := range []string{"", " \n\t\n"} {
+		if _, _, err := service(repo, doc).ReviewVerdict("/r", answer); err == nil {
+			t.Errorf("answer %q: want an error", answer)
+		}
+	}
+	repo.gitErr = errors.New("disk")
+	for _, answer := range []string{"REVUE OK", "KO"} {
+		if _, _, err := service(repo, doc).ReviewVerdict("/r", answer); err == nil {
+			t.Errorf("answer %q: git error not returned", answer)
+		}
+	}
+}
+
+func TestReviewBudget(t *testing.T) {
+	repo := newRepo()
+	repo.current = "alpha"
+	svc := service(repo, doc)
+	for want := 3; want > 0; want-- {
+		left, ok, err := svc.ReviewBudget("/r")
+		if err != nil || !ok || left != want {
+			t.Errorf("budget = %d, %v, %v, want %d left", left, ok, err, want)
+		}
+		_, _, _ = svc.ReviewVerdict("/r", "ko")
+	}
+	if _, ok, err := svc.ReviewBudget("/r"); err != nil || ok {
+		t.Errorf("after three refusals: %v, %v", ok, err)
+	}
+	repo.current = "beta"
+	if left, ok, _ := svc.ReviewBudget("/r"); !ok || left != 3 {
+		t.Errorf("another task = %d, %v", left, ok)
+	}
+	repo.gitErr = errors.New("disk")
+	if _, _, err := svc.ReviewBudget("/r"); err == nil {
+		t.Error("git error not returned")
+	}
+}
+
+func TestFeedback(t *testing.T) {
+	repo := newRepo()
+	repo.state["factory-feedback"] = "ecart"
+	if got, err := service(repo, doc).Feedback("/r"); err != nil || got != "ecart" {
+		t.Errorf("Feedback = %q, %v", got, err)
 	}
 }

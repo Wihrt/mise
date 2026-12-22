@@ -155,7 +155,7 @@ Les hooks Claude Code et la fusion des piles sont un binaire Go, `harness` ;
 la porte de couverture (`qg gate coverage`) et la lecture des fichiers locaux
 (`qg local forge|cas-reels`) sont un second binaire, `qg`, construit du même
 module, qui porte aussi les verdicts du workflow factory
-(`qg factory plan-ready|next|done|review-clean|delivered|branch`). Les sources sont dans [`harness/`](harness/)
+(`qg factory plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|branch`). Les sources sont dans [`harness/`](harness/)
 (architecture hexagonale : `internal/domain`, `internal/app`,
 `internal/adapters`, assemblage dans `cmd/harness/` et `cmd/qg/`).
 Ses tests sont en Go : tests unitaires à côté du code, tests d'acceptation en
@@ -230,7 +230,7 @@ read -rs K && printf %s "$K" | mise exec -- fabro provider login --provider anth
 mise exec -- fabro run hello --environment local
 ```
 
-Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : plan, porte des critères, approbation humaine, puis pour chaque tâche du plan l'agent d'acceptation, l'agent d'implémentation et le check, enfin diagramme, revue, approbation finale et publication vers `origin` (`factory/<nom de la spec>`). Ses nœuds de commande lancent les tâches `factory:*` ; la spec arrive par `--goal` et doit être commitée sur la branche d'où le run part (Fabro travaille dans un clone de l'état commité ; la base du run est la pointe de cette branche) :
+Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : plan, porte des critères, approbation humaine, puis pour chaque tâche du plan l'agent d'acceptation, l'agent d'implémentation, le check et une revue de tâche dont `qg factory review-verdict` lit le verdict (trois refus mènent à la porte d'arbitrage ; `mise run factory:feedback` rend l'écart à l'agent rappelé), enfin diagramme, revue, approbation finale et publication vers `origin` (`factory/<nom de la spec>`). Ses nœuds de commande lancent les tâches `factory:*` ; la spec arrive par `--goal` et doit être commitée sur la branche d'où le run part (Fabro travaille dans un clone de l'état commité ; la base du run est la pointe de cette branche) :
 
 ```bash
 mise exec -- fabro run factory --environment local --goal docs/superpowers/specs/<spec>.md

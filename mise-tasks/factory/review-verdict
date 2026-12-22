@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Factory: read the task review's answer on stdin (exit 1 when refused)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+.tdd/qg factory review-verdict

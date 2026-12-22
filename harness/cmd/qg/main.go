@@ -8,7 +8,7 @@
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
 //	qg plan next --plan <file> --base <revision> [--repo <dir>]
-//	qg factory <plan-ready|next|done|review-clean|delivered|branch> [--repo <dir>]
+//	qg factory <plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|branch> [--repo <dir>]
 //	qg lint <claude|unicode> [--root <dir>] [paths...]
 //	qg local <forge|cas-reels|stack|tooling|tools|catalog> ...
 //	qg version
@@ -33,7 +33,7 @@ var usage = strings.Join([]string{
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
 	"       qg plan next --plan <file> --base <revision> [--repo <dir>]",
-	"       qg factory <plan-ready|next|done|review-clean|delivered|branch> [--repo <dir>]",
+	"       qg factory <plan-ready|next|done|review-clean|delivered|task-base|review-verdict|review-budget|feedback|branch> [--repo <dir>]",
 	"       qg lint <claude|unicode> [--root <dir>] [paths...]",
 	"       qg local <forge|cas-reels|stack|tooling|tools|catalog> ...",
 	"       qg version",

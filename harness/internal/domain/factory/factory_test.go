@@ -43,3 +43,52 @@ func TestReview(t *testing.T) {
 		t.Errorf("status = %q", got)
 	}
 }
+
+func TestTaskBase(t *testing.T) {
+	commits := []Commit{
+		{"c1", "c0", "feat(alpha): x"},
+		{"c2", "c1", "test(beta): acceptance"},
+		{"c3", "c2", "feat(beta): x"},
+		{"c4", "c3", "test(beta): acceptance"},
+	}
+	if got, ok := TaskBase(commits, "beta"); !ok || got != "c1" {
+		t.Errorf("TaskBase(beta) = %q, %v, want c1", got, ok)
+	}
+	if got, ok := TaskBase(commits, "alpha"); ok || got != "" {
+		t.Errorf("TaskBase(alpha) = %q, %v, want none", got, ok)
+	}
+}
+
+func TestApproved(t *testing.T) {
+	for answer, want := range map[string]bool{
+		"ok\nREVUE OK\n":              true,
+		"ok\nREVUE OK":                true,
+		"ok\n  REVUE OK  \n\n\n":      true,
+		"REVUE OK\necart\nREVUE KO\n": false,
+		"REVUE KO\nREVUE OK ?\n":      false,
+		"[task_review] rc=0 REVUE OK": true,
+		"tout va bien\n":              false,
+	} {
+		if got := Approved(answer); got != want {
+			t.Errorf("Approved(%q) = %v, want %v", answer, got, want)
+		}
+	}
+}
+
+func TestRejections(t *testing.T) {
+	for name, tc := range map[string]struct {
+		record, slug string
+		want         int
+	}{
+		"same task":  {"alpha 2\n", "alpha", 2},
+		"other task": {"alpha 2\n", "beta", 0},
+		"no record":  {"", "alpha", 0},
+	} {
+		if got := Rejections(tc.record, tc.slug); got != tc.want {
+			t.Errorf("%s: Rejections = %d, want %d", name, got, tc.want)
+		}
+	}
+	if got := Record("alpha", 3); got != "alpha 3\n" {
+		t.Errorf("Record = %q", got)
+	}
+}

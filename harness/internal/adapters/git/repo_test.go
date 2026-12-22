@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -216,4 +217,53 @@ func TestReadState(t *testing.T) {
 	if _, err := r.ReadState(t.TempDir(), "factory-current"); err == nil {
 		t.Error("want an error outside a repository")
 	}
+}
+
+func TestCommits(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "base")
+	r := NewRepo()
+	if got, err := r.Commits(dir, "HEAD"); err != nil || len(got) != 0 {
+		t.Errorf("Commits = %v, %v; want none", got, err)
+	}
+	base := headSha(t, dir)
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "test(a): acceptance")
+	first := headSha(t, dir)
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "feat(a): one")
+	got, err := r.Commits(dir, base)
+	if err != nil || len(got) != 2 || got[0].Sha != first || got[0].Parent != base || got[0].Subject != "test(a): acceptance" ||
+		got[1].Parent != first || got[1].Subject != "feat(a): one" {
+		t.Errorf("Commits = %v, %v", got, err)
+	}
+	if _, err := r.Commits(dir, "nope"); err == nil {
+		t.Error("want an error for an unknown base")
+	}
+}
+
+func TestReadStateOrEmpty(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	r := NewRepo()
+	if got, err := r.ReadStateOrEmpty(dir, "factory-feedback"); err != nil || got != "" {
+		t.Errorf("absent file = %q, %v; want empty", got, err)
+	}
+	if err := r.WriteState(dir, "factory-feedback", "ecart\nREVUE KO\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.ReadStateOrEmpty(dir, "factory-feedback"); err != nil || got != "ecart\nREVUE KO\n" {
+		t.Errorf("ReadStateOrEmpty = %q, %v", got, err)
+	}
+	if _, err := r.ReadStateOrEmpty(t.TempDir(), "factory-feedback"); err == nil {
+		t.Error("want an error outside a repository")
+	}
+}
+
+func headSha(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := exec.CommandContext(context.Background(), "git", "-C", dir, "rev-parse", "HEAD").Output() //nolint:gosec // G204: fixed test arguments
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
 }
