@@ -1784,16 +1784,16 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/lint_archon_test.go`
 
 **ARN-002 La pile a une branche par tâche, sur celle du dessous**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/factory_stack_test.go`
 
 **ARN-003 Une tâche sans ses commits ne donne aucune pile**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/factory_stack_test.go`
 
 **ARN-004 La publication ouvre une merge request par tâche, chacune sur celle du dessous**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/factory_stack_test.go`
 
 **ARN-005 Publier deux fois n'ouvre rien de plus**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/factory_stack_test.go`
 
 **ARN-006 Le plan devient une pile de merge requests, tests d'abord**
 - Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
