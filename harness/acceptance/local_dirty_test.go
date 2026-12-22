@@ -9,7 +9,7 @@ const sbxNoMount = 97 // exit code of the script when the mount cannot be set up
 
 // sbxDecoyScript creates the decoys in the repository ($1), mounts /dev/null
 // over them, optionally adds a real untracked file ($3 = note), then runs the
-// harness binary ($2).
+// qg binary ($2).
 const sbxDecoyScript = `
 set -e
 repo=$1; bin=$2; mode=$3
@@ -32,7 +32,7 @@ func sbxDirty(t *testing.T, mode string) (int, string) {
 	}
 	script := filepath.Join(r.parent, "decoys.sh")
 	write(t, script, sbxDecoyScript)
-	code, out, errOut := runBoth(t, r.dir, nil, "unshare", "-rm", "sh", script, r.dir, harness, mode)
+	code, out, errOut := runBoth(t, r.dir, nil, "unshare", "-rm", "sh", script, r.dir, qg, mode)
 	if code == sbxNoMount {
 		t.Skipf("cannot bind-mount /dev/null in a user namespace: %s", errOut)
 	}
