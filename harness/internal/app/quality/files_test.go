@@ -14,13 +14,24 @@ type memFiles struct {
 	temps int
 	// readOnly are the files that cannot be written.
 	readOnly []string
+	// links are the symbolic links, by path.
+	links map[string]string
 }
 
 var errNoFile = errors.New("no such file")
 
-func (m *memFiles) IsCharDevice(string) bool    { return false }
-func (m *memFiles) Resolve(p string) string     { return p }
-func (m *memFiles) Exists(p string) bool        { _, ok := m.files[p]; return ok }
+func (m *memFiles) IsCharDevice(string) bool { return false }
+func (m *memFiles) Resolve(p string) string {
+	if target, ok := m.links[p]; ok {
+		return target
+	}
+	return p
+}
+func (m *memFiles) Exists(p string) bool {
+	names, _ := m.Names(p)
+	_, ok := m.files[p]
+	return ok || len(names) > 0
+}
 func (m *memFiles) Put(p, content string) error { return m.write(p, content) }
 
 func (m *memFiles) Append(p, content string) error { return m.write(p, m.files[p]+content) }

@@ -51,8 +51,13 @@ type Git interface {
 	Run(dir string, args ...string) (code int, stdout string)
 }
 
-// Mise reads the environment mise resolves for a folder, and runs `mise run` there, both streams copied to out.
+// Mise reads what mise loads and resolves for a folder, and runs `mise run` there, both streams copied to out.
 type Mise interface {
+	// Configs are the configuration files mise loads, TaskFiles the files its tasks come from, EnvFiles those its
+	// variables come from, the scripts of _.source included.
+	Configs(ctx context.Context, dir string) ([]string, error)
+	TaskFiles(ctx context.Context, dir string) ([]string, error)
+	EnvFiles(ctx context.Context, dir string) ([]string, error)
 	Env(ctx context.Context, dir string) (map[string]string, error)
 	Run(ctx context.Context, dir string, args []string, out io.Writer) (int, error)
 }
@@ -120,8 +125,9 @@ type pass struct {
 	*Service
 	repo, base, head string
 	tasks            []string
-	// scratch holds the report of mise; reports is the folder of the suites.
+	// scratch holds the report of mise; reports is the folder of the suites, the pass's own when the caller names none.
 	scratch, reports string
+	owned            bool
 	suites           *suiteRun
 }
 
@@ -174,6 +180,9 @@ func (s *Service) prepare(o Options) (*pass, error) {
 	if p.tasks, err = s.tasks(o.Tasks); err != nil {
 		return nil, err
 	}
+	if err := p.gateFiles(); err != nil {
+		return nil, err
+	}
 	if p.scratch, err = s.Files.TempDir(); err != nil {
 		return nil, err
 	}
@@ -181,7 +190,7 @@ func (s *Service) prepare(o Options) (*pass, error) {
 	return p, nil
 }
 
-// tree is the commit of HEAD, and an error when the working tree is not that commit.
+// tree is the commit of HEAD, and an error when what the pass would read is not that commit.
 func (p *pass) tree() (string, error) {
 	code, head := p.Git.Run(p.repo, "rev-parse", "--verify", "HEAD")
 	if code != 0 {
@@ -195,27 +204,140 @@ func (p *pass) tree() (string, error) {
 	if status != 0 {
 		return "", fmt.Errorf("the working tree is modified, commit first: %s", strings.Join(strings.Split(strings.TrimSpace(modified.String()), "\n"), ", "))
 	}
-	return strings.TrimSpace(head), p.hidden()
+	top, tracked, err := p.index()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(head), p.configuration(top, tracked)
 }
 
-// hidden refuses the files whose changes git status is told not to see: assume-unchanged (a lower case letter), and
-// skip-worktree (S) when the file is there.
-func (p *pass) hidden() error {
-	code, index := p.Git.Run(p.repo, "ls-files", "-v", "-z", "--full-name", ":/")
-	if code != 0 {
-		return errors.New("git ls-files failed")
-	}
+// top is the root of the repository.
+func (p *pass) top() (string, error) {
 	code, top := p.Git.Run(p.repo, "rev-parse", "--show-toplevel")
 	if code != 0 {
-		return errors.New("git rev-parse --show-toplevel failed")
+		return "", errors.New("git rev-parse --show-toplevel failed")
 	}
+	return strings.TrimSpace(top), nil
+}
+
+// index is the root of the repository and the files git tracks there. It refuses those whose changes git status is told
+// not to see: assume-unchanged (a lower case letter), and skip-worktree (S) when the file is there.
+func (p *pass) index() (string, map[string]bool, error) {
+	code, index := p.Git.Run(p.repo, "ls-files", "-v", "-z", "--full-name", ":/")
+	if code != 0 {
+		return "", nil, errors.New("git ls-files failed")
+	}
+	top, err := p.top()
+	if err != nil {
+		return "", nil, err
+	}
+	tracked := map[string]bool{}
 	for _, entry := range strings.Split(index, "\x00") {
 		tag, file, ok := strings.Cut(entry, " ")
-		if ok && (tag != strings.ToUpper(tag) || tag == "S" && p.Files.Exists(filepath.Join(strings.TrimSpace(top), file))) {
-			return fmt.Errorf("git is told not to see the changes of %s (git update-index)", file)
+		if ok && (tag != strings.ToUpper(tag) || tag == "S" && p.Files.Exists(filepath.Join(top, file))) {
+			return "", nil, fmt.Errorf("git is told not to see the changes of %s (git update-index)", file)
+		}
+		tracked[file] = true
+	}
+	return top, tracked, nil
+}
+
+// configuration refuses a mise configuration or task file of the repository that git does not track: it would change
+// what the gate runs, and no merge request shows it. The .tdd folder counts too: the red proof runs under it.
+func (p *pass) configuration(top string, tracked map[string]bool) error {
+	dirs := []string{p.repo}
+	if scratch := filepath.Join(p.repo, ".tdd"); p.Files.Exists(scratch) {
+		dirs = append(dirs, scratch)
+	}
+	// Every configuration is judged before the tasks and the environment are asked for, which reads them.
+	for _, list := range []func(context.Context, string) ([]string, error){p.Mise.Configs, p.Mise.TaskFiles, p.Mise.EnvFiles} {
+		for _, dir := range dirs {
+			files, err := list(p.Context, dir)
+			if err != nil {
+				return err
+			}
+			for _, file := range files {
+				if err := p.trackedFile(top, tracked, file); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
+}
+
+// trackedFile refuses a file of the repository that git does not track, under the name mise gives it or the one its
+// symbolic links lead to. A file outside the repository, or fetched from elsewhere, is not the repository's.
+func (p *pass) trackedFile(top string, tracked map[string]bool, file string) error {
+	if strings.Contains(file, "://") || strings.HasPrefix(file, "git::") {
+		return nil
+	}
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(p.repo, file)
+	}
+	refuse := func(name string) error {
+		return fmt.Errorf("%s is not tracked by git: mise loads it and no merge request shows it (commit it or remove it)", name)
+	}
+	// The name may go through a tracked symbolic link: the link is what git knows of it.
+	if name, inside := within(top, file); inside {
+		known := false
+		for n := name; n != "." && !known; n = filepath.Dir(n) {
+			known = tracked[n]
+		}
+		if !known {
+			return refuse(name)
+		}
+	}
+	if name, inside := within(top, p.Files.Resolve(file)); inside && !tracked[name] {
+		return refuse(name)
+	}
+	return nil
+}
+
+// within is the path of file relative to the folder, and whether it lies under it.
+func within(folder, file string) (string, bool) {
+	name, err := filepath.Rel(folder, file)
+	return name, err == nil && name != ".." && !strings.HasPrefix(name, "../")
+}
+
+// gateFiles settles where the pass writes, and refuses a place of the repository git does not ignore: the pass would
+// end modifying the tree it judges.
+func (p *pass) gateFiles() error {
+	p.reports = p.Getenv("CHECK_REPORT_DIR")
+	p.owned = p.reports == ""
+	if p.owned {
+		p.reports = defaultReports
+	}
+	p.reports = p.absolute(p.reports)
+	written := []string{filepath.Join(p.reports, marker)}
+	if junit := p.Getenv("CHECK_JUNIT"); junit != "" {
+		junit = p.absolute(junit)
+		if err := p.export(map[string]string{"CHECK_JUNIT": junit}); err != nil {
+			return err
+		}
+		written = append(written, junit)
+	}
+	top, err := p.top()
+	if err != nil {
+		return err
+	}
+	for _, file := range written {
+		if _, inside := within(top, file); !inside {
+			continue
+		}
+		if code, _ := p.Git.Run(p.repo, "check-ignore", "-q", "--", file); code != 0 {
+			return fmt.Errorf("git does not ignore %s, which the gate writes: add .tdd/ to .gitignore (or ignore the folder you name)", file)
+		}
+	}
+	return nil
+}
+
+// absolute reads a path from the repository.
+func (p *pass) absolute(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(p.repo, path)
 }
 
 // environment exports what mise-tasks/check had from mise: the CHECK_* variables mise resolves for the repository
@@ -347,7 +469,8 @@ func (p *pass) rules() Verdict {
 // mise runs `mise run`, printing what it prints.
 func (p *pass) mise(ctx context.Context, out io.Writer, args ...string) (int, error) {
 	p.say("$ mise run %s", strings.Join(args, " "))
-	return p.Mise.Run(ctx, p.repo, args, out)
+	// Never a file: the task gets a pipe, so a process it leaves behind writes nothing once the run is over.
+	return p.Mise.Run(ctx, p.repo, args, struct{ io.Writer }{out})
 }
 
 // task is a control that is one mise task.

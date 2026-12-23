@@ -20,7 +20,13 @@ import (
 type Runner struct{ environ []string }
 
 // NewRunner builds the adapter over the process environment.
-func NewRunner() *Runner { return &Runner{environ: os.Environ()} }
+func NewRunner() *Runner { return &Runner{environ: slices.DeleteFunc(os.Environ(), skipsATask)} }
+
+// skipsATask says whether a variable tells mise to report a task it does not run.
+func skipsATask(kv string) bool {
+	name, _, _ := strings.Cut(kv, "=")
+	return name == "MISE_TASK_SKIP" || name == "MISE_TASK_SKIP_DEPENDS"
+}
 
 // goEnv returns the environment with -count=1 in GOFLAGS: go's test cache must
 // not hide source changes.

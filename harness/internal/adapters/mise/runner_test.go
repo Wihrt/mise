@@ -149,3 +149,51 @@ func TestEnvReadsWhatMiseResolves(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRunnerDropsTheVariablesThatSkipATask(t *testing.T) {
+	t.Setenv("MISE_TASK_SKIP", "lint")
+	t.Setenv("MISE_TASK_SKIP_DEPENDS", "1")
+	t.Setenv("MISE_TASK_SKIPPED_NOT", "kept")
+	environ := NewRunner().environ
+	if slices.Contains(environ, "MISE_TASK_SKIP=lint") || slices.Contains(environ, "MISE_TASK_SKIP_DEPENDS=1") || !slices.Contains(environ, "MISE_TASK_SKIPPED_NOT=kept") {
+		t.Errorf("%v", environ)
+	}
+}
+
+func TestConfigsAndTaskFilesAreWhatMiseLoads(t *testing.T) {
+	scriptMise(t, `case "$1 $2 $3 $4" in
+"config ls --json ") echo '[{"path":"/r/mise.toml"},{"path":"/r/.env"}]' ;;
+"tasks ls --json --hidden") echo '[{"source":"/r/mise.toml","file":null},{"source":"/r/mise-tasks/a","file":"/r/mise-tasks/a"},{"source":"/r/t.toml","file":"inc/y.sh"}]' ;;
+*) exit 1 ;;
+esac`)
+	configs, err := NewReader().Configs(context.Background(), t.TempDir())
+	if err != nil || !slices.Equal(configs, []string{"/r/mise.toml", "/r/.env"}) {
+		t.Errorf("%v, %v", configs, err)
+	}
+	files, err := NewReader().TaskFiles(context.Background(), t.TempDir())
+	if want := []string{"/r/mise.toml", "/r/mise-tasks/a", "/r/mise-tasks/a", "/r/t.toml", "inc/y.sh"}; err != nil || !slices.Equal(files, want) {
+		t.Errorf("%v, %v", files, err)
+	}
+	for _, body := range []string{"exit 1", "echo nope"} {
+		scriptMise(t, body)
+		if _, err := NewReader().Configs(context.Background(), t.TempDir()); err == nil {
+			t.Errorf("configs %q: no error", body)
+		}
+		if _, err := NewReader().TaskFiles(context.Background(), t.TempDir()); err == nil {
+			t.Errorf("tasks %q: no error", body)
+		}
+	}
+}
+
+func TestEnvFilesAreTheSourcesOfTheVariables(t *testing.T) {
+	scriptMise(t, `[ "$1 $2" = "env --json-extended" ] || exit 1
+echo '{"A":{"value":"1","source":"/r/mise.toml"},"B":{"value":"2","source":"/r/s.sh"},"PATH":{"value":"/bin"},"C":{"value":"3","source":"node"}}'`)
+	files, err := NewReader().EnvFiles(context.Background(), t.TempDir())
+	if err != nil || !slices.Equal(files, []string{"/r/mise.toml", "/r/s.sh"}) {
+		t.Errorf("%v, %v", files, err)
+	}
+	scriptMise(t, "exit 1")
+	if _, err := NewReader().EnvFiles(context.Background(), t.TempDir()); err == nil {
+		t.Error("no error")
+	}
+}

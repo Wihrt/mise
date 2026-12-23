@@ -67,20 +67,20 @@ func TestSuiteVerdicts(t *testing.T) {
 		line   string
 	}{
 		"green":                 {0, passed, green, 0, "PASS mutation:a"},
-		"no verdict file":       {0, passed, with("mutation-a.verdict", ""), 1, "NO VERDICT mutation:a"},
-		"garbage verdict":       {0, passed, with("mutation-a.verdict", "PASSED\n"), 1, "NO VERDICT mutation:a"},
+		"no verdict file":       {0, passed, with("mutation-a.verdict", ""), 1, "mutation:a: no verdict: no PASS or FAIL in mutation-a.verdict"},
+		"garbage verdict":       {0, passed, with("mutation-a.verdict", "PASSED\n"), 1, "mutation:a: no verdict: no PASS or FAIL in mutation-a.verdict"},
 		"verdict FAIL, exit 0":  {0, passed, with("mutation-a.verdict", "FAIL\n"), 1, "FAIL mutation:a"},
-		"verdict FAIL on tests": {0, passed, with("test-a.verdict", "FAIL\n"), 1, "FAIL test:a"},
+		"verdict FAIL on tests": {0, passed, with("test-a.verdict", "FAIL\n"), 0, "PASS test:a"},
 		"failed task":           {1, reportOf(task("test:a", "passed"), task("mutation:a", "failed")), green, 1, "FAIL mutation:a"},
-		"skipped task":          {0, reportOf(task("test:a", "passed"), task("mutation:a", "skipped")), green, 1, "NO VERDICT mutation:a"},
-		"suite not in report":   {0, reportOf(task("test:a", "passed")), green, 1, "NO VERDICT mutation:a"},
-		"no JUnit":              {0, passed, with("test-a.xml", ""), 1, "NO VERDICT test:a"},
-		"unreadable JUnit":      {0, passed, with("test-a.xml", "<nope"), 1, "NO VERDICT test:a"},
+		"skipped task":          {0, reportOf(task("test:a", "passed"), task("mutation:a", "skipped")), green, 1, "mutation:a: no verdict: mise says skipped"},
+		"suite not in report":   {0, reportOf(task("test:a", "passed")), green, 1, "mutation:a: no verdict: not in the report of mise"},
+		"no JUnit":              {0, passed, with("test-a.xml", ""), 1, "test:a: no verdict: no JUnit file test-a.xml"},
+		"unreadable JUnit":      {0, passed, with("test-a.xml", "<nope"), 1, "test:a: no verdict: no JUnit file test-a.xml"},
 		"failed test, exit 0":   {0, passed, with("test-a.xml", junitFailed), 1, "FAIL test:a"},
 		"failed dependency":     {1, reportOf(task("dep", "failed"), task("test:a", "passed"), task("mutation:a", "passed")), green, 1, "FAIL mise run"},
 		"mise failed, unsaid":   {1, passed, green, 1, "FAIL mise run"},
-		"no report":             {0, "", green, 1, "NO VERDICT test:a"},
-		"unreadable report":     {0, "{", green, 1, "NO VERDICT mutation:a"},
+		"no report":             {0, "", green, 1, "test:a: no verdict: not in the report of mise"},
+		"unreadable report":     {0, "{", green, 1, "mutation:a: no verdict: not in the report of mise"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

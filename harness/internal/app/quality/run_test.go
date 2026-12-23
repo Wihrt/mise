@@ -21,6 +21,8 @@ type fakeGit struct {
 	head, status, index string
 	missing             bool // no git on the machine
 	noBase              bool
+	// notIgnored are the paths git check-ignore does not match.
+	notIgnored []string
 }
 
 func (g *fakeGit) Run(_ string, args ...string) (int, string) {
@@ -39,6 +41,11 @@ func (g *fakeGit) Run(_ string, args ...string) (int, string) {
 		return 0, "base-sha\n"
 	case args[0] == "status":
 		return 0, g.status
+	case args[0] == "check-ignore":
+		if slices.Contains(g.notIgnored, args[len(args)-1]) {
+			return 1, ""
+		}
+		return 0, ""
 	case args[0] == "ls-files":
 		return 0, g.index
 	}
@@ -52,8 +59,12 @@ type call struct {
 
 // fakeMise records the calls; play stands for what a `mise run` of the suites does.
 type fakeMise struct {
-	env     map[string]string
-	noMise  error
+	env    map[string]string
+	noMise error
+	// configs and taskFiles are what mise loads, by the folder asked.
+	configs, taskFiles, envFiles map[string][]string
+	// outs are the writers the runs were given.
+	outs    []io.Writer
 	calls   []call
 	environ map[string]string
 	play    func(dir string, args []string) int
@@ -61,7 +72,20 @@ type fakeMise struct {
 
 func (m *fakeMise) Env(context.Context, string) (map[string]string, error) { return m.env, m.noMise }
 
-func (m *fakeMise) Run(_ context.Context, _ string, args []string, _ io.Writer) (int, error) {
+func (m *fakeMise) Configs(_ context.Context, dir string) ([]string, error) {
+	return m.configs[dir], m.noMise
+}
+
+func (m *fakeMise) TaskFiles(_ context.Context, dir string) ([]string, error) {
+	return m.taskFiles[dir], nil
+}
+
+func (m *fakeMise) EnvFiles(_ context.Context, dir string) ([]string, error) {
+	return m.envFiles[dir], nil
+}
+
+func (m *fakeMise) Run(_ context.Context, _ string, args []string, out io.Writer) (int, error) {
+	m.outs = append(m.outs, out)
 	env := map[string]string{}
 	for k, v := range m.environ {
 		env[k] = v
@@ -422,4 +446,119 @@ func TestRunAPanicOutsideAControlEndsInFail(t *testing.T) {
 	p.deps.Summarize = func(check.SummaryOptions) { panic("kaboom") }
 	code, out := p.run()
 	want(t, code, out, 2, "kaboom")
+}
+
+func TestRunRefusesAMiseConfigurationGitDoesNotTrack(t *testing.T) {
+	const tracked = "H mise.toml\x00H mise-tasks/lint\x00H dirs/tasks\x00H shared\x00"
+	cases := map[string]struct {
+		configs, tasks map[string][]string
+		refused        string
+	}{
+		"tracked and outside": {
+			configs: map[string][]string{"/repo": {"/repo/mise.toml", "/home/u/.config/mise/config.toml", "/"}},
+			tasks:   map[string][]string{"/repo": {"/repo/mise-tasks/lint", "shared", "https://x/y.sh", "git::https://x/y.sh", "/repo/shared/inside"}},
+		},
+		"local configuration": {
+			configs: map[string][]string{"/repo": {"/repo/mise.toml", "/repo/mise.local.toml"}},
+			refused: "mise.local.toml",
+		},
+		"task file":               {tasks: map[string][]string{"/repo": {"/repo/mise-tasks/sneaky"}}, refused: "mise-tasks/sneaky"},
+		"relative task file":      {tasks: map[string][]string{"/repo": {"inc/y.sh"}}, refused: "inc/y.sh"},
+		"of the .tdd folder":      {configs: map[string][]string{"/repo/.tdd": {"/repo/.tdd/mise.toml"}}, refused: ".tdd/mise.toml"},
+		"task of the .tdd folder": {tasks: map[string][]string{"/repo/.tdd": {"/repo/.tdd/mise-tasks/x"}}, refused: ".tdd/mise-tasks/x"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newPass(t)
+			p.git.index = tracked
+			p.files.files["/repo/.tdd/x"] = ""
+			p.files.files["/repo/shared/inside"] = ""
+			p.files.links = map[string]string{"/repo/shared/inside": "/elsewhere/inside"}
+			p.mise.configs, p.mise.taskFiles = c.configs, c.tasks
+			code, out := p.run()
+			if c.refused == "" {
+				// "shared" is a tracked symlink: what lies under it is named by it.
+				want(t, code, out, 0)
+				return
+			}
+			want(t, code, out, 2, c.refused+" is not tracked by git")
+			if len(p.mise.calls) != 0 {
+				t.Errorf("mise ran: %v", p.mise.calls)
+			}
+		})
+	}
+}
+
+func TestRunRefusesALinkToAnUntrackedFile(t *testing.T) {
+	p := newPass(t)
+	p.git.index = "H mise.toml\x00"
+	p.files.links = map[string]string{"/repo/mise.toml": "/repo/.tdd/real.toml"}
+	p.mise.configs = map[string][]string{"/repo": {"/repo/mise.toml"}}
+	code, out := p.run()
+	want(t, code, out, 2, ".tdd/real.toml is not tracked by git")
+}
+
+func TestRunSeesAConfigurationASuiteWrote(t *testing.T) {
+	p := newPass(t)
+	p.deps.Gates = []Control{{Name: "writes", Run: func() Verdict {
+		p.mise.configs = map[string][]string{"/repo": {"/repo/mise.local.toml"}}
+		return Verdict{State: Pass}
+	}}}
+	code, out := p.run()
+	want(t, code, out, 2, "mise.local.toml is not tracked", "NO VERDICT unchanged tree")
+}
+
+func TestRunGivesTheTasksAWriterThatIsNotItsOutput(t *testing.T) {
+	p := newPass(t)
+	p.mise.env["CHECK_DOWN"] = "stop"
+	p.run()
+	if len(p.mise.outs) != 3 {
+		t.Fatalf("%d runs", len(p.mise.outs))
+	}
+	for i, out := range p.mise.outs {
+		if out == p.deps.Out {
+			t.Errorf("run %d writes straight to the output of the gate", i)
+		}
+	}
+}
+
+func TestRunRefusesAGateFileGitDoesNotIgnore(t *testing.T) {
+	cases := map[string]struct {
+		env        map[string]string
+		notIgnored string
+		code       int
+	}{
+		"default folder":      {nil, "/repo/.tdd/check-report/.check-report", 2},
+		"named folder":        {map[string]string{"CHECK_REPORT_DIR": "out"}, "/repo/out/.check-report", 2},
+		"JUnit of the pass":   {map[string]string{"CHECK_JUNIT": "out/check.xml"}, "/repo/out/check.xml", 2},
+		"folder outside":      {map[string]string{"CHECK_REPORT_DIR": "/elsewhere"}, "/elsewhere/.check-report", 0},
+		"sibling of the repo": {map[string]string{"CHECK_REPORT_DIR": "/repo-reports"}, "/repo-reports/.check-report", 0},
+		"JUnit outside":       {map[string]string{"CHECK_JUNIT": "/ci/check.xml"}, "/ci/check.xml", 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newPass(t)
+			for k, v := range c.env {
+				p.mise.environ[k] = v
+			}
+			p.git.notIgnored = []string{c.notIgnored}
+			code, out := p.run()
+			if c.code == 0 {
+				want(t, code, out, 0)
+				return
+			}
+			want(t, code, out, 2, "add .tdd/ to .gitignore")
+			if len(p.mise.calls) != 0 {
+				t.Errorf("mise ran: %v", p.mise.calls)
+			}
+		})
+	}
+}
+
+func TestRunRefusesAnUntrackedScriptThatSetsTheEnvironment(t *testing.T) {
+	p := newPass(t)
+	p.git.index = "H mise.toml\x00"
+	p.mise.envFiles = map[string][]string{"/repo": {"/repo/mise.toml", "/repo/s.sh"}}
+	code, out := p.run()
+	want(t, code, out, 2, "s.sh is not tracked by git")
 }

@@ -3,6 +3,7 @@ package evidence
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
@@ -39,15 +40,17 @@ func key(f Finding) string {
 	return f.Subject
 }
 
-// Excuse removes the findings an exception covers. With full, it adds one STALE EXCEPTION per exception that covered
+// Excuse removes the findings an exception covers; one without a reason covers nothing. With full, it adds one STALE EXCEPTION per exception that covered
 // nothing, in sorted key order: a normal pass does not run every suite, so it cannot tell.
 func Excuse(findings []Finding, ex Exceptions, full bool) []Finding {
 	used := map[string]bool{}
 	var out []Finding
 	for _, f := range findings {
-		if _, ok := ex[key(f)]; ok {
+		if reason, ok := ex[key(f)]; ok {
 			used[key(f)] = true
-			continue
+			if strings.TrimSpace(reason) != "" {
+				continue
+			}
 		}
 		out = append(out, f)
 	}

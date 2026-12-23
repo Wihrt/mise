@@ -44,31 +44,17 @@ func (s *suiteRun) report() string { return filepath.Join(s.pass.scratch, "repor
 // The default folder is the pass's own; another one is only emptied when it is empty or a pass marked it.
 func (s *suiteRun) freshFolder() error {
 	p := s.pass
-	dir := p.Getenv("CHECK_REPORT_DIR")
-	owned := dir == ""
-	if owned {
-		dir = defaultReports
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(p.repo, dir)
-	}
-	p.reports = dir
-	if owned {
-		if err := p.Files.RemoveAll(dir); err != nil {
+	if p.owned {
+		if err := p.Files.RemoveAll(p.reports); err != nil {
 			return err
 		}
-	} else if err := s.clear(dir); err != nil {
+	} else if err := s.clear(p.reports); err != nil {
 		return err
 	}
-	if err := p.Files.Put(filepath.Join(dir, marker), ""); err != nil {
+	if err := p.Files.Put(filepath.Join(p.reports, marker), ""); err != nil {
 		return err
 	}
-	if junit := p.Getenv("CHECK_JUNIT"); junit != "" && !filepath.IsAbs(junit) {
-		if err := p.export(map[string]string{"CHECK_JUNIT": filepath.Join(p.repo, junit)}); err != nil {
-			return err
-		}
-	}
-	return p.export(map[string]string{"CHECK_REPORT_DIR": dir})
+	return p.export(map[string]string{"CHECK_REPORT_DIR": p.reports})
 }
 
 // clear removes what a pass wrote in a folder the user named.
@@ -141,11 +127,22 @@ func (s *suiteRun) read(log string) {
 	s.tests = testreport.Load(p.Files, p.reports, names, maxJUnitBytes)
 }
 
-// verdictFile is what a suite wrote as its verdict; "" when it wrote none. Only PASS and FAIL are verdicts.
+// verdictName is the file a suite of mutation writes its verdict to.
+func verdictName(task string) string { return strings.ReplaceAll(task, ":", "-") + ".verdict" }
+
+// verdictFile is what a suite of mutation wrote as its verdict; "" when it wrote none, or for another suite: a test
+// may run a gate that fails on purpose, under the name of its own suite.
 func (s *suiteRun) verdictFile(task string) string {
-	file := filepath.Join(s.pass.reports, strings.ReplaceAll(task, ":", "-")+".verdict")
-	text, _ := s.pass.Files.ReadLimited(file, maxVerdictBytes)
+	if !strings.HasPrefix(task, "mutation:") {
+		return ""
+	}
+	text, _ := s.pass.Files.ReadLimited(filepath.Join(s.pass.reports, verdictName(task)), maxVerdictBytes)
 	return strings.TrimSpace(text)
+}
+
+// silent is a suite without a verdict, and why.
+func silent(task, why string) Verdict {
+	return Verdict{Lines: []string{rules.Escape(task) + ": no verdict: " + rules.Escape(why)}}
 }
 
 // judge is the verdict of one suite of CHECK_TASKS.
@@ -164,12 +161,14 @@ func (s *suiteRun) judge(task string) Verdict {
 	switch {
 	case status == checkreport.Failed || verdict == "FAIL":
 		return Verdict{State: Fail}
+	case status == "":
+		return silent(task, "not in the report of mise")
 	case status != "passed":
-		return Verdict{}
+		return silent(task, "mise says "+status)
 	case strings.HasPrefix(task, "test:"):
 		return s.judgeTests(task)
 	case strings.HasPrefix(task, "mutation:") && verdict != "PASS":
-		return Verdict{}
+		return silent(task, "no PASS or FAIL in "+verdictName(task))
 	}
 	return Verdict{State: Pass}
 }
@@ -194,7 +193,8 @@ func (s *suiteRun) excused(task string) Verdict {
 	}
 	reason := strings.TrimSpace(exceptions[task])
 	if reason == "" {
-		return Verdict{}
+		slug := strings.ReplaceAll(task, ":", "-")
+		return silent(task, "no JUnit file "+slug+".xml (or "+slug+"-*.xml) that can be read")
 	}
 	return passed(true, "EXCEPTION "+rules.Escape(task)+" "+rules.Escape(reason))
 }

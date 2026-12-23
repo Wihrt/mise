@@ -84,15 +84,73 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 
 // Env is the value of each variable of the environment mise resolves for dir.
 func (r *Reader) Env(ctx context.Context, dir string) (map[string]string, error) {
-	out, err := r.call(ctx, withoutYes(r.environ), dir, "env", "--json")
-	if err != nil {
+	var env map[string]string
+	err := r.decode(ctx, dir, &env, "env", "--json")
+	return env, err
+}
+
+// Configs are the configuration files mise loads for dir, those of the environment files included.
+func (r *Reader) Configs(ctx context.Context, dir string) ([]string, error) {
+	var configs []struct {
+		Path string `json:"path"`
+	}
+	if err := r.decode(ctx, dir, &configs, "config", "ls", "--json"); err != nil {
 		return nil, err
 	}
-	var env map[string]string
-	if err := json.Unmarshal(out, &env); err != nil {
-		return nil, fmt.Errorf("mise env --json: %w", err)
+	paths := make([]string, 0, len(configs))
+	for _, c := range configs {
+		paths = append(paths, c.Path)
 	}
-	return env, nil
+	return paths, nil
+}
+
+// TaskFiles are the files the tasks of dir come from: the one that declares each, and its script.
+func (r *Reader) TaskFiles(ctx context.Context, dir string) ([]string, error) {
+	var tasks []struct {
+		Source string  `json:"source"`
+		File   *string `json:"file"`
+	}
+	if err := r.decode(ctx, dir, &tasks, "tasks", "ls", "--json", "--hidden"); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, t := range tasks {
+		files = append(files, t.Source)
+		if t.File != nil {
+			files = append(files, *t.File)
+		}
+	}
+	return files, nil
+}
+
+// EnvFiles are the files the variables of dir come from; mise names no file for those it sets itself.
+func (r *Reader) EnvFiles(ctx context.Context, dir string) ([]string, error) {
+	var env map[string]struct {
+		Source string `json:"source"`
+	}
+	if err := r.decode(ctx, dir, &env, "env", "--json-extended"); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, v := range env {
+		if filepath.IsAbs(v.Source) {
+			files = append(files, v.Source)
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files), nil
+}
+
+// decode reads the JSON a read-only mise call prints for dir.
+func (r *Reader) decode(ctx context.Context, dir string, into any, args ...string) error {
+	out, err := r.call(ctx, withoutYes(r.environ), dir, args...)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(out, into); err != nil {
+		return fmt.Errorf("mise %s: %w", strings.Join(args, " "), err)
+	}
+	return nil
 }
 
 // decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json-extended`,
