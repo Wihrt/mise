@@ -21,7 +21,7 @@ func (f *fakeGit) Run(dir string, args ...string) (int, string) {
 	f.ran = append(f.ran, command)
 	out, known := f.answers[command]
 	if dir != "repo" || !known || len(f.ran) == f.n {
-		f.failed = args[0]
+		f.failed = command
 		return 128, ""
 	}
 	return 0, out

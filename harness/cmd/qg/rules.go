@@ -42,6 +42,9 @@ func rulesChanges(args []string) ([]rules.Change, error) {
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
+	if flags.NArg() > 0 {
+		return nil, fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
 	if *base == "" {
 		return nil, errors.New("--base is required")
 	}

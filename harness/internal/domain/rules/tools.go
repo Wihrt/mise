@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,29 +14,58 @@ import (
 type Unmarshal func(data []byte, v any) error
 
 // CompareMise judges a modified mise configuration: each tool on its own when [tools] alone differs, else the file.
+// mise follows the order of the file, which the decoded documents lose: a change that needs no approval also keeps the
+// text, versions apart.
 func CompareMise(decode Unmarshal, file, before, after string) []Change {
-	old, errBefore := document(decode, before)
-	updated, errAfter := document(decode, after)
-	oldTools, _ := old["tools"].(map[string]any)
-	newTools, _ := updated["tools"].(map[string]any)
-	delete(old, "tools")
-	delete(updated, "tools")
-	if errBefore != nil || errAfter != nil || !reflect.DeepEqual(old, updated) {
-		return []Change{{Kind: ControlFile, Subject: file}}
+	whole := []Change{{Kind: ControlFile, Subject: file}}
+	old, oldTools, readBefore := miseDocument(decode, before)
+	updated, newTools, readAfter := miseDocument(decode, after)
+	if !readBefore || !readAfter || !reflect.DeepEqual(old, updated) {
+		return whole
 	}
-	all := maps.Clone(oldTools)
-	if all == nil {
-		all = map[string]any{}
+	changes := compareTools(file, oldTools, newTools)
+	if !slices.ContainsFunc(changes, Change.NeedsApproval) && !slices.Equal(skeleton(before), skeleton(after)) {
+		return whole
 	}
-	maps.Copy(all, newTools)
+	return changes
+}
+
+// miseDocument reads a mise configuration, its tools apart; false when it cannot be read or tools is not a table.
+func miseDocument(decode Unmarshal, text string) (rest, tools map[string]any, read bool) {
+	rest, err := document(decode, text)
+	declared, present := rest["tools"]
+	tools, isTable := declared.(map[string]any)
+	delete(rest, "tools")
+	return rest, tools, err == nil && (isTable || !present)
+}
+
+// compareTools gives one change per tool whose declaration differs, by name.
+func compareTools(file string, before, after map[string]any) []Change {
+	all := map[string]any{}
+	maps.Copy(all, before)
+	maps.Copy(all, after)
 	var changes []Change
 	for _, name := range slices.Sorted(maps.Keys(all)) {
-		if c, changed := compareTool(name, oldTools[name], newTools[name]); changed {
+		if c, changed := compareTool(name, before[name], after[name]); changed {
 			c.Detail += " in " + file
 			changes = append(changes, c)
 		}
 	}
 	return changes
+}
+
+// quotedVersion is a version made of numbers, as a TOML string.
+var quotedVersion = regexp.MustCompile(`["'][0-9]+(\.[0-9]+)*["']`)
+
+// skeleton is the text without its blank lines, its comment lines and the value of its versions.
+func skeleton(text string) []string {
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		if content := strings.TrimSpace(line); content != "" && !strings.HasPrefix(content, "#") {
+			lines = append(lines, quotedVersion.ReplaceAllLiteralString(line, `"0"`))
+		}
+	}
+	return lines
 }
 
 // ToolTableChanged tells whether the [tool] table of a pyproject.toml differs; an unreadable side counts as changed.

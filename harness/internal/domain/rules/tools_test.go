@@ -3,6 +3,8 @@ package rules
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -28,7 +30,7 @@ func TestCompareMise(t *testing.T) {
 		"list":                      {one(`"1.2"`), one(`["1.3"]`), tool(ToolChanged, "go", "1.2 -> [1.3]")},
 		"removed":                   {one(`"1.2"`), `{"tools":{}}`, tool(ToolChanged, "go", "1.2 -> (none)")},
 		"added":                     {`{}`, one(`"1.2"`), tool(ToolChanged, "go", "(none) -> 1.2")},
-		"string to table":           {one(`"1.2"`), one(`{"version":"1.3"}`), tool(ToolRaised, "go", "1.2 -> map[version:1.3]")},
+		"string to table":           {one(`"1.2"`), one(`{"version":"1.3"}`), ruleFile},
 		"table, version raised": {one(`{"version":"1.2","os":["linux"]}`), one(`{"version":"1.3","os":["linux"]}`),
 			tool(ToolRaised, "go", "map[os:[linux] version:1.2] -> map[os:[linux] version:1.3]")},
 		"table, other attribute": {one(`{"version":"1.2","os":"linux"}`), one(`{"version":"1.3","os":"macos"}`),
@@ -48,6 +50,43 @@ func TestCompareMise(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}
+}
+
+// The decoded documents do not keep the order, which mise follows: the text is compared too. The JSON documents below
+// are on several lines, as the TOML ones are.
+func TestCompareMiseKeepsTheOrder(t *testing.T) {
+	doc := func(lines ...string) string { return "{\n" + strings.Join(lines, "\n") + "\n}" }
+	ruleFile := []Change{{Kind: ControlFile, Subject: "mise.toml"}}
+	raisedGo := []Change{{Kind: ToolRaised, Subject: "go", Detail: "1.2 -> 1.3 in mise.toml"}}
+	const env, a, b = `"env": {`, `"A": "1",`, `"B": "2"`
+	const goOld, goNew = `"tools": {"go": "1.2"}`, `"tools": {"go": "1.3"}`
+	cases := map[string]struct {
+		before, after string
+		want          []Change
+	}{
+		"two lines swapped":       {doc(env, a, b, `}`), doc(env, b+",", `"A": "1"`, `}`), ruleFile},
+		"swapped with a raise":    {doc(env, a, b, `},`, goOld), doc(env, b+",", `"A": "1"`, `},`, goNew), ruleFile},
+		"swapped on one line":     {doc(`"env": {"A": "1", "B": "2"}`), doc(`"env": {"B": "2", "A": "1"}`), ruleFile},
+		"two tools swapped":       {doc(`"tools": {`, `"a": "1",`, `"b": "1"`, `}`), doc(`"tools": {`, `"b": "1",`, `"a": "1"`, `}`), ruleFile},
+		"inline tools swapped":    {doc(`"tools": {"a": "1", "go": "1.2"}`), doc(`"tools": {"go": "1.3", "a": "1"}`), ruleFile},
+		"inline tools raised":     {doc(`"tools": {"a": "1", "go": "1.2"}`), doc(`"tools": {"a": "1", "go": "1.3"}`), raisedGo},
+		"blank and comment lines": {doc(env, a, b, `}`), doc("", env, "  # note", a, "\t", b, `}`), nil},
+		"not a version":           {doc(env, `"A": "x"`, `},`, goOld), doc(env, `"A":  "x"`, `},`, goNew), ruleFile},
+		"tools not a table":       {`{}`, `{"tools":"go"}`, ruleFile},
+		"tools no longer a table": {`{"tools":["go"]}`, `{}`, ruleFile},
+		"tool removed and moved": {doc(`"env": {"A": "1", "B": "2"},`, goOld), doc(`"env": {"B": "2", "A": "1"}`),
+			[]Change{{Kind: ToolChanged, Subject: "go", Detail: "1.2 -> (none) in mise.toml"}}},
+	}
+	for name, c := range cases {
+		// JSON has no comment: the decoder drops those lines, as the TOML one does.
+		if got := CompareMise(decodeCommented, "mise.toml", c.before, c.after); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func decodeCommented(data []byte, v any) error {
+	return json.Unmarshal(regexp.MustCompile(`(?m)^\s*#.*$`).ReplaceAll(data, nil), v)
 }
 
 func TestToolTableChanged(t *testing.T) {

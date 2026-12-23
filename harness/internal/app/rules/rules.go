@@ -161,7 +161,7 @@ func (c *comparison) blob(commit, file string) (string, error) {
 func (c *comparison) read(args ...string) (string, error) {
 	code, out := c.git.Run(c.repo, args...)
 	if code != 0 {
-		return "", fmt.Errorf("git %s failed with exit %d", args[0], code)
+		return "", fmt.Errorf("git %s failed with exit %d", strings.Join(args, " "), code)
 	}
 	return out, nil
 }

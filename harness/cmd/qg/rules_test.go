@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Wihrt/mise/harness/internal/adapters/git"
@@ -28,11 +29,13 @@ func newRuledRepo(t *testing.T) ruledRepo {
 	return r
 }
 
-func (r ruledRepo) git(args ...string) {
+func (r ruledRepo) git(args ...string) string {
 	r.t.Helper()
-	if code, _ := git.NewRunner().Run(r.dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...); code != 0 {
+	code, out := git.NewRunner().Run(r.dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+	if code != 0 {
 		r.t.Fatalf("git %v: exit %d", args, code)
 	}
+	return out
 }
 
 // commit writes the files and commits everything.
@@ -81,7 +84,8 @@ func TestRunRulesExitCodes(t *testing.T) {
 	const raised = "TOOL RAISED go 1.2 -> 1.3 in mise.toml\n"
 	wantRules(t, r.dir, 0, raised+"PASS\n", "--base", "base", "--head", "raised")
 	wantRules(t, r.dir, 1, "RULE FILE COVERAGE.md\n"+raised+"APPROVAL REQUIRED\n", "--base", "base")
-	wantRules(t, r.dir, 2, `ERROR: a\n:\x3ax is not a commit git knows: git rev-parse failed with exit 1`+"\nFAIL\n", "--base", "a\n::x")
+	wantRules(t, r.dir, 2, `ERROR: a\n:\x3ax is not a commit git knows: git rev-parse --verify --quiet --end-of-options a\n:\x3ax^{commit} failed with exit 1`+"\nFAIL\n", "--base", "a\n::x")
+	wantRules(t, r.dir, 2, "ERROR: unexpected argument \\\"raised\\\"\nFAIL\n", "--base", "base", "raised")
 	wantRules(t, r.dir, 2, "ERROR: --base is required\nFAIL\n")
 	wantRules(t, r.dir, 2, "ERROR: flag provided but not defined: -nope\nFAIL\n", "--nope")
 }
@@ -103,9 +107,46 @@ func TestRulesUnknownBase(t *testing.T) {
 	r.git("checkout", "-q", "--orphan", "other")
 	r.commit(map[string]string{"b": "b\n"})
 
-	wantRules(t, r.dir, 2, "ERROR: origin/no-such-base is not a commit git knows: git rev-parse failed with exit 1\nFAIL\n",
+	wantRules(t, r.dir, 2, "ERROR: origin/no-such-base is not a commit git knows: git rev-parse --verify --quiet --end-of-options "+
+		"origin/no-such-base^{commit} failed with exit 1\nFAIL\n",
 		"--base", "origin/no-such-base")
-	wantRules(t, r.dir, 2, "ERROR: main and HEAD have no common ancestor: git merge-base failed with exit 1\nFAIL\n", "--base", "main")
+	ids := r.git("rev-parse", "main", "other")
+	wantRules(t, r.dir, 2, "ERROR: main and HEAD have no common ancestor: git merge-base "+strings.Join(strings.Fields(ids), " ")+
+		" failed with exit 1\nFAIL\n", "--base", "main")
+}
+
+// mise reads [env] in file order: a variable moved after the file that redefines it takes another value.
+func TestRulesMiseOrder(t *testing.T) {
+	const head, file, tasks = "[env]\n", "_.file = \".env\"\n", "CHECK_TASKS = \"test:go mutation:go\"\n"
+	r := newRuledRepo(t)
+	r.branch(map[string]string{"mise.toml": head + file + tasks})
+	r.commit(map[string]string{"mise.toml": head + tasks + file})
+	wantRules(t, r.dir, 1, "RULE FILE mise.toml\nAPPROVAL REQUIRED\n", "--base", "main")
+}
+
+// However [tools] is written, a raised version is shown, and a reorder is submitted.
+func TestRulesMiseToolForms(t *testing.T) {
+	for name, c := range map[string]struct{ before, after, reordered string }{
+		"inline": {"tools = { go = \"1.2\", uv = \"1\" }\n", "tools = { go = \"1.3\", uv = \"1\" }\n",
+			"tools = { uv = \"1\", go = \"1.3\" }\n"},
+		"dotted": {"tools.go = \"1.2\"\ntools.uv = \"1\"\n", "tools.go = '1.3'\ntools.uv = \"1\"\n",
+			"tools.uv = \"1\"\ntools.go = \"1.3\"\n"},
+		"sub-table": {"[tools.go]\nversion = \"1.2\"\nos = [\"linux\"]\n", "# bumped\n[tools.go]\n\nversion = \"1.3\"\nos = [\"linux\"]\n",
+			"[tools.go]\nos = [\"linux\"]\nversion = \"1.3\"\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRuledRepo(t)
+			r.branch(map[string]string{"mise.toml": c.before})
+			r.commit(map[string]string{"mise.toml": c.after})
+			var stdout, stderr bytes.Buffer
+			code := run([]string{"rules", "--repo", r.dir, "--base", "main"}, &stdout, &stderr, noEnv)
+			if code != 0 || !strings.HasPrefix(stdout.String(), "TOOL RAISED go ") {
+				t.Errorf("raised: exit %d, %q", code, stdout.String())
+			}
+			r.commit(map[string]string{"mise.toml": c.reordered})
+			wantRules(t, r.dir, 1, "RULE FILE mise.toml\nAPPROVAL REQUIRED\n", "--base", "main")
+		})
+	}
 }
 
 func TestRulesExtraFromBase(t *testing.T) {

@@ -14,6 +14,9 @@ func TestIsControlFile(t *testing.T) {
 		".miserc.toml", "a/.miserc.toml", ".config/miserc.toml",
 		// a file or a symlink that takes the place of a directory
 		"mise", "a/mise", ".config", "a/.config", "mise/conf.d", "mise/tasks",
+		"mise.ci.lock", "mise.local.lock", ".mise.lock", ".mise.ci.lock", ".env", "a/.env",
+		"prek.toml", ".pre-commit-config.yml", ".prekignore", "zizmor.yml", "zizmor.yaml", "shellcheckrc", ".mypy.ini",
+		".coveragerc.toml", ".pytest.ini", "pytest.toml", ".pytest.toml", "pyrightconfig.json",
 		// qg
 		"stack.toml", "COVERAGE.md",
 		// forge

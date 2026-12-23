@@ -19,12 +19,15 @@ var miserc = []string{".miserc.toml", "miserc.toml"}
 
 // controlFiles are the control files, as the last segments of a path, at any depth.
 var controlFiles = append([]string{
-	".tool-versions", "mise.lock", ".miserc.toml", ".config/miserc.toml",
+	".tool-versions", "mise.lock", "mise.*.lock", ".mise.lock", ".mise.*.lock", ".env", ".miserc.toml", ".config/miserc.toml",
 	// a file or a symlink that takes the place of the directory
 	"mise", ".config",
 	"stack.toml", "COVERAGE.md",
 	".gitlab-ci.yml",
-	".pre-commit-config.yaml", ".golangci.*", ".gremlins.*", "typos.toml", "_typos.toml", ".typos.toml",
+	".pre-commit-config.yaml", ".pre-commit-config.yml", "prek.toml", ".prekignore",
+	"zizmor.yml", "zizmor.yaml", "shellcheckrc", ".mypy.ini", ".coveragerc.toml", ".pytest.ini", "pytest.toml", ".pytest.toml",
+	"pyrightconfig.json",
+	".golangci.*", ".gremlins.*", "typos.toml", "_typos.toml", ".typos.toml",
 	".editorconfig", ".editorconfig-checker.json", ".ecrc", ".shellcheckrc", ".gitleaks.toml", ".gitleaksignore",
 	".yamllint*", "cog.toml", "ruff.toml", ".ruff.toml", "mypy.ini", ".coveragerc", "setup.cfg", "tox.ini", "pytest.ini",
 }, miseConfigs...)
