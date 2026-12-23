@@ -234,7 +234,7 @@ if [ "$level" = lite ]; then
   lite
   exit
 fi
-: "${CHECK_BASE:=origin/main}"
+: "${CHECK_BASE:=refs/remotes/origin/main}"
 refuse_unseen
 tasks
 if [ "$plan_only" = true ]; then

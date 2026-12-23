@@ -48,7 +48,7 @@ jobs:
           unshare -rm true
       - name: Quality gate
         env:
-          CHECK_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          CHECK_BASE: ${{ github.base_ref && format('refs/remotes/origin/{0}', github.base_ref) || 'refs/remotes/origin/main' }}
           # The suite-level JUnit file sits next to the suites' own, in the folder uploaded below.
           CHECK_JUNIT: .tdd/check-report/check.xml
         run: mise run quality-gate
@@ -67,7 +67,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           git fetch origin "$BASE_REF"
-          b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
+          b=$(git rev-list --reverse "refs/remotes/origin/$BASE_REF..HEAD" | head -1)
           [ -z "$b" ] || mise exec -- cog check "$b..HEAD"
   release-build:
     runs-on: ubuntu-latest

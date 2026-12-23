@@ -13,7 +13,7 @@ Every repo runs one tooling baseline. Commands live only in `mise.toml`; develop
 
 ```toml
 [env]
-CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='refs/remotes/origin/main') }}"  # CI sets it to the target branch of the merge request
 CHECK_TASKS = "test:go mutation:go"    # the suites (mise plays those without `depends` first)
 ```
 - A task that takes arguments declares them in its usage spec (`usage` of a TOML task, `#USAGE` lines of a task file): `arg` for a positional, `flag` for an option, each with `env="VARIABLE"` (`arg "[environment]" env="DEPLOY_ENV"`). The audit refuses one without `env`.
@@ -95,7 +95,7 @@ Mutation testing replaces any proof of the tests: it mutates only the code chang
 - Helm: `helm-mutation-test` (standalone binary, a mise tool: no `helm plugin install`) mutates the templates of a chart, the unit tests being the helm-unittest suites. One task `mutation:helm:<chart>` per chart: copy `helm/mise-tasks/mutation/helm/<chart>` once per chart under the chart's name and replace `<chart>` and `<chart-dir>` in its name and body (it is not valid shell until then, so the shell hooks skip it in the template tree). When the suites sit in subdirectories, add `-f 'tests/**/*_test.yaml'` to the command.
 - CI keeps the pytest-gremlins cache between runs, and saves it even when the job fails: GitHub `actions/cache` with `if: always()`, GitLab `cache:` with `when: always`.
 - Full mode: `MUTATION_FULL=1 mise run mutation` mutates the whole code (Go without `--diff`, Python `git ls-files` targets, Helm without `--since`); the verdict is still the `jq`. It runs locally or in CI on demand, never on merge requests, and blocks no merge: GitHub `.github/workflows/mutation-full.yml` (`workflow_dispatch`, full history, `timeout-minutes: 360`), GitLab a manual job (`when: manual`). A repo may add a `schedule` if it wants one.
-- CI passes the target branch: `CHECK_BASE: origin/<target>` on the step that runs `mise run quality-gate` (GitHub: `${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}`), with the full history fetched.
+- CI passes the target branch: `CHECK_BASE: refs/remotes/origin/<target>` on the step that runs `mise run quality-gate` (GitHub: `${{ github.base_ref && format('refs/remotes/origin/{0}', github.base_ref) || 'refs/remotes/origin/main' }}`), with the full history fetched.
 
 ## Monorepo
 
@@ -112,7 +112,7 @@ A repo with several services (each with its own `mise.toml`) is a mise monorepo.
 
 ## Non-conforming repo
 Open a first MR `chore(tooling)` in the stack, before any feature MR, with the baseline above, and green `mise run quality-gate` plus `prek run --all-files`. Add the CI job below unless an existing job already runs `mise run quality-gate`. A repo whose CI runs `mise run check`, at any level, replaces that step by `mise run quality-gate`.
-- GitLab (image with mise is unverified): `image: docker.io/jdxcode/mise`; `variables: {GIT_DEPTH: 0}`; script `mise install`, `git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"`, `CHECK_BASE=origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME mise run quality-gate`, `b=$(git rev-list --reverse "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD" | head -1); [ -z "$b" ] || cog check "$b..HEAD"`.
+- GitLab (image with mise is unverified): `image: docker.io/jdxcode/mise`; `variables: {GIT_DEPTH: 0}`; script `mise install`, `git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"`, `CHECK_BASE=refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME mise run quality-gate`, `b=$(git rev-list --reverse "refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD" | head -1); [ -z "$b" ] || cog check "$b..HEAD"`.
 - GitHub: `actions/checkout` (`fetch-depth: 0`) and `jdx/mise-action`, both pinned by commit sha (`gh api repos/<o>/<r>/git/ref/tags/<tag>`), then `mise run quality-gate` and the same `cog check`. After a `chore(tooling)` commit, replay `mise run quality-gate` three times in a row: a task that shares a temporary file with another passes or fails by luck.
 - `cog check A..B` is inclusive of `A` (verified), hence the first MR commit as `A`; never run it on the whole history of an old repo.
 
