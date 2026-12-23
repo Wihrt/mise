@@ -168,3 +168,9 @@ func TestReaderOldFormatWithOneLegacyKeyGivesTheToolsLine(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderAcceptsRuleFiles(t *testing.T) {
+	if _, _, err := New().Read(write(t, "[rules]\nfiles = [\"Makefile\"]\n")); err != nil {
+		t.Error(err)
+	}
+}

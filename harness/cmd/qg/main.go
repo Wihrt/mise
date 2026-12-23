@@ -1,5 +1,5 @@
 // Command qg runs the validations of the quality gate: the coverage, mutation and test gates, the
-// criteria registry, the diagram, the lints, the local-file lookups and the summary of a check.
+// criteria registry, the diagram, the rule changes, the lints, the local-file lookups and the summary of a check.
 //
 // Usage:
 //
@@ -7,6 +7,7 @@
 //	qg check summary ...
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
+//	qg rules --base <rev> [--head <rev>] [--repo <dir>]
 //	qg lint <claude|unicode> [--root <dir>] [paths...]
 //	qg local <forge|cas-reels|stack|tooling|dirty|tools|catalog> ...
 //	qg version
@@ -30,6 +31,7 @@ var usage = strings.Join([]string{
 	"       qg check summary ...",
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
+	"       qg rules --base <rev> [--head <rev>] [--repo <dir>]",
 	"       qg lint <claude|unicode> [--root <dir>] [paths...]",
 	"       qg local <forge|cas-reels|stack|tooling|dirty|tools|catalog> ...",
 	"       qg version",
@@ -52,6 +54,8 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 			return runDiagram(args[1:], stdout, stderr)
 		case "criteria":
 			return runCriteria(args[1:], stdout, stderr)
+		case "rules":
+			return runRules(args[1:], stdout)
 		case "lint":
 			return runLint(args[1:], stdout, stderr)
 		case "local":

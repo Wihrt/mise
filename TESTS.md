@@ -1914,13 +1914,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - la sortie nomme ce fichier
   - le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_files_test.go`
 
 **JUG-002 Une plage sans changement de règle passe**
 - Étant donné une plage qui ajoute du code, ses tests et une spec
 - Quand `qg rules` est lancé
 - Alors le code de sortie est 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_files_test.go`
 
 **JUG-003 Une version d'outil qui monte est affichée sans demander d'accord**
 - Étant donné une plage dont le seul changement est la version d'un outil déjà déclaré dans `[tools]`
@@ -1928,7 +1928,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - une version qui monte est affichée et le code de sortie est 0
   - une version qui baisse rend le code 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_files_test.go`
 
 **JUG-004 Un test d'acceptation retouché demande un accord**
 - Étant donné un test d'acceptation acquis dont une ligne est modifiée ou retirée par un commit de la plage
@@ -1960,7 +1960,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné une base que git ne connaît pas
 - Quand `qg rules` est lancé
 - Alors la sortie nomme la base et le code de sortie est 2
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_files_test.go`
 
 **JUG-009 La porte refuse une base introuvable**
 - Étant donné `CHECK_BASE` qui nomme une révision que git ne connaît pas

@@ -41,6 +41,10 @@ type file struct {
 	} `toml:"legacy"`
 	Tests      map[string]map[string]entry  `toml:"tests"`
 	Exceptions map[string]map[string]string `toml:"exceptions"`
+	// Rules belongs to `qg rules`, which reads it at the base of a merge request.
+	Rules struct {
+		Files []string `toml:"files"`
+	} `toml:"rules"`
 }
 
 // oldFormat finds the tables of the format that predates the per-tool needs: a [tests.<need>]
