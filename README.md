@@ -166,8 +166,14 @@ boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
 `mise run quality-gate` rend le verdict d'une merge request : il lance
-`qg run --base "$CHECK_BASE"`, sur un arbre committé, qui joue `lint`,
-`qg criteria`, toutes les suites de `CHECK_TASKS` et les portes. C'est la commande
+`qg run --base "$CHECK_BASE"`, sur un arbre committé. La passe fige d'abord les
+empreintes de la base, de la tête et de leur ancêtre commun (ligne
+`BASE <empreinte> HEAD <empreinte> COMMITS <n>`), puis joue les règles, la complexité,
+`TEST CODE IN PRODUCTION`, `lint`, `qg criteria`, les suites de `CHECK_TASKS`, puis les
+portes qui lisent leurs rapports ; `stack.toml`, `TESTS.md`, les specs et les sources sont
+lus dans la tête figée. Un nom de base que git résout vers plusieurs références est
+refusé (code 2) : écrivez `refs/remotes/origin/<branche>`, `refs/heads/<branche>` ou une
+empreinte. C'est la commande
 à lancer avant d'ouvrir une merge request. `harness check run` la lance et en
 écrit la preuve, qui n'est qu'une aide locale : la passe tourne avec
 l'environnement de l'appelant, qui peut désigner un autre `qg` (`CHECK_QG`,
@@ -193,6 +199,12 @@ fichier à qui elle ajoute du code de production Go ou Python, ou, à défaut, u
 `ACCEPTANCE TOUCHED` (un commit suivant touche un fichier d'un commit
 d'acceptation ; le registre `TESTS.md` est hors de cette règle). Ces lignes
 bloquantes vont aussi dans `GITHUB_STEP_SUMMARY`, section « La porte des tests ».
+
+`TEST CODE IN PRODUCTION <fichier> <import>` refuse un fichier Go de production de la
+tête (tous les modules, contraintes de construction comprises) qui importe un paquet
+rangé dans un dossier `test`, `tests`, `acceptance` ou `testdata` ; `qg gate tests` et
+`qg run` la jouent, sans exception possible. Elle ne lit que Go : un code de production
+Python qui importe un dossier de tests n'est pas refusé.
 
 `qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque
 fonction Go de production changée et rejoue les tests de son paquet. Lignes qui
@@ -228,6 +240,15 @@ code sous `vendor/` ou généré est jugé comme le reste.
 La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
 et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
 `[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.
+
+`qg rules` demande aussi un accord pour un fichier de tests qui perd tous ses tests
+(`TEST DELETED`) et pour un chemin que `TESTS.md` ne nomme plus sous `Implemented by`
+pour son critère (`ACCEPTED TEST CHANGED`), sauf si le critère est remplacé
+(`Replaces:`) et que le chemin reste nommé.
+
+La porte de mutation (`qg gate mutation`, contre l'ancêtre commun avec la base) ne laisse
+passer que les mutants `KILLED`, `NOT VIABLE` et `RUN TIMED OUT` (compté dans `timed_out`
+et affiché) ; `FLAKY` et tout statut inconnu refusent.
 
 La tâche `bootstrap` le compile dans `~/.local/bin/harness` à chaque passage :
 après un changement de hook, relancez `mise bootstrap --update`
