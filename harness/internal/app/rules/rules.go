@@ -11,6 +11,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/Wihrt/mise/harness/internal/app/revision"
+	"github.com/Wihrt/mise/harness/internal/domain/criteria"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
 
@@ -34,6 +35,8 @@ type comparison struct {
 	extra []string
 	// tests are those the TESTS.md of the base names by `Implemented by`, with their helpers.
 	tests rules.Tests
+	// registry is that of the base.
+	registry criteria.Registry
 	// reported are the tests already named: one line each.
 	reported map[string]bool
 }
@@ -64,6 +67,11 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 		}
 		changes = append(changes, found...)
 	}
+	dropped, err := c.unregistered(list)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, dropped...)
 	history, err := c.history()
 	if err != nil {
 		return nil, err

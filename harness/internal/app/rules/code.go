@@ -22,8 +22,9 @@ func (c *comparison) readTests() error {
 	if err != nil {
 		return err
 	}
+	c.registry = criteria.ParseRegistry(text)
 	var proofs []string
-	for _, entry := range criteria.ParseRegistry(text).Entries {
+	for _, entry := range c.registry.Entries {
 		proofs = append(proofs, entry.Proofs...)
 	}
 	c.tests = rules.NewTests(proofs)
@@ -60,7 +61,16 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 		return c.report(rules.TestDeleted, file), nil
 	}
 	// A file the base does not hold yet has nothing to keep.
-	if status == "A" || !c.tests.Guard(file) {
+	if status == "A" {
+		return nil, nil
+	}
+	if emptied, err := c.emptied(status, file); err != nil || emptied {
+		if err != nil {
+			return nil, err
+		}
+		return c.report(rules.TestDeleted, file), nil
+	}
+	if !c.tests.Guard(file) {
 		return nil, nil
 	}
 	keeps, err := c.judgement(file)
@@ -74,9 +84,39 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	return c.report(rules.TestTouched, file), nil
 }
 
+// emptied tells whether a file of tests the head still holds has no test left.
+func (c *comparison) emptied(status, file string) (bool, error) {
+	if !rules.HoldsTests(file) {
+		return false, nil
+	}
+	before, after, err := c.versions(status, file)
+	return err == nil && rules.LosesItsTests(file, before, after), err
+}
+
 func (c *comparison) report(kind, file string) []rules.Change {
 	c.reported[file] = true
 	return []rules.Change{{Kind: kind, Subject: file}}
+}
+
+// unregistered names the proofs the head registry no longer names for their criterion, when the range changes it:
+// repointed in one merge request, an accepted test would be free to rewrite in the next.
+func (c *comparison) unregistered(list []string) ([]rules.Change, error) {
+	i := slices.Index(list, registry)
+	// The list alternates statuses and paths, and no status reads like the registry.
+	if i < 0 || len(c.registry.Entries) == 0 {
+		return nil, nil
+	}
+	_, after, err := c.versions(list[i-1], registry)
+	if err != nil {
+		return nil, err
+	}
+	var changes []rules.Change
+	for _, proof := range criteria.Dropped(c.registry, criteria.ParseRegistry(after)) {
+		if !c.reported[proof] {
+			changes = append(changes, c.report(rules.TestTouched, proof)...)
+		}
+	}
+	return changes, nil
 }
 
 // commit is a commit of the range.

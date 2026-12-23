@@ -284,8 +284,9 @@ func TestAcceptanceTouchedByAnySubject(t *testing.T) {
 	r.accepted(map[string]string{"new_test.go": strings.Replace(goTest, "Log(1)", "Log(3)", 1),
 		"TESTS.md": registryOf("other")})
 
-	wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED acceptance/a.go\nACCEPTED TEST CHANGED new_test.go\nAPPROVAL REQUIRED\n",
-		"--base", "main")
+	// The registry of the range no longer names a.go nor b.go.
+	wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED acceptance/a.go\nACCEPTED TEST CHANGED acceptance/b.go\n"+
+		"ACCEPTED TEST CHANGED new_test.go\nAPPROVAL REQUIRED\n", "--base", "main")
 }
 
 // What a merge commit does to an accepted test is seen, and so is the reason it declares.
@@ -343,7 +344,7 @@ func TestAcceptanceHelpers(t *testing.T) {
 		"x/acceptance/new.go": "package a\n"})
 
 	wantRules(t, r.dir, 1, "TEST DELETED x/acceptance/gone.go\nACCEPTED TEST CHANGED x/acceptance/helper.go\n"+
-		"ACCEPTED TEST CHANGED x/acceptance/testdata/in/want\nACCEPTED TEST CHANGED x/conftest.py\nAPPROVAL REQUIRED\n",
+		"ACCEPTED TEST CHANGED x/acceptance/testdata/in/want\nACCEPTED TEST CHANGED x/conftest.py\nTEST DELETED x/other_test.go\nAPPROVAL REQUIRED\n",
 		"--base", "main")
 }
 
