@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
@@ -143,6 +144,9 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	if len(args) > 0 {
 		mode, rest = args[0], args[1:]
 	}
+	if asksHelp(mode) {
+		return help(stdout, gateUsage)
+	}
 	switch mode {
 	case "tests":
 		var o gate.TestsOptions
@@ -175,8 +179,7 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 		}
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		_, _ = fmt.Fprintln(stdout, gateUsage)
-		return 0
+		return help(stdout, gateUsage)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s\nqg gate: %v\n", gateUsage, err)
@@ -202,6 +205,9 @@ func runLocal(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	command, rest := "", []string(nil)
 	if len(args) > 0 {
 		command, rest = args[0], args[1:]
+	}
+	if slices.ContainsFunc(args, asksHelp) {
+		return help(stdout, localUsage)
 	}
 	if repo, ok := strings.CutPrefix(strings.Join(rest, "="), "--repo="); ok && (command == "forge" || command == "stack" || command == "tools" || command == "catalog" || command == "dirty") && len(rest) <= 2 && repo != "" {
 		call := map[string]func(string) (int, error){"forge": l.Forge, "stack": l.Stack, "tools": l.Tools, "catalog": l.Catalog, "dirty": local.NewDirty(git.NewRunner(), fsys.New(), stdout).Run}[command]

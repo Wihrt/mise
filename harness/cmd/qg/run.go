@@ -77,6 +77,9 @@ func (miseEnv) Run(ctx context.Context, dir string, args []string, out io.Writer
 // runQuality runs `qg run`: every control, then PASS exit 0, FAIL exit 1 or FAIL exit 2.
 func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	o, err := parseRun(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return help(stdout, runUsage)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "%s\nqg run: %v\n", runUsage, err)
 		_, _ = fmt.Fprintln(stdout, "FAIL")

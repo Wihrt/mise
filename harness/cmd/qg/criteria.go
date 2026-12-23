@@ -17,7 +17,7 @@ func runCriteria(args []string, stdout, stderr io.Writer) int {
 	repo := flags.String("repo", ".", "repository to read")
 	base := flags.String("base", "", "base revision: report only what the diff since it touches")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return parseFailed(err)
 	}
 	repoGit := git.NewRepo()
 	files := fsys.New()

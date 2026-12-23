@@ -45,6 +45,9 @@ func runCheck(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	if len(args) > 0 {
 		mode, rest = args[0], args[1:]
 	}
+	if asksHelp(mode) {
+		return help(stdout, checkUsage)
+	}
 	if mode != "summary" {
 		_, _ = fmt.Fprintln(stderr, checkUsage)
 		return 2

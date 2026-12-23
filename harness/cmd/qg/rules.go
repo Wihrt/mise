@@ -16,6 +16,9 @@ import (
 // FAIL exit 2 when it cannot conclude.
 func runRules(args []string, stdout io.Writer) int {
 	changes, err := rulesChanges(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return help(stdout, "usage: qg rules --base <rev> [--head <rev>] [--repo <dir>]")
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stdout, "ERROR: %s\nFAIL\n", rules.Escape(err.Error()))
 		return 2

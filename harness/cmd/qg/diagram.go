@@ -25,7 +25,7 @@ func runDiagram(args []string, stdout, stderr io.Writer) int {
 	specPath := flags.String("spec", "", "spec holding the \"## Diagramme\" section")
 	base := flags.String("base", "", "base revision")
 	if err := flags.Parse(args); err != nil {
-		return 2
+		return parseFailed(err)
 	}
 	fail := func(err error) int {
 		_, _ = fmt.Fprintf(stdout, "ERROR %v\n", err)
