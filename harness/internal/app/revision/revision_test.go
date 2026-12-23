@@ -188,6 +188,11 @@ func TestTree(t *testing.T) {
 			t.Errorf("Resolve(%s) = %s, want %s", name, got, want)
 		}
 	}
+	for folder, want := range map[string]bool{"a": true, "kit/impl": true, "a/impl": true, "a/x.go": false, "gone": false, "ki": false} {
+		if got := tree.Holds(folder); got != want {
+			t.Errorf("Holds(%s) = %v", folder, got)
+		}
+	}
 	for name, want := range map[string]bool{"a/x.go": true, "a/l.go": true, "a/impl/y.go": true, "a/impl": false, "sub": false, "out": false, "loop": false, "abs": false, "gone": false, "abs/x": false} {
 		if got := tree.IsFile(name); got != want {
 			t.Errorf("IsFile(%s) = %v", name, got)
