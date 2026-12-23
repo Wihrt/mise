@@ -1,10 +1,13 @@
 package evidence
 
 import (
+	"go/ast"
+	"go/parser"
 	"go/scanner"
 	"go/token"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -30,44 +33,50 @@ func AddsProduction(file, before, after string, added []string) bool {
 // goDirective starts the comments the Go toolchain obeys.
 var goDirective = regexp.MustCompile(`^(//go:|//export[ \t]|//line |/\*line |//[ \t]*\+build)`)
 
-// goSource is what the Go scanner reads of a file: its tokens, without the semicolons it inserts, and the comments that
-// are directives, or all of them with comments. cgo tells that a string is "C", refused that the scanner failed.
-type goSource struct {
-	tokens       []string
-	cgo, refused bool
-}
-
-func scanGo(src string, comments bool) goSource {
+// goLines is what the Go scanner reads of a file, line by line: the tokens that start on each line, without the
+// semicolons it inserts, and the comments that are directives, or all of them with comments. A line without token is
+// left out. refused tells that the scanner failed.
+func goLines(src string, comments bool) (lines []string, refused bool) {
 	var s scanner.Scanner
 	files := token.NewFileSet()
 	file := files.AddFile("", files.Base(), len(src))
 	s.Init(file, []byte(src), nil, scanner.ScanComments)
-	var out goSource
+	last := 0
 	for {
-		_, tok, lit := s.Scan()
+		pos, tok, lit := s.Scan()
 		switch {
 		case tok == token.EOF:
-			out.refused = s.ErrorCount > 0
-			return out
+			return lines, s.ErrorCount > 0
 		case tok == token.SEMICOLON && lit == "\n":
 		case tok == token.COMMENT && !comments && !goDirective.MatchString(lit):
 		default:
-			// An import path may be written with escapes; what is not a string does not unquote to C.
-			value, _ := strconv.Unquote(lit)
-			out.cgo = out.cgo || tok == token.STRING && value == "C"
-			out.tokens = append(out.tokens, tok.String()+" "+lit)
+			// The line of the file itself: a //line directive does not move it.
+			if line := file.PositionFor(pos, false).Line; line != last {
+				lines, last = append(lines, ""), line
+			}
+			lines[len(lines)-1] += tok.String() + " " + lit + "\x00"
 		}
 	}
 }
 
-// addsGo tells whether the tokens after are not a subsequence of the tokens before. Lines say nothing: a `//` may end a
-// block comment or stand in a string. Every comment of a cgo file is C code.
+// importsC tells whether a file imports "C", however the path is written. A file the parser refuses in its imports
+// does not compile.
+func importsC(src string) bool {
+	file, _ := parser.ParseFile(token.NewFileSet(), "", src, parser.ImportsOnly)
+	return slices.ContainsFunc(file.Imports, func(spec *ast.ImportSpec) bool {
+		path, _ := strconv.Unquote(spec.Path.Value)
+		return path == "C"
+	})
+}
+
+// addsGo tells whether the lines of tokens after are not a subsequence of those before: a line may go, a line may not
+// change. Text lines say nothing: a `//` may end a block comment or stand in a string. Every comment of a cgo file is C
+// code.
 func addsGo(before, after string) bool {
-	was, is := scanGo(before, false), scanGo(after, false)
-	if is.cgo {
-		was, is = scanGo(before, true), scanGo(after, true)
-	}
-	return was.refused || is.refused || !subsequence(is.tokens, was.tokens)
+	cgo := importsC(before) || importsC(after)
+	was, wasRefused := goLines(before, cgo)
+	is, isRefused := goLines(after, cgo)
+	return wasRefused || isRefused || !subsequence(is, was)
 }
 
 // subsequence tells whether in holds every element of of, in order.
@@ -83,8 +92,10 @@ func subsequence(of, in []string) bool {
 
 var (
 	// unsafeComment is what can make a line starting with # something else than a comment: a continuation or an escape,
-	// the end of a string, an encoding declaration (PEP 263).
-	unsafeComment = regexp.MustCompile(`\\|"""|'''|coding[:=][ \t]*[-\w.]`)
+	// the end of a string.
+	unsafeComment = regexp.MustCompile(`\\|"""|'''`)
+	// encodingLine is a PEP 263 declaration, which Python reads on the first two lines of a file.
+	encodingLine = regexp.MustCompile(`^[ \t\f]*#.*?coding[:=][ \t]*[-_.a-zA-Z0-9]+`)
 	// templateString opens a triple-quoted f-string or t-string, whose braces run code on any of its lines.
 	templateString = regexp.MustCompile(`(?i)\b(r?[ft]|[ft]r)("""|''')`)
 	// newlines are those of Python: a lone carriage return ends a line.
@@ -93,22 +104,29 @@ var (
 
 // addsPython tells whether an added line is neither blank nor a safe comment.
 func addsPython(after string, added []string) bool {
-	continued := map[string]bool{}
-	previous := ""
-	for _, line := range strings.Split(newlines.Replace(after), "\n") {
-		if strings.HasSuffix(previous, `\`) {
-			continued[strings.TrimSpace(line)] = true
-		}
-		previous = line
-	}
+	unsafe := unsafeLines(after)
 	templated := templateString.MatchString(after)
 	for _, line := range strings.Split(newlines.Replace(strings.Join(added, "\n")), "\n") {
 		code := strings.TrimSpace(line)
-		safe := strings.HasPrefix(code, "#") && !unsafeComment.MatchString(code) && !continued[code] &&
+		safe := strings.HasPrefix(code, "#") && !unsafeComment.MatchString(code) && !unsafe[code] &&
 			(!templated || !strings.Contains(code, "{"))
 		if code != "" && !safe {
 			return true
 		}
 	}
 	return false
+}
+
+// unsafeLines are the lines of a file that their place makes more than a comment: they follow a continuation, or they
+// declare the encoding.
+func unsafeLines(src string) map[string]bool {
+	unsafe := map[string]bool{}
+	previous := ""
+	for i, line := range strings.Split(newlines.Replace(src), "\n") {
+		if strings.HasSuffix(previous, `\`) || i < 2 && encodingLine.MatchString(line) {
+			unsafe[strings.TrimSpace(line)] = true
+		}
+		previous = line
+	}
+	return unsafe
 }

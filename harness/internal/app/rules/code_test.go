@@ -189,6 +189,17 @@ func TestAddedFailsWhenAVersionCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestAddedSkipsWhatAddsNothing(t *testing.T) {
+	git := comparisonOf().
+		answer(rawCommand, entries(":100644 000000 1 0 D", "gone.go", ":000000 160000 0 2 A", "sub.go", ":160000 160000 2 3 M", "moved.py",
+			":160000 100644 2 4 T", "file.go")).
+		diffOf("B", "file.go", "@@ -0,0 +1 @@\n+a\n").blob("H:file.go", "a")
+	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })
+	if err != nil || len(got) != 1 || got[0].Path != "file.go" || got[0].Before != "" || got[0].After != "a" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 func TestAddedRefusesANameThatIsNotUTF8(t *testing.T) {
 	git := comparisonOf().answer(rawCommand, entries(":100644 100644 1 2 M", "a\ufffd.go"))
 	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })

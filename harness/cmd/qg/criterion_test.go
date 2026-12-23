@@ -60,3 +60,15 @@ func TestProductionLinesCannotBeHidden(t *testing.T) {
 		})
 	}
 }
+
+// A submodule is no file and a deleted file adds nothing: neither stops the gate.
+func TestSubmoduleAndDeletionAddNothing(t *testing.T) {
+	r := newRuledRepo(t)
+	r.branch(map[string]string{"a.go": "package a\n/* open\n"})
+	r.git("rm", "-q", "a.go")
+	r.git("update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(r.git("rev-parse", "HEAD"))+",third_party/nats.go")
+	r.git("commit", "-q", "-m", "c")
+	if status, out := gateTests(r); status != 0 {
+		t.Errorf("exit %d\n%s", status, out)
+	}
+}

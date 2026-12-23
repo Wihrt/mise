@@ -93,10 +93,13 @@ func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([
 	}
 	var files []AddedFile
 	for entry := range slices.Chunk(list, 2) {
-		if !keep(entry[1]) {
+		// `:<mode> <mode> <object> <object> <status>`
+		meta := strings.Fields(entry[0])
+		// A submodule, mode 160000, is no file, and a deleted file, mode 000000, adds nothing.
+		if meta[1] == "160000" || meta[4] == "D" || !keep(entry[1]) {
 			continue
 		}
-		one, err := c.addedTo(entry[0], entry[1])
+		one, err := c.addedTo(meta, entry[1])
 		if err != nil {
 			return nil, err
 		}
@@ -105,10 +108,9 @@ func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([
 	return files, nil
 }
 
-// addedTo reads one entry of the raw list: `:<mode> <mode> <object> <object> <status>`.
-func (c *comparison) addedTo(meta, file string) (AddedFile, error) {
-	fields := strings.Fields(meta)
-	one := AddedFile{Path: file, Link: fields[1] == "120000"}
+// addedTo reads what an entry of the raw list adds to its file.
+func (c *comparison) addedTo(meta []string, file string) (AddedFile, error) {
+	one := AddedFile{Path: file, Link: meta[1] == "120000"}
 	diff, err := c.diff(c.base, file)
 	if err != nil {
 		return one, err
@@ -116,7 +118,12 @@ func (c *comparison) addedTo(meta, file string) (AddedFile, error) {
 	for _, block := range diff.Added {
 		one.Lines = append(one.Lines, block.Lines...)
 	}
-	one.Before, one.After, err = c.versions(fields[4], file)
+	status := meta[4]
+	// A file that takes the place of a submodule has no earlier content.
+	if meta[0] == ":160000" {
+		status = "A"
+	}
+	one.Before, one.After, err = c.versions(status, file)
 	return one, err
 }
 
