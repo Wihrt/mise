@@ -26,5 +26,5 @@ fi
 # verdict of this task, and a FAIL is never replaced.
 unspoken=(env -u CHECK_REPORT_DIR -u MISE_TASK_NAME -u CHECK_JUNIT -u GITHUB_STEP_SUMMARY)
 "${unspoken[@]}" uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
-jq -e '.summary | .survived == 0 and .zapped + .timeout == .total' coverage/gremlins/gremlins.json
+jq -e '(.skipped_files | length) == 0 and (.summary | .survived == 0 and .zapped + .timeout == .total)' coverage/gremlins/gremlins.json
 verdict_pass "no mutant survived"

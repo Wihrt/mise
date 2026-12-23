@@ -107,6 +107,8 @@ func TestMutationTemplatesRefuseAnUnknownFate(t *testing.T) {
 			`{"summary":{"total":3,"zapped":2,"survived":0,"timeout":0,"error":1,"percentage":66}}`:    false,
 			`{"summary":{"total":3,"zapped":2,"survived":0,"timeout":0,"pardoned":1,"percentage":66}}`: false,
 			`{}`: false,
+			`{"summary":{"total":3,"zapped":3,"survived":0,"timeout":0},"skipped_files":{"src/broken.py":"syntax"}}`: false,
+			`{"summary":{"total":3,"zapped":3,"survived":0,"timeout":0},"skipped_files":{}}`:                         true,
 		},
 		"helm/mise-tasks/mutation/helm/<chart>": {
 			`{"tally":{"killed":2,"timeout":1,"invalid":1,"equivalent":1,"survived":0,"noCoverage":0,"error":0}}`: true,
