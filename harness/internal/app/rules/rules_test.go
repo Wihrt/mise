@@ -41,6 +41,8 @@ func comparisonOf(lines ...string) *fakeGit {
 		"rev-parse --verify --quiet --end-of-options work^{commit}": "H\n",
 		"merge-base M H": "B\n",
 		"ls-tree --full-tree --name-only B stack.toml": "",
+		"ls-tree --full-tree --name-only B TESTS.md":   "",
+		logCommand:  "",
 		diffCommand: list.String(),
 	}}
 }
@@ -72,15 +74,15 @@ func TestChanges(t *testing.T) {
 		want []string
 	}{
 		"nothing": {comparisonOf(), nil},
-		"code and control files": {comparisonOf("M a.go", "D .golangci.yml", "A mise-tasks/x"),
+		"code and control files": {comparisonOf("M a.go", "D .golangci.yml", "A mise-tasks/x").diffOf("B", "a.go", ""),
 			[]string{"RULE FILE .golangci.yml", "RULE FILE mise-tasks/x"}},
 		"mise modified": {comparisonOf("M mise.toml").blob("B:mise.toml", tools1).blob("H:mise.toml", tools2),
 			[]string{"TOOL RAISED go 1.2 -> 1.3 in mise.toml"}},
 		"mise added, deleted, retyped": {comparisonOf("A a/mise.toml", "D b/mise.toml", "T mise.toml"),
-			[]string{"RULE FILE a/mise.toml", "RULE FILE b/mise.toml", "RULE FILE mise.toml"}},
+			[]string{"RULE FILE a/mise.toml", "RULE FILE b/mise.toml", "TEST DELETED b/mise.toml", "RULE FILE mise.toml"}},
 		"mise named by the repository": {comparisonOf("M sub/mise.toml").stack("[rules]\nfiles = [\"sub/*\"]\n"),
 			[]string{"RULE FILE sub/mise.toml"}},
-		"extra pattern": {comparisonOf("M Makefile", "M a.go").stack("[rules]\nfiles = [\"Makefile\"]\n"),
+		"extra pattern": {comparisonOf("M Makefile", "M a.go").diffOf("B", "a.go", "").stack("[rules]\nfiles = [\"Makefile\"]\n"),
 			[]string{"RULE FILE Makefile"}},
 		"pyproject, dependencies only": {comparisonOf("M pyproject.toml").blob("B:pyproject.toml", ruff).
 			blob("H:pyproject.toml", ruff+"[project]\n"), nil},
@@ -105,7 +107,7 @@ func TestChangesGitFailureIsAnError(t *testing.T) {
 			blob("B:mise.toml", "").blob("H:mise.toml", "").blob("B:pyproject.toml", "").blob("H:pyproject.toml", "")
 	}
 	whole := full()
-	if _, err := changes(whole); err != nil || len(whole.ran) != 10 {
+	if _, err := changes(whole); err != nil || len(whole.ran) != 12 {
 		t.Fatalf("ran %q, err %v", whole.ran, err)
 	}
 	for n := 1; n <= len(whole.ran); n++ {

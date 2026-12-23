@@ -31,16 +31,24 @@ type comparison struct {
 	base, head string
 	// extra are the patterns of [rules] files of the stack.toml of the base.
 	extra []string
+	// proofs are the files the TESTS.md of the base names by `Implemented by`.
+	proofs map[string]bool
+	// reported are the tests already named: one line each.
+	reported map[string]bool
 }
 
-// Changes lists what head changes to the rules since its common ancestor with base. A git command that fails, or a
-// declaration of the base that cannot be read, is an error: never an empty list.
+// Changes lists what needs an approval, or is shown, in what head changes since its common ancestor with base: rules,
+// exemptions, accepted and deleted tests, declared absences of criterion. A git command that fails, or a declaration of
+// the base that cannot be read, is an error: never an empty list.
 func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
-	c := &comparison{git: s.git, repo: repo}
+	c := &comparison{git: s.git, repo: repo, proofs: map[string]bool{}, reported: map[string]bool{}}
 	if err := c.resolve(base, head); err != nil {
 		return nil, err
 	}
 	if err := c.readExtra(); err != nil {
+		return nil, err
+	}
+	if err := c.readProofs(); err != nil {
 		return nil, err
 	}
 	// The configuration of the clone can neither make the paths relative nor hide a submodule.
@@ -49,16 +57,18 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 		return nil, err
 	}
 	var changes []rules.Change
-	fields := strings.Split(list, "\x00")
-	// Each entry ends with a NUL: what follows the last one is empty.
-	for entry := range slices.Chunk(fields[:len(fields)-1], 2) {
-		found, err := c.judge(entry[0], entry[1])
+	for entry := range slices.Chunk(nulList(list), 2) {
+		found, err := c.entry(entry[0], entry[1])
 		if err != nil {
 			return nil, err
 		}
 		changes = append(changes, found...)
 	}
-	return changes, nil
+	history, err := c.history()
+	if err != nil {
+		return nil, err
+	}
+	return append(changes, history...), nil
 }
 
 // resolve sets the head commit and, as base, its merge base with the base revision.
@@ -81,11 +91,7 @@ func (c *comparison) resolve(base, head string) error {
 
 // readExtra reads [rules] files of the stack.toml at the root of the base; no file, no pattern.
 func (c *comparison) readExtra() error {
-	found, err := c.read("ls-tree", "--full-tree", "--name-only", c.base, "stack.toml")
-	if err != nil || found == "" {
-		return err
-	}
-	data, err := c.blob(c.base, "stack.toml")
+	data, err := c.optional("stack.toml")
 	if err != nil {
 		return err
 	}
@@ -104,6 +110,28 @@ func (c *comparison) readExtra() error {
 	}
 	c.extra = stack.Rules.Files
 	return nil
+}
+
+// optional reads a file at the root of the base, empty when the base has none.
+func (c *comparison) optional(file string) (string, error) {
+	found, err := c.read("ls-tree", "--full-tree", "--name-only", c.base, file)
+	if err != nil || found == "" {
+		return "", err
+	}
+	return c.blob(c.base, file)
+}
+
+// entry gives the lines one entry of the name-status list leads to: the rule, the exemptions and the test.
+func (c *comparison) entry(status, file string) ([]rules.Change, error) {
+	var changes []rules.Change
+	for _, judge := range []func(status, file string) ([]rules.Change, error){c.judge, c.exemptions, c.test} {
+		found, err := judge(status, file)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, found...)
+	}
+	return changes, nil
 }
 
 // judge gives the changes to the rules one line of the name-status list carries.
