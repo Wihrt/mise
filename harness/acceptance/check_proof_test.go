@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// checkRepo is a clean repository whose `check` task runs script. The task also touches
+// checkRepo is a clean repository whose `quality-gate` task runs script. The task also touches
 // <parent>/marker, outside the repository, so that a test can tell whether it ran.
 func checkRepo(t *testing.T, script string) (*repo, string) {
 	t.Helper()
 	r := newRepo(t)
 	r.wiring = files{}
 	marker := filepath.Join(r.parent, "marker")
-	toml := fmt.Sprintf("[tasks.check]\nrun = \"touch %s; echo known last line; %s\"\n", marker, script)
+	toml := fmt.Sprintf("[tasks.quality-gate]\nrun = \"touch %s; echo known last line; %s\"\n", marker, script)
 	r.commit(files{"mise.toml": toml, ".gitignore": ".tdd/\n", "a.txt": "a\n"}, "fixture")
 	return r, marker
 }
@@ -66,7 +66,7 @@ func TestCHK004_DirtyTreeGivesNoProofAndInvalidatesOne(t *testing.T) {
 	with(t, out, "DIRTY")
 	ends(t, code, out, 1, "FAIL")
 	if exists(marker) {
-		t.Errorf("mise run check was launched on a dirty tree")
+		t.Errorf("mise run quality-gate was launched on a dirty tree")
 	}
 
 	r2, _ := checkRepo(t, "exit 0")

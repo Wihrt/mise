@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// reuseRepo is a repository whose `check` task writes the coverage report (an uncovered
+// reuseRepo is a repository whose `quality-gate` task writes the coverage report (an uncovered
 // block, so that the verdict on it is FAIL) and whose `test` task touches <parent>/marker,
 // outside the repository, if it is run.
 func reuseRepo(t *testing.T) (*repo, string) {
@@ -14,7 +14,7 @@ func reuseRepo(t *testing.T) (*repo, string) {
 	r := newRepo(t)
 	r.wiring = files{}
 	marker := filepath.Join(r.parent, "marker")
-	toml := fmt.Sprintf("[tasks.check]\nrun = \"mkdir -p .tdd/cover; cp report.txt %s\"\n[tasks.test]\nrun = \"touch %s\"\n", covReport, marker)
+	toml := fmt.Sprintf("[tasks.quality-gate]\nrun = \"mkdir -p .tdd/cover; cp report.txt %s\"\n[tasks.test]\nrun = \"touch %s\"\n", covReport, marker)
 	r.commit(merge(covFiles(false), files{
 		"mise.toml":  toml,
 		".gitignore": ".tdd/\n",
@@ -62,7 +62,7 @@ func TestCHK009_ServiceGateFindsTheProofOfTheRepositoryRoot(t *testing.T) {
 	r := newRepo(t)
 	r.wiring = files{}
 	marker := filepath.Join(r.parent, "marker")
-	toml := fmt.Sprintf("[tasks.check]\nrun = \"mkdir -p services/a/.tdd/cover; cp services/a/report.txt services/a/%s\"\n", covReport)
+	toml := fmt.Sprintf("[tasks.quality-gate]\nrun = \"mkdir -p services/a/.tdd/cover; cp services/a/report.txt services/a/%s\"\n", covReport)
 	svc := files{"report.txt": profile(false, hit, miss, hit)}
 	for p, c := range covFiles(false) {
 		svc[p] = c

@@ -59,7 +59,7 @@ func (l *levels) split(base string, extra []string, args ...string) (code int, o
 	l.t.Helper()
 	l.reset()
 	env := append(checkEnv(base, l.journal), extra...)
-	return runBoth(l.t, l.dir, env, "mise", append([]string{"run", "check"}, args...)...)
+	return runBoth(l.t, l.dir, env, "mise", miseRun(args)...)
 }
 
 // line is the first line of out that starts with name once its leading spaces are cut.
@@ -77,9 +77,9 @@ func TestRES001_AFailedSuiteIsNamedAndThePassKeepsItsExitCode(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a"), "full")
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a"), qualityGate)
 	if code == 0 {
-		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	a, b := line(out, "suite-a"), line(out, "suite-b")
 	if !regexp.MustCompile(`^suite-a\s+failed\s+\S+\s+exit 1$`).MatchString(a) {
@@ -96,9 +96,9 @@ func TestRES001_AFailedSuiteIsNamedAndThePassKeepsItsExitCode(t *testing.T) {
 	}
 
 	// Paired positive: the same pass without a failure sums up as passed and exits 0.
-	code, out, errOut = l.split("HEAD", summaryEnv(), "full")
+	code, out, errOut = l.split("HEAD", summaryEnv(), qualityGate)
 	if code != 0 || !regexp.MustCompile(`(?m)^suite-a\s+passed`).MatchString(out) {
-		t.Errorf("green full: exit %d\n%s%s", code, out, errOut)
+		t.Errorf("green quality-gate: exit %d\n%s%s", code, out, errOut)
 	}
 }
 
@@ -143,9 +143,9 @@ func TestRES004_ADependencyIsMarked(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, errOut := l.split("HEAD", summaryEnv(), "full")
+	code, out, errOut := l.split("HEAD", summaryEnv(), qualityGate)
 	if code != 0 {
-		t.Fatalf("check full exit %d:\n%s%s", code, out, errOut)
+		t.Fatalf("quality-gate exit %d:\n%s%s", code, out, errOut)
 	}
 	if up := line(out, "up"); !strings.Contains(up, "(dependency)") {
 		t.Errorf("the start task is not marked: %q in\n%s", up, out)
@@ -164,12 +164,12 @@ func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 	step := filepath.Join(l.parent, "step.md")
 	write(t, step, "earlier step\n")
 
-	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_STEP_SUMMARY="+step), "full")
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_STEP_SUMMARY="+step), qualityGate)
 	if code == 0 {
-		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	md := read(t, step)
-	for _, want := range []string{"earlier step\n", "### check full\n", "| Suite | Result | Duration | Tests |\n|---|---|---|---|\n"} {
+	for _, want := range []string{"earlier step\n", "### quality-gate\n", "| Suite | Result | Duration | Tests |\n|---|---|---|---|\n"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the step summary lacks %q:\n%s", want, md)
 		}
@@ -182,7 +182,7 @@ func TestRES005_TheStepSummaryReceivesAMarkdownTable(t *testing.T) {
 	if err := os.Remove(step); err != nil {
 		t.Fatal(err)
 	}
-	l.split("HEAD", summaryEnv("FAIL=suite-a"), "full")
+	l.split("HEAD", summaryEnv("FAIL=suite-a"), qualityGate)
 	if exists(step) {
 		t.Error("a step summary was written without GITHUB_STEP_SUMMARY")
 	}
@@ -193,13 +193,13 @@ func TestRES006_TheErrorAnnotationAppearsOnlyUnderGitHubActions(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_ACTIONS=true"), "full")
-	annotations := regexp.MustCompile(`(?m)^::error title=check full::suite-a failed \(exit 1, \S+\)$`).FindAllString(out, -1)
+	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_ACTIONS=true"), qualityGate)
+	annotations := regexp.MustCompile(`(?m)^::error title=quality-gate::suite-a failed \(exit 1, \S+\)$`).FindAllString(out, -1)
 	if len(annotations) != 1 || strings.Count(out, "::error") != 1 {
 		t.Errorf("want one annotation for suite-a, got %q in\n%s", annotations, out)
 	}
 
-	_, out, _ = l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_ACTIONS=false"), "full")
+	_, out, _ = l.split("HEAD", summaryEnv("FAIL=suite-a", "GITHUB_ACTIONS=false"), qualityGate)
 	if strings.Contains(out, "::error") {
 		t.Errorf("annotation outside GitHub Actions:\n%s", out)
 	}
@@ -211,9 +211,9 @@ func TestRES007_WithoutHarnessThePassFailsAtTheCriteriaCheck(t *testing.T) {
 	l.sound()
 	noHarness := []string{"PATH=" + pathWithoutHarness(t)}
 
-	code, out, errOut := l.split("HEAD", noHarness, "full")
+	code, out, errOut := l.split("HEAD", noHarness, qualityGate)
 	if code == 0 || !strings.Contains(out+errOut, "qg") {
-		t.Errorf("full without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		t.Errorf("quality-gate without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 
 	l.change(files{"a/x.txt": "a2\n"})
@@ -233,7 +233,7 @@ func TestRES008_TheTemporaryReportIsRemoved(t *testing.T) {
 	for _, run := range []struct {
 		extra []string
 		level string
-	}{{[]string{"FAIL=suite-a"}, "full"}, {nil, "normal"}} {
+	}{{[]string{"FAIL=suite-a"}, qualityGate}, {nil, "normal"}} {
 		l.change(files{"a/x.txt": "a" + run.level + "\n"})
 		l.split("HEAD~1", summaryEnv(append(run.extra, "TMPDIR="+tmp)...), run.level)
 		if left, _ := os.ReadDir(tmp); len(left) != 0 {
@@ -354,16 +354,16 @@ func TestRES012_UnderGitLabCIAJUnitFileHasOneTestcasePerTask(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITLAB_CI=true"), "full")
+	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "GITLAB_CI=true"), qualityGate)
 	if code == 0 {
-		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	if !strings.Contains(out, "SUITE") {
 		t.Errorf("the text table is missing under GitLab CI:\n%s", out)
 	}
 	suite := readJUnit(t, filepath.Join(l.dir, ".tdd", "check-report", "check.xml"))
-	if suite.Name != "check full" || len(suite.Cases) != 3 {
-		t.Fatalf("suite %q with %d testcases, want \"check full\" with 3", suite.Name, len(suite.Cases))
+	if suite.Name != "quality-gate" || len(suite.Cases) != 3 {
+		t.Fatalf("suite %q with %d testcases, want \"quality-gate\" with 3", suite.Name, len(suite.Cases))
 	}
 	for _, c := range suite.Cases {
 		failed := c.Name == "suite-a"
@@ -382,15 +382,15 @@ func TestRES013_NoJUnitFileOutsideGitLabCIUnlessAskedFor(t *testing.T) {
 	l.sound()
 	def := filepath.Join(l.dir, ".tdd", "check-report", "check.xml")
 
-	l.split("HEAD", summaryEnv("GITHUB_ACTIONS=true"), "full")
-	l.split("HEAD", summaryEnv(), "full")
+	l.split("HEAD", summaryEnv("GITHUB_ACTIONS=true"), qualityGate)
+	l.split("HEAD", summaryEnv(), qualityGate)
 	if exists(def) {
 		t.Error("a JUnit file was written without GITLAB_CI")
 	}
 
 	asked := filepath.Join(l.parent, "asked.xml")
-	l.split("HEAD", summaryEnv("CHECK_JUNIT="+asked), "full")
-	if readJUnit(t, asked).Name != "check full" {
+	l.split("HEAD", summaryEnv("CHECK_JUNIT="+asked), qualityGate)
+	if readJUnit(t, asked).Name != "quality-gate" {
 		t.Error("CHECK_JUNIT was not honoured")
 	}
 	if exists(def) {
@@ -459,9 +459,9 @@ func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	mkdir(t, def)
 	write(t, filepath.Join(def, "stale.xml"), "<testsuite/>")
 
-	code, out, errOut := l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), "full")
+	code, out, errOut := l.split("HEAD", summaryEnv("DIR_LOG_A="+logged), qualityGate)
 	if code != 0 {
-		t.Fatalf("check full exit %d\n%s%s", code, out, errOut)
+		t.Fatalf("quality-gate exit %d\n%s%s", code, out, errOut)
 	}
 	if got := strings.TrimSpace(read(t, logged)); got != def {
 		t.Errorf("the suite saw CHECK_REPORT_DIR=%q, want %q", got, def)
@@ -474,7 +474,7 @@ func TestRES016_CheckGivesEachPassAFreshReportFolder(t *testing.T) {
 	}
 
 	custom := l.reportsDir()
-	l.split("HEAD", summaryEnv("DIR_LOG_A="+logged, "CHECK_REPORT_DIR="+custom), "full")
+	l.split("HEAD", summaryEnv("DIR_LOG_A="+logged, "CHECK_REPORT_DIR="+custom), qualityGate)
 	if got := strings.TrimSpace(read(t, logged)); got != custom || !exists(custom) {
 		t.Errorf("CHECK_REPORT_DIR was not honoured: %q", got)
 	}
@@ -495,9 +495,9 @@ func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testin
 	step := filepath.Join(l.parent, "step.md")
 
 	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_B="+passingJUnit,
-		"GITHUB_ACTIONS=true", "GITHUB_STEP_SUMMARY="+step), "full")
+		"GITHUB_ACTIONS=true", "GITHUB_STEP_SUMMARY="+step), qualityGate)
 	if code == 0 {
-		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	rows := lines(out)
 	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
@@ -516,7 +516,7 @@ func TestRES017_TheFailedTestIsNamedUnderItsSuiteAndInTheGitHubSummary(t *testin
 			t.Errorf("the step summary lacks %q:\n%s", want, md)
 		}
 	}
-	if !strings.Contains(out, "::error file=bad_test.go,line=12,title=check full::suite-a › pkg › TestBad failed: want 1, got 2\n") {
+	if !strings.Contains(out, "::error file=bad_test.go,line=12,title=quality-gate::suite-a › pkg › TestBad failed: want 1, got 2\n") {
 		t.Errorf("no annotation for the failed test:\n%s", out)
 	}
 }
@@ -526,7 +526,7 @@ func TestRES018_AFailedSuiteWithoutAReportFileSaysSo(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_B="+passingJUnit), "full")
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_B="+passingJUnit), qualityGate)
 	rows := lines(out)
 	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
 	if code == 0 || at < 0 || at+1 >= len(rows) || rows[at+1] != "  no test report: see the log" {
@@ -539,7 +539,7 @@ func TestRES019_AMalformedReportFileIsOneWarningAndTheOthersStay(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_B=<truncated", "JUNIT_NAME_B=suite-b-broken"), "full")
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_B=<truncated", "JUNIT_NAME_B=suite-b-broken"), qualityGate)
 	if code == 0 || strings.Count(out, "warning: suite-b-broken.xml: ") != 1 || !strings.Contains(out, "  FAIL pkg › TestBad") {
 		t.Errorf("exit %d\n%s", code, out)
 	}
@@ -550,8 +550,11 @@ func TestRES020_NoReportFilesLeavesTheSuiteLevelAlone(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 
-	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a"), "full")
-	if code == 0 || strings.Contains(out, "no test report") || strings.Contains(out, "tests") || strings.Contains(out, "warning") {
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a"), qualityGate)
+	// The summary of the suites only: around it, the gate prints the output of lint and the list of its controls.
+	_, table, found := strings.Cut(out, "\nSUITE ")
+	table, _, ended := strings.Cut(table, "\nqg run:\n")
+	if code == 0 || !found || !ended || strings.Contains(table, "no test report") || strings.Contains(table, "tests") || strings.Contains(table, "warning") {
 		t.Errorf("exit %d, test-level output without any report file:\n%s", code, out)
 	}
 }
@@ -561,7 +564,7 @@ func TestRES021_AFileIsAttributedByItsNameAndTheOthersAreListedApart(t *testing.
 	l := levelRepo(t, "")
 	l.sound()
 
-	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_NAME_A=suite-a-chromium", "JUNIT_B="+failingJUnit, "JUNIT_NAME_B=elsewhere"), "full")
+	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "JUNIT_NAME_A=suite-a-chromium", "JUNIT_B="+failingJUnit, "JUNIT_NAME_B=elsewhere"), qualityGate)
 	rows := lines(out)
 	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
 	if at < 0 || at+1 >= len(rows) || !strings.HasPrefix(rows[at+1], "  FAIL pkg › TestBad") {
@@ -581,8 +584,8 @@ func TestRES022_TheSuiteJUnitSitsNextToTheSuitesOwnFiles(t *testing.T) {
 	l.sound()
 	dir := l.reportsDir()
 
-	l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), "full")
-	if !exists(filepath.Join(dir, "suite-a.xml")) || readJUnit(t, filepath.Join(dir, "check.xml")).Name != "check full" {
+	l.split("HEAD", summaryEnv("FAIL=suite-a", "JUNIT_A="+failingJUnit, "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), qualityGate)
+	if !exists(filepath.Join(dir, "suite-a.xml")) || readJUnit(t, filepath.Join(dir, "check.xml")).Name != "quality-gate" {
 		t.Errorf("the folder holds %v", lines(l.sh("ls", dir)))
 	}
 	if exists(filepath.Join(l.dir, ".tdd", "check-junit.xml")) {
@@ -606,9 +609,9 @@ func TestRES023_AFailedSuiteWithoutReportShowsTheEndOfItsOwnOutput(t *testing.T)
 	step := filepath.Join(l.parent, "step.md")
 
 	code, out, errOut := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A="+bigOut("alpha"), "ERR_A=alpha-stderr-end", "OUT_B="+bigOut("beta"),
-		"GITHUB_STEP_SUMMARY="+step), "full")
+		"GITHUB_STEP_SUMMARY="+step), qualityGate)
 	if code == 0 {
-		t.Errorf("check full succeeded although suite-a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although suite-a failed:\n%s%s", out, errOut)
 	}
 	rows := lines(out)
 	at := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "suite-a ") })
@@ -639,12 +642,12 @@ func TestRES024_TheTailIsNotShownWhenTheReportNamesTheFailedTests(t *testing.T) 
 	l := levelRepo(t, "")
 	l.sound()
 
-	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+failingJUnit), "full")
+	_, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+failingJUnit), qualityGate)
 	if !strings.Contains(out, "  FAIL pkg › TestBad") || strings.Contains(out, "of its output") {
 		t.Errorf("tail doubled the test list:\n%s", out)
 	}
 	// A suite that failed with a JUnit file showing no failed test gets the tail.
-	_, out, _ = l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+passingJUnit), "full")
+	_, out, _ = l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=raw-failure-line", "JUNIT_A="+passingJUnit), qualityGate)
 	if !strings.Contains(out, "  no failed test in the report: see the log\n  last 1 line of its output:\n    | raw-failure-line\n") {
 		t.Errorf("no tail for a failed suite whose report shows no failure:\n%s", out)
 	}
@@ -656,7 +659,7 @@ func TestRES025_TheSuiteJUnitCarriesTheTailAndThePassKeepsItsOutputAndStatus(t *
 	l.sound()
 	dir := l.reportsDir()
 
-	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=the failing line", "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), "full")
+	code, out, _ := l.split("HEAD", summaryEnv("FAIL=suite-a", "OUT_A=the failing line", "GITLAB_CI=true", "CHECK_REPORT_DIR="+dir), qualityGate)
 	if code == 0 {
 		t.Error("the status of the pass was lost")
 	}
@@ -670,7 +673,7 @@ func TestRES025_TheSuiteJUnitCarriesTheTailAndThePassKeepsItsOutputAndStatus(t *
 		t.Errorf("the output of the suite is not shown live:\n%s", out)
 	}
 
-	code, out, _ = l.split("HEAD", summaryEnv(), "full")
+	code, out, _ = l.split("HEAD", summaryEnv(), qualityGate)
 	if code != 0 || strings.Contains(out, "of its output") {
 		t.Errorf("green pass: exit %d\n%s", code, out)
 	}
@@ -712,13 +715,30 @@ func TestRES027_APassNeverDeletesWhatItDidNotWrite(t *testing.T) {
 	foreign := filepath.Join(l.parent, "results")
 	write(t, filepath.Join(foreign, "x.xml"), "<project/>")
 	write(t, filepath.Join(foreign, "check.log"), "mine")
-	code, out, errOut := l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+foreign, "DIR_LOG_A="+logged, "FAIL=suite-a"), "full")
+	untouched := func() {
+		t.Helper()
+		if read(t, filepath.Join(foreign, "x.xml")) != "<project/>" || read(t, filepath.Join(foreign, "check.log")) != "mine" {
+			t.Error("a file the pass did not write was removed or replaced")
+		}
+	}
+
+	// The gate cannot conclude without its report folder: it fails before any suite, and says why once.
+	code, out, errOut := l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+foreign), qualityGate)
+	if code == 0 || len(l.ran()) != 0 {
+		t.Errorf("quality-gate with a folder it does not own: exit %d, journal %q\n%s%s", code, l.ran(), out, errOut)
+	}
+	if n := strings.Count(out+errOut, "no report folder"); n != 1 {
+		t.Errorf("want one line about the folder, got %d:\n%s%s", n, out, errOut)
+	}
+	untouched()
+
+	// `check normal` plays the suites without test reports.
+	l.change(files{"a/x.txt": "a2\n"})
+	code, out, errOut = l.split(l.base, summaryEnv("CHECK_REPORT_DIR="+foreign, "DIR_LOG_A="+logged, "FAIL=suite-a"), "normal")
 	if code == 0 {
 		t.Errorf("the pass lost its status:\n%s%s", out, errOut)
 	}
-	if read(t, filepath.Join(foreign, "x.xml")) != "<project/>" || read(t, filepath.Join(foreign, "check.log")) != "mine" {
-		t.Error("a file the pass did not write was removed or replaced")
-	}
+	untouched()
 	if got := strings.TrimSpace(read(t, logged)); got != "unset" {
 		t.Errorf("the suites were given %q for a folder the pass does not own", got)
 	}
@@ -732,12 +752,12 @@ func TestRES027_APassNeverDeletesWhatItDidNotWrite(t *testing.T) {
 	// An empty folder is adopted, and then cleaned of what the pass wrote before.
 	adopted := filepath.Join(l.parent, "adopted")
 	mkdir(t, adopted)
-	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted, "JUNIT_A="+passingJUnit), "full")
+	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted, "JUNIT_A="+passingJUnit), qualityGate)
 	if !exists(filepath.Join(adopted, "suite-a.xml")) {
 		t.Fatal("an empty folder was not used")
 	}
 	write(t, filepath.Join(adopted, "stale.xml"), "<testsuite/>")
-	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted), "full")
+	l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+adopted), qualityGate)
 	if exists(filepath.Join(adopted, "stale.xml")) || exists(filepath.Join(adopted, "suite-a.xml")) {
 		t.Error("the files of an earlier pass were kept")
 	}
@@ -754,26 +774,26 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 	stubs := filepath.Join(l.parent, "stubs", "mise-tasks") // write makes files under mise-tasks executable
 	write(t, filepath.Join(stubs, "mktemp"), "#!/bin/sh\nexit 1\n")
 	failingMktemp := "PATH=" + stubs + string(os.PathListSeparator) + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH")
+	l.change(files{"a/x.txt": "a2\n", "b/y.txt": "b2\n"})
 	for name, env := range map[string][]string{
 		"folder under a file": {"CHECK_REPORT_DIR=" + filepath.Join(blocker, "sub")},
 		"no temporary file":   {failingMktemp},
 		"both":                {failingMktemp, "CHECK_REPORT_DIR=" + filepath.Join(blocker, "sub")},
 	} {
-		code, out, errOut := l.split("HEAD", summaryEnv(append(env, "FAIL=suite-a")...), "full")
+		code, out, errOut := l.split(l.base, summaryEnv(append(env, "FAIL=suite-b")...), "normal")
 		if code == 0 || !strings.Contains(errOut, "check: no ") || count(l.ran(), "suite-b") != 1 {
 			t.Errorf("%s (suite failing): exit %d, journal %q\n%s%s", name, code, l.ran(), out, errOut)
 		}
-		code, out, errOut = l.split("HEAD", summaryEnv(env...), "full")
-		if name == "folder under a file" {
-			if code != 0 || count(l.ran(), "suite-a") != 1 {
-				t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
-			}
-			continue
-		}
-		// Without a mise report file the gate of the tests cannot run: in full the pass fails and says so.
-		if code == 0 || count(l.ran(), "suite-a") != 1 || !strings.Contains(errOut, "no gate on the tests") {
+		code, out, errOut = l.split(l.base, summaryEnv(env...), "normal")
+		if code != 0 || count(l.ran(), "suite-a") != 1 {
 			t.Errorf("%s (suites passing): exit %d\n%s%s", name, code, out, errOut)
 		}
+	}
+
+	// The verdict of a merge request is stricter: without its report folder it cannot conclude, and fails.
+	code, out, errOut := l.split("HEAD", summaryEnv("CHECK_REPORT_DIR="+filepath.Join(blocker, "sub")), qualityGate)
+	if code == 0 || !strings.Contains(out+errOut, "no report folder") {
+		t.Errorf("quality-gate with a folder under a file: exit %d\n%s%s", code, out, errOut)
 	}
 }
 
@@ -790,25 +810,25 @@ func TestRES030_TheQgCommandIsCHECK_QGAndItsFailureFailsThePass(t *testing.T) {
 	onPath := "PATH=" + broken + string(os.PathListSeparator) + os.Getenv("PATH")
 
 	// A harness on the PATH that fails (a mise shim with no version) fails the pass, even when the suites pass.
-	code, _, errOut := l.split("HEAD", []string{onPath, "FAIL=suite-a"}, "full")
+	code, _, errOut := l.split("HEAD", []string{onPath, "FAIL=suite-a"}, qualityGate)
 	if code == 0 {
 		t.Errorf("failing harness, suite failing: exit %d\n%s", code, errOut)
 	}
 	// The gate fails with it (exit 1), so the pass fails too.
-	code, _, errOut = l.split("HEAD", []string{onPath}, "full")
+	code, _, errOut = l.split("HEAD", []string{onPath}, qualityGate)
 	if code == 0 {
 		t.Errorf("failing harness, suites passing: exit %d\n%s", code, errOut)
 	}
 
-	// CHECK_QG wins over the PATH and receives the summary command.
-	l.split("HEAD", []string{onPath, "CHECK_QG=" + recorder}, "full")
+	// CHECK_QG wins over the PATH and receives the command of the gate.
+	l.split("HEAD", []string{onPath, "CHECK_QG=" + recorder}, qualityGate)
 	got, err := os.ReadFile(args) //nolint:gosec // G304: a file of the test's own temporary folder
-	if err != nil || !strings.Contains(string(got), "check summary --report ") || !strings.Contains(string(got), "--level full") {
+	if err != nil || !strings.Contains(string(got), "run --base HEAD") {
 		t.Errorf("CHECK_QG: args %q, err %v", got, err)
 	}
 
 	// A CHECK_QG that does not exist fails the pass, and the output names it.
-	code, out, errOut := l.split("HEAD", []string{"CHECK_QG=" + filepath.Join(l.parent, "absent")}, "full")
+	code, out, errOut := l.split("HEAD", []string{"CHECK_QG=" + filepath.Join(l.parent, "absent")}, qualityGate)
 	if code == 0 || !strings.Contains(out+errOut, "absent") {
 		t.Errorf("absent CHECK_QG: exit %d\n%s%s", code, out, errOut)
 	}

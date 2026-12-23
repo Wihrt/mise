@@ -414,7 +414,7 @@ const helmSetup = "#!/usr/bin/env bash\n#MISE description=\"Install the environm
 	"helm plugin list | grep -q helm-unittest || helm plugin install https://github.com/helm-unittest/helm-unittest\n"
 
 // ciWorkflow is a GitHub workflow with one step that runs the gate of a feature.
-const ciWorkflow = "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run check full\n"
+const ciWorkflow = "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: mise run quality-gate\n"
 
 // shellTask is the task file that runs shellcheck and shfmt on the task files.
 const shellTask = "#!/usr/bin/env bash\n#MISE description=\"Lint the task files\"\nshellcheck mise-tasks/*/* mise-tasks/*\nshfmt -d mise-tasks\n"

@@ -103,13 +103,25 @@ func checkEnv(base, journal string) []string {
 	return []string{"PATH=" + filepath.Dir(harness) + string(os.PathListSeparator) + os.Getenv("PATH"), "CHECK_BASE=" + base, "JOURNAL=" + journal}
 }
 
-// check runs `mise run check <args>` against the base, with a fresh journal, and returns the exit code and the
+// qualityGate is the verdict of a merge request, `mise run quality-gate`: passed where a level of `check` is, it
+// runs that task instead.
+const qualityGate = "quality-gate"
+
+// miseRun is the mise command line for the arguments of check: the gate, or a level of `check`.
+func miseRun(args []string) []string {
+	if len(args) == 1 && args[0] == qualityGate {
+		return []string{"run", qualityGate}
+	}
+	return append([]string{"run", "check"}, args...)
+}
+
+// check runs `mise run check <args>` (or `mise run quality-gate`) against the base, with a fresh journal, and returns the exit code and the
 // output of both streams. extra is added to the environment of the caller.
 func (l *levels) check(base string, extra []string, args ...string) (int, string) {
 	l.t.Helper()
 	l.reset()
 	env := append(checkEnv(base, l.journal), extra...)
-	code, out, errOut := runBoth(l.t, l.dir, env, "mise", append([]string{"run", "check"}, args...)...)
+	code, out, errOut := runBoth(l.t, l.dir, env, "mise", miseRun(args)...)
 	return code, out + errOut
 }
 
@@ -186,19 +198,19 @@ func TestNIV002_ADeletionAloneSelectsTheSuite(t *testing.T) {
 }
 
 // [NIV-003]
-func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
+func TestNIV003_TheGateRunsEverythingEvenWhatJustPassed(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 	// The gate of the tests needs a working harness: the built binary.
 	working := []string{"CHECK_QG=" + qg}
 
-	code, out := l.check("HEAD", working, "full")
+	code, out := l.check("HEAD", working, qualityGate)
 	if code != 0 {
-		t.Fatalf("first check full exit %d:\n%s", code, out)
+		t.Fatalf("first quality-gate exit %d:\n%s", code, out)
 	}
-	code, out = l.check("HEAD", working, "full")
+	code, out = l.check("HEAD", working, qualityGate)
 	if code != 0 {
-		t.Fatalf("second check full exit %d:\n%s", code, out)
+		t.Fatalf("second quality-gate exit %d:\n%s", code, out)
 	}
 	got := l.ran()
 	if count(got, "suite-a") != 1 {
@@ -208,12 +220,21 @@ func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 		t.Errorf("the second suite did not run again: journal %q\n%s", got, out)
 	}
 
-	code, out = l.check("HEAD", append([]string{"FAIL=suite-a"}, working...), "full")
+	code, out = l.check("HEAD", append([]string{"FAIL=suite-a"}, working...), qualityGate)
 	if got := l.ran(); count(got, "suite-b") != 1 {
 		t.Errorf("a failed first suite stopped the second: journal %q\n%s", got, out)
 	}
 	if code == 0 {
-		t.Errorf("check full succeeded although a suite failed:\n%s", out)
+		t.Errorf("quality-gate succeeded although a suite failed:\n%s", out)
+	}
+
+	// The level `full` is gone: `check` refuses it and runs no suite.
+	code, out = l.check("HEAD", working, "full")
+	if code == 0 {
+		t.Errorf("mise run check full was not refused:\n%s", out)
+	}
+	if got := l.ran(); len(got) != 0 {
+		t.Errorf("mise run check full ran %q\n%s", got, out)
 	}
 }
 

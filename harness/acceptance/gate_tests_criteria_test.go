@@ -29,36 +29,36 @@ func specRepo(t *testing.T) *levels {
 }
 
 // [PRF-003]
-func TestPRF003_ACriterionDeliveredWithoutAPassedTestFailsCheckFull(t *testing.T) {
+func TestPRF003_ACriterionDeliveredWithoutAPassedTestFailsTheGate(t *testing.T) {
 	// The declared test is red at the acceptance commit and passed at HEAD (a later fix turns a/code.txt green).
 	l := redRepo(t, "old")
 	l.commit(files{"a/t.txt": "t\n"}, acceptanceABC1)
 	l.commit(files{"a/code.txt": "new\n"}, "fix(x): green")
 
 	for _, name := range []string{"TestABC001_x", "ABC-001 x"} {
-		code, out := redGate(l, "full", "PASSED="+junitOf(name), "FAILED="+junitFailedOf(name))
+		code, out := redGate(l, qualityGate, "PASSED="+junitOf(name), "FAILED="+junitFailedOf(name))
 		if code != 0 {
 			t.Errorf("test:a passed %q: exit %d\n%s", name, code, out)
 		}
 	}
 
-	code, out := redGate(l, "full", "PASSED="+junitOf("T1"), "FAILED="+junitFailedOf("T1"))
+	code, out := redGate(l, qualityGate, "PASSED="+junitOf("T1"), "FAILED="+junitFailedOf("T1"))
 	if code == 0 || !strings.Contains(out, "NO TEST FOR ABC-001") {
 		t.Errorf("no passed test carries ABC-001: exit %d\n%s", code, out)
 	}
 
 	l.commit(files{"a/u.txt": "u\n"}, acceptanceABC99)
-	code, out = redGate(l, "full")
+	code, out = redGate(l, qualityGate)
 	if code == 0 || !strings.Contains(out, "UNKNOWN CRITERION ABC-999") {
 		t.Errorf("the message declares ABC-999: exit %d\n%s", code, out)
 	}
 }
 
 // [PRF-007]
-func TestPRF007_AFeatureWithoutDeclaredCriterionFailsCheckFull(t *testing.T) {
+func TestPRF007_AFeatureWithoutDeclaredCriterionFailsTheGate(t *testing.T) {
 	l := redRepo(t, "old")
 	l.commit(files{"a/code.txt": "new\n"}, "feat(x): y")
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code == 0 || !strings.Contains(out, "NO CRITERION") {
 		t.Errorf("feat without Criteres: exit %d\n%s", code, out)
 	}
@@ -67,7 +67,7 @@ func TestPRF007_AFeatureWithoutDeclaredCriterionFailsCheckFull(t *testing.T) {
 	l = redRepo(t, "old")
 	l.commit(files{"a/t.txt": "t\n"}, acceptanceABC1)
 	l.commit(files{"a/code.txt": "new\n"}, "feat(x): y")
-	code, out = redGate(l, "full")
+	code, out = redGate(l, qualityGate)
 	if code != 0 {
 		t.Errorf("feat with a declared criterion and a passed test: exit %d\n%s", code, out)
 	}
@@ -75,7 +75,7 @@ func TestPRF007_AFeatureWithoutDeclaredCriterionFailsCheckFull(t *testing.T) {
 	for _, subject := range []string{"fix(x): y", "chore(tooling): y"} {
 		l := specRepo(t)
 		l.commit(files{"a/f.txt": "f\n"}, subject)
-		code, out, errOut := gatePass(l, "full", junitOf("T1"))
+		code, out, errOut := gatePass(l, qualityGate, junitOf("T1"))
 		if code != 0 {
 			t.Errorf("range with only %q: exit %d\n%s%s", subject, code, out, errOut)
 		}

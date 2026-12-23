@@ -17,22 +17,22 @@ const (
 )
 
 // [PRF-002]
-func TestPRF002_ASkippedTestFailsCheckFullUnlessExcepted(t *testing.T) {
+func TestPRF002_ASkippedTestFailsTheGateUnlessExcepted(t *testing.T) {
 	l := gateRepo(t)
 
-	code, out, errOut := gatePass(l, "full", junitOneSkipped)
+	code, out, errOut := gatePass(l, qualityGate, junitOneSkipped)
 	if code == 0 || !strings.Contains(out+errOut, "SKIPPED test:a T2") {
 		t.Errorf("test:a skipped T2 without exception: exit %d\n%s%s", code, out, errOut)
 	}
 
 	l.change(files{"stack.toml": exceptionT2})
 
-	code, out, errOut = gatePass(l, "full", junitOneSkipped)
+	code, out, errOut = gatePass(l, qualityGate, junitOneSkipped)
 	if code != 0 {
 		t.Errorf("test:a skipped T2 with an exception: exit %d\n%s%s", code, out, errOut)
 	}
 
-	code, out, errOut = gatePass(l, "full", junitTwoPassed)
+	code, out, errOut = gatePass(l, qualityGate, junitTwoPassed)
 	if code == 0 || !strings.Contains(out+errOut, "STALE EXCEPTION") {
 		t.Errorf("exception on a T2 that is no longer skipped: exit %d\n%s%s", code, out, errOut)
 	}
