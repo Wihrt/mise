@@ -84,3 +84,34 @@ func TestComplexityControl(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+func TestChangedGates(t *testing.T) {
+	var names []string
+	for _, control := range changedGates(context.Background(), gate.Range{}) {
+		names = append(names, control.Name)
+	}
+	if got := strings.Join(names, " "); got != "complexity bodies" {
+		t.Errorf("gates %q", got)
+	}
+}
+
+// TestComplexityExceptionIsARuleChange: the exception excuses the function, and `qg rules` names the file that says so.
+func TestComplexityExceptionIsARuleChange(t *testing.T) {
+	dir := complexFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "stack.toml"), []byte("[exceptions.complexity]\n\"big.go Big\" = \"a table\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "exception")
+	judge := func(args ...string) (int, string) {
+		var stdout, stderr bytes.Buffer
+		return run(args, &stdout, &stderr, noEnv), stdout.String()
+	}
+	code, out := judge("gate", "complexity", "--repo", dir, "--base", "HEAD~2")
+	if code != 0 || out != "EXCEPTION big.go Big a table\nPASS\n" {
+		t.Errorf("exit %d, output %q", code, out)
+	}
+	if code, out = judge("rules", "--repo", dir, "--base", "HEAD~1"); code != 1 || !strings.Contains(out, "stack.toml") {
+		t.Errorf("rules: exit %d, output %q", code, out)
+	}
+}

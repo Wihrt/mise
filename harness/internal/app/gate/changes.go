@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strings"
 
 	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
@@ -50,4 +51,13 @@ func readChanged[F any](g *Gate, repo, base string, list func(file, src string) 
 		sources[f.Path] = f.After
 	}
 	return before, after, sources, nil
+}
+
+// rootOf is the root of the repository.
+func (g *Gate) rootOf(repo string) (string, error) {
+	code, top := g.git.Run(repo, "rev-parse", "--show-toplevel")
+	if code != 0 {
+		return "", errors.New("git rev-parse --show-toplevel failed")
+	}
+	return strings.TrimSpace(top), nil
 }

@@ -1,6 +1,7 @@
 package gofunc_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -33,8 +34,26 @@ func TestWorse(t *testing.T) {
 		"moved":                    {list{measure("p/a.go", "F", "a", 14, 14)}, list{measure("p/b.go", "F", "a", 14, 14)}, nil},
 		"moved and simplified": {list{measure("p/a.go", "F", "a", 14, 14)},
 			list{measure("p/b.go", "F", "b", 13, 13)}, nil},
-		"moved to another package": {list{measure("p/a.go", "F", "a", 14, 14)}, list{measure("q/a.go", "F", "a", 14, 14)},
-			[]string{"q/a.go F"}},
+		"moved to another package": {list{measure("p/a.go", "F", "a", 14, 14)}, list{measure("q/a.go", "F", "a", 14, 14)}, nil},
+		"moved to another package and changed": {list{measure("p/a.go", "F", "a", 14, 14)},
+			list{measure("q/a.go", "F", "b", 14, 14)}, []string{"q/a.go F"}},
+		// A function changed where it was did not leave: its old text excuses no copy elsewhere.
+		"copied away, changed here": {list{measure("p/a.go", "F", "a", 14, 14)},
+			list{measure("p/a.go", "F", "b", 14, 14), measure("q/a.go", "F", "a", 14, 14)}, []string{"q/a.go F"}},
+		// init and _ are many of a name: another file of the folder says nothing of them.
+		"init moved and changed": {list{measure("p/a.go", "init", "a", 20, 20)}, list{measure("p/b.go", "init", "b", 20, 20)},
+			[]string{"p/b.go init"}},
+		"_ moved and changed": {list{measure("p/a.go", "_", "a", 20, 20)}, list{measure("p/b.go", "_", "b", 20, 20)},
+			[]string{"p/b.go _"}},
+		"literal of _ moved and changed": {list{measure("p/a.go", "_.2", "a", 20, 20)}, list{measure("p/b.go", "_.2", "b", 20, 20)},
+			[]string{"p/b.go _.2"}},
+		"method of _ moved and changed": {list{measure("p/a.go", "T._", "a", 20, 20)}, list{measure("p/b.go", "T._", "b", 20, 20)},
+			[]string{"p/b.go T._"}},
+		"init moved as it was":  {list{measure("p/a.go", "init", "a", 20, 20)}, list{measure("p/b.go", "init", "a", 20, 20)}, nil},
+		"init changed in place": {list{measure("p/a.go", "init", "a", 20, 20)}, list{measure("p/a.go", "init", "b", 20, 20)}, nil},
+		// A literal added before another shifts its number, not what it was.
+		"a literal added first": {list{measure("p/a.go", "V", "a", 20, 20)},
+			list{measure("p/a.go", "V.1", "new", 11, 11), measure("p/a.go", "V.2", "a", 20, 20)}, []string{"p/a.go V.1"}},
 		"a function of the base excuses one": {list{measure("p/a.go", "F", "a", 14, 14)},
 			list{measure("p/b.go", "F", "a", 14, 14), measure("p/c.go", "F", "a", 14, 14)}, []string{"p/c.go F"}},
 		// The function left as it was is paired first: the one that grew is held against the other.
@@ -72,5 +91,42 @@ func TestDeclarations(t *testing.T) {
 	}
 	if _, err := gofunc.Declarations("a.go", "not go"); err == nil {
 		t.Error("no error")
+	}
+}
+
+// TestDeclarationsLiterals: the outermost literals of the variables of a package, wherever they stand in the value.
+func TestDeclarationsLiterals(t *testing.T) {
+	declarations, err := gofunc.Declarations("a.go", `package m
+
+var One = func() { _ = func() {} }
+
+var (
+	Two = f(func() {}, T{x: func() {}})
+	A, B = 1, map[string]func(){"k": func() {}}
+	C, D = g(func() {})
+	_ = func() {}
+)
+
+func F() { var inner = func() {}; _ = inner }
+
+const c = 1
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range declarations {
+		if d.Decl.Body == nil || d.Decl.Type == nil || d.File != "a.go" || d.Source == "" {
+			t.Errorf("%+v", d)
+		}
+		got = append(got, fmt.Sprintf("%s:%d", d.Name, d.Line))
+	}
+	want := []string{"One:3", "Two.1:6", "Two.2:6", "B:7", "C:8", "_:9", "F:12"}
+	if !slices.Equal(got, want) {
+		t.Errorf("declarations %q, want %q", got, want)
+	}
+	// Each stands for a declaration named as its variable.
+	if declarations[0].Decl.Name.Name != "One" || declarations[1].Decl.Name.Name != "Two" {
+		t.Errorf("%s %s", declarations[0].Decl.Name, declarations[1].Decl.Name)
 	}
 }
