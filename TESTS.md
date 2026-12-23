@@ -1936,25 +1936,25 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - la sortie nomme le fichier et le code de sortie est 1, quel que soit le sujet du commit
   - un commit qui ne fait qu'ajouter des tests à ce fichier rend le code 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_code_test.go`
 
 **JUG-005 Un test supprimé demande un accord**
 - Étant donné une plage qui supprime un fichier de test
 - Quand `qg rules` est lancé
 - Alors la sortie nomme le fichier et le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_code_test.go`
 
 **JUG-006 Une exemption ajoutée dans le code demande un accord**
 - Étant donné une plage qui ajoute une ligne de code portant une exemption
 - Quand `qg rules` est lancé
 - Alors la sortie nomme le fichier et la ligne, et le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_code_test.go`
 
 **JUG-007 Une absence de critère assumée demande un accord**
 - Étant donné un commit de la plage qui porte `Sans-critere: <raison>`
 - Quand `qg rules` est lancé
 - Alors la sortie donne la raison et le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/rules_code_test.go`
 
 **JUG-008 Une comparaison impossible n'est jamais un succès**
 - Étant donné une base que git ne connaît pas
