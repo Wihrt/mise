@@ -22,6 +22,9 @@ if [ -z "$targets" ]; then
   verdict_pass "nothing to mutate since ${CHECK_BASE:-the start}"
   exit
 fi
-uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
+# What the tests under mutation do must not speak for the suite: one that runs `qg gate mutation` would write its FAIL as the
+# verdict of this task, and a FAIL is never replaced.
+unspoken=(env -u CHECK_REPORT_DIR -u MISE_TASK_NAME -u CHECK_JUNIT -u GITHUB_STEP_SUMMARY)
+"${unspoken[@]}" uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
 jq -e '.summary.survived == 0' coverage/gremlins/gremlins.json
 verdict_pass "no mutant survived"

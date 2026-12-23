@@ -31,10 +31,18 @@ type Tool struct {
 // New builds the adapter.
 func New(ctx context.Context) Tool { return Tool{ctx: ctx, tmp: os.Getenv("GOTMPDIR")} }
 
-// environment is the one of a go command run in dir: -mod=mod, which would write go.mod, is left out of GOFLAGS.
+// unspoken are the variables that name the verdict of a suite or the files the pass writes: the tests a go command runs
+// under a replaced body must not speak for the pass.
+var unspoken = []string{"CHECK_REPORT_DIR", "MISE_TASK_NAME", "CHECK_JUNIT", "GITHUB_STEP_SUMMARY"}
+
+// environment is the one of a go command run in dir: -mod=mod, which would write go.mod, is left out of GOFLAGS, and
+// the unspoken variables are left out.
 func environment(environ []string, dir string) []string {
 	var env []string
 	for _, kv := range environ {
+		if name, _, _ := strings.Cut(kv, "="); slices.Contains(unspoken, name) {
+			continue
+		}
 		if flags, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
 			kept := slices.DeleteFunc(strings.Fields(flags), func(f string) bool { return f == "-mod=mod" || f == "--mod=mod" })
 			kv = "GOFLAGS=" + strings.Join(kept, " ")

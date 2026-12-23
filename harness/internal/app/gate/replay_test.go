@@ -61,7 +61,7 @@ func TestReplayRunsTheSuitesAtTheAcceptanceCommitAndReadsTheirReports(t *testing
 	if len(got) != 1 || len(got[aaaaaaa]) != 1 || got[aaaaaaa][0] != "TestABC001_x" {
 		t.Errorf("passed tests %v", got)
 	}
-	wantRuns := "/r/.tdd/red test:a CHECK_REPORT_DIR=/r/.tdd/red/.reports"
+	wantRuns := "/r/.tdd/red test:a CHECK_REPORT_DIR=/r/.tdd/red/.reports,CHECK_JUNIT=,GITHUB_STEP_SUMMARY="
 	if len(tasks.runs) != 1 || tasks.runs[0] != wantRuns {
 		t.Errorf("runs %v, want [%s]", tasks.runs, wantRuns)
 	}

@@ -15,7 +15,7 @@ const templates = "../../../claude/skills/repo-tooling/templates/"
 func toolbox(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
-	for _, name := range []string{"bash", "git", "paste", "mkdir", "cat"} {
+	for _, name := range []string{"bash", "git", "paste", "mkdir", "cat", "env"} {
 		real, err := exec.LookPath(name)
 		if err != nil {
 			t.Fatal(err)
@@ -24,7 +24,10 @@ func toolbox(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	stubs := map[string]string{"uv": "exit 0", "helm-mutation-test": "exit 0", "jq": `[ -z "${SURVIVOR:-}" ]`}
+	// The mutation tools run the tests of the repository: they must not get what names the verdict of the suite or
+	// writes for the pass.
+	const unspoken = `[ -z "${CHECK_REPORT_DIR:-}${MISE_TASK_NAME:-}${CHECK_JUNIT:-}${GITHUB_STEP_SUMMARY:-}" ]`
+	stubs := map[string]string{"uv": unspoken, "helm-mutation-test": unspoken, "jq": `[ -z "${SURVIVOR:-}" ]`}
 	for name, body := range stubs {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: a script
 			t.Fatal(err)
@@ -80,7 +83,7 @@ func TestMutationTemplatesWriteTheirVerdictWithoutQg(t *testing.T) {
 				bin := toolbox(t)
 				cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "bash"), "task") //nolint:gosec // G204: the template
 				cmd.Dir = repo
-				cmd.Env = append([]string{"PATH=" + bin, "HOME=" + repo, "CHECK_REPORT_DIR=" + reports, "MISE_TASK_NAME=" + task}, c.env...)
+				cmd.Env = append([]string{"PATH=" + bin, "HOME=" + repo, "CHECK_REPORT_DIR=" + reports, "MISE_TASK_NAME=" + task, "CHECK_JUNIT=j.xml", "GITHUB_STEP_SUMMARY=s.md"}, c.env...)
 				out, err := cmd.CombinedOutput()
 				if (err == nil) != c.ok {
 					t.Errorf("%v:\n%s", err, out)

@@ -318,3 +318,33 @@ func TestEnvironment(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// The tests under a replaced body must not speak for the pass: they get neither the verdict of a suite nor the files
+// the pass writes.
+func TestTestHidesWhatWritesForThePass(t *testing.T) {
+	dir := module(t, map[string]string{"a.go": ready, "a_test.go": `package m
+
+import (
+	"os"
+	"testing"
+)
+
+func TestEnv(t *testing.T) {
+	for _, name := range []string{"CHECK_REPORT_DIR", "MISE_TASK_NAME", "CHECK_JUNIT", "GITHUB_STEP_SUMMARY"} {
+		if value, set := os.LookupEnv(name); set {
+			t.Errorf("%s=%s", name, value)
+		}
+	}
+	if os.Getenv("CHECK_BASE") != "main" {
+		t.Error("CHECK_BASE is gone")
+	}
+}
+`})
+	for _, name := range []string{"CHECK_REPORT_DIR", "MISE_TASK_NAME", "CHECK_JUNIT", "GITHUB_STEP_SUMMARY"} {
+		t.Setenv(name, "x")
+	}
+	t.Setenv("CHECK_BASE", "main")
+	if passed, err := New(context.Background()).Test(dir, ".", "", time.Minute); !passed || err != nil {
+		t.Errorf("passed %t, err %v", passed, err)
+	}
+}

@@ -24,7 +24,10 @@ else
   fi
   since="--since $CHECK_BASE"
 fi
+# What the tests under mutation do must not speak for the suite: one that runs `qg gate mutation` would write its FAIL as the
+# verdict of this task, and a FAIL is never replaced.
+unspoken=(env -u CHECK_REPORT_DIR -u MISE_TASK_NAME -u CHECK_JUNIT -u GITHUB_STEP_SUMMARY)
 # shellcheck disable=SC2086 # $since is empty or two words on purpose
-helm-mutation-test <chart-dir> $since --report console,json --report-dir .tdd/mutation-helm-<chart>
+"${unspoken[@]}" helm-mutation-test <chart-dir> $since --report console,json --report-dir .tdd/mutation-helm-<chart>
 jq -e '.tally.survived == 0 and .tally.noCoverage == 0' .tdd/mutation-helm-<chart>/mutation-report.json
 verdict_pass "no mutant survived"
