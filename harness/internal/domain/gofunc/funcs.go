@@ -104,14 +104,15 @@ func receiver(expr ast.Expr) string {
 func lexemes(src string) string {
 	var s scanner.Scanner
 	fset := token.NewFileSet()
-	s.Init(fset.AddFile("", -1, len(src)), []byte(src), nil, 0)
+	s.Init(fset.AddFile("", fset.Base(), len(src)), []byte(src), nil, 0)
 	var out []string
+	var last token.Token
 	for {
 		_, tok, lit := s.Scan()
 		switch {
 		case tok == token.EOF:
 			return strings.Join(out, " ")
-		case (tok == token.RBRACE || tok == token.RPAREN) && len(out) > 0 && out[len(out)-1] == ";":
+		case (tok == token.RBRACE || tok == token.RPAREN) && last == token.SEMICOLON:
 			out[len(out)-1] = tok.String()
 		case tok == token.SEMICOLON:
 			out = append(out, ";")
@@ -120,6 +121,7 @@ func lexemes(src string) string {
 		default:
 			out = append(out, tok.String())
 		}
+		last = tok
 	}
 }
 
