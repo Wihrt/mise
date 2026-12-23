@@ -2059,13 +2059,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné un dépôt où un tag porte le nom de la branche de base, `origin/main`, sur le commit à juger
 - Quand `qg run --base origin/main` ou `qg rules --base origin/main` est lancé
 - Alors le code de sortie est 2 et la sortie nomme la base ambiguë ; avec `refs/remotes/origin/main`, la plage est jugée contre la branche
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/blind_spots_test.go`
 
 **JUG-023 Les portes jugent les commits, pas ce que les suites laissent derrière elles**
 - Étant donné une fonction au-dessus du seuil de complexité, sans exception committée
 - Quand un test de la merge request, joué par `qg run`, déplace la référence de la base sur `HEAD`, ou écrit une exception dans `stack.toml` puis la retire
 - Alors la porte de complexité refuse la fonction dans les deux cas et le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/blind_spots_test.go`
 
 **JUG-024 Du code de production rangé dans un dossier de tests est refusé**
 - Étant donné un fichier Go de production qui importe un paquet de son module dont le chemin contient un dossier `test`, `tests`, `acceptance` ou `testdata`
@@ -2073,7 +2073,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - le code de sortie est 1 et la sortie nomme le fichier et le paquet importé
   - un fichier de test, ou un fichier d'aide rangé dans un tel dossier, peut l'importer
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/blind_spots_test.go`
 
 **JUG-025 Un mutant au sort inconnu n'est jamais un succès**
 - Étant donné un rapport gremlins qui porte, sur une ligne changée, un mutant `FLAKY` ou d'un statut que `qg` ne connaît pas
@@ -2081,7 +2081,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - le code de sortie est 1 et la ligne du mutant est affichée avec son statut
   - un mutant `RUN TIMED OUT` est accepté comme détecté, compté et affiché
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/blind_spots_test.go`
 
 **JUG-026 Un test vidé, ou retiré du registre, demande un accord**
 - Étant donné une base avec des tests acquis
@@ -2089,4 +2089,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - le code de sortie est 1 et la sortie nomme le fichier de tests
   - ajouter un chemin à `Implemented by` ne demande rien
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/blind_spots_test.go`
