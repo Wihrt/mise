@@ -62,7 +62,11 @@ type fakeMise struct {
 	env    map[string]string
 	noMise error
 	// configs and taskFiles are what mise loads, by the folder asked.
-	configs, taskFiles, envFiles map[string][]string
+	configs, taskFiles map[string][]string
+	// declared are the files mise still lists when told to ignore them: those of _.file.
+	declared   []string
+	envSources map[string]map[string][]string
+	secrets    []string
 	// outs are the writers the runs were given.
 	outs    []io.Writer
 	calls   []call
@@ -72,17 +76,25 @@ type fakeMise struct {
 
 func (m *fakeMise) Env(context.Context, string) (map[string]string, error) { return m.env, m.noMise }
 
-func (m *fakeMise) Configs(_ context.Context, dir string) ([]string, error) {
-	return m.configs[dir], m.noMise
+func (m *fakeMise) Configs(_ context.Context, dir string, ignored []string) ([]string, error) {
+	var listed []string
+	for _, f := range m.configs[dir] {
+		if !slices.Contains(ignored, f) || slices.Contains(m.declared, f) {
+			listed = append(listed, f)
+		}
+	}
+	return listed, m.noMise
 }
 
 func (m *fakeMise) TaskFiles(_ context.Context, dir string) ([]string, error) {
 	return m.taskFiles[dir], nil
 }
 
-func (m *fakeMise) EnvFiles(_ context.Context, dir string) ([]string, error) {
-	return m.envFiles[dir], nil
+func (m *fakeMise) EnvSources(_ context.Context, dir string) (map[string][]string, error) {
+	return m.envSources[dir], nil
 }
+
+func (m *fakeMise) Redacted(context.Context, string) ([]string, error) { return m.secrets, nil }
 
 func (m *fakeMise) Run(_ context.Context, _ string, args []string, out io.Writer) (int, error) {
 	m.outs = append(m.outs, out)
@@ -558,7 +570,59 @@ func TestRunRefusesAGateFileGitDoesNotIgnore(t *testing.T) {
 func TestRunRefusesAnUntrackedScriptThatSetsTheEnvironment(t *testing.T) {
 	p := newPass(t)
 	p.git.index = "H mise.toml\x00"
-	p.mise.envFiles = map[string][]string{"/repo": {"/repo/mise.toml", "/repo/s.sh"}}
+	p.mise.envSources = map[string]map[string][]string{"/repo": {"/repo/mise.toml": {"CHECK_TASKS"}, "/repo/s.sh": {"S"}}}
 	code, out := p.run()
 	want(t, code, out, 2, "s.sh is not tracked by git")
+}
+
+// envFile is a pass whose tracked configuration loads the untracked .env, which sets names.
+func envFile(t *testing.T, names ...string) *fixture {
+	t.Helper()
+	p := newPass(t)
+	p.git.index = "H mise.toml\x00"
+	p.files.files["/repo/.env"] = "SECRET=hidden"
+	p.mise.configs = map[string][]string{"/repo": {"/repo/mise.toml", "/repo/.env", "/repo/absent.env"}}
+	p.mise.declared = []string{"/repo/.env", "/repo/absent.env"}
+	p.mise.envSources = map[string]map[string][]string{"/repo": {"/repo/.env": names}}
+	return p
+}
+
+func TestRunAdmitsAnUntrackedEnvFileATrackedConfigurationLoads(t *testing.T) {
+	p := envFile(t, "PATHS", "SECRET", "A_CHECK_X")
+	code, out := p.run()
+	want(t, code, out, 0)
+	if strings.Count(out, "UNTRACKED ENV .env\n") != 1 || strings.Contains(out, "absent.env") || strings.Contains(out, "SECRET") {
+		t.Errorf("%s", out)
+	}
+	if strings.Index(out, "UNTRACKED ENV") > strings.Index(out, "qg run:") {
+		t.Errorf("not before the controls:\n%s", out)
+	}
+}
+
+func TestRunRefusesAnEnvFileThatChangesTheGate(t *testing.T) {
+	for _, name := range []string{"CHECK_TASKS", "MISE_TASK_SKIP", "PATH"} {
+		t.Run(name, func(t *testing.T) {
+			p := envFile(t, name, "SECRET")
+			code, out := p.run()
+			want(t, code, out, 2, ".env is not tracked by git and sets "+name)
+			if len(p.mise.calls) != 0 {
+				t.Errorf("mise ran: %v", p.mise.calls)
+			}
+		})
+	}
+}
+
+func TestRunMasksTheRedactedValues(t *testing.T) {
+	p := envFile(t, "SECRET")
+	p.mise.secrets = []string{"", "hid", "hidden-value"}
+	p.deps.Gates = []Control{{Name: "talks", Run: func() Verdict {
+		return Verdict{State: Fail, Lines: []string{"saw hidden-value and hid"}}
+	}}}
+	var mask *strings.Replacer
+	p.deps.Summarize = func(o check.SummaryOptions) { mask = o.Mask }
+	code, out := p.run()
+	want(t, code, out, 1, "saw [redacted] and [redacted]")
+	if got := mask.Replace("x hidden-value y"); got != "x [redacted] y" {
+		t.Errorf("%q", got)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,7 +167,7 @@ func TestConfigsAndTaskFilesAreWhatMiseLoads(t *testing.T) {
 "tasks ls --json --hidden") echo '[{"source":"/r/mise.toml","file":null},{"source":"/r/mise-tasks/a","file":"/r/mise-tasks/a"},{"source":"/r/t.toml","file":"inc/y.sh"}]' ;;
 *) exit 1 ;;
 esac`)
-	configs, err := NewReader().Configs(context.Background(), t.TempDir())
+	configs, err := NewReader().Configs(context.Background(), t.TempDir(), nil)
 	if err != nil || !slices.Equal(configs, []string{"/r/mise.toml", "/r/.env"}) {
 		t.Errorf("%v, %v", configs, err)
 	}
@@ -176,7 +177,7 @@ esac`)
 	}
 	for _, body := range []string{"exit 1", "echo nope"} {
 		scriptMise(t, body)
-		if _, err := NewReader().Configs(context.Background(), t.TempDir()); err == nil {
+		if _, err := NewReader().Configs(context.Background(), t.TempDir(), nil); err == nil {
 			t.Errorf("configs %q: no error", body)
 		}
 		if _, err := NewReader().TaskFiles(context.Background(), t.TempDir()); err == nil {
@@ -185,15 +186,66 @@ esac`)
 	}
 }
 
-func TestEnvFilesAreTheSourcesOfTheVariables(t *testing.T) {
-	scriptMise(t, `[ "$1 $2" = "env --json-extended" ] || exit 1
-echo '{"A":{"value":"1","source":"/r/mise.toml"},"B":{"value":"2","source":"/r/s.sh"},"PATH":{"value":"/bin"},"C":{"value":"3","source":"node"}}'`)
-	files, err := NewReader().EnvFiles(context.Background(), t.TempDir())
-	if err != nil || !slices.Equal(files, []string{"/r/mise.toml", "/r/s.sh"}) {
-		t.Errorf("%v, %v", files, err)
+func TestConfigsIgnoresTheFilesItIsToldToIgnore(t *testing.T) {
+	scriptMise(t, `echo "[{\"path\":\"$MISE_IGNORED_CONFIG_PATHS\"}]"`)
+	cases := map[string]struct {
+		environ []string
+		ignored []string
+		want    string
+	}{
+		"nothing":               {nil, nil, ""},
+		"the caller's alone":    {[]string{"MISE_IGNORED_CONFIG_PATHS=/c"}, nil, "/c"},
+		"added":                 {nil, []string{"/a", "/b"}, "/a:/b"},
+		"added to the caller's": {[]string{"MISE_IGNORED_CONFIG_PATHS=/c"}, []string{"/a"}, "/c:/a"},
+	}
+	for name, c := range cases {
+		r := NewReader()
+		r.environ = append(slices.DeleteFunc(r.environ, func(kv string) bool { return strings.HasPrefix(kv, "MISE_IGNORED_CONFIG_PATHS=") }), c.environ...)
+		got, err := r.Configs(context.Background(), t.TempDir(), c.ignored)
+		if err != nil || !slices.Equal(got, []string{c.want}) {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+	if _, err := NewReader().Configs(context.Background(), t.TempDir(), []string{"/a:b/mise.toml"}); err == nil {
+		t.Error("a path holding ':' cannot be ignored, and was")
+	}
+}
+
+func TestEnvSourcesAndRedactedValues(t *testing.T) {
+	scriptMise(t, `case "$*" in
+"env --json-extended") echo '{"Z":{"value":"1","source":"/r/.env"},"A":{"value":"2","source":"/r/.env"},"PATH":{"value":"/bin"},"C":{"value":"3","source":"node"}}' ;;
+"env --json-extended --redacted") echo '{"S":{"value":"s3cret","source":"/r/.env"},"T":{"value":"other"}}' ;;
+*) exit 1 ;;
+esac`)
+	sources, err := NewReader().EnvSources(context.Background(), t.TempDir())
+	if err != nil || len(sources) != 1 || !slices.Equal(sources["/r/.env"], []string{"A", "Z"}) {
+		t.Errorf("%v, %v", sources, err)
+	}
+	values, err := NewReader().Redacted(context.Background(), t.TempDir())
+	slices.Sort(values)
+	if err != nil || !slices.Equal(values, []string{"other", "s3cret"}) {
+		t.Errorf("%v, %v", values, err)
 	}
 	scriptMise(t, "exit 1")
-	if _, err := NewReader().EnvFiles(context.Background(), t.TempDir()); err == nil {
-		t.Error("no error")
+	if _, err := NewReader().EnvSources(context.Background(), t.TempDir()); err == nil {
+		t.Error("sources: no error")
+	}
+	if _, err := NewReader().Redacted(context.Background(), t.TempDir()); err == nil {
+		t.Error("redacted: no error")
+	}
+}
+
+// mise quotes the lines of an env file it cannot read: its message must not be repeated.
+func TestAFailedReadRepeatsNothingMiseSaid(t *testing.T) {
+	scriptMise(t, `echo "2 | SECRET=hidden-value" >&2; exit 1`)
+	dir := t.TempDir()
+	_, errEnv := NewReader().Env(context.Background(), dir)
+	_, errConfigs := NewReader().Configs(context.Background(), dir, nil)
+	_, errTasks := NewReader().TaskFiles(context.Background(), dir)
+	_, errSources := NewReader().EnvSources(context.Background(), dir)
+	for _, err := range []error{errEnv, errConfigs, errTasks, errSources} {
+		if err == nil || strings.Contains(err.Error(), "hidden-value") || !strings.Contains(err.Error(), "mise ") || !strings.Contains(err.Error(), dir) {
+			t.Errorf("%v", err)
+		}
 	}
 }

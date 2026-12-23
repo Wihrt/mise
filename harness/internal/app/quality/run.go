@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,11 +54,15 @@ type Git interface {
 
 // Mise reads what mise loads and resolves for a folder, and runs `mise run` there, both streams copied to out.
 type Mise interface {
-	// Configs are the configuration files mise loads, TaskFiles the files its tasks come from, EnvFiles those its
-	// variables come from, the scripts of _.source included.
-	Configs(ctx context.Context, dir string) ([]string, error)
+	// Configs are the configuration files mise loads, those of _.file included, when told to ignore the ignored paths:
+	// a configuration leaves the list with what it declares, a file a configuration kept loads with _.file stays.
+	Configs(ctx context.Context, dir string, ignored []string) ([]string, error)
+	// TaskFiles are the files the tasks come from.
 	TaskFiles(ctx context.Context, dir string) ([]string, error)
-	EnvFiles(ctx context.Context, dir string) ([]string, error)
+	// EnvSources are the variables each file sets, the scripts of _.source included.
+	EnvSources(ctx context.Context, dir string) (map[string][]string, error)
+	// Redacted are the values mise is told to hide.
+	Redacted(ctx context.Context, dir string) ([]string, error)
 	Env(ctx context.Context, dir string) (map[string]string, error)
 	Run(ctx context.Context, dir string, args []string, out io.Writer) (int, error)
 }
@@ -129,6 +134,9 @@ type pass struct {
 	scratch, reports string
 	owned            bool
 	suites           *suiteRun
+	// announced are the untracked env files already named; hidden replaces the values mise redacts.
+	announced map[string]bool
+	hidden    *strings.Replacer
 }
 
 // result is a control that was planned and what it said.
@@ -164,7 +172,7 @@ func (s *Service) Run(o Options) (code int) {
 
 // prepare checks, before anything runs, that the pass can conclude.
 func (s *Service) prepare(o Options) (*pass, error) {
-	p := &pass{Service: s, repo: s.Files.Resolve(o.Repo)}
+	p := &pass{Service: s, repo: s.Files.Resolve(o.Repo), announced: map[string]bool{}, hidden: strings.NewReplacer()}
 	code, commit := s.Git.Run(p.repo, "rev-parse", "--verify", "--quiet", "--end-of-options", o.Base+"^{commit}")
 	if code != 0 {
 		return nil, fmt.Errorf("%s is not a commit git knows (git rev-parse exit %d)", o.Base, code)
@@ -242,28 +250,120 @@ func (p *pass) index() (string, map[string]bool, error) {
 	return top, tracked, nil
 }
 
-// configuration refuses a mise configuration or task file of the repository that git does not track: it would change
-// what the gate runs, and no merge request shows it. The .tdd folder counts too: the red proof runs under it.
+// configuration refuses a mise configuration, task file or script of the repository that git does not track: it would
+// change what the gate runs, and no merge request shows it. An env file a configuration git knows, or one outside the
+// repository, loads with _.file is admitted and named: secrets are not committed. The .tdd folder counts too: the red
+// proof runs under it.
 func (p *pass) configuration(top string, tracked map[string]bool) error {
 	dirs := []string{p.repo}
 	if scratch := filepath.Join(p.repo, ".tdd"); p.Files.Exists(scratch) {
 		dirs = append(dirs, scratch)
 	}
 	// Every configuration is judged before the tasks and the environment are asked for, which reads them.
-	for _, list := range []func(context.Context, string) ([]string, error){p.Mise.Configs, p.Mise.TaskFiles, p.Mise.EnvFiles} {
-		for _, dir := range dirs {
-			files, err := list(p.Context, dir)
-			if err != nil {
-				return err
-			}
-			for _, file := range files {
-				if err := p.trackedFile(top, tracked, file); err != nil {
-					return err
-				}
-			}
+	envFiles := map[string]bool{}
+	for _, dir := range dirs {
+		if err := p.untrackedConfigs(dir, top, tracked, envFiles); err != nil {
+			return err
+		}
+	}
+	for _, dir := range dirs {
+		if err := p.taskFiles(dir, top, tracked); err != nil {
+			return err
+		}
+	}
+	for _, dir := range dirs {
+		if err := p.envSources(dir, top, tracked, envFiles); err != nil {
+			return err
+		}
+	}
+	p.announce(top, envFiles)
+	return nil
+}
+
+// untrackedConfigs adds to envFiles the files of the repository git does not track that are there through _.file alone:
+// those mise still lists when told to ignore every untracked file. The others are configurations of their own, or
+// declared by one.
+func (p *pass) untrackedConfigs(dir, top string, tracked, envFiles map[string]bool) error {
+	listed, err := p.Mise.Configs(p.Context, dir, nil)
+	if err != nil {
+		return err
+	}
+	var untracked []string
+	for _, file := range listed {
+		if p.trackedFile(top, tracked, file) != nil {
+			untracked = append(untracked, file)
+		}
+	}
+	if len(untracked) == 0 {
+		return nil
+	}
+	kept, err := p.Mise.Configs(p.Context, dir, untracked)
+	if err != nil {
+		return err
+	}
+	for _, file := range untracked {
+		if !slices.Contains(kept, file) {
+			return p.trackedFile(top, tracked, file)
+		}
+		envFiles[file] = true
+	}
+	return nil
+}
+
+func (p *pass) taskFiles(dir, top string, tracked map[string]bool) error {
+	files, err := p.Mise.TaskFiles(p.Context, dir)
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := p.trackedFile(top, tracked, file); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// envSources refuses an untracked script that sets variables, and an env file that sets one of the gate's own.
+func (p *pass) envSources(dir, top string, tracked, envFiles map[string]bool) error {
+	sources, err := p.Mise.EnvSources(p.Context, dir)
+	if err != nil {
+		return err
+	}
+	for _, file := range slices.Sorted(maps.Keys(sources)) {
+		refusal := p.trackedFile(top, tracked, file)
+		if refusal == nil {
+			continue
+		}
+		if !envFiles[file] {
+			return refusal
+		}
+		if i := slices.IndexFunc(sources[file], changesTheGate); i >= 0 {
+			return fmt.Errorf("%s is not tracked by git and sets %s, which changes the gate itself: set it in a configuration git tracks, or not at all", p.shown(top, file), sources[file][i])
+		}
+	}
+	return nil
+}
+
+func changesTheGate(name string) bool {
+	return name == "PATH" || strings.HasPrefix(name, "CHECK_") || strings.HasPrefix(name, "MISE_")
+}
+
+// announce names once each untracked env file the pass reads; neither its variables nor their values.
+func (p *pass) announce(top string, envFiles map[string]bool) {
+	for _, file := range slices.Sorted(maps.Keys(envFiles)) {
+		if !p.announced[file] && p.Files.Exists(file) {
+			p.announced[file] = true
+			p.say("UNTRACKED ENV %s", rules.Escape(p.shown(top, file)))
+		}
+	}
+}
+
+// shown is the name of a file the way a line gives it: from the root of the repository when it lies there.
+func (p *pass) shown(top, file string) string {
+	if name, inside := within(top, file); inside {
+		return name
+	}
+	return file
 }
 
 // trackedFile refuses a file of the repository that git does not track, under the name mise gives it or the one its
@@ -347,6 +447,9 @@ func (p *pass) environment() error {
 	if err != nil {
 		return err
 	}
+	if err := p.redactions(); err != nil {
+		return err
+	}
 	set := map[string]string{}
 	for name, value := range resolved {
 		if strings.HasPrefix(name, "CHECK_") && p.Getenv(name) == "" {
@@ -369,6 +472,28 @@ func (p *pass) environment() error {
 	}
 	return p.export(map[string]string{"CHECK_BASE": p.base, "CHECK_LEVEL": "full"})
 }
+
+// redactions learns the values mise is told to hide. mise hides them in the output of the tasks, not in the reports of
+// the suites, which the pass quotes.
+func (p *pass) redactions() error {
+	values, err := p.Mise.Redacted(p.Context, p.repo)
+	if err != nil {
+		return err
+	}
+	// The longest first: a value may hold another one.
+	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+	var pairs []string
+	for _, v := range values {
+		if v != "" {
+			pairs = append(pairs, v, "[redacted]")
+		}
+	}
+	p.hidden = strings.NewReplacer(pairs...)
+	return nil
+}
+
+// mask replaces the redacted values of s.
+func (p *pass) mask(s string) string { return p.hidden.Replace(s) }
 
 func (s *Service) export(values map[string]string) error {
 	for name, value := range values {
@@ -428,7 +553,7 @@ func (p *pass) play(c Control) (r result) {
 			r.verdict = broken("panic: %v", cause)
 		}
 		for _, l := range r.verdict.Lines {
-			p.say("%s", l)
+			p.say("%s", p.mask(l))
 		}
 	}()
 	r.verdict = c.Run()

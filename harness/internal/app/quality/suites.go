@@ -230,5 +230,6 @@ func (s *suiteRun) summarize() {
 	}
 	s.pass.Summarize(check.SummaryOptions{
 		Report: s.report(), Level: "full", ReportsDir: s.pass.reports, Log: filepath.Join(s.pass.reports, logName),
+		Mask: s.pass.hidden,
 	})
 }

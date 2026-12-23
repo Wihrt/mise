@@ -51,16 +51,20 @@ func (miseEnv) Env(ctx context.Context, dir string) (map[string]string, error) {
 	return mise.NewReader().Env(ctx, dir)
 }
 
-func (miseEnv) Configs(ctx context.Context, dir string) ([]string, error) {
-	return mise.NewReader().Configs(ctx, dir)
+func (miseEnv) Configs(ctx context.Context, dir string, ignored []string) ([]string, error) {
+	return mise.NewReader().Configs(ctx, dir, ignored)
 }
 
 func (miseEnv) TaskFiles(ctx context.Context, dir string) ([]string, error) {
 	return mise.NewReader().TaskFiles(ctx, dir)
 }
 
-func (miseEnv) EnvFiles(ctx context.Context, dir string) ([]string, error) {
-	return mise.NewReader().EnvFiles(ctx, dir)
+func (miseEnv) EnvSources(ctx context.Context, dir string) (map[string][]string, error) {
+	return mise.NewReader().EnvSources(ctx, dir)
+}
+
+func (miseEnv) Redacted(ctx context.Context, dir string) ([]string, error) {
+	return mise.NewReader().Redacted(ctx, dir)
 }
 
 func (miseEnv) Run(ctx context.Context, dir string, args []string, out io.Writer) (int, error) {

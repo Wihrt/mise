@@ -47,6 +47,8 @@ type SummaryOptions struct {
 	Log string
 	// Tail is how many lines of that output to quote; zero means DefaultTail.
 	Tail int
+	// Mask replaces what must not show in the text quoted from the suites; nil means nothing to hide.
+	Mask *strings.Replacer
 }
 
 // DefaultTail is the number of lines quoted from the output of a failed suite.
@@ -165,6 +167,28 @@ func (s *Summarizer) tests(dir string, report checkreport.Report) testreport.Set
 	return testreport.Load(s.files, dir, tasks, maxReportBytes)
 }
 
+// mask replaces, in place, what the suites wrote and the summary quotes: the tests and the tails.
+func mask(report checkreport.Report, tests testreport.Set, hide func(string) string) {
+	for _, t := range report.Tasks {
+		for i := range t.Tail {
+			t.Tail[i] = hide(t.Tail[i])
+		}
+	}
+	cases := [][]testreport.Case{tests.Other}
+	for _, c := range tests.ByTask {
+		cases = append(cases, c)
+	}
+	for _, list := range cases {
+		for i := range list {
+			c := &list[i]
+			c.Class, c.Name, c.Detail, c.File = hide(c.Class), hide(c.Name), hide(c.Detail), hide(c.File)
+		}
+	}
+	for i := range tests.Warnings {
+		tests.Warnings[i] = hide(tests.Warnings[i])
+	}
+}
+
 // renderers are the outputs this run asks for, the text table first.
 func (s *Summarizer) renderers(o SummaryOptions) []renderer {
 	out := []renderer{textTable{s.out}}
@@ -195,6 +219,9 @@ func (s *Summarizer) Summarize(o SummaryOptions) int {
 	report = s.withTails(report, o)
 	suites := strings.Fields(s.getenv("CHECK_TASKS"))
 	tests := s.tests(o.ReportsDir, report)
+	if o.Mask != nil {
+		mask(report, tests, o.Mask.Replace)
+	}
 	code := 0
 	for _, r := range s.renderers(o) {
 		if err := r.render(report, o.Level, suites, tests); err != nil {
