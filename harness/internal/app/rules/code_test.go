@@ -200,6 +200,33 @@ func TestAddedSkipsWhatAddsNothing(t *testing.T) {
 	}
 }
 
+func TestDeletedGivesTheEarlierTextOfTheKeptFiles(t *testing.T) {
+	git := comparisonOf().
+		answer(rawCommand, entries(":100644 000000 1 0 D", "gone.go", ":100644 160000 1 2 T", "now_a_module.go",
+			":160000 000000 2 0 D", "module.go", ":100644 000000 1 0 D", "b.md", ":100644 100644 1 2 M", "kept.go")).
+		blob("B:gone.go", "was gone").blob("B:now_a_module.go", "was there")
+	keep := func(file string) bool { return file != "b.md" }
+	got, err := New(git).Deleted("repo", "main", "work", keep)
+	want := []AddedFile{{Path: "gone.go", Before: "was gone"}, {Path: "now_a_module.go", Before: "was there"}}
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	for i, one := range got {
+		if one.Path != want[i].Path || one.Before != want[i].Before || one.After != "" || one.Lines != nil {
+			t.Errorf("%+v, want %+v", one, want[i])
+		}
+	}
+}
+
+func TestDeletedFailsWhenGitDoes(t *testing.T) {
+	unread := comparisonOf().answer(rawCommand, entries(":100644 000000 1 0 D", "gone.go"))
+	for name, git := range map[string]Git{"unknown revision": comparisonOf(), "no earlier text": unread} {
+		if got, err := New(git).Deleted("repo", "main", "work", func(string) bool { return true }); err == nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestAddedRefusesANameThatIsNotUTF8(t *testing.T) {
 	git := comparisonOf().answer(rawCommand, entries(":100644 100644 1 2 M", "a\ufffd.go"))
 	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })

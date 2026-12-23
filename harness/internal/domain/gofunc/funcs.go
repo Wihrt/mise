@@ -17,6 +17,8 @@ type Func struct {
 	Line       int
 	// Source is the declaration without its comments nor its layout.
 	Source string
+	// Empty tells that the body holds no statement.
+	Empty bool
 	// OnlyReturns tells that the body is one return statement.
 	OnlyReturns bool
 }
@@ -64,6 +66,7 @@ func parse(file, src string) (parsed, error) {
 			f.Name = receiver(decl.Recv.List[0].Type) + "." + f.Name
 		}
 		f.Source = lexemes(src[p.offset(decl.Pos()):p.offset(decl.End())])
+		f.Empty = len(decl.Body.List) == 0
 		if len(decl.Body.List) == 1 {
 			_, f.OnlyReturns = decl.Body.List[0].(*ast.ReturnStmt)
 		}

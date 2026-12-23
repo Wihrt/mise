@@ -39,7 +39,10 @@ func (g bodiesGit) Run(_ string, args ...string) (int, string) {
 			case c.after == "":
 				status = "D"
 			}
-			if mode == "" {
+			switch {
+			case status == "D":
+				mode = "000000"
+			case mode == "":
 				mode = "100644"
 			}
 			list.WriteString(":100644 " + mode + " a b " + status + "\x00" + c.path + "\x00")
@@ -234,6 +237,23 @@ func TestJudgeBodyOnlyChangedProductionFunctions(t *testing.T) {
 	wantBodies(t, lines, ok, err, true)
 }
 
+func TestJudgeBodyMovedOutOfADeletedFile(t *testing.T) {
+	git := bodiesGit{changes: []change{{path: "new.go", after: readySrc}, {path: "old.go", before: readySrc}}}
+	lines, ok, err := bodies(git, fakeFiles{}, nil)
+	wantBodies(t, lines, ok, err, true)
+}
+
+func TestJudgeBodyEmptyBody(t *testing.T) {
+	// Nothing to see: no toolchain is needed, and no exception covers anything.
+	src := "package m\n\ntype T struct{}\n\nfunc (T) Marker() {}\n"
+	git := bodiesGit{changes: []change{{path: "a.go", after: src}}}
+	lines, ok, err := bodies(git, fakeFiles{}, nil)
+	wantBodies(t, lines, ok, err, true)
+	stack := fakeFiles{"top/stack.toml": "[exceptions.bodies]\n\"a.go T.Marker\" = \"r\"\n"}
+	lines, ok, err = bodies(git, stack, nil)
+	wantBodies(t, lines, ok, err, false, "STALE EXCEPTION a.go T.Marker")
+}
+
 func TestJudgeBodyWithABaseThatIsNotGo(t *testing.T) {
 	git := bodiesGit{changes: []change{{path: "ready.go", before: "nope", after: readySrc}}}
 	lines, ok, err := bodies(git, fakeFiles{"top/go.mod": goMod}, &fakeGo{})
@@ -278,7 +298,7 @@ func TestJudgeBodyNamesThePackageFromTheTop(t *testing.T) {
 }
 
 func TestJudgeBodyBaselineOncePerPackage(t *testing.T) {
-	src := "package m\n\nfunc A() {}\n\nfunc B() {}\n"
+	src := "package m\n\nfunc A() { println() }\n\nfunc B() { println() }\n"
 	git := bodiesGit{changes: []change{{path: "a.go", after: src}}}
 	tool := &fakeGo{}
 	lines, ok, err := bodies(git, fakeFiles{"top/go.mod": goMod}, tool)

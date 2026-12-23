@@ -70,6 +70,15 @@ func TestParseMainPackage(t *testing.T) {
 	}
 }
 
+func TestParseBodyShapes(t *testing.T) {
+	funcs := parse(t, "a.go", "package m\n\nfunc A() {\n\t// nothing\n}\n\nfunc B() int { return 1 }\n\nfunc C() { println() }\n")
+	for i, want := range []struct{ empty, returns bool }{{true, false}, {false, true}, {false, false}} {
+		if f := funcs[i]; f.Empty != want.empty || f.OnlyReturns != want.returns {
+			t.Errorf("%s: empty %t, only returns %t", f.Name, f.Empty, f.OnlyReturns)
+		}
+	}
+}
+
 func TestParseError(t *testing.T) {
 	if _, err := gofunc.Parse("a.go", "not go"); err == nil {
 		t.Error("no error")

@@ -77,15 +77,23 @@ func goProduction(file string) bool { return path.Ext(file) == ".go" && !coverag
 
 // changed are the functions HEAD changes since base, and keeps the sources that hold them.
 func (r *bodiesRun) changed(repo, base string) ([]gofunc.Func, error) {
-	files, err := apprules.New(r.g.git).Added(repo, base, "HEAD", goProduction)
+	reader := apprules.New(r.g.git)
+	files, err := reader.Added(repo, base, "HEAD", goProduction)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read what %s...HEAD changes: %w", base, err)
 	}
+	deleted, err := reader.Deleted(repo, base, "HEAD", goProduction)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read what %s...HEAD deletes: %w", base, err)
+	}
 	var before, after []gofunc.Func
-	for _, f := range files {
+	// A function may have left a file that is gone.
+	for _, f := range append(deleted, files...) {
 		// A base that is not Go holds no function: everything is judged.
 		old, _ := gofunc.Parse(f.Path, f.Before)
 		before = append(before, old...)
+	}
+	for _, f := range files {
 		if f.After == "" {
 			continue
 		}
@@ -174,6 +182,10 @@ func (r *bodiesRun) module(file string) (dir, rel string, ok bool) {
 
 // judge cuts the function short in every way, until the tests of its package see one.
 func (r *bodiesRun) judge(f gofunc.Func) (verdict, error) {
+	// A body without statement does nothing a test could see.
+	if f.Empty {
+		return verdict{}, nil
+	}
 	dir, rel, ok := r.module(f.File)
 	if !ok {
 		return verdict{why: "no go.mod above the file"}, nil
