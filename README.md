@@ -209,9 +209,15 @@ import d'un dossier de tests qui existe déjà doit être retiré avant d'adopte
 Un paquet `main` rangé dans un dossier de tests et construit par autre chose (un
 `Dockerfile`, une tâche) n'est pas vu. Quand un chemin de module a plusieurs dossiers
 possibles (`go.mod`, chaque `go.work`, chaque version d'un `replace`, `vendor/`), un
-seul dossier de tests parmi eux suffit à refuser l'import. `ABSOLUTE FOLDER <fichier>
-<chemin>` refuse un `replace` ou un `use` qui nomme un dossier absolu : le commit ne
-montre pas ce qu'il contient. Un `go.mod` que `go` ne sait pas lire arrête la passe :
+seul dossier de tests parmi eux suffit à refuser l'import. Ce que le code de
+production atteint est dans le commit, et jugé, ou refusé par `FOLDER OUTSIDE THE
+REPOSITORY <fichier> <chemin ou import>` : un `replace` ou un `use` absolu ou qui sort
+du dépôt (même pour y revenir), un lien absolu, sortant ou en boucle, un
+sous-module, un import d'un module du dépôt dont aucun dossier ne contient de fichier
+Go commité (un paquet généré et ignoré par git), un `use` sans `go.mod` commité. Un
+fichier `.go` de production qui est un lien doit mener à du Go de production du
+commit ; sinon `TEST CODE IN PRODUCTION` ou `UNJUDGED GO FILE <fichier> <cible>`. Un
+`go.mod` que `go` ne sait pas lire arrête la passe :
 un gabarit nomme le sien `go.mod.tmpl`.
 
 `qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque

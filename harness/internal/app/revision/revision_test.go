@@ -183,14 +183,28 @@ func TestTree(t *testing.T) {
 	if got := tree.Paths(); !slices.Equal(got, []string{"a/impl", "a/l.go", "a/x.go", "abs", "etc/passwd", "kit/impl/y.go", "loop", "out", "sub"}) {
 		t.Errorf("paths %q", got)
 	}
-	for name, want := range map[string]string{"a/x.go": "a/x.go", "a/l.go": "a/x.go", "a/impl/y.go": "kit/impl/y.go", "a/impl": "kit/impl"} {
-		if got := tree.Resolve(name); got != want {
-			t.Errorf("Resolve(%s) = %s, want %s", name, got, want)
+	for name, want := range map[string]string{
+		"a/x.go": "a/x.go", "a/l.go": "a/x.go", "a/impl/y.go": "kit/impl/y.go", "a/impl": "kit/impl", ".": ".", "gone/x": "gone/x",
+		// `..` goes up from where a link led, as for the system.
+		"a/impl/../impl/y.go": "kit/impl/y.go", "a/x.go/..": "a",
+	} {
+		if got, ok := tree.Follow(name); !ok || got != want {
+			t.Errorf("Follow(%s) = %s %v, want %s", name, got, ok, want)
 		}
 	}
-	for folder, want := range map[string]bool{"a": true, "kit/impl": true, "a/impl": true, "a/x.go": false, "gone": false, "ki": false} {
-		if got := tree.Holds(folder); got != want {
-			t.Errorf("Holds(%s) = %v", folder, got)
+	for _, name := range []string{"..", "../x", "a/../..", "out", "out/x", "loop", "abs", "abs/x", "sub", "sub/x"} {
+		if got, ok := tree.Follow(name); ok {
+			t.Errorf("Follow(%s) = %s", name, got)
+		}
+	}
+	for folder, want := range map[string]bool{"a": true, "kit/impl": true, "a/impl": true, "kit": false, "a/x.go": false, "gone": false, "abs": false} {
+		if got := tree.HoldsGo(folder); got != want {
+			t.Errorf("HoldsGo(%s) = %v", folder, got)
+		}
+	}
+	for name, want := range map[string]string{"a/l.go": "x.go", "abs": "/etc/passwd", "a/x.go": "", "a/impl/y.go": ""} {
+		if got, ok := tree.Link(name); got != want || ok != (want != "") {
+			t.Errorf("Link(%s) = %s %v", name, got, ok)
 		}
 	}
 	for name, want := range map[string]bool{"a/x.go": true, "a/l.go": true, "a/impl/y.go": true, "a/impl": false, "sub": false, "out": false, "loop": false, "abs": false, "gone": false, "abs/x": false} {

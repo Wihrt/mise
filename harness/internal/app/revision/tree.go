@@ -39,50 +39,64 @@ func Open(git Git, dir, sha string) (*Tree, error) {
 // Paths are the files, sorted; symbolic links and submodules included.
 func (t *Tree) Paths() []string { return slices.Sorted(maps.Keys(t.modes)) }
 
-// Resolve follows the symbolic links of the commit that a path goes through. A link that leaves the tree stays.
-func (t *Tree) Resolve(file string) string {
-	for range maxLinks {
-		next, followed := t.follow(file)
-		if !followed {
-			break
+// Follow walks a path one name after another, as the system does, through the links of the commit, and tells where it
+// leads. It is false when the commit cannot say: the path or a link leaves the tree, a link is absolute, links turn in a
+// loop or are too many, a submodule is on the way.
+func (t *Tree) Follow(file string) (string, bool) {
+	at, todo, links := ".", strings.Split(file, "/"), 0
+	for len(todo) > 0 {
+		// From a folder already walked, `..` is the one above it.
+		next := path.Join(at, todo[0])
+		todo = todo[1:]
+		if strings.HasPrefix(next+"/", "../") || t.modes[next] == "160000" {
+			return "", false
 		}
-		file = next
-	}
-	return file
-}
-
-// follow replaces the first symbolic link on the way to file by what it leads to.
-func (t *Tree) follow(file string) (string, bool) {
-	parts := strings.Split(file, "/")
-	for i := range parts {
-		link := strings.Join(parts[:i+1], "/")
-		if t.modes[link] != "120000" {
+		target, link := t.Link(next)
+		if !link {
+			at = next
 			continue
 		}
-		target, err := t.blob(link)
-		if err != nil || path.IsAbs(target) {
-			break
+		if links++; links > maxLinks || target == "" || path.IsAbs(target) {
+			return "", false
 		}
-		return path.Join(path.Dir(link), target, strings.Join(parts[i+1:], "/")), true
+		todo = append(strings.Split(target, "/"), todo...)
 	}
-	return file, false
+	return at, true
+}
+
+// Link is what a file of the commit leads to when it is a symbolic link; empty when git cannot tell.
+func (t *Tree) Link(file string) (string, bool) {
+	if t.modes[file] != "120000" {
+		return "", false
+	}
+	target, err := t.blob(file)
+	if err != nil {
+		return "", true
+	}
+	return target, true
 }
 
 // IsFile tells whether the path leads to a file.
-func (t *Tree) IsFile(file string) bool { return strings.HasPrefix(t.modes[t.Resolve(file)], "100") }
+func (t *Tree) IsFile(file string) bool {
+	at, ok := t.Follow(file)
+	return ok && strings.HasPrefix(t.modes[at], "100")
+}
 
-// Holds tells whether the commit has a file under the folder, or under the one its links lead to.
-func (t *Tree) Holds(folder string) bool {
-	under := t.Resolve(folder) + "/"
-	return slices.ContainsFunc(t.Paths(), func(file string) bool { return strings.HasPrefix(file, under) })
+// HoldsGo tells whether the path leads to a folder that has a Go file of its own: a package.
+func (t *Tree) HoldsGo(folder string) bool {
+	at, ok := t.Follow(folder)
+	return ok && slices.ContainsFunc(t.Paths(), func(file string) bool {
+		return path.Dir(file) == at && path.Ext(file) == ".go"
+	})
 }
 
 // Read is the content of a file as git stores it: no filter of the repository.
 func (t *Tree) Read(file string) (string, error) {
-	if !t.IsFile(file) {
+	at, ok := t.Follow(file)
+	if !ok || !strings.HasPrefix(t.modes[at], "100") {
 		return "", errors.New(file + " is not a file of the commit")
 	}
-	return t.blob(t.Resolve(file))
+	return t.blob(at)
 }
 
 func (t *Tree) blob(file string) (string, error) {

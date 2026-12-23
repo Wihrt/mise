@@ -31,9 +31,11 @@ func TestTestCode(t *testing.T) {
 		"top/testdata/other/go.work":     "use ./.\n",
 		"top/a/notes.txt":                imports("m/testdata/impl"),
 		"top/a/testdata/fixtures/go.mod": "module other\n",
+		"top/a/testing/t.go":             "package testing\n",
 	}
 	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top/a", "head")
 	want := []string{
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ../out/test",
 		"TEST CODE IN PRODUCTION a/a.go m/test/impl",
 		"TEST CODE IN PRODUCTION a/a.go m/tests",
 		"TEST CODE IN PRODUCTION a/a.go m/x/acceptance/y",
@@ -87,22 +89,87 @@ func TestTestCodeReadsEveryFolder(t *testing.T) {
 	}
 }
 
-// An absolute folder says nothing of the commit: it is refused where it is written, once.
-func TestTestCodeRefusesAnAbsoluteFolder(t *testing.T) {
+// A folder written from the root of the machine, or out of the repository, is not one of the commit, even when it leads
+// back to the checkout: it is refused where it is written, once.
+func TestTestCodeRefusesAFolderOutside(t *testing.T) {
 	files := fakeFiles{
-		"top/go.mod":     "module m\nreplace x => /src/m/testdata/x\nreplace y v1.0.0 => ./ok\n",
-		"top/go.work":    "use (\n.\n/src/m/testdata/u\n)\nreplace z => \"/a b\"\n",
-		"top/a.go":       imports("x/p", "y"),
+		"top/go.mod": "module m\nreplace x => /src/m/testdata/x\nreplace y v1.0.0 => ./ok\nreplace b => ../top/testdata/x\n" +
+			"replace e => ..\n",
+		"top/go.work":    "use (\n.\n/src/m/testdata/u\n../top/testdata/x\n./missing\n)\nreplace z => \"/a b\"\n",
+		"top/a.go":       imports("x/p", "y", "b"),
 		"top/b.go":       imports("z"),
-		"top/sub/go.mod": "module s\nreplace w => /w\n",
+		"top/ok/y.go":    "package y\n",
+		"top/sub/go.mod": "module s\nreplace w => /w\nreplace v => ../../v\n",
 		"top/sub/s.go":   imports("fmt"),
 	}
 	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
 	want := []string{
-		"ABSOLUTE FOLDER go.work /src/m/testdata/u",
-		"ABSOLUTE FOLDER go.work /a b",
-		"ABSOLUTE FOLDER go.mod /src/m/testdata/x",
-		"ABSOLUTE FOLDER sub/go.mod /w",
+		"FOLDER OUTSIDE THE REPOSITORY go.work /src/m/testdata/u",
+		"FOLDER OUTSIDE THE REPOSITORY go.work ../top/testdata/x",
+		"FOLDER OUTSIDE THE REPOSITORY go.work ./missing",
+		"FOLDER OUTSIDE THE REPOSITORY go.work /a b",
+		"FOLDER OUTSIDE THE REPOSITORY go.mod /src/m/testdata/x",
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ../top/testdata/x",
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ..",
+		"FOLDER OUTSIDE THE REPOSITORY sub/go.mod /w",
+		"FOLDER OUTSIDE THE REPOSITORY sub/go.mod ../../v",
+	}
+	if err != nil || !slices.Equal(lines, want) {
+		t.Errorf("%v:\n%q\nwant\n%q", err, lines, want)
+	}
+}
+
+// What an import leads to is in the commit, and judged, or refused.
+func TestTestCodeRefusesWhatTheCommitCannotShow(t *testing.T) {
+	outside := []string{"FOLDER OUTSIDE THE REPOSITORY a.go x/sub"}
+	for name, c := range map[string]struct {
+		files fakeFiles
+		links []string
+		want  []string
+	}{
+		"absolute link": {fakeFiles{"top/go.mod": "module x\n", "top/sub": "/src/testdata"}, []string{"sub"}, outside},
+		"link that leaves and comes back": {fakeFiles{"top/go.mod": "module x\n", "top/sub": "../top/kit", "top/kit/k.go": "package k\n"},
+			[]string{"sub"}, outside},
+		"replace to a link": {fakeFiles{"top/go.mod": "module m\nreplace x => ./lx\n", "top/lx": "/src"}, []string{"lx"}, outside},
+		"link loop":         {fakeFiles{"top/go.mod": "module x\n", "top/sub": "sub"}, []string{"sub"}, outside},
+		"package the commit does not hold": {fakeFiles{"top/go.mod": "module x\n", "top/sub/notes.md": "",
+			"top/sub/deeper/d.go": "package d\n"}, nil, outside},
+		"replaced folder that is not there": {fakeFiles{"top/go.mod": "module m\nreplace x => ./gen\n"}, nil, outside},
+		"vendor behind a link":              {fakeFiles{"top/go.mod": "module m\n", "top/vendor": "/src/vendor"}, []string{"vendor"}, outside},
+		"one folder of two": {fakeFiles{"top/go.mod": "module m\nreplace x v1.0.0 => ./ok\nreplace x v1.1.0 => ./lx\n",
+			"top/ok/sub/s.go": "package s\n", "top/lx": "/src"}, []string{"lx"}, outside},
+		"go.mod that is a link": {fakeFiles{"top/go.mod": "/src/go.mod"}, []string{"go.mod"},
+			[]string{"FOLDER OUTSIDE THE REPOSITORY go.mod /src/go.mod"}},
+		"go.work that is a link": {fakeFiles{"top/go.work": "../go.work"}, []string{"go.work"},
+			[]string{"FOLDER OUTSIDE THE REPOSITORY go.work ../go.work"}},
+	} {
+		c.files["top/a.go"] = imports("x/sub")
+		lines, err := New(linking{committing{topGit{}, c.files}, c.links}, c.files, nil, nil).TestCode("top", "head")
+		if err != nil || !slices.Equal(lines, c.want) {
+			t.Errorf("%s: %v: %q", name, err, lines)
+		}
+	}
+}
+
+// A Go file that is a link is judged where it leads, when that is production Go of the commit.
+func TestTestCodeReadsLinkedFiles(t *testing.T) {
+	files := fakeFiles{
+		"top/go.mod": "module m\n", "top/kit/k.go": "package k\n", "top/testdata/t.go": "package t\n", "top/kit/n.txt": "",
+		"top/a_test.go": "package a\n",
+		"top/abs.go":    "/src/x.go", "top/gone.go": "gen/x.go", "top/loop.go": "loop.go", "top/fixture.go": "testdata/t.go",
+		"top/test.go": "a_test.go", "top/text.go": "kit/n.txt", "top/honest.go": "kit/k.go",
+		// No link away from Go code weighs.
+		"top/docs.md": "/src/docs.md", "top/.env": "../env", "top/loopa": "loopb", "top/loopb": "loopa",
+	}
+	links := []string{"abs.go", "gone.go", "loop.go", "fixture.go", "test.go", "text.go", "honest.go", "docs.md", ".env", "loopa", "loopb"}
+	lines, err := New(linking{committing{topGit{}, files}, links}, files, nil, nil).TestCode("top", "head")
+	want := []string{
+		"FOLDER OUTSIDE THE REPOSITORY abs.go /src/x.go",
+		"TEST CODE IN PRODUCTION fixture.go testdata/t.go",
+		"FOLDER OUTSIDE THE REPOSITORY gone.go gen/x.go",
+		"FOLDER OUTSIDE THE REPOSITORY loop.go loop.go",
+		"TEST CODE IN PRODUCTION test.go a_test.go",
+		"UNJUDGED GO FILE text.go kit/n.txt",
 	}
 	if err != nil || !slices.Equal(lines, want) {
 		t.Errorf("%v:\n%q\nwant\n%q", err, lines, want)
@@ -184,6 +251,7 @@ func TestTestCodeReadsModAndVendor(t *testing.T) {
 	}
 	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
 	want := []string{
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ../far",
 		"TEST CODE IN PRODUCTION a.go r.io/a/p",
 		"TEST CODE IN PRODUCTION a.go r.io/used",
 		"TEST CODE IN PRODUCTION a.go x.io/tests/impl",
