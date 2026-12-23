@@ -109,7 +109,7 @@ func (s *suiteRun) play() {
 // read reads the report of mise and the JUnit files of the suites, and keeps the log for the summary.
 func (s *suiteRun) read(log string) {
 	p := s.pass
-	if err := p.Files.Put(filepath.Join(p.reports, logName), log); err != nil {
+	if err := p.Files.Put(filepath.Join(p.reports, logName), p.mask(log)); err != nil {
 		p.say("warning: cannot write the log of the suites: %v", err)
 	}
 	data, err := p.Files.Read(s.report())

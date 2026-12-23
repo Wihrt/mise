@@ -165,7 +165,8 @@ func (r *Reader) variables(ctx context.Context, dir string, flags ...string) (ma
 	return env, err
 }
 
-// EnvSources are the variables of dir by the file that sets them, sorted.
+// EnvSources are the variables of dir by the file that sets them, sorted. A _.source or _.file for which mise gives no
+// source (a script that only sets PATH, tools = true) is not there: the caller cannot judge it.
 func (r *Reader) EnvSources(ctx context.Context, dir string) (map[string][]string, error) {
 	env, err := r.variables(ctx, dir)
 	if err != nil {

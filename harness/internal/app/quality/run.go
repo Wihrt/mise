@@ -662,13 +662,14 @@ func (p *pass) unchanged() Verdict {
 	return Verdict{State: Pass}
 }
 
-// jobSummary adds a section to the job summary of GitHub Actions, when there is one and something to say.
+// jobSummary adds a section to the job summary of GitHub Actions, when there is one and something to say. It masks
+// what it writes, so that no caller has to.
 func (p *pass) jobSummary(title string, lines []string) {
 	file := p.Getenv("GITHUB_STEP_SUMMARY")
 	if file == "" || len(lines) == 0 {
 		return
 	}
-	if err := p.Files.Append(file, "\n## "+title+"\n\n- "+strings.Join(lines, "\n- ")+"\n"); err != nil {
+	if err := p.Files.Append(file, p.mask("\n## "+title+"\n\n- "+strings.Join(lines, "\n- ")+"\n")); err != nil {
 		p.say("warning: cannot write the job summary: %v", err)
 	}
 }

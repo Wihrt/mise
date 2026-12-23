@@ -67,6 +67,8 @@ type fakeMise struct {
 	declared   []string
 	envSources map[string]map[string][]string
 	secrets    []string
+	// prints is what every run writes.
+	prints string
 	// outs are the writers the runs were given.
 	outs    []io.Writer
 	calls   []call
@@ -98,6 +100,7 @@ func (m *fakeMise) Redacted(context.Context, string) ([]string, error) { return 
 
 func (m *fakeMise) Run(_ context.Context, _ string, args []string, out io.Writer) (int, error) {
 	m.outs = append(m.outs, out)
+	_, _ = io.WriteString(out, m.prints)
 	env := map[string]string{}
 	for k, v := range m.environ {
 		env[k] = v
@@ -624,5 +627,28 @@ func TestRunMasksTheRedactedValues(t *testing.T) {
 	want(t, code, out, 1, "saw [redacted] and [redacted]")
 	if got := mask.Replace("x hidden-value y"); got != "x [redacted] y" {
 		t.Errorf("%q", got)
+	}
+}
+
+// The job summary and the log of the suites are files qg writes: a redacted value stays redacted there.
+func TestRunMasksTheRedactedValuesInTheFilesItWrites(t *testing.T) {
+	p := envFile(t, "SECRET")
+	p.mise.secrets = []string{"hidden-value"}
+	p.mise.prints = "printed hidden-value\n"
+	p.mise.environ["GITHUB_STEP_SUMMARY"] = "/ci/step.md"
+	p.deps.Tests = func(gate.TestsOptions) ([]evidence.Finding, error) {
+		return []evidence.Finding{
+			{Kind: evidence.Characterization, Subject: "c_hidden-value"},
+			{Kind: evidence.Skipped, Subject: "Test_hidden-value"},
+		}, nil
+	}
+	p.deps.Rules = func(string, string, string) ([]rules.Change, error) {
+		return []rules.Change{{Kind: "changed", Subject: "hidden-value.toml"}}, nil
+	}
+	p.run()
+	for _, file := range []string{"/ci/step.md", "/repo/.tdd/check-report/check.log"} {
+		if got := p.files.files[file]; strings.Contains(got, "hidden-value") || !strings.Contains(got, "[redacted]") {
+			t.Errorf("%s:\n%s", file, got)
+		}
 	}
 }

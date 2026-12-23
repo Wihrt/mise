@@ -30,7 +30,7 @@ func envRepo(t *testing.T, dotenv string) (string, string) {
 	suite := `#!/usr/bin/env bash
 #MISE description="t"
 echo "the key is $API_KEY"
-echo "<testsuite name=\"s\"><testcase classname=\"c\" name=\"t[$API_KEY]\"><failure message=\"got $API_KEY\">$API_KEY</failure></testcase></testsuite>" >"$CHECK_REPORT_DIR/test-a.xml"
+echo "<testsuite name=\"s\"><testcase classname=\"c\" name=\"t[$API_KEY]\"><failure message=\"got $API_KEY\">$API_KEY</failure></testcase><testcase classname=\"c\" name=\"Test_$API_KEY\"><skipped/></testcase></testsuite>" >"$CHECK_REPORT_DIR/test-a.xml"
 exit 1
 `
 	for path, content := range map[string]string{
