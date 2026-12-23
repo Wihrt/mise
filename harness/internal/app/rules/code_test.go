@@ -158,3 +158,27 @@ func TestChangesUnitTestBesideProof(t *testing.T) {
 		}
 	}
 }
+
+func TestAddedGivesTheLinesOfTheKeptFiles(t *testing.T) {
+	git := comparisonOf().
+		answer("diff --no-renames --no-relative --ignore-submodules=none --name-only -z B H", entries("a.py", "b.md")).
+		diffOf("B", "a.py", "@@ -0,0 +1,2 @@\n+a\n+b\n@@ -9 +12 @@\n-z\n+c\n")
+	got, err := New(git).Added("repo", "main", "work", func(file string) bool { return file != "b.md" })
+	if err != nil || len(got) != 1 || got[0].Path != "a.py" || !slices.Equal(got[0].Lines, []string{"a", "b", "c"}) {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
+func TestAddedRefusesANameThatIsNotUTF8(t *testing.T) {
+	git := comparisonOf().answer("diff --no-renames --no-relative --ignore-submodules=none --name-only -z B H", entries("a\ufffd.go"))
+	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })
+	if err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
+func TestAddedFailsWhenTheRevisionIsUnknown(t *testing.T) {
+	if _, err := New(comparisonOf()).Added("repo", "gone", "work", func(string) bool { return true }); err == nil {
+		t.Error("an unknown base is not an empty list")
+	}
+}

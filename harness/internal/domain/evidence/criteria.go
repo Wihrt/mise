@@ -1,10 +1,13 @@
 package evidence
 
 import (
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
@@ -21,7 +24,7 @@ type Commit struct {
 	Criteria     []string
 	// Characterization lists the criteria of the `Caracterisation:` lines: tests that describe a behaviour already there.
 	Characterization []string
-	Files        []string // the files the commit touches
+	Files            []string // the files the commit touches
 }
 
 // ParseCriteria returns the identifiers of the `Criteres:` lines of a commit message, separated by spaces or commas.
@@ -70,29 +73,40 @@ func Normalize(s string) string {
 	return b.String()
 }
 
-// Criteria judges the criteria the commits declare: each must be known to a spec and have a passed test whose
-// normalised name holds its normalised identifier; a feat commit with no declared criterion in the range is refused.
-func Criteria(commits []Commit, known []string, tests testreport.Set) []Finding {
-	var out []Finding
-	var names []string
-	for _, cases := range tests.ByTask {
-		for _, c := range cases {
-			if c.Status == testreport.Passed {
-				names = append(names, Normalize(c.Name))
+// commentMarks are what a whole-line comment starts with, per extension of the production languages.
+var commentMarks = map[string]string{".go": "//", ".py": "#", ".pyi": "#"}
+
+// ProductionLines counts the added lines of a file that are production code: a Go or Python file outside the tests, a
+// line that is neither blank nor a comment alone.
+func ProductionLines(file string, added []string) int {
+	mark, ok := commentMarks[path.Ext(file)]
+	if !ok || coverage.IsTestPath(file) {
+		return 0
+	}
+	n := 0
+	for _, line := range added {
+		// A lone carriage return ends a line for Python, not for Go.
+		parts := []string{line}
+		if mark == "#" {
+			parts = strings.Split(line, "\r")
+		}
+		for _, part := range parts {
+			if code := strings.TrimSpace(part); code != "" && !strings.HasPrefix(code, mark) {
+				n++
 			}
 		}
 	}
-	for _, c := range tests.Other {
-		if c.Status == testreport.Passed {
-			names = append(names, Normalize(c.Name))
-		}
-	}
+	return n
+}
+
+// Criteria judges the criteria the commits declare: each must be known to a spec and have a passed test whose
+// normalised name holds its normalised identifier. A range with no declared criterion is refused for each file it adds
+// production code to, else for its feat commit, unless a commit of the range waives the criterion.
+func Criteria(commits []Commit, known []string, tests testreport.Set, produced []string, waived bool) []Finding {
+	names := passedNames(tests)
+	var out []Finding
 	seen := map[string]bool{}
-	feat := ""
 	for _, c := range commits {
-		if feat == "" && strings.HasPrefix(c.Subject, "feat") {
-			feat = c.Subject
-		}
 		for _, id := range c.Criteria {
 			if seen[id] {
 				continue
@@ -106,10 +120,42 @@ func Criteria(commits []Commit, known []string, tests testreport.Set) []Finding 
 			}
 		}
 	}
-	if feat != "" && len(seen) == 0 {
-		out = append(out, Finding{Kind: NoCriterion, Subject: feat})
+	if len(seen) == 0 && !waived {
+		out = append(out, missing(commits, produced)...)
 	}
 	return out
+}
+
+// passedNames are the normalised names of the tests that passed, of any owner.
+func passedNames(tests testreport.Set) []string {
+	cases := slices.Clone(tests.Other)
+	for _, of := range tests.ByTask {
+		cases = append(cases, of...)
+	}
+	var names []string
+	for _, c := range cases {
+		if c.Status == testreport.Passed {
+			names = append(names, Normalize(c.Name))
+		}
+	}
+	return names
+}
+
+// missing names what needs a criterion: the files with production code, else the first feat commit.
+func missing(commits []Commit, produced []string) []Finding {
+	var out []Finding
+	for _, file := range produced {
+		out = append(out, Finding{Kind: NoCriterion, Subject: file})
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, c := range commits {
+		if strings.HasPrefix(c.Subject, "feat") {
+			return []Finding{{Kind: NoCriterion, Subject: c.Subject}}
+		}
+	}
+	return nil
 }
 
 func contains(list []string, s string) bool {

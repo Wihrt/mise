@@ -2,12 +2,15 @@ package gate
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
+	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
+	"github.com/Wihrt/mise/harness/internal/domain/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
@@ -182,7 +185,42 @@ func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testrepo
 			known = append(known, evidence.SpecIDs(md)...)
 		}
 	}
-	return evidence.Criteria(commits, known, tests), nil
+	produced, err := r.produced(o, dir)
+	if err != nil {
+		return nil, err
+	}
+	waived, err := r.waived(o, dir)
+	if err != nil {
+		return nil, err
+	}
+	return evidence.Criteria(commits, known, tests, produced, waived), nil
+}
+
+// produced names the files Base...HEAD adds production code to.
+func (r *run) produced(o TestsOptions, dir string) ([]string, error) {
+	added, err := apprules.New(r.g.git).Added(dir, o.Base, "HEAD", rules.Exemptible)
+	if err != nil {
+		return nil, failf("cannot read the lines %s...HEAD adds: %v", o.Base, err)
+	}
+	var files []string
+	for _, f := range added {
+		if evidence.ProductionLines(f.Path, f.Lines) > 0 {
+			files = append(files, rules.Escape(f.Path))
+		}
+	}
+	return files, nil
+}
+
+// waived says whether a commit of Base..HEAD declares the absence of criterion. Git refuses a NUL in a message, so no
+// message can pass for another.
+func (r *run) waived(o TestsOptions, dir string) (bool, error) {
+	code, log := r.g.git.Run(dir, "log", "--no-merges", "--no-show-signature", "-z", "--format=%B", o.Base+"..HEAD")
+	if code != 0 {
+		return false, failf("git log %s..HEAD failed with exit %d", o.Base, code)
+	}
+	return slices.ContainsFunc(strings.Split(log, "\x00"), func(message string) bool {
+		return len(evidence.ParseWaiver(message)) > 0
+	}), nil
 }
 
 // ruleChanges shows what Base..HEAD changes to the rule of the pass. No base: none; a git that fails is an error.

@@ -51,13 +51,12 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 	if err := c.readTests(); err != nil {
 		return nil, err
 	}
-	// The configuration of the clone can neither make the paths relative nor hide a submodule.
-	list, err := c.read("diff", "--no-renames", "--no-relative", "--ignore-submodules=none", "--name-status", "-z", c.base, c.head)
+	list, err := c.changed("--name-status")
 	if err != nil {
 		return nil, err
 	}
 	var changes []rules.Change
-	for entry := range slices.Chunk(nulList(list), 2) {
+	for entry := range slices.Chunk(list, 2) {
 		found, err := c.entry(entry[0], entry[1])
 		if err != nil {
 			return nil, err
@@ -69,6 +68,52 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 		return nil, err
 	}
 	return append(changes, history...), nil
+}
+
+// AddedFile is a file and the lines a range adds to it.
+type AddedFile struct {
+	Path  string
+	Lines []string
+}
+
+// Added gives, for each file keep accepts, the lines head adds since its common ancestor with base: the diff of the two
+// commits, so what a merge commit brings counts, and a renamed file is added whole. A git command that fails is an
+// error, never an empty list.
+func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([]AddedFile, error) {
+	c := &comparison{git: s.git, repo: repo}
+	if err := c.resolve(base, head); err != nil {
+		return nil, err
+	}
+	list, err := c.changed("--name-only")
+	if err != nil {
+		return nil, err
+	}
+	var files []AddedFile
+	for _, file := range list {
+		if !keep(file) {
+			continue
+		}
+		diff, err := c.diff(c.base, file)
+		if err != nil {
+			return nil, err
+		}
+		one := AddedFile{Path: file}
+		for _, block := range diff.Added {
+			one.Lines = append(one.Lines, block.Lines...)
+		}
+		files = append(files, one)
+	}
+	return files, nil
+}
+
+// changed lists the files that differ between the base and the head, in the format of the flag. The configuration of
+// the clone can neither make the paths relative nor hide a submodule.
+func (c *comparison) changed(format string) ([]string, error) {
+	list, err := c.read("diff", "--no-renames", "--no-relative", "--ignore-submodules=none", format, "-z", c.base, c.head)
+	if err != nil {
+		return nil, err
+	}
+	return nulList(list), nil
 }
 
 // resolve sets the head commit and, as base, its merge base with the base revision.
