@@ -159,13 +159,16 @@ Règles que les signatures ne disent pas :
 
 **Interfaces:**
 - Consumes: `evidence.ParseWaiver` (Task 2).
-- Produces: `func ProductionLines(path string, added []string) int` dans `evidence` : lignes ajoutées d'un `.go`, `.py` ou `.pyi` hors `IsTestPath`, ni vides ni faites d'un seul commentaire (`//` ou `#`).
+- Produces: `func AddsProduction(path, before, after string, added []string) bool` dans `evidence` : le changement ajoute-t-il du code de production à un `.go`, `.py` ou `.pyi` hors `IsTestPath` ?
+  - **Go :** les lexèmes de `go/scanner` (points-virgules automatiques exclus) sont comparés, jamais les lignes. Le changement ajoute du code dès que les lexèmes d'après ne sont pas une sous-suite de ceux d'avant. Comptent comme des lexèmes : les directives (`//go:`, `//export`, `//line`, `// +build`) et, dans un fichier qui importe `"C"`, tout commentaire. Un fichier que le lexeur refuse ajoute du code.
+  - **Python :** toute ligne ajoutée non vide compte, sauf un commentaire sûr : une ligne qui commence par `#`, sans `\`, sans triple guillemet, sans déclaration d'encodage (PEP 263), et qui ne suit pas une ligne finie par `\`.
+  - `IsTestPath` : pour un `.go` ou un `.py`, `_test` doit finir le nom (`add_test.impl.go` est du code de production).
 
-Une plage dont la somme dépasse zéro, sans `Criteres:` ni `Sans-critere:`, donne `NO CRITERION <fichier>` pour chaque fichier concerné. Une plage qui ne fait que retirer du code passe.
+Une plage qui ajoute du code de production, sans `Criteres:` ni `Sans-critere:`, donne `NO CRITERION <fichier>` pour chaque fichier concerné. Une plage qui ne fait que retirer du code passe.
 
 Le refus d'un commit `feat` sans critère reste (PRF-007, test acquis) : quand aucun fichier n'est nommé, la ligne porte le sujet du commit, comme aujourd'hui. `Sans-critere: <raison>` lève les deux refus. Les lignes ajoutées sont celles du diff `<base>...HEAD`, pas celles des commits : une fusion qui apporte du code est vue. Un diff que git ne peut pas donner est une erreur, jamais une plage vide.
 
-- [ ] **Step 1 :** `TestProductionLines` (code, commentaire seul, test, `.md`) et `TestCriteriaFromDiff` (`fix:` refusé ; avec raison, accepté ; retrait pur, accepté) → FAIL, implémenter → PASS.
+- [ ] **Step 1 :** `TestAddsProduction` (code, commentaire seul, test, `.md`, code caché dans un faux commentaire) et `TestCriteriaFromDiff` (`fix:` refusé ; avec raison, accepté ; retrait pur, accepté) → FAIL, implémenter → PASS.
 - [ ] **Step 2 :** textes de `claude/`.
 - [ ] **Step 3 : commit** `feat(critere-du-diff): du code de production exige un critère, quel que soit le commit`.
 
