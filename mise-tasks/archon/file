@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Archon: what the human reads at the arbitration (task, state, instruction, last failed output)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+printf 'Tâche %s, état %s\n' "$(cat "$(git rev-parse --git-path factory-current)")" "$(cat "$(git rev-parse --git-path archon-state)")"
+echo "(PENDING : rien n'est livré ; RED : le check échoue encore ; REFUSED : la revue refuse encore)"
+printf '\nDernière consigne :\n'
+mise run factory:feedback
+printf '\nDernière sortie en échec :\n'
+tail -n 40 "$(git rev-parse --git-path archon-gate)" 2>/dev/null || true

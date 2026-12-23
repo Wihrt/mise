@@ -27,6 +27,9 @@ var harness string
 // qg is the validations binary under test: $QG, else built from ../cmd/qg next to harness.
 var qg string
 
+// binDir is the temporary folder of what the tests build or install once, removed at the end.
+var binDir string
+
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
@@ -38,14 +41,15 @@ func runTests(m *testing.M) int {
 			_ = os.Unsetenv(name)
 		}
 	}
+	dir, err := os.MkdirTemp("", "harness-bin-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	binDir = dir
 	harness, qg = os.Getenv("HARNESS"), os.Getenv("QG")
 	if harness == "" || qg == "" {
-		dir, err := os.MkdirTemp("", "harness-bin-")
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		defer func() { _ = os.RemoveAll(dir) }()
 		// Both binaries are built into the same folder, so that one PATH entry holds them side by side.
 		for _, b := range []struct {
 			name   string

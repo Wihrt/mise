@@ -236,6 +236,31 @@ Le workflow `factory` (`.fabro/workflows/factory`) enchaîne une livraison : pla
 mise exec -- fabro run factory --environment local --goal docs/superpowers/specs/<spec>.md
 ```
 
+## Archon
+
+Le workflow `factory` existe aussi pour Archon (`.archon/workflows/factory.yaml`, moteur épinglé dans `.config/mise.toml`), pour comparer les deux moteurs. Mêmes portes que le graphe Fabro, mêmes tâches `factory:*` ; deux différences :
+
+- la livraison est une pile : une branche `factory/<spec>-<slug>` et une merge request par tâche du plan, chacune sur celle du dessous (`mise run factory:publish-stack`, par `gh` ou `glab` selon l'origine) ;
+- les agents sont des Claude Code, avec leur connexion habituelle (abonnement ou clé), dans un worktree de `.claude/worktrees/` : les gardes `harness hook` du poste s'appliquent.
+
+Une fois par poste, installer le fournisseur et déclarer le dépôt :
+
+```bash
+mise exec -- archon provider add claude
+mise exec -- archon project add --path . --name mise
+```
+
+Lancer un run sur une spec commitée et poussée sur la branche de base, puis répondre à ses questions (plan, arbitrage, livraison) :
+
+```bash
+mise exec -- archon workflow run --workflow factory --project mise --input spec=docs/superpowers/specs/<spec>.md --message "Livre la spec"
+mise exec -- archon workflow attention
+mise exec -- archon workflow answer --ref <ref> --choose approve
+mise exec -- archon workflow resume --run <id>
+```
+
+`--text "…"` joint une consigne à une réponse : l'agent rappelé la lit. `--base <branche>` part d'une autre branche, qui devient la base de la première merge request. `archon serve` ou `archon workflow wake` reprennent seuls les runs répondus. Un run interrompu se reprend par `archon workflow resume --run <id>`.
+
 ## Recherche de code
 
 [Semble](https://github.com/MinishLab/semble) cherche du code par intention.

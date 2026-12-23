@@ -1796,34 +1796,34 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/factory_stack_test.go`
 
 **ARN-006 Le plan devient une pile de merge requests, tests d'abord**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-007 Un check rouge renvoie à l'implémentation avec sa sortie**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-008 Un check qui reste rouge pose la question, et arrêter ne publie rien**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-009 Un plan qui oublie un critère est renvoyé, et rien ne commence sans approbation**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-010 Un plan refusé est repris avec le texte de l'humain**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-011 Un agent qui ne livre rien mène à l'arbitrage, et le texte de l'humain arrive à l'agent**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-012 Une tâche refusée retourne à l'implémentation, le troisième refus pose la question**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-013 Une revue qui écrit fait échouer le run**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-014 Une livraison refusée est reprise puis redemandée**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-015 Le worktree du run est un endroit où les gardes laissent éditer**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`
 
 **ARN-016 Une publication refusée fait échouer le run**
-- Planned by: `docs/superpowers/plans/2026-12-22-archon.md`
+- Implemented by: `harness/acceptance/workflow_archon_test.go`

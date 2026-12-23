@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Archon: after an implementation pass, record PENDING, RED or GREEN (exit 1 on RED: the agent is called again)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+state=$(git rev-parse --git-path archon-state)
+echo PENDING >"$state"
+mise run factory:delivered || exit 0
+echo RED >"$state"
+mise run archon:gate mise run factory:check
+echo GREEN >"$state"

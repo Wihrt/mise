@@ -1,0 +1,173 @@
+name: factory
+description: |
+  Livre une spec approuvée en pile de merge requests : plan, puis pour chaque tâche tests d'acceptation, implémentation,
+  check et revue, enfin revue finale et publication (une branche et une merge request par tâche).
+  À lancer sur une spec commitée sur la branche de base ; ne convient pas à une question ni à un correctif sans spec.
+provider: claude
+model: sonnet
+worktree:
+  enabled: true
+inputs:
+  spec:
+    required: true
+    description: Chemin de la spec approuvée, commitée sur la branche de base
+
+# What decides is always a command of the repository (`mise run …`, `qg …`), never an agent. A loop_group iteration is one
+# pass; the state between two passes is in the git directory of the worktree, written by the same `factory:*` tasks.
+nodes:
+  - id: prepare
+    timeout: 1800000
+    bash: mise trust -q && mise run archon:prepare "$INPUTS_SPEC" "$BASE_BRANCH"
+
+  - id: plan
+    depends_on: [prepare]
+    loop_group:
+      max_iterations: 4
+      until_bash: 'd=$approve_plan.output.decision; [ "$d" = approve ]'
+      nodes:
+        - id: plan_note
+          bash: |
+            note=$LOOP_PREV.approve_plan.output.text
+            [ -z "$note" ] || printf 'P: %s' "$note" | mise run factory:instruct P
+        - id: write_plan
+          depends_on: [plan_note]
+          loop:
+            command: factory-plan
+            until_bash: mise run archon:gate mise run factory:criteria
+            max_iterations: 4
+            fresh_context: true
+        - id: approve_plan
+          depends_on: [write_plan]
+          wait:
+            attention: |
+              Le plan couvre tous les critères de la spec. L'approuver, ou le renvoyer avec ce qu'il faut changer.
+
+              $write_plan.output
+            form: approval
+
+  - id: tasks
+    depends_on: [plan]
+    loop_group:
+      max_iterations: 60
+      until_bash: 'v=$verdict.output; [ "$v" = OK ] && mise run factory:plan-done'
+      nodes:
+        # Read apart from `step`: the engine refuses to read the answer of a question that was not asked.
+        - id: answer
+          when: "$LOOP_PREV.verdict.output == 'ARBITRATE'"
+          bash: |
+            choice=$LOOP_PREV.arbitrate.output.decision
+            note=$LOOP_PREV.arbitrate.output.text
+            [ -z "$note" ] || printf 'A: %s' "$note" | mise run factory:instruct A >&2
+            echo "$choice" | tee "$(git rev-parse --git-path archon-answer)"
+        - id: stop
+          depends_on: [answer]
+          when: "$answer.output == 'stop'"
+          cancel: Arrêt demandé à l'arbitrage, rien n'est publié.
+        # Where this pass starts: the next task, or the current one again.
+        - id: step
+          depends_on: [answer, stop]
+          trigger_rule: all_done
+          bash: |
+            verdict=$LOOP_PREV.verdict.output
+            case "$verdict" in
+              RETRY) echo implementation ;;
+              ARBITRATE) cat "$(git rev-parse --git-path archon-answer)" ;;
+              *) mise run factory:next >&2 && echo acceptance ;;
+            esac
+        - id: acceptance
+          depends_on: [step]
+          when: "$step.output == 'acceptance'"
+          command: factory-acceptation
+          context: fresh
+        # Ends on a green check, or at once when the agent delivers nothing: a human reads why.
+        - id: implement
+          depends_on: [step, acceptance]
+          trigger_rule: none_failed_min_one_success
+          loop:
+            command: factory-implementation
+            until_bash: mise run archon:verify
+            max_iterations: 3
+            on_exhausted: complete
+            fresh_context: true
+        - id: state
+          depends_on: [implement]
+          bash: cat "$(git rev-parse --git-path archon-state)"
+        - id: review
+          depends_on: [state]
+          when: "$state.output == 'GREEN'"
+          command: factory-revue-tache
+          context: fresh
+          model: opus
+          mutates_checkout: false
+        - id: review_verdict
+          depends_on: [review]
+          bash: |
+            answer=$review.output
+            state=$(git rev-parse --git-path archon-state)
+            if printf '%s' "$answer" | mise run factory:review-verdict; then echo OK >"$state"
+            elif mise run factory:review-budget; then echo RETRY >"$state"
+            else echo REFUSED >"$state"; fi
+        - id: verdict
+          depends_on: [state, review_verdict]
+          trigger_rule: none_failed_min_one_success
+          bash: |
+            state=$(cat "$(git rev-parse --git-path archon-state)")
+            case "$state" in OK | RETRY) echo "$state" ;; *) echo ARBITRATE ;; esac
+        - id: file
+          depends_on: [verdict]
+          when: "$verdict.output == 'ARBITRATE'"
+          bash: mise run archon:file
+        - id: arbitrate
+          depends_on: [file]
+          when: "$verdict.output == 'ARBITRATE'"
+          wait:
+            attention: |
+              $file.output
+
+              Dernier message de l'agent d'implémentation :
+              $implement.output
+            form: select
+            options:
+              - { id: acceptance, label: Renvoyer à l'acceptation, does: Rappelle l'agent de tests avec le texte joint }
+              - { id: implementation, label: Renvoyer à l'implémentation, does: Rappelle l'implémenteur avec le texte joint }
+              - { id: stop, label: Arrêter, does: Termine le run sans rien publier }
+
+  - id: delivery
+    depends_on: [tasks]
+    loop_group:
+      max_iterations: 4
+      until_bash: 'd=$approve_final.output.decision; [ "$d" = approve ]'
+      nodes:
+        - id: diagram
+          bash: |
+            choice=$LOOP_PREV.approve_final.output.decision
+            note=$LOOP_PREV.approve_final.output.text
+            [ -z "$note" ] || printf 'R: %s' "$note" | mise run factory:instruct R >&2
+            if [ "$choice" != reject ] && mise run archon:gate mise run factory:diagram >&2; then echo OK; else echo FIX; fi
+        - id: fix
+          depends_on: [diagram]
+          when: "$diagram.output == 'FIX'"
+          loop:
+            command: factory-implementation
+            until_bash: mise run archon:gate mise run factory:check && mise run archon:gate mise run factory:diagram
+            max_iterations: 3
+            fresh_context: true
+        - id: final_review
+          depends_on: [diagram, fix]
+          trigger_rule: none_failed_min_one_success
+          command: factory-revue
+          context: fresh
+          model: opus
+          mutates_checkout: false
+        - id: approve_final
+          depends_on: [final_review]
+          wait:
+            attention: |
+              Toutes les tâches sont livrées et le check est vert. Approuver publie la pile ; rejeter renvoie à l'implémentation.
+
+              $final_review.output
+            form: approval
+
+  - id: publish
+    depends_on: [delivery]
+    bash: mise run factory:publish-stack
