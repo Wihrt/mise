@@ -42,6 +42,11 @@ func goEnv(environ []string) []string {
 // Run runs the task in dir, standard output and error merged. Past the
 // timeout the task and its children are killed.
 func (r *Runner) Run(dir, task string, timeoutSeconds int) (gate.TaskResult, error) {
+	return r.RunWith(dir, task, nil, timeoutSeconds)
+}
+
+// RunWith is Run with the variables env added to the environment of the task.
+func (r *Runner) RunWith(dir, task string, env []string, timeoutSeconds int) (gate.TaskResult, error) {
 	path, err := exec.LookPath("mise")
 	if err != nil {
 		return gate.TaskResult{}, gate.ErrNoMise
@@ -50,7 +55,7 @@ func (r *Runner) Run(dir, task string, timeoutSeconds int) (gate.TaskResult, err
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "run", task) //nolint:gosec // G204: the task is the one the gate is asked to judge
 	var out bytes.Buffer
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, goEnv(r.environ), &out, &out
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, append(goEnv(r.environ), env...), &out, &out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 2 * time.Second

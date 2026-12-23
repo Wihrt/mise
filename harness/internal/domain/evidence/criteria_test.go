@@ -26,6 +26,14 @@ func TestParseCriteriaReadsEveryCriteresLine(t *testing.T) {
 	}
 }
 
+func TestParseCharacterizationReadsEveryCaracterisationLine(t *testing.T) {
+	got := ParseCharacterization("test(x): acceptance\n\nCriteres: ABC-001 ABC-002\nCaracterisation: ABC-001, ABC-002\nCaracterisation: ABC-003")
+	want := []string{"ABC-001", "ABC-002", "ABC-003"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 func TestSpecIDsReadsHeadingsOfTheCriteriaSectionOnly(t *testing.T) {
 	md := "### ZZZ-001 — before\n## Critères d'acceptation\n### ABC-001 — x\ntext\n### not a heading\n## Autre\n### ABC-009 — out\n## Acceptance criteria\n### DEF-002 — y\n"
 	got := SpecIDs(md)

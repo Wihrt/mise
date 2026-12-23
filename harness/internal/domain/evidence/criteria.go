@@ -19,14 +19,22 @@ const (
 type Commit struct {
 	SHA, Subject string
 	Criteria     []string
+	// Characterization lists the criteria of the `Caracterisation:` lines: tests that describe a behaviour already there.
+	Characterization []string
 	Files        []string // the files the commit touches
 }
 
 // ParseCriteria returns the identifiers of the `Criteres:` lines of a commit message, separated by spaces or commas.
-func ParseCriteria(message string) []string {
+func ParseCriteria(message string) []string { return parseIDs(message, "Criteres:") }
+
+// ParseCharacterization returns the identifiers of the `Caracterisation:` lines of a commit message, separated by
+// spaces or commas.
+func ParseCharacterization(message string) []string { return parseIDs(message, "Caracterisation:") }
+
+func parseIDs(message, prefix string) []string {
 	var ids []string
 	for _, line := range strings.Split(message, "\n") {
-		if rest, ok := strings.CutPrefix(line, "Criteres:"); ok {
+		if rest, ok := strings.CutPrefix(line, prefix); ok {
 			ids = append(ids, strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
 		}
 	}

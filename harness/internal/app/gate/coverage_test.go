@@ -17,6 +17,10 @@ func (g trackedGit) Run(_ string, args ...string) (int, string) {
 
 type reportTask struct{ files fakeFiles }
 
+func (t reportTask) RunWith(string, string, []string, int) (TaskResult, error) {
+	return TaskResult{}, nil
+}
+
 func (t reportTask) Run(string, string, int) (TaskResult, error) {
 	t.files["/r/py.lcov"] = "SF:app/a.py\nDA:1,0\nend_of_record\nSF:.venv/lib/b.py\nDA:1,0\nend_of_record\n"
 	return TaskResult{}, nil
@@ -41,6 +45,11 @@ type stubVerifier struct {
 func (v stubVerifier) Verify(string) (bool, string) { return v.ok, v.reasons }
 
 type neverTask struct{ t *testing.T }
+
+func (n neverTask) RunWith(string, string, []string, int) (TaskResult, error) {
+	n.t.Fatal("task run")
+	return TaskResult{}, nil
+}
 
 func (n neverTask) Run(string, string, int) (TaskResult, error) {
 	n.t.Error("the task ran")

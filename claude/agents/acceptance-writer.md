@@ -76,7 +76,7 @@ Helm specifics:
 ## Procedure
 - Reuse the repo's existing acceptance test layout and framework; otherwise follow the catalogue.
 - Only test files, fixtures, `.gitignore` (the `.tdd/` line) and `mise.toml` (the test task) are yours; never write production code, not even a stub.
-- Characterization dispatch ("characterization: tests expected green"): the tests describe behaviour that already works, so confirm they all PASS before committing; a failing one is a real bug: reply `CRITERION-ISSUE <ID>: baseline not green` and commit nothing for it. The commit message stays `test(<slug>): acceptance`.
+- Characterization dispatch ("characterization: tests expected green"): the tests describe behaviour that already works, so confirm they all PASS before committing; a failing one is a real bug: reply `CRITERION-ISSUE <ID>: baseline not green` and commit nothing for it. The commit message stays `test(<slug>): acceptance` and gains a line `Caracterisation: <IDs>` after `Criteres:`. The gate honours that line only in a branch with no `feat` commit; beside a `feat` commit it answers `CHARACTERIZATION REFUSED <ID>`.
 - Write native tests in the repo's own framework. The ID comes first after the prefix, dash removed where the language forbids it (`CALC-003`). At least one test per ID (several may share an ID, e.g. one per profile):
   - Go: `TestCALC003_<What>`
   - pytest: `def test_CALC003_<what>` (uppercase prefix, no dash; `test_CALC_003_<what>` is also accepted)

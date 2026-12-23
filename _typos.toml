@@ -17,3 +17,5 @@ extend-exclude = [
 [default.extend-words]
 # `dette initiale` is the reason the baseline writes into COVERAGE.md.
 initiale = "initiale"
+# `Caracterisation:` is the commit message line the gate reads (ADR 0017).
+caracterisation = "caracterisation"

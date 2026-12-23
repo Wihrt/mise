@@ -19,6 +19,8 @@ type Files interface {
 	Resolve(path string) string
 	// List names the .xml files of a folder, sorted; a folder that does not exist has none.
 	List(dir string) ([]string, error)
+	// MkdirAll creates a folder and the ones above it.
+	MkdirAll(path string) error
 	// ReadLimited returns a file of at most max bytes, and an error for a larger one.
 	ReadLimited(path string, max int64) (string, error)
 }
@@ -36,6 +38,8 @@ var ErrNoMise = errors.New("mise not found in PATH")
 // Tasks runs a mise task in a directory, standard output and error merged.
 type Tasks interface {
 	Run(dir, task string, timeoutSeconds int) (TaskResult, error)
+	// RunWith runs the task with more variables in its environment.
+	RunWith(dir, task string, env []string, timeoutSeconds int) (TaskResult, error)
 }
 
 // Verifier says whether the check proof of a repository holds for its HEAD; when it does not,
