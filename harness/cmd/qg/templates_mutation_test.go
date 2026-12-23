@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -92,6 +93,46 @@ func TestMutationTemplatesWriteTheirVerdictWithoutQg(t *testing.T) {
 					t.Errorf("verdict %q, want %q:\n%s", got, c.verdict, out)
 				}
 			})
+		}
+	}
+}
+
+// The jq of a template passes a report only when each mutant was seen by a test or could not be tried: an error, or a
+// status the template does not know, is no success.
+func TestMutationTemplatesRefuseAnUnknownFate(t *testing.T) {
+	cases := map[string]map[string]bool{
+		"py/mise-tasks/mutation/py": {
+			`{"summary":{"total":3,"zapped":2,"survived":0,"timeout":1,"error":0,"percentage":100}}`:   true,
+			`{"summary":{"total":3,"zapped":2,"survived":1,"timeout":0,"error":0,"percentage":66}}`:    false,
+			`{"summary":{"total":3,"zapped":2,"survived":0,"timeout":0,"error":1,"percentage":66}}`:    false,
+			`{"summary":{"total":3,"zapped":2,"survived":0,"timeout":0,"pardoned":1,"percentage":66}}`: false,
+			`{}`: false,
+		},
+		"helm/mise-tasks/mutation/helm/<chart>": {
+			`{"tally":{"killed":2,"timeout":1,"invalid":1,"equivalent":1,"survived":0,"noCoverage":0,"error":0}}`: true,
+			`{"tally":{"killed":2,"survived":1,"noCoverage":0}}`:                                                  false,
+			`{"tally":{"killed":2,"survived":0,"noCoverage":1}}`:                                                  false,
+			`{"tally":{"killed":2,"survived":0,"noCoverage":0,"error":1}}`:                                        false,
+			`{"tally":{"killed":2,"survived":0,"noCoverage":0,"flaky":1}}`:                                        false,
+			`{}`: false,
+		},
+	}
+	jq := regexp.MustCompile(`(?m)^jq -e '([^']+)'`)
+	for path, reports := range cases {
+		script, err := os.ReadFile(templates + path) //nolint:gosec // G304: a template of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := jq.FindStringSubmatch(string(script))
+		if found == nil {
+			t.Fatalf("%s: no jq verdict", path)
+		}
+		for report, pass := range reports {
+			cmd := exec.CommandContext(t.Context(), "jq", "-e", found[1]) //nolint:gosec // G204: the filter of the template
+			cmd.Stdin = strings.NewReader(report)
+			if out, err := cmd.CombinedOutput(); (err == nil) != pass {
+				t.Errorf("%s %s: %v %s", path, report, err, out)
+			}
 		}
 	}
 }

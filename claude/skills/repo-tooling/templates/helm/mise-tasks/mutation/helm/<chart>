@@ -29,5 +29,5 @@ fi
 unspoken=(env -u CHECK_REPORT_DIR -u MISE_TASK_NAME -u CHECK_JUNIT -u GITHUB_STEP_SUMMARY)
 # shellcheck disable=SC2086 # $since is empty or two words on purpose
 "${unspoken[@]}" helm-mutation-test <chart-dir> $since --report console,json --report-dir .tdd/mutation-helm-<chart>
-jq -e '.tally.survived == 0 and .tally.noCoverage == 0' .tdd/mutation-helm-<chart>/mutation-report.json
+jq -e '.tally | .survived == 0 and .noCoverage == 0 and (del(.killed, .timeout, .invalid, .equivalent) | all(. == 0))' .tdd/mutation-helm-<chart>/mutation-report.json
 verdict_pass "no mutant survived"
