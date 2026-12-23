@@ -92,10 +92,13 @@ func fullRed(base string) (TestsOptions, fakeFiles) {
 	return o, fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}
 }
 
+// neverGit refuses the commands that read a history or check out a commit.
 type neverGit struct{ t *testing.T }
 
 func (g neverGit) Run(_ string, args ...string) (int, string) {
-	g.t.Errorf("git %v", args)
+	if args[0] == "log" || args[0] == "worktree" {
+		g.t.Errorf("git %v", args)
+	}
 	return 0, ""
 }
 

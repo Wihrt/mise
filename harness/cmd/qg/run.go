@@ -90,12 +90,12 @@ func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) str
 	return quality.New(deps).Run(o)
 }
 
-// changedGates are the gates on the functions a merge request changes: the complexity one reads the commits only, the
-// bodies one runs the tests of the repository.
+// changedGates are the gates on the code of the merge request: those on complexity and on production code in test
+// folders read the commits only, the bodies one runs the tests of the repository.
 func changedGates(ctx context.Context, repo string) func(base, head string) (static, late []quality.Control) {
 	return func(base, head string) ([]quality.Control, []quality.Control) {
 		o := gate.Range{Repo: repo, Base: base, Head: head}
-		return []quality.Control{complexityControl(ctx, o)}, []quality.Control{bodiesControl(ctx, o)}
+		return []quality.Control{complexityControl(ctx, o), testCodeControl(o)}, []quality.Control{bodiesControl(ctx, o)}
 	}
 }
 
@@ -122,6 +122,20 @@ func qualityDeps(ctx context.Context, stdout, stderr io.Writer, getenv func(stri
 		},
 		Summarize: func(o check.SummaryOptions) { check.NewSummarizer(files, stdout, stderr, getenv).Summarize(o) },
 	}
+}
+
+// testCodeControl is the gate on production code kept in test folders, as a control of `qg run`.
+func testCodeControl(o gate.Range) quality.Control {
+	return quality.Control{Name: "test code", Run: func() quality.Verdict {
+		lines, err := gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), io.Discard).TestCode(o.Repo, o.Head)
+		switch {
+		case err != nil:
+			return quality.Verdict{Broken: true, Lines: []string{"ERROR: test code: " + rules.Escape(err.Error())}}
+		case len(lines) > 0:
+			return quality.Verdict{State: quality.Fail, Lines: lines}
+		}
+		return quality.Verdict{State: quality.Pass}
+	}}
 }
 
 // committedCriteria judges the registry of a commit: the files of the commit, never those of the disk.

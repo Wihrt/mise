@@ -91,7 +91,7 @@ func TestChangedGates(t *testing.T) {
 	for _, control := range append(static, late...) {
 		names = append(names, control.Name)
 	}
-	if got := strings.Join(names, " "); len(static) != 1 || got != "complexity bodies" {
+	if got := strings.Join(names, " "); len(static) != 2 || got != "complexity test code bodies" {
 		t.Errorf("gates %q", got)
 	}
 }
@@ -114,5 +114,29 @@ func TestComplexityExceptionIsARuleChange(t *testing.T) {
 	}
 	if code, out = judge("rules", "--repo", dir, "--base", "HEAD~1"); code != 1 || !strings.Contains(out, "stack.toml") {
 		t.Errorf("rules: exit %d, output %q", code, out)
+	}
+}
+
+func TestTestCodeControl(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	for file, text := range map[string]string{"go.mod": "module m\n", "a.go": "package a\n\nimport _ \"m/testdata/b\"\n"} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "chore(x): base")
+	play := func(head string) quality.Verdict { return testCodeControl(gate.Range{Repo: dir, Head: head}).Run() }
+	if v := play("HEAD"); v.Broken || v.State != quality.Fail || len(v.Lines) != 1 || v.Lines[0] != "TEST CODE IN PRODUCTION a.go m/testdata/b" {
+		t.Errorf("%+v", v)
+	}
+	if v := play("nope"); !v.Broken || len(v.Lines) != 1 || !strings.HasPrefix(v.Lines[0], "ERROR: test code: ") {
+		t.Errorf("%+v", v)
+	}
+	gitIn(t, dir, "rm", "-q", "a.go")
+	gitIn(t, dir, "commit", "-q", "-m", "gone")
+	if v := play("HEAD"); v.Broken || v.State != quality.Pass || len(v.Lines) != 0 {
+		t.Errorf("%+v", v)
 	}
 }

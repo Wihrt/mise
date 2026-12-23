@@ -39,8 +39,13 @@ func (g *Gate) Tests(o TestsOptions) int {
 	r := &run{g: g}
 	o, err := r.atCommit(o)
 	var findings, rules []evidence.Finding
+	var imports []string
 	if err == nil {
 		findings, rules, err = r.judgeAll(o)
+	}
+	// Without a commit there is no code to read.
+	if err == nil && o.Head != "" {
+		imports, err = g.TestCode(o.Repo, o.Head)
 	}
 	if err != nil {
 		r.out("ERROR: " + err.Error())
@@ -50,7 +55,10 @@ func (g *Gate) Tests(o TestsOptions) int {
 	for _, f := range rules {
 		r.out(f.Line())
 	}
-	pass := true
+	for _, line := range imports {
+		r.out(line)
+	}
+	pass := len(imports) == 0
 	var blocking, characterized []evidence.Finding
 	for _, f := range findings {
 		r.out(f.Line())

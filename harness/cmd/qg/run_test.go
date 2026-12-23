@@ -64,7 +64,7 @@ if [ "$1" = env ]; then echo '{"CHECK_TASKS":"test:a"}'; exit 0; fi
 	if code != 0 || !strings.HasSuffix(out, "PASS\n") {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
-	for _, l := range []string{"PASS rules", "PASS criteria", "PASS test:a", "PASS tests gate", "PASS complexity", "PASS bodies",
+	for _, l := range []string{"PASS rules", "PASS criteria", "PASS test:a", "PASS tests gate", "PASS complexity", "PASS test code", "PASS bodies",
 		"quality-gate total"} {
 		if !strings.Contains(out, l) {
 			t.Errorf("output lacks %q:\n%s", l, out)
