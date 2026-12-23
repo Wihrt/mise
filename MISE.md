@@ -21,7 +21,7 @@ Build the release archives of harness and qg into a folder
 
 ## `check`
 
-Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)
+Help while working, no proof: lite (prek on the index), normal (the suites the diff touches)
 
 
 - Depends: setup
@@ -31,7 +31,7 @@ Check the change: lite (prek on the index), normal (the suites the diff touches)
 ### Arguments
 - **`[level]`**
 
-  **Choices:** `lite`, `normal`, `full`
+  **Choices:** `lite`, `normal`
 
   **Default:** `normal`
 

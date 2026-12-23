@@ -75,7 +75,7 @@ func (h Hook) Runs() bool {
 }
 
 // Lints reports a hook that `mise run lint` and `check lite` run: one of the pre-commit stage, the default stage
-// included. A pre-push hook does not count as coverage, because neither `check full` nor CI runs it.
+// included. A pre-push hook does not count as coverage, because neither `quality-gate` nor CI runs it.
 func (h Hook) Lints() bool {
 	return len(h.Stages) == 0 || slices.ContainsFunc(h.Stages, func(st string) bool { return st == "pre-commit" || st == "commit" })
 }

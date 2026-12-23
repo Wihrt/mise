@@ -201,17 +201,25 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		_, _ = fmt.Fprintf(stderr, "harness: unknown hook %q\n", args[1])
 		return 2
 	}
-	req, err := claudecode.Read(stdin)
-	if err != nil {
-		// An input the hook cannot read is not a tool call to judge: let Claude Code decide.
-		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
-		return 0
-	}
-	if err := claudecode.Write(stdout, p.Evaluate(req)); err != nil {
+	if err := claudecode.Write(stdout, decide(args[1], p, stdin, stderr)); err != nil {
 		_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// decide is what the hook answers. A guard that cannot read its input cannot judge the call, so it refuses it;
+// search-hint only hints, and never refuses a call.
+func decide(name string, p app.Policy, stdin io.Reader, stderr io.Writer) domain.Decision {
+	req, err := claudecode.Read(stdin)
+	if err == nil {
+		return p.Evaluate(req)
+	}
+	_, _ = fmt.Fprintf(stderr, "harness: %v\n", err)
+	if name == "search-hint" {
+		return domain.Allowed()
+	}
+	return domain.Denied(fmt.Sprintf("harness: unreadable hook input: %v", err))
 }
 
 // localDir is the directory of the machine-local files of the harness.

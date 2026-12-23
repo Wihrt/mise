@@ -97,11 +97,11 @@ func TestRunCleanTreeWritesTheProof(t *testing.T) {
 	g := &fakeGit{head: sha, statuses: []string{"", ""}}
 	tasks := &fakeTasks{code: 3, output: "step\nlast line\n\n"}
 	files, out := &fakeFiles{files: map[string]string{}}, &bytes.Buffer{}
-	code := NewRunner(g, tasks, files, files, out, env(map[string]string{"CHECK_BASE": "main"}), clock()).Run(Options{Repo: "r", Args: []string{"-x", "y"}})
+	code := NewRunner(g, tasks, files, files, out, env(map[string]string{"CHECK_BASE": "main"}), clock()).Run(Options{Repo: "r"})
 	if code != 3 {
-		t.Errorf("exit %d, want the exit code of check", code)
+		t.Errorf("exit %d, want the exit code of quality-gate", code)
 	}
-	if len(tasks.calls) != 1 || tasks.calls[0] != "r check -x,y" {
+	if len(tasks.calls) != 1 || tasks.calls[0] != "r quality-gate " {
 		t.Errorf("calls %v", tasks.calls)
 	}
 	if got := out.String(); got != "step\nlast line\n\nPROOF 0123456 exit=3\n" {

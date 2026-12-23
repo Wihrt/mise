@@ -1,4 +1,4 @@
-// Package check runs the check task and writes a proof of it, then judges that proof. It reaches
+// Package check runs the quality-gate task and writes a proof of it, then judges that proof. It reaches
 // git, the task runner and the file system through the ports below.
 package check
 
@@ -46,11 +46,9 @@ type FileTypes interface {
 // Options is the command line of `harness check run`.
 type Options struct {
 	Repo string
-	// Args are given to `mise run check`.
-	Args []string
 }
 
-// Runner runs the check task and records the proof.
+// Runner runs the quality-gate task and records the proof.
 type Runner struct {
 	git    Git
 	tasks  Tasks
@@ -95,7 +93,7 @@ func lastLine(output string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// Run returns the exit code of the check task, or 1 when the tree is dirty and nothing ran, or 2 when
+// Run returns the exit code of the quality-gate task, or 1 when the tree is dirty and nothing ran, or 2 when
 // the proof cannot be written.
 func (r *Runner) Run(o Options) int {
 	sha, dirty, err := state(r.git, r.types, o.Repo)
@@ -109,7 +107,7 @@ func (r *Runner) Run(o Options) int {
 	}
 	var log bytes.Buffer
 	started := r.now()
-	code := r.tasks.Stream(o.Repo, "check", o.Args, io.MultiWriter(r.out, &log))
+	code := r.tasks.Stream(o.Repo, "quality-gate", nil, io.MultiWriter(r.out, &log))
 	finished := r.now()
 	_, after, err := state(r.git, r.types, o.Repo)
 	p := proof.Proof{

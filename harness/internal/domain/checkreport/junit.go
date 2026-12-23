@@ -60,9 +60,9 @@ func (t Task) toCase() junitCase {
 	return c
 }
 
-// JUnit is the report as a JUnit XML document: one suite named after the level, one test case per task.
-func JUnit(r Report, level string) string {
-	s := junitSuite{Name: "check " + level, Tests: len(r.Tasks), Time: seconds(&r.DurationMS)}
+// JUnit is the report as a JUnit XML document: one suite named after the pass, one test case per task.
+func JUnit(r Report, name string) string {
+	s := junitSuite{Name: name, Tests: len(r.Tasks), Time: seconds(&r.DurationMS)}
 	for _, t := range r.Tasks {
 		c := t.toCase()
 		if c.Failure != nil {

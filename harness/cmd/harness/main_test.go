@@ -60,7 +60,6 @@ func TestRun(t *testing.T) {
 	}{
 		{"usage", []string{"hook"}, "", 2, ""},
 		{"unknown hook", []string{"hook", "nope"}, "{}", 2, ""},
-		{"unreadable input allows", []string{"hook", "never-merge"}, "not json", 0, ""},
 		{"allowed call writes nothing", []string{"hook", "never-merge"}, `{"tool_name":"Bash","tool_input":{"command":"git status"}}`, 0, ""},
 		{"denied call", []string{"hook", "never-merge"}, `{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}`, 0, `"permissionDecision":"deny"`},
 		{"asked call", []string{"hook", "cluster-guard"}, `{"tool_name":"Bash","tool_input":{"command":"tofu apply"}}`, 0, `"permissionDecision":"ask"`},
@@ -96,6 +95,31 @@ func TestRun(t *testing.T) {
 			}
 			if !strings.Contains(stdout.String(), tt.wantStdout) {
 				t.Errorf("stdout = %q, want it to contain %q", stdout.String(), tt.wantStdout)
+			}
+		})
+	}
+}
+
+func TestRunUnreadableInputDenies(t *testing.T) {
+	tests := []struct {
+		name, hook, stdin string
+		denied            bool
+	}{
+		{"never-merge, not JSON", "never-merge", "not json", true},
+		{"never-merge, empty", "never-merge", "", true},
+		{"config-guard, not JSON", "config-guard", "not json", true},
+		{"config-guard, empty", "config-guard", "", true},
+		{"search-hint only hints", "search-hint", "not json", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{"hook", tt.hook}, strings.NewReader(tt.stdin), &stdout, &stderr, noEnv); code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr.String())
+			}
+			want := `"permissionDecision":"deny","permissionDecisionReason":"harness: unreadable hook input: decode hook input: `
+			if got := stdout.String(); tt.denied != strings.Contains(got, want) || !tt.denied && got != "" {
+				t.Errorf("stdout = %q, denied want %v", got, tt.denied)
 			}
 		})
 	}

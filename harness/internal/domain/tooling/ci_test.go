@@ -16,27 +16,28 @@ func TestCIFiles(t *testing.T) {
 	}
 }
 
-func TestRunsCheck(t *testing.T) {
+func TestRunsQualityGate(t *testing.T) {
 	tests := []struct {
 		name     string
 		commands []string
 		want     bool
 	}{
-		{"plain", []string{"mise run check"}, true},
-		{"with arguments", []string{"mise run check --force"}, true},
-		{"a line of a block", []string{"echo a\n  mise run check\necho b"}, true},
-		{"among commands", []string{"mise run lint", "mise run check"}, true},
+		{"plain", []string{"mise run quality-gate"}, true},
+		{"with arguments", []string{"mise run quality-gate --force"}, true},
+		{"a line of a block", []string{"echo a\n  mise run quality-gate\necho b"}, true},
+		{"the check task is not the gate", []string{"mise run check", "mise run check normal"}, false},
+		{"among commands", []string{"mise run lint", "mise run quality-gate"}, true},
 		{"another task", []string{"mise run lint", "mise run test"}, false},
-		{"a task named after check", []string{"mise run check:fast"}, false},
-		{"another command", []string{"mise exec check", "echo mise run check"}, false},
+		{"a task named after the gate", []string{"mise run quality-gate:fast"}, false},
+		{"another command", []string{"mise exec quality-gate", "echo mise run quality-gate"}, false},
 		{"not run", []string{"mise x check"}, false},
 		{"too short", []string{"mise run"}, false},
 		{"none", nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := RunsCheck(tt.commands); got != tt.want {
-				t.Errorf("RunsCheck(%q) = %v, want %v", tt.commands, got, tt.want)
+			if got := RunsQualityGate(tt.commands); got != tt.want {
+				t.Errorf("RunsQualityGate(%q) = %v, want %v", tt.commands, got, tt.want)
 			}
 		})
 	}
@@ -50,11 +51,11 @@ func TestCILine(t *testing.T) {
 		commands []string
 		want     Line
 	}{
-		{"runs check", Declaration{}, []string{"mise run check"}, Line{OK, "ci", ""}},
-		{"does not", Declaration{}, []string{"mise run lint"}, Line{Missing, "ci", "no CI step runs mise run check"}},
-		{"no CI", Declaration{}, nil, Line{Missing, "ci", "no CI step runs mise run check"}},
+		{"runs check", Declaration{}, []string{"mise run quality-gate"}, Line{OK, "ci", ""}},
+		{"does not", Declaration{}, []string{"mise run lint"}, Line{Missing, "ci", "no CI step runs mise run quality-gate"}},
+		{"no CI", Declaration{}, nil, Line{Missing, "ci", "no CI step runs mise run quality-gate"}},
 		{"excepted", excepted, nil, Line{Accepted, "ci", "included pipeline"}},
-		{"excepted though it runs check", excepted, []string{"mise run check"}, Line{Accepted, "ci", "included pipeline"}},
+		{"excepted though it runs check", excepted, []string{"mise run quality-gate"}, Line{Accepted, "ci", "included pipeline"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

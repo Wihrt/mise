@@ -31,7 +31,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: mise bootstrap --dry-run --yes
 
-  tooling:
+  quality-gate:
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,12 +46,12 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           unshare -rm true
-      - name: Check
+      - name: Quality gate
         env:
           CHECK_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
           # The suite-level JUnit file sits next to the suites' own, in the folder uploaded below.
           CHECK_JUNIT: .tdd/check-report/check.xml
-        run: mise run check full
+        run: mise run quality-gate
       - name: Upload the check report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

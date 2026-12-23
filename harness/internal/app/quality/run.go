@@ -441,7 +441,7 @@ func (p *pass) absolute(path string) string {
 }
 
 // environment exports what mise-tasks/check had from mise: the CHECK_* variables mise resolves for the repository
-// that the process does not set, the pairs of CHECK_ENV over them, then the level.
+// that the process does not set, the pairs of CHECK_ENV over them, then the base of the pass.
 func (p *pass) environment() error {
 	resolved, err := p.Mise.Env(p.Context, p.repo)
 	if err != nil {
@@ -470,7 +470,7 @@ func (p *pass) environment() error {
 	if err := p.export(pairs); err != nil {
 		return err
 	}
-	return p.export(map[string]string{"CHECK_BASE": p.base, "CHECK_LEVEL": "full"})
+	return p.export(map[string]string{"CHECK_BASE": p.base})
 }
 
 // redactions learns the values mise is told to hide. mise hides them in the output of the tasks, not in the reports of

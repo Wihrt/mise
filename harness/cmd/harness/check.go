@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -17,19 +16,16 @@ import (
 
 var checkUsage = strings.Join([]string{
 	"usage:",
-	"  harness check run [--repo DIR] [-- ARGS...]       run `mise run check ARGS` and write .tdd/check-proof.json",
+	"  harness check run [--repo DIR]                    run `mise run quality-gate` and write .tdd/check-proof.json",
 	"  harness check verify [--repo DIR] [--mutation-base REF]   say whether the proof holds for the current HEAD",
 	"Last output line is PASS or FAIL for verify, PROOF <sha> exit=<n> for run. Exit 0 PASS, 1 FAIL, 2 usage or unreadable proof.",
 }, "\n")
 
-// parseCheck reads the command line of `harness check`: the mode, the repository, the mutation base and the
-// arguments for mise.
-func parseCheck(args []string) (mode, repo, base string, rest []string, err error) {
-	if i := slices.Index(args, "--"); i >= 0 {
-		args, rest = args[:i], args[i+1:]
-	}
+// parseCheck reads the command line of `harness check`: the mode, the repository and the mutation base. The gate takes
+// no argument, so any is refused.
+func parseCheck(args []string) (mode, repo, base string, err error) {
 	if len(args) == 0 || (args[0] != "run" && args[0] != "verify") {
-		return "", "", "", nil, errors.New("a mode is required: run or verify")
+		return "", "", "", errors.New("a mode is required: run or verify")
 	}
 	fs := flag.NewFlagSet("harness check "+args[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -38,16 +34,16 @@ func parseCheck(args []string) (mode, repo, base string, rest []string, err erro
 		fs.StringVar(&base, "mutation-base", "", "mutation base the proof must have been made with")
 	}
 	if err = fs.Parse(args[1:]); err != nil {
-		return "", "", "", nil, err
+		return "", "", "", err
 	}
 	if fs.NArg() > 0 {
-		return "", "", "", nil, fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
+		return "", "", "", fmt.Errorf("unrecognized arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	return args[0], repo, base, rest, nil
+	return args[0], repo, base, nil
 }
 
 func runCheck(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
-	mode, repo, base, rest, err := parseCheck(args)
+	mode, repo, base, err := parseCheck(args)
 	if errors.Is(err, flag.ErrHelp) {
 		_, _ = fmt.Fprintln(stdout, checkUsage)
 		return 0
@@ -59,5 +55,5 @@ func runCheck(args []string, stdout, stderr io.Writer, getenv func(string) strin
 	if mode == "verify" {
 		return check.NewVerifier(git.NewRunner(), fsys.New(), fsys.New(), stdout).Verify(repo, base)
 	}
-	return check.NewRunner(git.NewRunner(), mise.NewRunner(), fsys.New(), fsys.New(), stdout, getenv, time.Now).Run(check.Options{Repo: repo, Args: rest})
+	return check.NewRunner(git.NewRunner(), mise.NewRunner(), fsys.New(), fsys.New(), stdout, getenv, time.Now).Run(check.Options{Repo: repo})
 }

@@ -23,9 +23,10 @@ depends = ["fmt:shell"]
 description = "Run every test:* task"
 depends = ["test:*"]
 
-# The levels of `mise run check` (mise-tasks/check) read these. CHECK_TASKS names the tasks the levels run, in order: fill it with
+# `mise run quality-gate` and `mise run check normal` read these. CHECK_TASKS names the tasks they run, in order: fill it with
 # the tasks of the parts copied (test:go, mutation:go, ...). Each is a task that runs a command (not one that composes others)
-# and declares non-empty `sources`: normal runs the ones the diff since CHECK_BASE touches, full runs them all.
+# and declares non-empty `sources`: check normal runs the ones the diff since CHECK_BASE touches,
+# quality-gate (the verdict of a merge request) runs them all.
 # Optional: CHECK_DOWN (the task that stops what a suite's depends started), CHECK_ENV (NAME=value pairs exported to the suites).
 [env]
 CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
