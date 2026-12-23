@@ -2,6 +2,15 @@
 #MISE description="Mutate the Python files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is the jq on the report"
 #MISE sources=["<paquet>/**/*.py", "pyproject.toml", "uv.lock", "mise.toml"]
 set -euo pipefail
+# The verdict `qg run` reads, written here so that the task needs no qg: only in a pass, and a FAIL is never replaced.
+verdict_pass() {
+  echo "$1"
+  if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -n "${MISE_TASK_NAME:-}" ]; then
+    local file="$CHECK_REPORT_DIR/${MISE_TASK_NAME//:/-}.verdict"
+    mkdir -p "$CHECK_REPORT_DIR"
+    [ "$(cat "$file" 2>/dev/null)" = FAIL ] || echo PASS >"$file"
+  fi
+}
 # Replace <paquet> with the package directory (e.g. src/demo).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true # paths relative to the service directory
 if [ "${MUTATION_FULL:-}" = 1 ]; then
@@ -10,9 +19,9 @@ else
   targets=$(git diff --name-only --diff-filter=AMR "$CHECK_BASE" -- '<paquet>/*.py' | paste -sd, -)
 fi
 if [ -z "$targets" ]; then
-  qg gate verdict --pass "nothing to mutate since ${CHECK_BASE:-the start}"
+  verdict_pass "nothing to mutate since ${CHECK_BASE:-the start}"
   exit
 fi
 uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
 jq -e '.summary.survived == 0' coverage/gremlins/gremlins.json
-qg gate verdict --pass "no mutant survived"
+verdict_pass "no mutant survived"

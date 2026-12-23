@@ -1,0 +1,94 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const templates = "../../../claude/skills/repo-tooling/templates/"
+
+// toolbox is a PATH without qg: the few real tools the templates use, and stubs for the mutation tools. SURVIVOR makes
+// jq find a surviving mutant.
+func toolbox(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	for _, name := range []string{"bash", "git", "paste", "mkdir", "cat"} {
+		real, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stubs := map[string]string{"uv": "exit 0", "helm-mutation-test": "exit 0", "jq": `[ -z "${SURVIVOR:-}" ]`}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // G306: a script
+			t.Fatal(err)
+		}
+	}
+	return bin
+}
+
+func TestMutationTemplatesWriteTheirVerdictWithoutQg(t *testing.T) {
+	cases := map[string]struct {
+		env      []string
+		previous string
+		ok       bool
+		verdict  string
+	}{
+		"mutants killed":    {env: []string{"MUTATION_FULL=1"}, ok: true, verdict: "PASS\n"},
+		"nothing to mutate": {env: []string{"CHECK_BASE=HEAD"}, ok: true, verdict: "PASS\n"},
+		"a survivor":        {env: []string{"MUTATION_FULL=1", "SURVIVOR=1"}},
+		"after a FAIL":      {env: []string{"MUTATION_FULL=1"}, previous: "FAIL\n", ok: true, verdict: "FAIL\n"},
+		"outside a pass":    {env: []string{"MUTATION_FULL=1", "CHECK_REPORT_DIR=", "MISE_TASK_NAME="}, ok: true},
+		"without a task":    {env: []string{"CHECK_BASE=HEAD", "MISE_TASK_NAME="}, ok: true},
+	}
+	for path, task := range map[string]string{"py/mise-tasks/mutation/py": "mutation:py", "helm/mise-tasks/mutation/helm/<chart>": "mutation:helm:demo"} {
+		script, err := os.ReadFile(templates + path) //nolint:gosec // G304: a template of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		filled := strings.NewReplacer("<chart-dir>", "charts/demo", "<chart>", "demo", "<paquet>", "src").Replace(string(script))
+		for name, c := range cases {
+			t.Run(task+" "+name, func(t *testing.T) {
+				repo, reports := t.TempDir(), filepath.Join(t.TempDir(), "reports")
+				for _, file := range []string{"task", "src/a.py", "charts/demo/Chart.yaml"} {
+					full := filepath.Join(repo, file)
+					if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(full, []byte(filled), 0o600); err != nil { //nolint:gosec // G703: files of the test's own folder
+						t.Fatal(err)
+					}
+				}
+				gitIn(t, repo, "init", "-q", "-b", "main")
+				gitIn(t, repo, "add", "-A")
+				gitIn(t, repo, "commit", "-q", "-m", "chore(x): base")
+				verdict := filepath.Join(reports, strings.ReplaceAll(task, ":", "-")+".verdict")
+				if c.previous != "" {
+					if err := os.MkdirAll(reports, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(verdict, []byte(c.previous), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				bin := toolbox(t)
+				cmd := exec.CommandContext(t.Context(), filepath.Join(bin, "bash"), "task") //nolint:gosec // G204: the template
+				cmd.Dir = repo
+				cmd.Env = append([]string{"PATH=" + bin, "HOME=" + repo, "CHECK_REPORT_DIR=" + reports, "MISE_TASK_NAME=" + task}, c.env...)
+				out, err := cmd.CombinedOutput()
+				if (err == nil) != c.ok {
+					t.Errorf("%v:\n%s", err, out)
+				}
+				if got := written(t, verdict); got != c.verdict {
+					t.Errorf("verdict %q, want %q:\n%s", got, c.verdict, out)
+				}
+			})
+		}
+	}
+}
