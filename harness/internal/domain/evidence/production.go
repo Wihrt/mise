@@ -33,9 +33,10 @@ func AddsProduction(file, before, after string, added []string) bool {
 // goDirective starts the comments the Go toolchain obeys.
 var goDirective = regexp.MustCompile(`^(//go:|//export[ \t]|//line |/\*line |//[ \t]*\+build)`)
 
-// goLines is what the Go scanner reads of a file, line by line: the tokens that start on each line, without the
-// semicolons it inserts, and the comments that are directives, or all of them with comments. A line without token is
-// left out. refused tells that the scanner failed.
+// goLines is what the Go scanner reads of a file, line by line: the tokens that start on each line, and the comments
+// that are directives, or all of them with comments. The semicolons the scanner inserts are tokens too: after a string
+// over several lines, one is what tells that its last line lost its end. A line without token is left out. refused
+// tells that the scanner failed.
 func goLines(src string, comments bool) (lines []string, refused bool) {
 	var s scanner.Scanner
 	files := token.NewFileSet()
@@ -47,7 +48,6 @@ func goLines(src string, comments bool) (lines []string, refused bool) {
 		switch {
 		case tok == token.EOF:
 			return lines, s.ErrorCount > 0
-		case tok == token.SEMICOLON && lit == "\n":
 		case tok == token.COMMENT && !comments && !goDirective.MatchString(lit):
 		default:
 			// The line of the file itself: a //line directive does not move it.
