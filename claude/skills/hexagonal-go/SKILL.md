@@ -97,7 +97,7 @@ linters:
 
 - Verified 2026-12-22 (golangci-lint 2.14.0) with the config above: a function of complexity 10 passes, one of 11 fails `cyclop`, a nested one of cyclomatic 7 and cognitive 21 fails `gocognit` alone, the same functions in a `_test.go` file pass.
 - A function above both thresholds shows one finding only: `issues.uniq-by-line` keeps one per line.
-- An existing repo that already holds functions above a threshold does not enable the two linters. `new-from-merge-base` does not help: a function that grows from 14 to 20 `if` is not reported, its first line has not changed (verified).
+- An existing repo that already holds functions above a threshold does not enable the two linters: `qg gate complexity --base <rev>` (played by `qg run`, task `quality-gate`) tolerates that debt without letting it grow. It refuses a production function above 10 or 15 that is new, or whose measure grew (`TOO COMPLEX <file>:<line> <function> cyclomatic=<n> cognitive=<n>`), and no `//gocyclo:ignore` nor `//gocognit:ignore` silences it. `new-from-merge-base` does not replace it: a function that grows from 14 to 20 `if` is not reported, its first line has not changed (verified).
 
 When a principle conflicts with a simple function, keep the function and say so in the review.
 

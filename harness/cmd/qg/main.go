@@ -54,18 +54,32 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 			return runGate(args[1:], stdout, stderr, getenv)
 		case "check":
 			return runCheck(args[1:], stdout, stderr, getenv)
-		case "diagram":
-			return runDiagram(args[1:], stdout, stderr)
-		case "criteria":
-			return runCriteria(args[1:], stdout, stderr)
-		case "rules":
-			return runRules(args[1:], stdout)
-		case "lint":
-			return runLint(args[1:], stdout, stderr)
 		case "local":
 			return runLocal(args[1:], stdout, stderr, getenv)
+		default:
+			return runOnRepository(args[0], args[1:], stdout, stderr)
 		}
 	}
+	return runUnknown(stderr)
+}
+
+// runOnRepository runs the commands that need no environment.
+func runOnRepository(command string, args []string, stdout, stderr io.Writer) int {
+	switch command {
+	case "diagram":
+		return runDiagram(args, stdout, stderr)
+	case "criteria":
+		return runCriteria(args, stdout, stderr)
+	case "rules":
+		return runRules(args, stdout)
+	case "lint":
+		return runLint(args, stdout, stderr)
+	}
+	return runUnknown(stderr)
+}
+
+// runUnknown answers a command line that names no command.
+func runUnknown(stderr io.Writer) int {
 	_, _ = fmt.Fprintln(stderr, usage)
 	return 2
 }

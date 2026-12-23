@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
-	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/gofunc"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
@@ -38,7 +36,7 @@ const (
 func timeoutFor(baseline time.Duration) time.Duration { return max(timeoutFactor*baseline, minTimeout) }
 
 // BodiesOptions are the arguments of one bodies gate run.
-type BodiesOptions struct{ Repo, Base string }
+type BodiesOptions = Range
 
 // bodiesRun is one run of the bodies gate.
 type bodiesRun struct {
@@ -101,42 +99,11 @@ func (r *bodiesRun) again() error {
 	return nil
 }
 
-// goProduction tells the files whose functions are judged.
-func goProduction(file string) bool { return path.Ext(file) == ".go" && !coverage.IsTestPath(file) }
-
 // changed are the functions HEAD changes since base, and keeps the sources that hold them.
 func (r *bodiesRun) changed(repo, base string) ([]gofunc.Func, error) {
-	reader := apprules.New(r.g.git)
-	files, err := reader.Added(repo, base, "HEAD", goProduction)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read what %s...HEAD changes: %w", base, err)
-	}
-	deleted, err := reader.Deleted(repo, base, "HEAD", goProduction)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read what %s...HEAD deletes: %w", base, err)
-	}
-	var before, after []gofunc.Func
-	// A function may have left a file that is gone.
-	for _, f := range append(deleted, files...) {
-		// A base that is not Go holds no function: everything is judged.
-		old, _ := gofunc.Parse(f.Path, f.Before)
-		before = append(before, old...)
-	}
-	for _, f := range files {
-		if f.After == "" {
-			continue
-		}
-		if f.Link {
-			return nil, fmt.Errorf("%s is a symbolic link: the gate cannot judge the code it leads to", rules.Escape(f.Path))
-		}
-		funcs, err := gofunc.Parse(f.Path, f.After)
-		if err != nil {
-			return nil, errors.New(rules.Escape(err.Error()))
-		}
-		after = append(after, funcs...)
-		r.sources[f.Path] = f.After
-	}
-	return gofunc.Changed(before, after), nil
+	before, after, sources, err := readChanged(r.g, repo, base, gofunc.Parse)
+	r.sources = sources
+	return gofunc.Changed(before, after), err
 }
 
 // verdict is what the gate says of one function: judged and seen by its tests when both are false.

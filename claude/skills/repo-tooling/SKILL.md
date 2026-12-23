@@ -63,7 +63,7 @@ The task files pass shellcheck and shfmt through their upstream hooks (`types: [
 | Helm | `helm lint --strict`, kubeconform, helm-unittest (helm plugin, not in the mise registry) |
 | OpenTofu | `tofu fmt -check`, `tofu validate`, tflint, `trivy config` |
 | Python | `uv` pinned; `test:py = uv run pytest --junitxml=.tdd/junit.xml` (pytest in `[dependency-groups] dev`; exit 5 = nothing collected); `lint:py = ruff check && ruff format --check && ty check src` (ruff, ty pinned; ty is beta); complexity: `C901` at 10 (config in `hexagonal-py`) |
-| Go | gotestsum (`gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...`), golangci-lint, complexity included: `cyclop` at 10, `gocognit` at 15 (config in `hexagonal-go`), govulncheck (`go:golang.org/x/vuln/cmd/govulncheck`, not in the registry), `go mod tidy -diff` |
+| Go | gotestsum (`gotestsum --junitfile .tdd/junit.xml -- -count=1 ./...`), golangci-lint, complexity included: `cyclop` at 10, `gocognit` at 15 (config in `hexagonal-go`; a repo already above them runs `qg gate complexity` instead), govulncheck (`go:golang.org/x/vuln/cmd/govulncheck`, not in the registry), `go mod tidy -diff` |
 | Compose (Go or Python application) | `lint:compose = docker compose config --quiet`; `dev = docker compose up --build --watch` (see `compose-dev`; unverified) |
 | HTTP API | Bruno CLI (`"npm:@usebruno/cli"` in `[tools]`), `test:api`, report `.tdd/api.xml` |
 | Web front | pytest-playwright (project dependency, browser installed by `setup`), `test:ui`, report `.tdd/ui.xml` |

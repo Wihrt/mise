@@ -83,7 +83,8 @@ func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) str
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	deps := qualityDeps(ctx, stdout, stderr, getenv)
-	deps.Gates = []quality.Control{bodiesControl(ctx, gate.BodiesOptions{Repo: o.Repo, Base: o.Base})}
+	changed := gate.Range{Repo: o.Repo, Base: o.Base}
+	deps.Gates = []quality.Control{complexityControl(ctx, changed), bodiesControl(ctx, changed)}
 	return quality.New(deps).Run(o)
 }
 

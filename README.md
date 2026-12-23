@@ -194,6 +194,13 @@ et une erreur passe quand seule l'erreur est vérifiée. La porte ne liste ni le
 fonctions littérales des variables ni le code des dossiers de tests. Le code Go copié sous
 `vendor/` ou généré, sans test dans son paquet, est refusé : aucune exception n'existe.
 
+`qg run` (tâche `quality-gate`) joue aussi la porte de complexité, qui se lance
+seule par `qg gate complexity --base <rev>` : une fonction Go de production au-dessus de 10 en
+complexité cyclomatique ou de 15 en complexité cognitive est refusée si elle est
+nouvelle, ou si cette mesure a augmenté depuis la base
+(`TOO COMPLEX <fichier>:<ligne> <fonction> cyclomatic=<n> cognitive=<n>`). Les tests sont exclus ; le code sous `vendor/`
+ou généré est jugé comme le reste.
+
 La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
 et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
 `[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.
