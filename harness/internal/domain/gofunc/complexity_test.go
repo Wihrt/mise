@@ -130,3 +130,11 @@ const c = 1
 		t.Errorf("%s %s", declarations[0].Decl.Name, declarations[1].Decl.Name)
 	}
 }
+
+// TestDeclarationsMoreValuesThanVariables: a file a build constraint keeps from the compiler still parses.
+func TestDeclarationsMoreValuesThanVariables(t *testing.T) {
+	declarations, err := gofunc.Declarations("a.go", "//go:build never\n\npackage m\n\nvar a, b = 1, 2, func() {}\n")
+	if err != nil || len(declarations) != 1 || declarations[0].Name != "b" {
+		t.Errorf("%v %+v", err, declarations)
+	}
+}

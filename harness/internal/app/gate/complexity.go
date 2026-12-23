@@ -34,8 +34,15 @@ func (g *Gate) Complexity(o Range, measure Measurer) ([]string, bool, error) {
 	}
 	l := newLedger(declared.Complexity)
 	measured := map[gofunc.Func]gofunc.Measure{}
+	// alike counts, by key, the functions of HEAD that answer to it, those left as they were included.
+	alike := map[string]int{}
 	for _, m := range after {
 		measured[m.Func] = m
+		key := m.Func.File + " " + figures(m)
+		// An approval is for one function: a key that two answer to excuses neither.
+		if alike[key]++; alike[key] > 1 {
+			delete(declared.Complexity, key)
+		}
 	}
 	for _, m := range gofunc.Worse(before, after) {
 		l.judged(m.Func.File+" "+figures(m), fmt.Sprintf("TOO COMPLEX %s:%d %s", rules.Escape(m.Func.File), m.Func.Line, figures(m)))

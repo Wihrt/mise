@@ -82,6 +82,12 @@ func TestComplexityExceptions(t *testing.T) {
 			[]string{"EXCEPTION " + key("a.go init", 11) + " r", refused("a.go init", 2, 12)}},
 		"a key for each": {inits, entry("a.go init", 11, "r") + entry("a.go init", 12, "s"), true,
 			[]string{"EXCEPTION " + key("a.go init", 11) + " r", "EXCEPTION " + key("a.go init", 12) + " s"}},
+		// One approval is for one function: two of the file with the name and the measures of the key share none,
+		// whether the other is new or was there already.
+		"two new for one key": {bodiesGit{changes: []change{{path: "a.go", after: "init " + eleven + "\ninit " + eleven}}},
+			entry("a.go init", 11, "r"), false, []string{refused("a.go init", 1, 11), refused("a.go init", 2, 11)}},
+		"a second one added": {bodiesGit{changes: []change{{path: "a.go", before: "_ " + eleven, after: "_ " + eleven + "\n_ " + eleven}}},
+			entry("a.go _", 11, "r"), false, []string{refused("a.go _", 2, 11)}},
 	} {
 		lines, ok, err := judgeExcused(c.git, stack(c.entries))
 		if err != nil || ok != c.ok || !slices.Equal(lines, c.want) {

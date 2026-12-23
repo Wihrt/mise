@@ -209,8 +209,9 @@ nom de la variable, `Nom.1`, `Nom.2` quand elle en porte plusieurs. La table
 `EXCEPTION`). Sa clé porte les mesures approuvées :
 `"<fichier> <fonction> cyclomatic=<n> cognitive=<n>"`, la ligne `TOO COMPLEX` sans son
 préfixe ni son numéro de ligne ; la valeur est la raison, jamais vide. Elle ne vaut que
-pour ces mesures : la fonction qui grossit est refusée de nouveau, et chaque `init` d'un
-fichier demande sa clé. `STALE EXCEPTION` quand la fonction a changé sans en avoir besoin,
+pour ces mesures : la fonction qui grossit est refusée de nouveau. Elle vaut pour une
+seule fonction : deux `init` (ou deux `_`) d'un même fichier aux mêmes mesures ne peuvent
+pas partager une approbation, il faut les simplifier ou les séparer. `STALE EXCEPTION` quand la fonction a changé sans en avoir besoin,
 n'a plus ces mesures ou n'existe plus. Le code Go des fichiers et des dossiers de tests n'est pas mesuré ; le
 code sous `vendor/` ou généré est jugé comme le reste.
 

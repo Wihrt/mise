@@ -57,8 +57,9 @@ func (p parsed) literals(file, src string, decl *ast.GenDecl) []Declaration {
 			continue
 		}
 		for i, value := range values.Values {
-			// One value may initialise several variables: it goes under the first.
-			variable, found := values.Names[i].Name, outermost(value)
+			// One value may initialise several variables: it goes under the first. A file the compiler never reads may
+			// hold more values than variables: they go under the last.
+			variable, found := values.Names[min(i, len(values.Names)-1)].Name, outermost(value)
 			for n, lit := range found {
 				f := Func{File: file, Name: variable, Line: p.fset.PositionFor(lit.Pos(), false).Line,
 					Source: lexemes(src[p.offset(lit.Pos()):p.offset(lit.End())])}
