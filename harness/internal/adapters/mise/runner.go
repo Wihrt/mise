@@ -79,6 +79,33 @@ func (r *Runner) RunWith(dir, task string, env []string, timeoutSeconds int) (ga
 	}
 }
 
+// drainDelay is how long the output of a `mise run` that ended is still waited for: a process it left behind may hold it.
+var drainDelay = time.Minute
+
+// Exec runs `mise run <args>` in dir, standard output and error copied to out as they come. When ctx ends, the tasks and
+// their children are killed. It returns the exit code, negative for a signal.
+func (r *Runner) Exec(ctx context.Context, dir string, args []string, out io.Writer) (int, error) {
+	path, err := exec.LookPath("mise")
+	if err != nil {
+		return 0, gate.ErrNoMise
+	}
+	cmd := exec.CommandContext(ctx, path, append([]string{"run"}, args...)...) //nolint:gosec // G204: the tasks are those the repository names for its gate
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, r.environ, out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = drainDelay
+	err = cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		return exit.ExitCode(), nil
+	// ErrWaitDelay: mise ended in success, only its output stayed open.
+	case err == nil || errors.Is(err, exec.ErrWaitDelay):
+		return 0, nil
+	}
+	return 0, err
+}
+
 // Stream runs the task in dir with the arguments, the environment untouched, copying standard output
 // and error to out as they come. It returns the exit code, 127 when mise cannot be started.
 func (r *Runner) Stream(dir, task string, args []string, out io.Writer) int {

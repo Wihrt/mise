@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -173,5 +174,38 @@ func TestIsCharDevice(t *testing.T) {
 		if got := f.IsCharDevice(path); got != want {
 			t.Errorf("IsCharDevice(%s) = %v, want %v", path, got, want)
 		}
+	}
+}
+
+func TestNamesListsAFolderAndRemoveAllEmptiesIt(t *testing.T) {
+	dir, f := t.TempDir(), New()
+	if err := f.Put(filepath.Join(dir, "a", "b.verdict"), "x"); err != nil {
+		t.Fatal(err)
+	}
+	names, err := f.Names(dir)
+	if err != nil || !slices.Equal(names, []string{"a"}) {
+		t.Errorf("%v, %v", names, err)
+	}
+	if names, err := f.Names(filepath.Join(dir, "none")); err != nil || len(names) != 0 {
+		t.Errorf("a missing folder: %v, %v", names, err)
+	}
+	if _, err := f.Names(filepath.Join(dir, "a", "b.verdict")); err == nil {
+		t.Error("a file is not a folder")
+	}
+	if err := f.RemoveAll(filepath.Join(dir, "a")); err != nil || f.Exists(filepath.Join(dir, "a")) {
+		t.Errorf("remove: %v", err)
+	}
+}
+
+func TestTempDirIsNewAndEmpty(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	f := New()
+	one, err1 := f.TempDir()
+	two, err2 := f.TempDir()
+	if err1 != nil || err2 != nil || one == two {
+		t.Fatalf("%q %v, %q %v", one, err1, two, err2)
+	}
+	if names, err := f.Names(one); err != nil || len(names) != 0 {
+		t.Errorf("%v, %v", names, err)
 	}
 }

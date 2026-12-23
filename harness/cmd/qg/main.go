@@ -1,9 +1,10 @@
-// Command qg runs the validations of the quality gate: the coverage, mutation and test gates, the
+// Command qg runs the quality gate (`qg run`) and its validations: the coverage, mutation and test gates, the
 // criteria registry, the diagram, the rule changes, the lints, the local-file lookups and the summary of a check.
 //
 // Usage:
 //
-//	qg gate <mutation|tests|coverage> ...
+//	qg run --base <rev> [--repo <dir>]
+//	qg gate <mutation|verdict|tests|coverage> ...
 //	qg check summary ...
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
@@ -27,7 +28,8 @@ func main() {
 }
 
 var usage = strings.Join([]string{
-	"usage: qg gate <mutation|tests|coverage> ...",
+	"usage: qg run --base <rev> [--repo <dir>]",
+	"       qg gate <mutation|verdict|tests|coverage> ...",
 	"       qg check summary ...",
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
@@ -46,6 +48,8 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		case "version":
 			_, _ = fmt.Fprintln(stdout, version)
 			return 0
+		case "run":
+			return runQuality(args[1:], stdout, stderr, getenv)
 		case "gate":
 			return runGate(args[1:], stdout, stderr, getenv)
 		case "check":

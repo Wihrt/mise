@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/Wihrt/mise/harness/internal/adapters/fsys"
+	"github.com/Wihrt/mise/harness/internal/adapters/git"
+	"github.com/Wihrt/mise/harness/internal/adapters/mise"
+	"github.com/Wihrt/mise/harness/internal/app/check"
+	appcriteria "github.com/Wihrt/mise/harness/internal/app/criteria"
+	"github.com/Wihrt/mise/harness/internal/app/gate"
+	"github.com/Wihrt/mise/harness/internal/app/quality"
+	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
+	"github.com/Wihrt/mise/harness/internal/domain/evidence"
+	"github.com/Wihrt/mise/harness/internal/domain/rules"
+)
+
+const runUsage = "usage: qg run --base <rev> [--repo <dir>]"
+
+// parseRun reads the command line of `qg run`.
+func parseRun(args []string) (quality.Options, error) {
+	var o quality.Options
+	fs := flag.NewFlagSet("qg run", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&o.Base, "base", "", "git revision the merge request starts from")
+	fs.StringVar(&o.Repo, "repo", ".", "repository")
+	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unrecognized arguments: %s", fs.Arg(0))
+	}
+	if o.Base == "" {
+		return o, errors.New("--base is required")
+	}
+	return o, nil
+}
+
+// miseEnv is the mise of the pass: what it resolves, and `mise run`. The runner is built at each run, so that the tasks
+// see what the gate exported.
+type miseEnv struct{}
+
+func (miseEnv) Env(ctx context.Context, dir string) (map[string]string, error) {
+	return mise.NewReader().Env(ctx, dir)
+}
+
+func (miseEnv) Run(ctx context.Context, dir string, args []string, out io.Writer) (int, error) {
+	return mise.NewRunner().Exec(ctx, dir, args, out)
+}
+
+// runQuality runs `qg run`: every control, then PASS exit 0, FAIL exit 1 or FAIL exit 2.
+func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	o, err := parseRun(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s\nqg run: %v\n", runUsage, err)
+		_, _ = fmt.Fprintln(stdout, "FAIL")
+		return 2
+	}
+	// An interrupted pass still stops what it started, and ends in FAIL.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return quality.New(qualityDeps(ctx, stdout, stderr, getenv)).Run(o)
+}
+
+func qualityDeps(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) quality.Deps {
+	files, repo := fsys.New(), git.NewRepo()
+	return quality.Deps{
+		Context: ctx, Git: git.NewRunner(), Mise: miseEnv{}, Files: files, Out: stdout, Getenv: getenv, Setenv: os.Setenv,
+		Rules: func(dir, base, head string) ([]rules.Change, error) {
+			return apprules.New(git.NewRunner()).Changes(dir, base, head)
+		},
+		Criteria: func(dir string) ([]string, int, error) {
+			service := appcriteria.Service{Tracked: repo, Files: files, Changes: repo, IsFile: files.IsFile}
+			violations, planned, err := service.Run(dir, "")
+			lines := make([]string, 0, len(violations))
+			for _, v := range violations {
+				lines = append(lines, fmt.Sprint(v))
+			}
+			return lines, planned, err
+		},
+		Tests: func(o gate.TestsOptions) ([]evidence.Finding, error) {
+			return gate.New(git.NewRunner(), files, mise.NewRunner(), stdout).JudgeTests(o)
+		},
+		Summarize: func(o check.SummaryOptions) { check.NewSummarizer(files, stdout, stderr, getenv).Summarize(o) },
+	}
+}

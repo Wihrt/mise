@@ -19,6 +19,7 @@ var gateUsage = strings.Join([]string{
 	"usage:",
 	"  qg gate mutation --report REPORT [--base REV] [--repo DIR]",
 	"  qg gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
+	"  qg gate verdict --pass TEXT",
 	"  qg gate coverage --task T --coverage REPORT [--coverage REPORT ...] [--repo DIR] [--baseline] [--timeout SECONDS] [--reuse-check]",
 	"Last output line is PASS or FAIL. Exit 0 PASS, 1 FAIL, 2 usage or environment error.",
 }, "\n")
@@ -111,7 +112,24 @@ func parseMutation(args []string) (gate.MutationOptions, error) {
 	return o, nil
 }
 
+// judgeMutation runs the mutation gate, then records its verdict.
+func judgeMutation(o gate.MutationOptions, stdout, stderr io.Writer, getenv func(string) string) int {
+	code := gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o)
+	verdict := verdictFail
+	if code == 0 {
+		verdict = verdictPass
+	}
+	if err := writeVerdict(verdict, getenv); err != nil {
+		_, _ = fmt.Fprintf(stderr, "qg gate mutation: cannot write the verdict: %v\n", err)
+		return 2
+	}
+	return code
+}
+
 func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	if len(args) > 0 && args[0] == "verdict" {
+		return runVerdict(args[1:], stdout, stderr, getenv)
+	}
 	var run func() int
 	var err error
 	switch {
@@ -124,7 +142,7 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	case len(args) > 0 && args[0] == "mutation":
 		var o gate.MutationOptions
 		o, err = parseMutation(args[1:])
-		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o) }
+		run = func() int { return judgeMutation(o, stdout, stderr, getenv) }
 	default:
 		var o gate.Options
 		o, err = parseGate(args)

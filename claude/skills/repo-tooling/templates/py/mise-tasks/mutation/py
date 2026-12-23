@@ -9,6 +9,10 @@ if [ "${MUTATION_FULL:-}" = 1 ]; then
 else
   targets=$(git diff --name-only --diff-filter=AMR "$CHECK_BASE" -- '<paquet>/*.py' | paste -sd, -)
 fi
-test -n "$targets" || exit 0
+if [ -z "$targets" ]; then
+  qg gate verdict --pass "nothing to mutate since ${CHECK_BASE:-the start}"
+  exit
+fi
 uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
 jq -e '.summary.survived == 0' coverage/gremlins/gremlins.json
+qg gate verdict --pass "no mutant survived"

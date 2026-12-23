@@ -2,11 +2,13 @@ package mise
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestGoEnvAddsCount1(t *testing.T) {
@@ -82,5 +84,68 @@ func TestRunWithAddsVariablesToTheEnvironmentOfTheTask(t *testing.T) {
 	res, err := (&Runner{environ: []string{"CHECK_BASE=main"}}).RunWith(t.TempDir(), "test:a", []string{"CHECK_REPORT_DIR=/x"}, 5)
 	if err != nil || res.Code != 0 || res.Output != "args: run test:a\nreport=/x base=main\n" {
 		t.Errorf("result %+v, err %v", res, err)
+	}
+}
+
+func TestExecRunsMiseRunAndReturnsItsExitCode(t *testing.T) {
+	scriptMise(t, `echo "args: $*"; echo "base=$CHECK_BASE" >&2; exit 3`)
+	var out bytes.Buffer
+	code, err := (&Runner{environ: []string{"CHECK_BASE=main"}}).Exec(context.Background(), t.TempDir(), []string{"--force", "lint"}, &out)
+	if code != 3 || err != nil || out.String() != "args: run --force lint\nbase=main\n" {
+		t.Errorf("exit %d, %v, output %q", code, err, out.String())
+	}
+}
+
+func TestExecWaitsNoLongerThanTheDrainDelayForAProcessLeftBehind(t *testing.T) {
+	previous := drainDelay
+	t.Cleanup(func() { drainDelay = previous })
+	drainDelay = 100 * time.Millisecond
+	scriptMise(t, `/bin/sleep 5 & echo done`)
+	var out bytes.Buffer
+	start := time.Now()
+	code, err := (&Runner{}).Exec(context.Background(), t.TempDir(), nil, &out)
+	if code != 0 || err != nil || time.Since(start) > 3*time.Second {
+		t.Errorf("exit %d, %v after %s", code, err, time.Since(start))
+	}
+}
+
+func TestExecKillsTheTasksWhenTheContextEnds(t *testing.T) {
+	scriptMise(t, `/bin/sleep 5; echo done`)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var out bytes.Buffer
+	start := time.Now()
+	code, err := (&Runner{}).Exec(ctx, t.TempDir(), nil, &out)
+	if code == 0 && err == nil || time.Since(start) > 3*time.Second || out.String() != "" {
+		t.Errorf("exit %d, %v after %s, %q", code, err, time.Since(start), out.String())
+	}
+}
+
+func TestExecWithoutAMiseThatRuns(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if _, err := (&Runner{}).Exec(context.Background(), t.TempDir(), nil, io.Discard); err == nil {
+		t.Error("no mise is an error")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "mise"), []byte("#!/nonexistent\n"), 0o700); err != nil { //nolint:gosec // a test script
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	if _, err := (&Runner{}).Exec(context.Background(), t.TempDir(), nil, io.Discard); err == nil {
+		t.Error("a mise that cannot start is an error")
+	}
+}
+
+func TestEnvReadsWhatMiseResolves(t *testing.T) {
+	scriptMise(t, `echo "{\"CHECK_TASKS\":\"$*\"}"`)
+	env, err := NewReader().Env(context.Background(), t.TempDir())
+	if err != nil || env["CHECK_TASKS"] != "env --json" {
+		t.Errorf("%v, %v", env, err)
+	}
+	for _, body := range []string{"exit 1", "echo nope"} {
+		scriptMise(t, body)
+		if _, err := NewReader().Env(context.Background(), t.TempDir()); err == nil {
+			t.Errorf("%q: no error", body)
+		}
 	}
 }

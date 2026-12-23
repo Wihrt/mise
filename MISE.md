@@ -160,6 +160,14 @@ Run every mutation:* task
 
 Mutate the Go files changed since CHECK_BASE, or everything with MUTATION_FULL=1; the verdict is qg gate mutation
 
+## `quality-gate`
+
+- Depends: setup
+
+- **Usage:** `quality-gate`
+
+The verdict of a merge request: every control since CHECK_BASE, by qg run
+
 ## `setup`
 
 - Depends: build:harness

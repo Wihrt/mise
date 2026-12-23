@@ -162,3 +162,22 @@ func (*Files) IsCharDevice(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode()&(os.ModeDevice|os.ModeCharDevice) == os.ModeDevice|os.ModeCharDevice
 }
+
+// Names lists the entries of a folder; a folder that does not exist has none.
+func (*Files) Names(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names, err
+}
+
+// RemoveAll deletes a file or a folder and what it holds; a missing one is fine.
+func (*Files) RemoveAll(path string) error { return os.RemoveAll(path) }
+
+// TempDir creates a new empty folder under the system's.
+func (*Files) TempDir() (string, error) { return os.MkdirTemp("", "qg-") }

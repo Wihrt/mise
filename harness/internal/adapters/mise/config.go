@@ -82,6 +82,19 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	return cfg, err
 }
 
+// Env is the value of each variable of the environment mise resolves for dir.
+func (r *Reader) Env(ctx context.Context, dir string) (map[string]string, error) {
+	out, err := r.call(ctx, withoutYes(r.environ), dir, "env", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var env map[string]string
+	if err := json.Unmarshal(out, &env); err != nil {
+		return nil, fmt.Errorf("mise env --json: %w", err)
+	}
+	return env, nil
+}
+
 // decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json-extended`,
 // with the configuration file that sets it, relative to the folder ("" when it lies outside or is no file).
 func decodeCheckTasks(data []byte, dirs []string) ([]string, string, error) {

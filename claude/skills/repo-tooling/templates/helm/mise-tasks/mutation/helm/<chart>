@@ -8,9 +8,14 @@ mkdir -p .tdd
 if [ "${MUTATION_FULL:-}" = 1 ]; then
   since=""
 else
-  [ -n "$(git diff --name-only --diff-filter=AMR "$CHECK_BASE" -- '<chart-dir>')" ] || exit 0
+  changed=$(git diff --name-only --diff-filter=AMR "$CHECK_BASE" -- '<chart-dir>')
+  if [ -z "$changed" ]; then
+    qg gate verdict --pass "nothing to mutate since $CHECK_BASE"
+    exit
+  fi
   since="--since $CHECK_BASE"
 fi
 # shellcheck disable=SC2086 # $since is empty or two words on purpose
 helm-mutation-test <chart-dir> $since --report console,json --report-dir .tdd/mutation-helm-<chart>
 jq -e '.tally.survived == 0 and .tally.noCoverage == 0' .tdd/mutation-helm-<chart>/mutation-report.json
+qg gate verdict --pass "no mutant survived"
