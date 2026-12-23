@@ -125,3 +125,30 @@ func TestJudgeErroredAndTimedOut(t *testing.T) {
 		}
 	}
 }
+
+// TestJudgeUnknownFate: only the statuses that say a test saw the mutant, or that nothing could be tried, pass.
+func TestJudgeUnknownFate(t *testing.T) {
+	on := func(status string) Report {
+		return Report{Mutants: []Mutant{{File: "pkg/a.go", Line: 40, Type: "T", Status: status}}}
+	}
+	for _, status := range []string{"KILLED", "NOT VIABLE", "RUN TIMED OUT", "SKIPPED"} {
+		if f, pass := Judge(on(status), nil, true); !pass || len(f) != 0 {
+			t.Errorf("%s: %v", status, f)
+		}
+	}
+	for _, status := range []string{"FLAKY", "RUNNABLE", "killed", ""} {
+		if f, pass := Judge(on(status), nil, true); pass || !reflect.DeepEqual(f, []string{status + " pkg/a.go:40 T"}) {
+			t.Errorf("%q: %v", status, f)
+		}
+	}
+}
+
+func TestDetectedSlow(t *testing.T) {
+	r, err := ParseReport([]byte(`{"files":[{"file_name":"a.go","mutations":[{"type":"T","status":"RUN TIMED OUT","line":4},{"type":"E","status":"KILLED","line":3}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.TimedOut != 1 || !reflect.DeepEqual(Shown(r), []string{"RUN TIMED OUT a.go:4 T"}) {
+		t.Errorf("%+v %q", r, Shown(r))
+	}
+}

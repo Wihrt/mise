@@ -92,17 +92,20 @@ func fullRed(base string) (TestsOptions, fakeFiles) {
 	return o, fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}
 }
 
+// neverGit refuses the commands that read a history or check out a commit.
 type neverGit struct{ t *testing.T }
 
 func (g neverGit) Run(_ string, args ...string) (int, string) {
-	g.t.Errorf("git %v", args)
+	if args[0] == "log" || args[0] == "worktree" {
+		g.t.Errorf("git %v", args)
+	}
 	return 0, ""
 }
 
 func TestReplaySkippedWithoutBase(t *testing.T) {
 	o, files := fullRed("")
 	var out bytes.Buffer
-	if code := New(neverGit{t}, files, neverTask{t}, &out).Tests(o); code != 0 || out.String() != "PASS\n" {
+	if code := New(committing{neverGit{t}, files}, files, neverTask{t}, &out).Tests(o); code != 0 || out.String() != "PASS\n" {
 		t.Errorf("exit %d, output %q", code, out.String())
 	}
 }
@@ -112,7 +115,7 @@ func TestReplayNothingAtLevelNormal(t *testing.T) {
 	o.Level = "normal"
 	g := &logGit{}
 	var out bytes.Buffer
-	New(g, files, neverTask{t}, &out).Tests(o)
+	New(committing{g, files}, files, neverTask{t}, &out).Tests(o)
 	for _, args := range g.args {
 		if args[0] == "worktree" {
 			t.Errorf("git %v at level normal", args)
@@ -140,7 +143,7 @@ func redOutput(message, junit string, summary string) (int, string, fakeFiles) {
 	o.Summary = summary
 	tasks := &replayTasks{files: files, junit: junit}
 	var out bytes.Buffer
-	code := New(acceptanceGit{&replayGit{}, message}, files, tasks, &out).Tests(o)
+	code := New(committing{acceptanceGit{&replayGit{}, message}, files}, files, tasks, &out).Tests(o)
 	return code, out.String(), files
 }
 
@@ -151,7 +154,7 @@ func TestReplayWorktreeError(t *testing.T) {
 	files["/r/docs/x.md"] = specMD
 	var out bytes.Buffer
 	g := acceptanceGit{&replayGit{addCode: 128}, acceptancePlain}
-	code := New(g, files, &replayTasks{files: files}, &out).Tests(o)
+	code := New(committing{g, files}, files, &replayTasks{files: files}, &out).Tests(o)
 	if want := "ERROR: cannot check out " + aaaaaaa + " under .tdd: no such commit\nFAIL\n"; code != 2 || out.String() != want {
 		t.Errorf("exit %d, output %q", code, out.String())
 	}
@@ -161,7 +164,7 @@ func TestReplayErrorOfTheTask(t *testing.T) {
 	o, files := fullRed("main")
 	var out bytes.Buffer
 	tasks := &replayTasks{files: files, err: errors.New("no mise")}
-	code := New(acceptanceGit{&replayGit{}, acceptancePlain}, files, tasks, &out).Tests(o)
+	code := New(committing{acceptanceGit{&replayGit{}, acceptancePlain}, files}, files, tasks, &out).Tests(o)
 	if want := "ERROR: cannot run test:a at " + aaaaaaa + ": no mise\nFAIL\n"; code != 2 || out.String() != want {
 		t.Errorf("exit %d, output %q", code, out.String())
 	}

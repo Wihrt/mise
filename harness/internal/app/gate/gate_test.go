@@ -2,6 +2,7 @@ package gate
 
 import (
 	"errors"
+	"path"
 	"sort"
 	"strings"
 )
@@ -35,4 +36,43 @@ func (f fakeFiles) List(dir string) ([]string, error) {
 	return names, nil
 }
 func (f fakeFiles) ReadLimited(path string, _ int64) (string, error) { return f.Read(path) }
-func (f fakeFiles) MkdirAll(string) error { return nil }
+func (f fakeFiles) MkdirAll(string) error                            { return nil }
+
+// committing is git for a commit that holds the files of the fake file system, whose paths are those of the folder git
+// is run in; then answers the rest.
+type committing struct {
+	then  Git
+	files fakeFiles
+}
+
+func (g committing) Run(dir string, args ...string) (int, string) {
+	switch line := strings.Join(args, " "); {
+	// No ref is called like a revision.
+	case args[0] == "show-ref":
+		return 1, ""
+	case line == "rev-parse --verify HEAD":
+		return 0, "HEAD\n"
+	case strings.HasPrefix(line, "ls-tree -r "):
+		var list strings.Builder
+		for name := range g.files {
+			if file, ok := strings.CutPrefix(name, strings.TrimPrefix(dir+"/", "./")); ok {
+				list.WriteString("100644 blob 0\t" + file + "\x00")
+			}
+		}
+		return 0, list.String()
+	case strings.HasPrefix(line, "ls-tree "):
+		if _, ok := g.files[path.Join(dir, args[len(args)-1])]; ok {
+			return 0, args[len(args)-1] + "\n"
+		}
+		return 0, ""
+	case args[0] == "cat-file":
+		_, file, _ := strings.Cut(args[2], ":")
+		if text, ok := g.files[path.Join(dir, file)]; ok && strings.HasPrefix(file, "./") {
+			return 0, text
+		}
+	}
+	if g.then == nil {
+		return 0, ""
+	}
+	return g.then.Run(dir, args...)
+}

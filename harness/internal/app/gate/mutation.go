@@ -1,6 +1,9 @@
 package gate
 
 import (
+	"strings"
+
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/mutation"
 )
 
@@ -21,7 +24,7 @@ func (g *Gate) Mutation(o MutationOptions) int {
 		r.out("FAIL")
 		return 2
 	}
-	for _, f := range findings {
+	for _, f := range append(mutation.Shown(rep), findings...) {
 		r.out(f)
 	}
 	r.outf("MUTANTS killed=%d lived=%d not_covered=%d timed_out=%d errored=%d not_viable=%d skipped=%d",
@@ -45,12 +48,27 @@ func (r *run) judgeMutation(o MutationOptions) ([]string, mutation.Report, error
 	}
 	var changed map[string]map[int]bool
 	if o.Base != "" {
-		code, diff := r.g.git.Run(r.g.files.Resolve(o.Repo), "diff", "--relative", "-U0", "--diff-filter=AMR", o.Base, "--", "*.go")
-		if code != 0 {
-			return nil, rep, failf("git diff %s failed with exit %d", o.Base, code)
+		diff, err := r.changedSince(r.g.files.Resolve(o.Repo), o.Base)
+		if err != nil {
+			return nil, rep, err
 		}
 		changed = mutation.ChangedLines(diff)
 	}
 	findings, _ := mutation.Judge(rep, changed, o.Base != "")
 	return findings, rep, nil
+}
+
+// changedSince is the diff of the Go files since the common ancestor of base and HEAD, as every gate judges a range:
+// what base gained since the branch left it is not the branch's. The disk is compared: gremlins mutates it.
+func (r *run) changedSince(dir, base string) (string, error) {
+	code, ancestor := r.g.git.Run(dir, "merge-base", base, "HEAD")
+	if code != 0 {
+		return "", failf("git merge-base %s HEAD failed with exit %d", base, code)
+	}
+	code, diff := r.g.git.Run(dir, domain.GitDiff("--find-renames", "--relative", "--inter-hunk-context=0", "-U0", "--diff-filter=AMR",
+		strings.TrimSpace(ancestor), "--", "*.go")...)
+	if code != 0 {
+		return "", failf("git diff %s failed with exit %d", base, code)
+	}
+	return diff, nil
 }

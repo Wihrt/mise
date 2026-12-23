@@ -2,7 +2,6 @@ package gate
 
 import (
 	"maps"
-	"path"
 	"slices"
 	"strings"
 
@@ -57,15 +56,12 @@ func (l *ledger) close(held func(file, name string) bool) ([]string, bool) {
 	return l.lines, !l.refused
 }
 
-// heldAt tells whether a file of the tree holds a function, by what list finds in it.
-func heldAt[F any](g *Gate, top string, list func(file, src string) ([]F, error), name func(F) string) func(file, function string) bool {
+// heldAt tells whether a file of the commit holds a function, by what list finds in it.
+func heldAt[F any](g *Gate, top, head string, list func(file, src string) ([]F, error), name func(F) string) func(file, function string) bool {
 	return func(file, function string) bool {
-		source, err := g.files.Read(path.Join(top, file))
-		if err != nil {
-			return false
-		}
-		// A file that does not parse holds no function.
-		found, _ := list(file, source)
-		return slices.ContainsFunc(found, func(f F) bool { return name(f) == function })
+		// A file that is not there, cannot be read or does not parse holds no function.
+		source, _, _ := g.committed(top, head, file)
+		functions, _ := list(file, source)
+		return slices.ContainsFunc(functions, func(f F) bool { return name(f) == function })
 	}
 }

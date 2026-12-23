@@ -3,4 +3,11 @@
 #MISE sources=["**/*.go", "**/testdata/**", "go.mod", "go.sum", "mise.toml"]
 set -euo pipefail
 mkdir -p .tdd
-gotestsum --junitfile .tdd/junit.xml -- -count=1 ./... "$@"
+# CHECK_REPORT_DIR is set by `mise run check` and `quality-gate`: the JUnit file is copied there, named after the task with
+# the colon written -, also when the tests fail. It is what `qg gate tests` reads.
+status=0
+gotestsum --junitfile .tdd/junit.xml -- -count=1 ./... "$@" || status=$?
+if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -f .tdd/junit.xml ]; then
+  cp .tdd/junit.xml "$CHECK_REPORT_DIR/test-go.xml" || true # the copy never decides the status of the tests
+fi
+exit "$status"

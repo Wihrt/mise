@@ -30,7 +30,7 @@ func judgeComplexity(git bodiesGit) ([]string, bool, error) {
 }
 
 func judgeExcused(git bodiesGit, files fakeFiles) ([]string, bool, error) {
-	return New(git, files, nil, nil).Complexity(Range{Repo: "top", Base: "base"}, measured)
+	return New(committing{git, files}, files, nil, nil).Complexity(Range{Repo: "top", Base: "base"}, measured)
 }
 
 // TestComplexityExceptions: an exception with a reason excuses a function refused with the measures its key holds, and

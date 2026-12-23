@@ -23,6 +23,8 @@ func (g bodiesGit) Run(_ string, args ...string) (int, string) {
 		return 128, ""
 	}
 	switch {
+	case args[0] == "show-ref":
+		return 1, ""
 	case strings.Contains(line, "--show-toplevel"):
 		return 0, "top\n"
 	case args[0] == "rev-parse":
@@ -124,7 +126,7 @@ const (
 func ready() bodiesGit { return bodiesGit{changes: []change{{path: "ready.go", after: readySrc}}} }
 
 func bodies(git Git, files fakeFiles, tool GoTool) ([]string, bool, error) {
-	return New(git, files, nil, nil).Bodies(BodiesOptions{Repo: "top", Base: "base"}, tool)
+	return New(committing{git, files}, files, nil, nil).Bodies(BodiesOptions{Repo: "top", Base: "base"}, tool)
 }
 
 func wantBodies(t *testing.T, lines []string, ok bool, err error, wantOK bool, want ...string) {

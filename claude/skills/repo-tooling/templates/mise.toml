@@ -29,5 +29,5 @@ depends = ["test:*"]
 # quality-gate (the verdict of a merge request) runs them all.
 # Optional: CHECK_DOWN (the task that stops what a suite's depends started), CHECK_ENV (NAME=value pairs exported to the suites).
 [env]
-CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='refs/remotes/origin/main') }}"  # CI sets it to the target branch of the merge request
 CHECK_TASKS = ""

@@ -21,7 +21,7 @@ prek = "0.6.1"
 "conda:git" = "2.56.1"  # prek 0.6 needs git >= 2.54 for worktree-scoped hooks; the system git is older
 
 [env]
-CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='refs/remotes/origin/main') }}"  # CI sets it to the target branch of the merge request
 MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"  # 1: mutate the whole code (on-demand CI), not the diff
 
 [tasks.test]

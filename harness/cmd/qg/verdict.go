@@ -49,6 +49,9 @@ func parseVerdict(args []string) (string, error) {
 // runVerdict runs `qg gate verdict --pass <why>`: the verdict of a suite that has no report to judge.
 func runVerdict(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	text, err := parseVerdict(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return help(stdout, gateUsage)
+	}
 	if err == nil {
 		err = writeVerdict(verdictPass, getenv)
 	}

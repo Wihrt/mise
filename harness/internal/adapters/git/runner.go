@@ -20,6 +20,7 @@ func (r *Runner) Run(dir string, args ...string) (int, string) {
 	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204
 	var out bytes.Buffer
 	cmd.Stdout = &out
+	cmd.Env = Env()
 	err := cmd.Run()
 	text := strings.ToValidUTF8(out.String(), "�")
 	var exit *exec.ExitError

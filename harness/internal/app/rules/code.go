@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/criteria"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
@@ -22,8 +23,9 @@ func (c *comparison) readTests() error {
 	if err != nil {
 		return err
 	}
+	c.registry = criteria.ParseRegistry(text)
 	var proofs []string
-	for _, entry := range criteria.ParseRegistry(text).Entries {
+	for _, entry := range c.registry.Entries {
 		proofs = append(proofs, entry.Proofs...)
 	}
 	c.tests = rules.NewTests(proofs)
@@ -54,13 +56,19 @@ func (c *comparison) exemptions(status, file string) ([]rules.Change, error) {
 // test names a test the range deletes, or an accepted test or helper it rewrites.
 func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	if status == "D" {
-		if !c.tests.Guard(file) && !coverage.IsTestPath(file) {
-			return nil, nil
+		return c.deletion(file), nil
+	}
+	// A file the base does not hold yet has nothing to keep.
+	if status == "A" {
+		return nil, nil
+	}
+	if emptied, err := c.emptied(status, file); err != nil || emptied {
+		if err != nil {
+			return nil, err
 		}
 		return c.report(rules.TestDeleted, file), nil
 	}
-	// A file the base does not hold yet has nothing to keep.
-	if status == "A" || !c.tests.Guard(file) {
+	if !c.tests.Guard(file) {
 		return nil, nil
 	}
 	keeps, err := c.judgement(file)
@@ -74,9 +82,47 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	return c.report(rules.TestTouched, file), nil
 }
 
+// deletion reports the deleted file when it was a test or the registry named it.
+func (c *comparison) deletion(file string) []rules.Change {
+	if !c.tests.Guard(file) && !coverage.IsTestPath(file) {
+		return nil
+	}
+	return c.report(rules.TestDeleted, file)
+}
+
+// emptied tells whether a file of tests the head still holds has no test left.
+func (c *comparison) emptied(status, file string) (bool, error) {
+	if !rules.HoldsTests(file) {
+		return false, nil
+	}
+	before, after, err := c.versions(status, file)
+	return err == nil && rules.LosesItsTests(file, before, after), err
+}
+
 func (c *comparison) report(kind, file string) []rules.Change {
 	c.reported[file] = true
 	return []rules.Change{{Kind: kind, Subject: file}}
+}
+
+// unregistered names the proofs the head registry no longer names for their criterion, when the range changes it:
+// repointed in one merge request, an accepted test would be free to rewrite in the next.
+func (c *comparison) unregistered(list []string) ([]rules.Change, error) {
+	i := slices.Index(list, registry)
+	// The list alternates statuses and paths, and no status reads like the registry.
+	if i == -1 {
+		return nil, nil
+	}
+	_, after, err := c.versions(list[i-1], registry)
+	if err != nil {
+		return nil, err
+	}
+	var changes []rules.Change
+	for _, proof := range criteria.Dropped(c.registry, criteria.ParseRegistry(after)) {
+		if !c.reported[proof] {
+			changes = append(changes, c.report(rules.TestTouched, proof)...)
+		}
+	}
+	return changes, nil
 }
 
 // commit is a commit of the range.
@@ -132,8 +178,8 @@ func (c *comparison) accepted(commits []commit) ([]rules.Change, error) {
 // acceptedBy names the files of one acceptance commit that the head rewrites or no longer holds.
 func (c *comparison) acceptedBy(sha string, head map[string]bool) ([]rules.Change, error) {
 	// A merge commit shows what it brings to its first parent.
-	list, err := c.read("log", "-1", "-z", "--root", "--no-show-signature", "--diff-merges=first-parent", "--no-renames",
-		"--no-relative", "--ignore-submodules=none", "--name-only", "--format=", sha)
+	list, err := c.read(domain.GitLog("-1", "-z", "--root", "--diff-merges=first-parent", "--no-renames",
+		"--no-relative", "--name-only", "--format=", sha)...)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +287,7 @@ func (c *comparison) diff(from, file string) (rules.Diff, error) {
 	if strings.ContainsRune(file, utf8.RuneError) {
 		return rules.Diff{}, fmt.Errorf("the name of %s is not UTF-8", rules.Escape(file))
 	}
-	out, err := c.read("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-relative",
-		"--inter-hunk-context=0", "-U0", from, c.head, "--", ":(top,literal)"+file)
+	out, err := c.read(domain.GitDiff("--no-renames", "--no-relative",
+		"--inter-hunk-context=0", "-U0", from, c.head, "--", ":(top,literal)"+file)...)
 	return rules.ParseDiff(out), err
 }

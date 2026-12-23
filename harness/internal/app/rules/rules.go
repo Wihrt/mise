@@ -10,6 +10,9 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/Wihrt/mise/harness/internal/app/revision"
+	"github.com/Wihrt/mise/harness/internal/domain"
+	"github.com/Wihrt/mise/harness/internal/domain/criteria"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
 
@@ -33,6 +36,8 @@ type comparison struct {
 	extra []string
 	// tests are those the TESTS.md of the base names by `Implemented by`, with their helpers.
 	tests rules.Tests
+	// registry is that of the base.
+	registry criteria.Registry
 	// reported are the tests already named: one line each.
 	reported map[string]bool
 }
@@ -63,6 +68,11 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 		}
 		changes = append(changes, found...)
 	}
+	dropped, err := c.unregistered(list)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, dropped...)
 	history, err := c.history()
 	if err != nil {
 		return nil, err
@@ -154,7 +164,7 @@ func (c *comparison) addedTo(meta []string, file string) (AddedFile, error) {
 // changed lists the files that differ between the base and the head, in the format of the flag. The configuration of
 // the clone can neither make the paths relative nor hide a submodule.
 func (c *comparison) changed(format string) ([]string, error) {
-	list, err := c.read("diff", "--no-renames", "--no-relative", "--ignore-submodules=none", format, "-z", c.base, c.head)
+	list, err := c.read(domain.GitDiff("--no-renames", "--no-relative", format, "-z", c.base, c.head)...)
 	if err != nil {
 		return nil, err
 	}
@@ -165,11 +175,11 @@ func (c *comparison) changed(format string) ([]string, error) {
 func (c *comparison) resolve(base, head string) error {
 	var commits []string
 	for _, rev := range []string{base, head} {
-		commit, err := c.read("rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+		commit, err := revision.Commit(c.git, c.repo, rev)
 		if err != nil {
-			return fmt.Errorf("%s is not a commit git knows: %w", rev, err)
+			return err
 		}
-		commits = append(commits, strings.TrimSpace(commit))
+		commits = append(commits, commit)
 	}
 	ancestor, err := c.read("merge-base", commits[0], commits[1])
 	if err != nil {

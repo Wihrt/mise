@@ -4,7 +4,7 @@
 // Usage:
 //
 //	qg run --base <rev> [--repo <dir>]
-//	qg gate <mutation|verdict|tests|coverage> ...
+//	qg gate <bodies|complexity|mutation|verdict|tests|coverage> ...
 //	qg check summary ...
 //	qg criteria [--repo <dir>] [--base <rev>]
 //	qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]
@@ -17,9 +17,12 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -29,7 +32,7 @@ func main() {
 
 var usage = strings.Join([]string{
 	"usage: qg run --base <rev> [--repo <dir>]",
-	"       qg gate <mutation|verdict|tests|coverage> ...",
+	"       qg gate <bodies|complexity|mutation|verdict|tests|coverage> ...",
 	"       qg check summary ...",
 	"       qg criteria [--repo <dir>] [--base <rev>]",
 	"       qg diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
@@ -55,6 +58,9 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		case "check":
 			return runCheck(args[1:], stdout, stderr, getenv)
 		case "local":
+			if slices.ContainsFunc(args[1:], asksHelp) {
+				return help(stdout, localUsage)
+			}
 			return runLocal(args[1:], stdout, stderr, getenv)
 		default:
 			return runOnRepository(args[0], args[1:], stdout, stderr)
@@ -76,6 +82,23 @@ func runOnRepository(command string, args []string, stdout, stderr io.Writer) in
 		return runLint(args, stdout, stderr)
 	}
 	return runUnknown(stderr)
+}
+
+// asksHelp tells whether the word of a command line that holds commands, not flags, asks how to use it.
+func asksHelp(word string) bool { return word == "-h" || word == "-help" || word == "--help" }
+
+// help prints a usage that was asked for.
+func help(stdout io.Writer, text string) int {
+	_, _ = fmt.Fprintln(stdout, text)
+	return 0
+}
+
+// parseFailed is the exit code of a command line its flag set refused and already answered: a help asked for is no error.
+func parseFailed(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	return 2
 }
 
 // runUnknown answers a command line that names no command.

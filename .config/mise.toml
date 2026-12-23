@@ -37,7 +37,7 @@ macos-x64   = { asset_pattern = "rtk-x86_64-apple-darwin.tar.gz" }
 macos-arm64 = { asset_pattern = "rtk-aarch64-apple-darwin.tar.gz" }
 
 [env]
-CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='refs/remotes/origin/main') }}"
 CHECK_TASKS = "test:dotfiles test:hooks test:go mutation:go"
 # The summary of `check` is this repo's own qg, built by `setup` (a mise shim of `qg` has no version here).
 CHECK_QG = "{{ config_root }}/.tdd/qg"

@@ -3,4 +3,11 @@
 #MISE sources=["**/*.py", "tests/**", "pyproject.toml", "uv.lock", "mise.toml"]
 set -euo pipefail
 # Unit tests in tests/unit, boundary tests in tests/container, no testpaths (see UV_PYTHON_PREFERENCE in the root template).
-uv run pytest -q tests/unit --junitxml=.tdd/junit.xml "$@"
+# CHECK_REPORT_DIR is set by `mise run check` and `quality-gate`: the JUnit file is copied there, named after the task with
+# the colon written -, also when the tests fail. It is what `qg gate tests` reads.
+status=0
+uv run pytest -q tests/unit --junitxml=.tdd/junit.xml "$@" || status=$?
+if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -f .tdd/junit.xml ]; then
+  cp .tdd/junit.xml "$CHECK_REPORT_DIR/test-py.xml" || true # the copy never decides the status of the tests
+fi
+exit "$status"

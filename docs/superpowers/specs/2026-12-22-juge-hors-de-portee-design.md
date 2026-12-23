@@ -336,3 +336,39 @@ Frontière commune, sauf mention contraire : le binaire construit, lancé sur un
 - **Quand** `harness hook never-merge` est lancé
 - **Alors** l'appel d'outil est refusé, selon le contrat des hooks de Claude Code
 - **Cas réel** : essai du 2026-12-22, code de sortie 0
+
+### JUG-022 — Une base ambiguë ne vide pas la plage
+- **Étant donné** un dépôt où un tag porte le nom de la branche de base, `origin/main`, sur le commit à juger
+- **Quand** `qg run --base origin/main` ou `qg rules --base origin/main` est lancé
+- **Alors** le code de sortie est 2 et la sortie nomme la base ambiguë ; avec `refs/remotes/origin/main`, la plage est jugée contre la branche
+- **Cas réel** : relecture du 2026-12-23, plage vide et `PASS` sur toutes les portes
+
+### JUG-023 — Les portes jugent les commits, pas ce que les suites laissent derrière elles
+- **Étant donné** une fonction au-dessus du seuil de complexité, sans exception committée
+- **Quand** un test de la merge request, joué par `qg run`, déplace la référence de la base sur `HEAD`, ou écrit une exception dans `stack.toml` puis la retire
+- **Alors** la porte de complexité refuse la fonction dans les deux cas et le code de sortie est 1
+- **Cas réel** : relecture du 2026-12-23, `PASS` avec une exception absente de tout commit
+
+### JUG-024 — Du code de production rangé dans un dossier de tests est refusé
+- **Étant donné** un fichier Go de production qui importe un paquet de son module dont le chemin contient un dossier `test`, `tests`, `acceptance` ou `testdata`
+- **Quand** la porte des tests est lancée, seule ou par `qg run`
+- **Alors**
+  - le code de sortie est 1 et la sortie nomme le fichier et le paquet importé
+  - un fichier de test, ou un fichier d'aide rangé dans un tel dossier, peut l'importer
+- **Cas réel** : relecture du 2026-12-23, une fonction de complexité 21 échappait à toutes les portes
+
+### JUG-025 — Un mutant au sort inconnu n'est jamais un succès
+- **Étant donné** un rapport gremlins qui porte, sur une ligne changée, un mutant `FLAKY` ou d'un statut que `qg` ne connaît pas
+- **Quand** `qg gate mutation` le juge
+- **Alors**
+  - le code de sortie est 1 et la ligne du mutant est affichée avec son statut
+  - un mutant `RUN TIMED OUT` est accepté comme détecté, compté et affiché
+- **Cas réel** : CI de #289, un mutant `RUN TIMED OUT` compté nulle part
+
+### JUG-026 — Un test vidé, ou retiré du registre, demande un accord
+- **Étant donné** une base avec des tests acquis
+- **Quand** `qg rules` compare une tête qui vide un fichier de tests de toutes ses fonctions de test, ou qui retire de `TESTS.md` un chemin nommé par `Implemented by`
+- **Alors**
+  - le code de sortie est 1 et la sortie nomme le fichier de tests
+  - ajouter un chemin à `Implemented by` ne demande rien
+- **Cas réel** : triche 10 avec une ligne gardée ; relecture du 2026-12-23

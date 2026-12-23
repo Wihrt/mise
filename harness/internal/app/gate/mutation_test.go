@@ -12,6 +12,9 @@ type diffGit struct {
 }
 
 func (g *diffGit) Run(_ string, args ...string) (int, string) {
+	if args[0] == "merge-base" && g.code == 0 && strings.Join(args, " ") == "merge-base main HEAD" {
+		return 0, "ancestor\n"
+	}
 	g.args = args
 	return g.code, g.diff
 }
@@ -44,7 +47,8 @@ func TestMutationPassesOnCleanReport(t *testing.T) {
 func TestMutationAsksGitForTheDiffOfTheBase(t *testing.T) {
 	g := &diffGit{diff: "+++ b/a.go\n@@ -5 +5 @@\n+x\n"}
 	code, out := runMutation(g, fakeFiles{"r.json": livedReport}, MutationOptions{Report: "r.json", Base: "main", Repo: "/r"})
-	if got := strings.Join(g.args, " "); got != "diff --relative -U0 --diff-filter=AMR main -- *.go" {
+	if got := strings.Join(g.args, " "); got != "diff --text --no-ext-diff --no-textconv --no-color --ignore-submodules=none --src-prefix=a/ --dst-prefix=b/ "+
+		"--find-renames --relative --inter-hunk-context=0 -U0 --diff-filter=AMR ancestor -- *.go" {
 		t.Errorf("git args %q", got)
 	}
 	if code != 1 || !strings.Contains(out, "SKIPPED ON CHANGED LINE a.go:5 T") {

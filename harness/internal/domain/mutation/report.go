@@ -6,6 +6,9 @@ import (
 	"fmt"
 )
 
+// detectedSlow is the status gremlins gives a mutant whose tests ran out of time.
+const detectedSlow = "RUN TIMED OUT"
+
 // Mutant is one mutation of the report.
 type Mutant struct {
 	File   string
@@ -54,7 +57,7 @@ func ParseReport(data []byte) (Report, error) {
 			switch m.Status {
 			case "ERRORED":
 				r.Errored++
-			case "TIMED OUT":
+			case "TIMED OUT", detectedSlow:
 				r.TimedOut++
 			case "SKIPPED":
 				r.Skipped++

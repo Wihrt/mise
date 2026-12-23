@@ -192,7 +192,7 @@ func TestAnExceptionOfTheRepositoryCoversASuiteWithoutReport(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			p := newPass(t)
-			p.deps.Exceptions = func(string) (evidence.Exceptions, error) { return c.exceptions, nil }
+			p.deps.Exceptions = func(string, string) (evidence.Exceptions, error) { return c.exceptions, nil }
 			p.mise.play = func(dir string, args []string) int {
 				if slices.Contains(args, "--report-file") {
 					p.files.files[reportFile(args)] = c.report
@@ -213,7 +213,7 @@ func TestAnExceptionOfTheRepositoryCoversASuiteWithoutReport(t *testing.T) {
 
 func TestAnUnreadableStackTomlHasNoVerdict(t *testing.T) {
 	p := newPass(t)
-	p.deps.Exceptions = func(string) (evidence.Exceptions, error) { return nil, errors.New("stack.toml: bad") }
+	p.deps.Exceptions = func(string, string) (evidence.Exceptions, error) { return nil, errors.New("stack.toml: bad") }
 	p.mise.play = func(_ string, args []string) int {
 		if slices.Contains(args, "--report-file") {
 			p.files.files[reportFile(args)] = reportOf(task("test:a", "passed"), task("mutation:a", "passed"))

@@ -54,14 +54,19 @@ func runJudgement(judge judgement, o gate.Range, stdout io.Writer) int {
 	}
 	switch {
 	case err != nil:
-		_, _ = fmt.Fprintf(stdout, "ERROR: %s\nFAIL\n", rules.Escape(err.Error()))
-		return 2
+		return cannotConclude(stdout, err)
 	case !ok:
 		_, _ = fmt.Fprintln(stdout, strings.Join(append(lines, "FAIL"), "\n"))
 		return 1
 	}
 	_, _ = fmt.Fprintln(stdout, strings.Join(append(lines, "PASS"), "\n"))
 	return 0
+}
+
+// cannotConclude answers a gate that cannot judge: ERROR, FAIL, exit 2.
+func cannotConclude(stdout io.Writer, err error) int {
+	_, _ = fmt.Fprintf(stdout, "ERROR: %s\nFAIL\n", rules.Escape(err.Error()))
+	return 2
 }
 
 // committed judges a tree that is its commit: the functions are read from HEAD, and the tests run on the disk.
@@ -73,6 +78,9 @@ func committed(ctx context.Context, judge judgement, o gate.Range) ([]string, bo
 	}
 	if status != 0 {
 		return nil, false, fmt.Errorf("the working tree is modified, commit first: %s", strings.Join(strings.Fields(modified.String()), ", "))
+	}
+	if err := resolve(o.Repo, &o.Base); err != nil {
+		return nil, false, err
 	}
 	return judge(ctx, o)
 }

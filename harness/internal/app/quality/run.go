@@ -10,11 +10,13 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/app/check"
 	"github.com/Wihrt/mise/harness/internal/app/gate"
 	"github.com/Wihrt/mise/harness/internal/app/local"
+	"github.com/Wihrt/mise/harness/internal/app/revision"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
@@ -97,15 +99,16 @@ type Deps struct {
 	// Rules lists the changes to the rules between two revisions.
 	Rules func(repo, base, head string) ([]rules.Change, error)
 	// Criteria are the violations of the registry and the number of planned criteria.
-	Criteria func(repo string) (violations []string, planned int, err error)
+	Criteria func(repo, head string) (violations []string, planned int, err error)
 	// Tests judges what the suites proved.
 	Tests func(gate.TestsOptions) ([]evidence.Finding, error)
-	// Exceptions are the [exceptions.tests] of the stack.toml of the repository.
-	Exceptions func(repo string) (evidence.Exceptions, error)
+	// Exceptions are the [exceptions.tests] of the stack.toml of the commit.
+	Exceptions func(repo, head string) (evidence.Exceptions, error)
 	// Summarize renders the report of the suites; it never changes the verdict.
 	Summarize func(check.SummaryOptions)
-	// Gates are more controls, played after the tests gate.
-	Gates []Control
+	// Gates are more controls on what head changes since base, both SHAs: those of static execute nothing of the
+	// repository and are played before anything that does, those of late after the tests gate. nil: none.
+	Gates func(base, head string) (static, late []Control)
 }
 
 // Options are the arguments of one pass. Without Tasks, they are those of CHECK_TASKS.
@@ -128,8 +131,11 @@ func New(d Deps) *Service {
 // pass is one run of the gate.
 type pass struct {
 	*Service
-	repo, base, head string
-	tasks            []string
+	// base, head and ancestor, their merge base, are the SHAs settled before anything runs.
+	repo, base, head, ancestor string
+	// judged are the commits of base..head, as listed before anything ran.
+	judged string
+	tasks  []string
 	// scratch holds the report of mise; reports is the folder of the suites, the pass's own when the caller names none.
 	scratch, reports string
 	owned            bool
@@ -173,13 +179,15 @@ func (s *Service) Run(o Options) (code int) {
 // prepare checks, before anything runs, that the pass can conclude.
 func (s *Service) prepare(o Options) (*pass, error) {
 	p := &pass{Service: s, repo: s.Files.Resolve(o.Repo), announced: map[string]bool{}, hidden: strings.NewReplacer()}
-	code, commit := s.Git.Run(p.repo, "rev-parse", "--verify", "--quiet", "--end-of-options", o.Base+"^{commit}")
-	if code != 0 {
-		return nil, fmt.Errorf("%s is not a commit git knows (git rev-parse exit %d)", o.Base, code)
-	}
-	p.base = strings.TrimSpace(commit)
 	var err error
+	if p.base, err = revision.Commit(s.Git, p.repo, o.Base); err != nil {
+		return nil, err
+	}
 	if p.head, err = p.tree(); err != nil {
+		return nil, err
+	}
+	commits, err := p.ranged()
+	if err != nil {
 		return nil, err
 	}
 	if err := p.environment(); err != nil {
@@ -195,7 +203,30 @@ func (s *Service) prepare(o Options) (*pass, error) {
 		return nil, err
 	}
 	p.suites = &suiteRun{pass: p}
+	// A range that holds nothing shows: every control of one passes.
+	s.say("BASE %s HEAD %s COMMITS %s", p.base, p.head, commits)
 	return p, nil
+}
+
+// ranged settles the merge base of the pass and counts the commits judged.
+func (p *pass) ranged() (string, error) {
+	code, ancestor := p.Git.Run(p.repo, "merge-base", p.base, p.head)
+	if code != 0 {
+		return "", fmt.Errorf("%s and HEAD have no common ancestor (git merge-base exit %d)", p.base, code)
+	}
+	p.ancestor = strings.TrimSpace(ancestor)
+	commits, err := p.commits()
+	p.judged = commits
+	return strconv.Itoa(len(strings.Fields(commits))), err
+}
+
+// commits lists the range base..head as git reads it now.
+func (p *pass) commits() (string, error) {
+	code, list := p.Git.Run(p.repo, "rev-list", p.base+".."+p.head)
+	if code != 0 {
+		return "", fmt.Errorf("git rev-list failed with exit %d", code)
+	}
+	return list, nil
 }
 
 // tree is the commit of HEAD, and an error when what the pass would read is not that commit.
@@ -441,7 +472,7 @@ func (p *pass) absolute(path string) string {
 }
 
 // environment exports what mise-tasks/check had from mise: the CHECK_* variables mise resolves for the repository
-// that the process does not set, the pairs of CHECK_ENV over them, then the base of the pass.
+// that the process does not set, the pairs of CHECK_ENV over them, then the merge base of the pass.
 func (p *pass) environment() error {
 	resolved, err := p.Mise.Env(p.Context, p.repo)
 	if err != nil {
@@ -470,7 +501,7 @@ func (p *pass) environment() error {
 	if err := p.export(pairs); err != nil {
 		return err
 	}
-	return p.export(map[string]string{"CHECK_BASE": p.base})
+	return p.export(map[string]string{"CHECK_BASE": p.ancestor})
 }
 
 // redactions learns the values mise is told to hide. mise hides them in the output of the tasks, not in the reports of
@@ -520,14 +551,20 @@ func (s *Service) tasks(given []string) ([]string, error) {
 	return given, s.export(map[string]string{"CHECK_TASKS": strings.Join(given, " ")})
 }
 
-// controls are those planned for the pass, in order: the rules, the lint, the registry, the suites, the gates.
+// controls are those planned for the pass, in order: the rules and the gates that execute nothing of the repository,
+// then the lint, the registry, the suites and the gates that need what those wrote.
 func (p *pass) controls() []Control {
-	controls := []Control{{Name: "rules", Run: p.rules}, {Name: "lint", Run: p.lint}, {Name: "criteria", Run: p.criteria}}
+	var static, late []Control
+	if p.Gates != nil {
+		static, late = p.Gates(p.base, p.head)
+	}
+	controls := append([]Control{{Name: "rules", Run: p.rules}}, static...)
+	controls = append(controls, Control{Name: "lint", Run: p.lint}, Control{Name: "criteria", Run: p.criteria})
 	for _, t := range p.tasks {
 		controls = append(controls, Control{Name: t, Run: func() Verdict { return p.suites.judge(t) }})
 	}
 	controls = append(controls, Control{Name: "mise run", Run: p.suites.rest}, Control{Name: "tests gate", Run: p.testsGate})
-	return append(controls, p.Gates...)
+	return append(controls, late...)
 }
 
 // playAll plays the controls until one cannot conclude; those left have no verdict.
@@ -615,7 +652,7 @@ func (p *pass) down(name string) func() Verdict {
 }
 
 func (p *pass) criteria() Verdict {
-	violations, planned, err := p.Criteria(p.repo)
+	violations, planned, err := p.Criteria(p.repo, p.head)
 	if err != nil {
 		return broken("criteria: %v", err)
 	}
@@ -629,7 +666,7 @@ func (p *pass) criteria() Verdict {
 // testsGate judges what the suites proved, and the red of the acceptance commits.
 func (p *pass) testsGate() Verdict {
 	findings, err := p.Tests(gate.TestsOptions{
-		Repo: p.repo, Report: p.suites.report(), Reports: p.reports, Level: "full", Base: p.base,
+		Repo: p.repo, Report: p.suites.report(), Reports: p.reports, Level: "full", Base: p.base, Head: p.head,
 		CheckTasks: p.tasks, Summary: p.Getenv("GITHUB_STEP_SUMMARY"),
 	})
 	if err != nil {
@@ -658,6 +695,13 @@ func (p *pass) unchanged() Verdict {
 	}
 	if head != p.head {
 		return broken("HEAD changed during the pass: %s, was %s", head, p.head)
+	}
+	// A history cut or grafted during the pass gives the gates another range than the one announced.
+	switch commits, err := p.commits(); {
+	case err != nil:
+		return broken("the history changed during the pass: %v", err)
+	case commits != p.judged:
+		return broken("the history changed during the pass: base..HEAD no longer lists the same commits")
 	}
 	return Verdict{State: Pass}
 }

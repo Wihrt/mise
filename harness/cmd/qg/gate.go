@@ -116,7 +116,12 @@ func parseMutation(args []string) (gate.MutationOptions, error) {
 
 // judgeMutation runs the mutation gate, then records its verdict.
 func judgeMutation(o gate.MutationOptions, stdout, stderr io.Writer, getenv func(string) string) int {
-	code := gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o)
+	var code int
+	if err := resolve(o.Repo, &o.Base); err != nil {
+		code = cannotConclude(stdout, err)
+	} else {
+		code = gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o)
+	}
 	verdict := verdictFail
 	if code == 0 {
 		verdict = verdictPass
@@ -132,19 +137,29 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	if len(args) > 0 && args[0] == "verdict" {
 		return runVerdict(args[1:], stdout, stderr, getenv)
 	}
-	var run func() int
-	var err error
+	if len(args) > 0 && asksHelp(args[0]) {
+		return help(stdout, gateUsage)
+	}
+	run, err := gateCommand(args, stdout, stderr, getenv)
+	if errors.Is(err, flag.ErrHelp) {
+		return help(stdout, gateUsage)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s\nqg gate: %v\n", gateUsage, err)
+		return 2
+	}
+	return run()
+}
+
+// gateCommand reads the command line of a gate and gives what runs it.
+func gateCommand(args []string, stdout, stderr io.Writer, getenv func(string) string) (run func() int, err error) {
 	mode, rest := "", []string(nil)
 	if len(args) > 0 {
 		mode, rest = args[0], args[1:]
 	}
 	switch mode {
 	case "tests":
-		var o gate.TestsOptions
-		o, err = parseTests(rest)
-		o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
-		o.Summary = getenv("GITHUB_STEP_SUMMARY")
-		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o) }
+		run, err = testsGate(rest, stdout, getenv)
 	case "bodies":
 		var o gate.BodiesOptions
 		o, err = parseBodies(rest)
@@ -164,15 +179,20 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 			return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).WithVerifier(proofVerifier{}).Run(o)
 		}
 	}
-	if errors.Is(err, flag.ErrHelp) {
-		_, _ = fmt.Fprintln(stdout, gateUsage)
-		return 0
-	}
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "%s\nqg gate: %v\n", gateUsage, err)
-		return 2
-	}
-	return run()
+	return run, err
+}
+
+// testsGate reads the command line of `qg gate tests` and gives what runs it.
+func testsGate(args []string, stdout io.Writer, getenv func(string) string) (func() int, error) {
+	o, err := parseTests(args)
+	o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
+	o.Summary = getenv("GITHUB_STEP_SUMMARY")
+	return func() int {
+		if err := resolve(o.Repo, &o.Base); err != nil {
+			return cannotConclude(stdout, err)
+		}
+		return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o)
+	}, err
 }
 
 var localUsage = strings.Join([]string{

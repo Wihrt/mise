@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Wihrt/mise/harness/internal/domain"
 )
 
 // Repo reads the state of the repository a directory belongs to.
@@ -22,7 +24,9 @@ func run(dir string, args ...string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// The subcommands are fixed by this package; only the directory and the path come from the hook input.
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output() //nolint:gosec // G204
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204
+	cmd.Env = Env()
+	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err == nil
 }
 
@@ -107,7 +111,7 @@ func (r *Repo) ChangedFiles(dir, base string) ([]string, error) {
 	if _, ok := run(dir, "merge-base", "--is-ancestor", base, "HEAD"); !ok {
 		return nil, fmt.Errorf("%s is not an ancestor of HEAD", base)
 	}
-	out, ok := run(dir, "diff", "--name-only", "--relative", base+"...HEAD")
+	out, ok := run(dir, domain.GitDiff("--find-renames", "--name-only", "--relative", base+"...HEAD")...)
 	if !ok {
 		return nil, fmt.Errorf("git diff %s...HEAD failed", base)
 	}
@@ -118,7 +122,9 @@ func (r *Repo) ChangedFiles(dir, base string) ([]string, error) {
 func (r *Repo) TrackedFiles(dir string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z").Output() //nolint:gosec // G204: fixed subcommand
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z") //nolint:gosec // G204: fixed subcommand
+	cmd.Env = Env()
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files in %s: %w", dir, err)
 	}

@@ -24,11 +24,15 @@ func (g *Gate) Complexity(o Range, measure Measurer) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	before, after, _, err := readChanged(g, repo, o.Base, measure)
+	head, err := g.headOf(repo, o.Head)
 	if err != nil {
 		return nil, false, err
 	}
-	declared, err := (&run{g: g}).declared(repo)
+	before, after, _, err := readChanged(g, repo, o.Base, head, measure)
+	if err != nil {
+		return nil, false, err
+	}
+	declared, err := (&run{g: g}).declared(repo, head)
 	if err != nil {
 		return nil, false, err
 	}
@@ -51,7 +55,7 @@ func (g *Gate) Complexity(o Range, measure Measurer) ([]string, bool, error) {
 	for _, f := range gofunc.Changed(funcsOf(before), funcsOf(after)) {
 		l.judged(f.File+" "+figures(measured[f]), "")
 	}
-	lines, ok := l.close(heldAt(g, top, measure, figures))
+	lines, ok := l.close(heldAt(g, top, head, measure, figures))
 	return lines, ok, nil
 }
 

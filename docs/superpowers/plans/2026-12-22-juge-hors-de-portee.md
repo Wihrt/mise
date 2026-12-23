@@ -248,6 +248,19 @@ if true { return }                    // « empty » : fonction sans résultat
 - [ ] **Step 3 :** prévenir Arnaud dans la merge request : le ruleset doit exiger `quality-gate` à la place de `tooling` au moment de fusionner, sinon la merge request attend un check qui n'existe plus.
 - [ ] **Step 4 : commit** `feat(bascule-quality-gate): quality-gate remplace check full, un garde illisible refuse`.
 
+### Task 7 bis: les angles morts trouvés par la relecture finale
+
+**Slug** `angles-morts`, préfixe `JUG`, branche `fix/juge-sans-angle-mort`, sur `feat/bascule-quality-gate`. Critères : JUG-022 à JUG-026.
+
+- **Base (JUG-022) :** `qg` refuse un nom que git résout vers plusieurs références (code 2). `ci.yml`, les gabarits et les skills nomment `refs/remotes/origin/<branche>` ; le défaut local aussi.
+- **Commits jugés (JUG-023) :** `qg run` fige l'empreinte de la base et de la tête avant la première suite et ne donne que des empreintes aux portes. `stack.toml` et le registre sont lus dans la tête figée, jamais sur le disque. La complexité, qui n'exécute rien, est jugée avant les suites. Seul le dossier des rapports est lu sur le disque.
+- **Dossiers de tests (JUG-024) :** ligne `TEST CODE IN PRODUCTION <fichier> <import>`, sur tous les fichiers Go de production de la tête, tous modules compris. Aucune exception. Python reste une limite documentée.
+- **Mutants (JUG-025) :** `FLAKY` et tout statut inconnu refusent ; `RUN TIMED OUT` compte dans `timed_out` et s'affiche.
+- **Règles (JUG-026) :** `TEST DELETED` aussi pour un fichier de tests qui perd toutes ses fonctions de test ; `TEST CHANGED` pour un chemin retiré des `Implemented by`, sauf si le critère lui-même est remplacé selon les règles du registre et que le chemin y reste nommé.
+- **Gabarits :** `test/go` et `test/py` copient leur JUnit dans `$CHECK_REPORT_DIR/<tâche>.xml` quand la variable est fixée ; sans cela leur suite ne rend aucun verdict sous `quality-gate`.
+- **Affichage :** `qg run` imprime l'empreinte de la base et le nombre de commits jugés. `--help` rend 0 pour chaque sous-commande ; l'aide générale nomme `gate bodies` et `gate complexity`. `qg lint unicode --root` sur un dossier absent rend 2. La mutation se calcule depuis l'ancêtre commun, comme les autres portes.
+- **Textes :** `repo-tooling/SKILL.md` : `NO CRITERION` vaut pour tout type de commit ; la parenthèse monorepo devient « (`quality-gate` cannot conclude there) ».
+
 ### Task 8: le juge publié et le check `regle`
 
 **Slug** `check-regle`, préfixe `JUG`, branche `ci/check-regle`, sur `main` une fois les Tasks 1 à 7 fusionnées et la release publiée. Aucun critère : la frontière est GitHub, prouvée par l'essai réel ; le commit porte `Sans-critere: workflow GitHub, prouvé par l'essai réel` s'il touche du code de production.

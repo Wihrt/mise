@@ -12,20 +12,24 @@ import (
 )
 
 // Range is what a gate on changed functions judges: what HEAD changes in a repository since a revision.
-type Range struct{ Repo, Base string }
+type Range struct {
+	Repo, Base string
+	// Head is the SHA of the commit judged; empty: that of HEAD.
+	Head string
+}
 
 // goProduction tells the files whose functions are judged.
 func goProduction(file string) bool { return path.Ext(file) == ".go" && !coverage.IsTestPath(file) }
 
 // readChanged reads the production files HEAD changes since base: what list finds in them before and after, and the
 // sources of HEAD by file.
-func readChanged[F any](g *Gate, repo, base string, list func(file, src string) ([]F, error)) (before, after []F, sources map[string]string, err error) {
+func readChanged[F any](g *Gate, repo, base, head string, list func(file, src string) ([]F, error)) (before, after []F, sources map[string]string, err error) {
 	reader := apprules.New(g.git)
-	files, err := reader.Added(repo, base, "HEAD", goProduction)
+	files, err := reader.Added(repo, base, head, goProduction)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("cannot read what %s...HEAD changes: %w", base, err)
 	}
-	deleted, err := reader.Deleted(repo, base, "HEAD", goProduction)
+	deleted, err := reader.Deleted(repo, base, head, goProduction)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("cannot read what %s...HEAD deletes: %w", base, err)
 	}
