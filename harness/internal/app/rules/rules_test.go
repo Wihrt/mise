@@ -31,7 +31,7 @@ func (f *fakeGit) Run(dir string, args ...string) (int, string) {
 	return 0, out
 }
 
-const diffCommand = "diff --no-renames --no-relative --ignore-submodules=none --name-status -z B H"
+const diffCommand = "diff --text --no-ext-diff --no-textconv --no-color --ignore-submodules=none --src-prefix=a/ --dst-prefix=b/ --no-renames --no-relative --name-status -z B H"
 
 // comparisonOf is git for a range from B to H whose diff is the given "status path" lines; blobs are added by the test.
 func comparisonOf(lines ...string) *fakeGit {

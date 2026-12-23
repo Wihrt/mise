@@ -9,6 +9,7 @@ import (
 
 	"github.com/Wihrt/mise/harness/internal/app/revision"
 	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
@@ -203,7 +204,8 @@ func (r *run) history(o TestsOptions) ([]evidence.Commit, error) {
 		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%B%x1f", o.Base+".."+o.Head)
+	code, log := r.g.git.Run(dir, domain.GitLog("--no-merges", "--reverse", "--no-renames", "--no-relative", "--name-only",
+		"--format=%x1e%H%x1f%B%x1f", o.Base+".."+o.Head)...)
 	if code != 0 {
 		return nil, failf("git log %s..%s failed with exit %d", o.Base, o.Head, code)
 	}
@@ -292,7 +294,7 @@ func (r *run) ruleChanges(o TestsOptions) ([]evidence.Finding, error) {
 		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	code, diff := r.g.git.Run(dir, "diff", "--name-status", o.Base+"..."+o.Head)
+	code, diff := r.g.git.Run(dir, domain.GitDiff("--no-renames", "--no-relative", "--name-status", o.Base+"..."+o.Head)...)
 	if code != 0 {
 		return nil, failf("git diff %s...%s failed with exit %d", o.Base, o.Head, code)
 	}

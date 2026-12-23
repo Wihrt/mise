@@ -53,6 +53,9 @@ func unambiguous(git Git, dir, rev string) error {
 	if err != nil {
 		return err
 	}
+	if found, err = abbreviated(git, dir, stem, found); err != nil {
+		return err
+	}
 	full := strings.HasPrefix(stem, "refs/")
 	switch {
 	case full && slices.Contains(found, stem):
@@ -80,4 +83,23 @@ func refsNamed(git Git, dir, stem string) ([]string, error) {
 		}
 	}
 	return found, nil
+}
+
+// abbreviated adds to the refs of a name the commits whose SHA it begins: git takes the ref, and a reader takes the
+// commit.
+func abbreviated(git Git, dir, stem string, refs []string) ([]string, error) {
+	// git reads no SHA in fewer than four characters.
+	if len(refs) == 0 || len(stem) < 4 || strings.Trim(stem, "0123456789abcdefABCDEF") != "" {
+		return refs, nil
+	}
+	code, objects := git.Run(dir, "rev-parse", "--disambiguate="+stem)
+	if code != 0 {
+		return nil, fmt.Errorf("git rev-parse --disambiguate=%s failed with exit %d", stem, code)
+	}
+	for _, object := range strings.Fields(objects) {
+		if _, kind := git.Run(dir, "cat-file", "-t", object); strings.TrimSpace(kind) == "commit" {
+			refs = append(refs, "commit "+object)
+		}
+	}
+	return refs, nil
 }

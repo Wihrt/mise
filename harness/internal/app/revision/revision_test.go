@@ -10,6 +10,9 @@ import (
 type fakeGit struct {
 	refs    []string
 	unknown bool
+	// objects are the types of the objects by name.
+	objects map[string]string
+	noList  bool
 }
 
 func (g fakeGit) Run(_ string, args ...string) (int, string) {
@@ -19,7 +22,21 @@ func (g fakeGit) Run(_ string, args ...string) (int, string) {
 			return 0, ""
 		}
 		return 1, ""
+	case "cat-file":
+		return 0, g.objects[args[len(args)-1]] + "\n"
 	case "rev-parse":
+		if prefix, ok := strings.CutPrefix(args[1], "--disambiguate="); ok {
+			if g.noList {
+				return 128, ""
+			}
+			var found string
+			for name := range g.objects {
+				if strings.HasPrefix(name, strings.ToLower(prefix)) {
+					found += name + "\n"
+				}
+			}
+			return 0, found
+		}
 		if g.unknown {
 			return 128, ""
 		}
@@ -84,6 +101,34 @@ func TestIsFullSHA(t *testing.T) {
 		if got := isFullSHA(rev); got != want {
 			t.Errorf("%s: %v", rev, got)
 		}
+	}
+}
+
+// A ref named like the beginning of a SHA is not the commit that SHA names.
+func TestCommitRefNamedLikeAShortSHA(t *testing.T) {
+	objects := map[string]string{"abc1234def": "commit", "abc1234fff": "blob"}
+	for name, c := range map[string]struct {
+		rev  string
+		refs []string
+		ok   bool
+	}{
+		"a tag and a commit":     {"abc1234", []string{"refs/tags/abc1234"}, false},
+		"behind a suffix":        {"abc1234~1", []string{"refs/heads/abc1234"}, false},
+		"upper case":             {"ABC1234", []string{"refs/tags/ABC1234"}, false},
+		"no ref":                 {"abc1234", nil, true},
+		"no such object":         {"beef", []string{"refs/heads/beef"}, true},
+		"not hexadecimal":        {"abc1234x", []string{"refs/heads/abc1234x"}, true},
+		"the full name of a ref": {"refs/tags/abc1234", []string{"refs/tags/abc1234"}, true},
+		"too short to be a SHA":  {"abc", []string{"refs/heads/abc"}, true},
+		"a blob is not a commit": {"abc1234f", []string{"refs/heads/abc1234f"}, true},
+	} {
+		_, err := Commit(fakeGit{refs: c.refs, objects: objects}, "repo", c.rev)
+		if (err == nil) != c.ok || err != nil && !strings.Contains(err.Error(), "ambiguous") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := Commit(fakeGit{refs: []string{"refs/tags/abc1234"}, objects: objects, noList: true}, "repo", "abc1234"); err == nil {
+		t.Error("git rev-parse --disambiguate failing: no error")
 	}
 }
 

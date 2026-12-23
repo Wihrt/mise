@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/criteria"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
@@ -177,8 +178,8 @@ func (c *comparison) accepted(commits []commit) ([]rules.Change, error) {
 // acceptedBy names the files of one acceptance commit that the head rewrites or no longer holds.
 func (c *comparison) acceptedBy(sha string, head map[string]bool) ([]rules.Change, error) {
 	// A merge commit shows what it brings to its first parent.
-	list, err := c.read("log", "-1", "-z", "--root", "--no-show-signature", "--diff-merges=first-parent", "--no-renames",
-		"--no-relative", "--ignore-submodules=none", "--name-only", "--format=", sha)
+	list, err := c.read(domain.GitLog("-1", "-z", "--root", "--diff-merges=first-parent", "--no-renames",
+		"--no-relative", "--name-only", "--format=", sha)...)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +287,7 @@ func (c *comparison) diff(from, file string) (rules.Diff, error) {
 	if strings.ContainsRune(file, utf8.RuneError) {
 		return rules.Diff{}, fmt.Errorf("the name of %s is not UTF-8", rules.Escape(file))
 	}
-	out, err := c.read("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-relative",
-		"--inter-hunk-context=0", "-U0", from, c.head, "--", ":(top,literal)"+file)
+	out, err := c.read(domain.GitDiff("--no-renames", "--no-relative",
+		"--inter-hunk-context=0", "-U0", from, c.head, "--", ":(top,literal)"+file)...)
 	return rules.ParseDiff(out), err
 }

@@ -19,9 +19,12 @@ import (
 // fakeGit answers the commands of a pass over a clean tree; a test changes one field.
 type fakeGit struct {
 	head, status, index string
-	missing             bool // no git on the machine
-	noBase              bool
-	ancestorCode        int
+	// listed are the commits of the range.
+	listed       string
+	listFails    bool
+	missing      bool // no git on the machine
+	noBase       bool
+	ancestorCode int
 	// notIgnored are the paths git check-ignore does not match.
 	notIgnored []string
 }
@@ -36,7 +39,10 @@ func (g *fakeGit) Run(_ string, args ...string) (int, string) {
 	case args[0] == "merge-base":
 		return g.ancestorCode, "merge-sha\n"
 	case args[0] == "rev-list":
-		return 0, "3\n"
+		if g.listFails {
+			return 128, ""
+		}
+		return 0, g.listed
 	case args[0] == "rev-parse" && strings.HasPrefix(args[len(args)-1], "HEAD"):
 		return 0, g.head + "\n"
 	case args[0] == "rev-parse":
@@ -152,7 +158,7 @@ func green(files *memFiles) func(string, []string) int {
 
 func newPass(t *testing.T) *fixture {
 	t.Helper()
-	p := &fixture{t: t, git: &fakeGit{head: "h1"}, repo: "/repo", files: &memFiles{files: map[string]string{}}}
+	p := &fixture{t: t, git: &fakeGit{head: "h1", listed: "c1\nc2\nc3\n"}, repo: "/repo", files: &memFiles{files: map[string]string{}}}
 	environ := map[string]string{}
 	p.mise = &fakeMise{env: map[string]string{"CHECK_TASKS": "test:a mutation:a"}, environ: environ, play: green(p.files)}
 	p.deps = Deps{
@@ -703,4 +709,19 @@ func TestRunFreezesTheCommits(t *testing.T) {
 	p.git.ancestorCode = 1
 	code, out = p.run()
 	want(t, code, out, 2, "no common ancestor")
+}
+
+// A test that cuts or grafts the history changes the range: the pass read another than the one it announced.
+func TestRunRefusesAChangedRange(t *testing.T) {
+	for name, rewrite := range map[string]func(*fixture){
+		"cut":  func(p *fixture) { p.git.listed = "c1\n" },
+		"gone": func(p *fixture) { p.git.listFails = true },
+	} {
+		p := newPass(t)
+		p.deps.Gates = after([]Control{{Name: "cut", Run: func() Verdict { rewrite(p); return Verdict{State: Pass} }}})
+		code, out := p.run()
+		if code != 2 || !strings.Contains(out, "COMMITS 3") || !strings.Contains(out, "NO VERDICT unchanged tree") && !strings.Contains(out, "base..HEAD") {
+			t.Errorf("%s: exit %d\n%s", name, code, out)
+		}
+	}
 }

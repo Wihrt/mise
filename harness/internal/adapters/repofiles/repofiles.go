@@ -15,6 +15,8 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/Wihrt/mise/harness/internal/domain/tooling"
+
+	gitadapter "github.com/Wihrt/mise/harness/internal/adapters/git"
 )
 
 // Files answers about one repository directory.
@@ -26,6 +28,7 @@ func New() *Files { return &Files{} }
 // Tracked lists the files git tracks under repo, slash-separated, relative to repo.
 func (*Files) Tracked(repo string) ([]string, error) {
 	cmd := exec.CommandContext(context.Background(), "git", "-C", repo, "ls-files", "-z") //nolint:gosec // G204: fixed subcommand
+	cmd.Env = gitadapter.Env()
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files in %s: %w", repo, err)

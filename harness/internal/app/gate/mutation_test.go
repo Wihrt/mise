@@ -47,7 +47,8 @@ func TestMutationPassesOnCleanReport(t *testing.T) {
 func TestMutationAsksGitForTheDiffOfTheBase(t *testing.T) {
 	g := &diffGit{diff: "+++ b/a.go\n@@ -5 +5 @@\n+x\n"}
 	code, out := runMutation(g, fakeFiles{"r.json": livedReport}, MutationOptions{Report: "r.json", Base: "main", Repo: "/r"})
-	if got := strings.Join(g.args, " "); got != "diff --relative -U0 --diff-filter=AMR ancestor -- *.go" {
+	if got := strings.Join(g.args, " "); got != "diff --text --no-ext-diff --no-textconv --no-color --ignore-submodules=none --src-prefix=a/ --dst-prefix=b/ "+
+		"--find-renames --relative --inter-hunk-context=0 -U0 --diff-filter=AMR ancestor -- *.go" {
 		t.Errorf("git args %q", got)
 	}
 	if code != 1 || !strings.Contains(out, "SKIPPED ON CHANGED LINE a.go:5 T") {

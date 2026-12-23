@@ -182,3 +182,41 @@ func TestRunnerIgnoresReplaceRefs(t *testing.T) {
 		t.Errorf("subject %q: the replacement was read", got)
 	}
 }
+
+// What a test can write under .git after the commits are frozen rewrites no history and runs no hook.
+func TestRunnerReadsHistoryAsStored(t *testing.T) {
+	// A GIT_CONFIG of the caller is kept.
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "user.name")
+	t.Setenv("GIT_CONFIG_VALUE_0", "kept")
+	dir := t.TempDir()
+	r := NewRunner()
+	git := func(args ...string) string {
+		t.Helper()
+		code, out := r.Run(dir, append([]string{"-c", "user.email=a@b", "-c", "commit.gpgsign=false"}, args...)...)
+		if code != 0 {
+			t.Fatalf("git %v: exit %d", args, code)
+		}
+		return strings.TrimSpace(out)
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "first")
+	first := git("rev-parse", "HEAD")
+	git("commit", "-q", "--allow-empty", "-m", "second")
+	git("commit", "-q", "--allow-empty", "-m", "third")
+	head := git("rev-parse", "HEAD")
+	if got := git("log", "-1", "--format=%an"); got != "kept" {
+		t.Errorf("author %q", got)
+	}
+	for name, want := range map[string]string{"core.commitGraph": "false", "core.hooksPath": "/dev/null"} {
+		if got := git("config", "--get", name); got != want {
+			t.Errorf("%s = %q", name, got)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "grafts"), []byte(head+" "+first+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := git("rev-list", "--count", first+".."+head); got != "2" {
+		t.Errorf("%s commits: the graft was read", got)
+	}
+}

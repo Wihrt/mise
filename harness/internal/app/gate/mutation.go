@@ -3,6 +3,7 @@ package gate
 import (
 	"strings"
 
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/mutation"
 )
 
@@ -64,7 +65,8 @@ func (r *run) changedSince(dir, base string) (string, error) {
 	if code != 0 {
 		return "", failf("git merge-base %s HEAD failed with exit %d", base, code)
 	}
-	code, diff := r.g.git.Run(dir, "diff", "--relative", "-U0", "--diff-filter=AMR", strings.TrimSpace(ancestor), "--", "*.go")
+	code, diff := r.g.git.Run(dir, domain.GitDiff("--find-renames", "--relative", "--inter-hunk-context=0", "-U0", "--diff-filter=AMR",
+		strings.TrimSpace(ancestor), "--", "*.go")...)
 	if code != 0 {
 		return "", failf("git diff %s failed with exit %d", base, code)
 	}

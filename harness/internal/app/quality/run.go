@@ -10,6 +10,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Wihrt/mise/harness/internal/app/check"
@@ -132,7 +133,9 @@ type pass struct {
 	*Service
 	// base, head and ancestor, their merge base, are the SHAs settled before anything runs.
 	repo, base, head, ancestor string
-	tasks                      []string
+	// judged are the commits of base..head, as listed before anything ran.
+	judged string
+	tasks  []string
 	// scratch holds the report of mise; reports is the folder of the suites, the pass's own when the caller names none.
 	scratch, reports string
 	owned            bool
@@ -212,11 +215,18 @@ func (p *pass) ranged() (string, error) {
 		return "", fmt.Errorf("%s and HEAD have no common ancestor (git merge-base exit %d)", p.base, code)
 	}
 	p.ancestor = strings.TrimSpace(ancestor)
-	code, count := p.Git.Run(p.repo, "rev-list", "--count", p.base+".."+p.head)
+	commits, err := p.commits()
+	p.judged = commits
+	return strconv.Itoa(len(strings.Fields(commits))), err
+}
+
+// commits lists the range base..head as git reads it now.
+func (p *pass) commits() (string, error) {
+	code, list := p.Git.Run(p.repo, "rev-list", p.base+".."+p.head)
 	if code != 0 {
 		return "", fmt.Errorf("git rev-list failed with exit %d", code)
 	}
-	return strings.TrimSpace(count), nil
+	return list, nil
 }
 
 // tree is the commit of HEAD, and an error when what the pass would read is not that commit.
@@ -685,6 +695,13 @@ func (p *pass) unchanged() Verdict {
 	}
 	if head != p.head {
 		return broken("HEAD changed during the pass: %s, was %s", head, p.head)
+	}
+	// A history cut or grafted during the pass gives the gates another range than the one announced.
+	switch commits, err := p.commits(); {
+	case err != nil:
+		return broken("the history changed during the pass: %v", err)
+	case commits != p.judged:
+		return broken("the history changed during the pass: base..HEAD no longer lists the same commits")
 	}
 	return Verdict{State: Pass}
 }

@@ -3,6 +3,7 @@ package gate
 import (
 	"bytes"
 	"cmp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,9 +192,9 @@ func (ruleGit) Run(_ string, args ...string) (int, string) {
 	switch {
 	case args[0] == "rev-parse" || args[0] == "merge-base":
 		return 0, "aaa\n"
-	case args[0] == "diff" && args[1] == "--no-renames":
+	case args[0] == "diff" && slices.Contains(args, "--raw"):
 		return 0, ""
-	case args[0] == "diff" && args[2] == "main...HEAD":
+	case args[0] == "diff" && args[len(args)-1] == "main...HEAD":
 		return 0, "M\tmise.toml\nD\ta/b_test.go\nR100\told.md\tnew.md\n"
 	case args[0] == "show" && args[1] == "main:mise.toml":
 		return 0, "CHECK_TASKS = \"a\"\n"

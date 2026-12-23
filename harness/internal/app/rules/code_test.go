@@ -8,12 +8,12 @@ import (
 
 const (
 	logCommand  = "log -z --reverse --no-show-signature --format=%H%x00%s%x00%B B..H"
-	diffOptions = "diff --text --no-ext-diff --no-textconv --no-color --no-renames --no-relative --inter-hunk-context=0 -U0 "
+	diffOptions = "diff --text --no-ext-diff --no-textconv --no-color --ignore-submodules=none --src-prefix=a/ --dst-prefix=b/ --no-renames --no-relative --inter-hunk-context=0 -U0 "
 )
 
 func filesOf(sha string) string {
-	return "log -1 -z --root --no-show-signature --diff-merges=first-parent --no-renames --no-relative " +
-		"--ignore-submodules=none --name-only --format= " + sha
+	return "log --no-show-signature --no-ext-diff --no-textconv --no-color --ignore-submodules=none -1 -z --root --diff-merges=first-parent --no-renames --no-relative " +
+		"--name-only --format= " + sha
 }
 
 // entries is a list of git whose entries each end with a NUL.
@@ -183,7 +183,7 @@ func TestChangesUnitTestBesideProof(t *testing.T) {
 	}
 }
 
-const rawCommand = "diff --no-renames --no-relative --ignore-submodules=none --raw -z B H"
+const rawCommand = "diff --text --no-ext-diff --no-textconv --no-color --ignore-submodules=none --src-prefix=a/ --dst-prefix=b/ --no-renames --no-relative --raw -z B H"
 
 func TestAddedGivesTheVersionsAndTheLinesOfTheKeptFiles(t *testing.T) {
 	git := comparisonOf().

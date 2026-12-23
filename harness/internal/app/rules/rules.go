@@ -11,6 +11,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/Wihrt/mise/harness/internal/app/revision"
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/criteria"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
@@ -163,7 +164,7 @@ func (c *comparison) addedTo(meta []string, file string) (AddedFile, error) {
 // changed lists the files that differ between the base and the head, in the format of the flag. The configuration of
 // the clone can neither make the paths relative nor hide a submodule.
 func (c *comparison) changed(format string) ([]string, error) {
-	list, err := c.read("diff", "--no-renames", "--no-relative", "--ignore-submodules=none", format, "-z", c.base, c.head)
+	list, err := c.read(domain.GitDiff("--no-renames", "--no-relative", format, "-z", c.base, c.head)...)
 	if err != nil {
 		return nil, err
 	}
