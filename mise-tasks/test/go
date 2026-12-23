@@ -7,7 +7,7 @@ set -euo pipefail
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 mkdir -p ../.tdd
-# CHECK_REPORT_DIR is set by `mise run check`: the JUnit file is copied there for the summary (the name test-go.xml is the
+# CHECK_REPORT_DIR is set by `mise run check` and `quality-gate`: the JUnit file is copied there for the summary (the name test-go.xml is the
 # task name test:go with the colon written -), also when the tests fail.
 status=0
 gotestsum --junitfile ../.tdd/go.xml -- -count=1 ./... "$@" || status=$?

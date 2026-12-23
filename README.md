@@ -168,8 +168,10 @@ binaire et le lancent sur des dépôts git jetables).
 `mise run quality-gate` rend le verdict d'une merge request : il lance
 `qg run --base "$CHECK_BASE"`, sur un arbre committé, qui joue `lint`,
 `qg criteria`, toutes les suites de `CHECK_TASKS` et les portes. C'est la commande
-à lancer avant d'ouvrir une merge request (`harness check run` la lance et en
-écrit la preuve). `mise run check lite` (prek sur l'index) et
+à lancer avant d'ouvrir une merge request. `harness check run` la lance et en
+écrit la preuve, qui n'est qu'une aide locale : la passe tourne avec
+l'environnement de l'appelant, qui peut désigner un autre `qg` (`CHECK_QG`,
+`PATH`). Seule la passe de la CI juge une merge request. `mise run check lite` (prek sur l'index) et
 `mise run check normal` (les suites que le diff touche) sont des aides locales,
 sans valeur de preuve.
 

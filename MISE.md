@@ -174,7 +174,7 @@ The verdict of a merge request: every control since CHECK_BASE, by qg run
 
 - **Usage:** `setup`
 
-Install the git hooks and build the harness the summary of check runs
+Install the git hooks and build the harness and qg that check and quality-gate run
 
 ## `test`
 
