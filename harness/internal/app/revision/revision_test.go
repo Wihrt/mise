@@ -176,7 +176,7 @@ func TestTree(t *testing.T) {
 		files: map[string]string{"a/x.go": "text", "kit/impl/y.go": "y", "etc/passwd": "not what an absolute link leads to"},
 		links: map[string]string{"a/l.go": "x.go", "a/impl": "../kit/impl", "out": "../elsewhere", "loop": "loop", "abs": "/etc/passwd"},
 	}
-	tree, err := Open(git, "repo", "c0ffee")
+	tree, err := Open(&git, "repo", "c0ffee")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +217,10 @@ func TestTree(t *testing.T) {
 	}
 	if _, err := tree.Read("gone"); err == nil {
 		t.Error("read a file that is not there")
+	}
+	git.fail = "cat-file"
+	if got, ok := tree.Follow("a/l.go"); ok {
+		t.Errorf("followed a link git cannot read to %s", got)
 	}
 	git.fail = "ls-tree"
 	if _, err := Open(git, "repo", "c0ffee"); err == nil {

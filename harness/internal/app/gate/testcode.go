@@ -112,11 +112,12 @@ func verdictOn(tree *revision.Tree, imported string, own module, work workspace)
 		_, ok := tree.Follow(folder)
 		return !ok
 	}
+	// One folder the commit cannot follow is enough, and so is having none that holds the package.
+	absent := len(found) > 0 && !slices.ContainsFunc(found, tree.HoldsGo)
 	switch {
 	case slices.ContainsFunc(found, func(folder string) bool { return holdsTests(tree, folder) }):
 		return testCode
-	// One folder the commit cannot follow is enough, and so is having none that holds the package.
-	case slices.ContainsFunc(found, lost), len(found) > 0 && !slices.ContainsFunc(found, tree.HoldsGo):
+	case absent || slices.ContainsFunc(found, lost):
 		return outside
 	}
 	return ""

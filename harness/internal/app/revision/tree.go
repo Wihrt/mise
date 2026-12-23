@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// maxLinks bounds the symbolic links followed for one path.
-const maxLinks = 40
+// maxNames bounds the names walked for one path, those its links lead through included: links in a loop end there.
+const maxNames = 1024
 
 // Tree is the files of a commit under a directory of its repository, as paths from there.
 type Tree struct {
@@ -43,8 +43,11 @@ func (t *Tree) Paths() []string { return slices.Sorted(maps.Keys(t.modes)) }
 // leads. It is false when the commit cannot say: the path or a link leaves the tree, a link is absolute, links turn in a
 // loop or are too many, a submodule is on the way.
 func (t *Tree) Follow(file string) (string, bool) {
-	at, todo, links := ".", strings.Split(file, "/"), 0
-	for len(todo) > 0 {
+	at, todo := ".", strings.Split(file, "/")
+	for range maxNames {
+		if len(todo) == 0 {
+			return at, true
+		}
 		// From a folder already walked, `..` is the one above it.
 		next := path.Join(at, todo[0])
 		todo = todo[1:]
@@ -56,12 +59,12 @@ func (t *Tree) Follow(file string) (string, bool) {
 			at = next
 			continue
 		}
-		if links++; links > maxLinks || target == "" || path.IsAbs(target) {
+		if target == "" || path.IsAbs(target) {
 			return "", false
 		}
 		todo = append(strings.Split(target, "/"), todo...)
 	}
-	return at, true
+	return "", false
 }
 
 // Link is what a file of the commit leads to when it is a symbolic link; empty when git cannot tell.
@@ -92,10 +95,10 @@ func (t *Tree) HoldsGo(folder string) bool {
 
 // Read is the content of a file as git stores it: no filter of the repository.
 func (t *Tree) Read(file string) (string, error) {
-	at, ok := t.Follow(file)
-	if !ok || !strings.HasPrefix(t.modes[at], "100") {
+	if !t.IsFile(file) {
 		return "", errors.New(file + " is not a file of the commit")
 	}
+	at, _ := t.Follow(file)
 	return t.blob(at)
 }
 
