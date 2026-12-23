@@ -2,6 +2,9 @@ name: ci
 
 on:
   pull_request:
+    # edited: a pull request retargeted to another branch is judged again, else it keeps the check it passed against its
+    # first base. No job is skipped on an edit of the title or of the text: a skipped job counts as a success.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
