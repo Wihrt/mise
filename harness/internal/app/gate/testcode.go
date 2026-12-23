@@ -36,14 +36,25 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		src, err := tree.Read(file)
+		found, err := testImports(tree, file, folders, workspace)
 		if err != nil {
 			return nil, err
 		}
-		for _, imported := range gofunc.Imports(src) {
-			if folder, ok := folderOf(imported, folders, workspace); ok && holdsTests(tree, folder) {
-				lines = append(lines, "TEST CODE IN PRODUCTION "+rules.Escape(file)+" "+rules.Escape(imported))
-			}
+		lines = append(lines, found...)
+	}
+	return lines, nil
+}
+
+// testImports are the lines of the imports by which a file reaches a folder of tests.
+func testImports(tree *revision.Tree, file string, own, workspace map[string]string) ([]string, error) {
+	src, err := tree.Read(file)
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	for _, imported := range gofunc.Imports(src) {
+		if folder, ok := folderOf(imported, own, workspace); ok && holdsTests(tree, folder) {
+			lines = append(lines, "TEST CODE IN PRODUCTION "+rules.Escape(file)+" "+rules.Escape(imported))
 		}
 	}
 	return lines, nil
