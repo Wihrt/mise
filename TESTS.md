@@ -1995,7 +1995,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - avec un commit `fix:`, la sortie porte `NO CRITERION` et le code de sortie n'est pas 0
   - avec `Sans-critere: <raison>` en plus, ce refus disparaît
   - une plage qui ne touche que de la documentation n'est pas refusée
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_criterion_test.go`
 
 **JUG-014 Un changement de règle se voit sans faire échouer la porte**
 - Étant donné une plage correcte qui modifie aussi un fichier de contrôle
