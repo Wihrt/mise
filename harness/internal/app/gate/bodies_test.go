@@ -15,8 +15,6 @@ type change struct{ path, before, after, mode string }
 type bodiesGit struct {
 	changes []change
 	fail    string
-	// head are the files HEAD holds, asked one by one.
-	head []string
 }
 
 func (g bodiesGit) Run(_ string, args ...string) (int, string) {
@@ -50,11 +48,6 @@ func (g bodiesGit) Run(_ string, args ...string) (int, string) {
 			list.WriteString(":100644 " + mode + " a b " + status + "\x00" + c.path + "\x00")
 		}
 		return 0, list.String()
-	case args[0] == "cat-file" && args[1] == "-e":
-		if slices.Contains(g.head, strings.TrimPrefix(args[2], "HEAD:")) {
-			return 0, ""
-		}
-		return 128, ""
 	case args[0] == "cat-file":
 		commit, file, _ := strings.Cut(args[2], ":")
 		for _, c := range g.changes {
@@ -202,41 +195,11 @@ func TestJudgeBodyTestsThatDoNotPassTwice(t *testing.T) {
 	wantBodies(t, lines, ok, err, false, readyLine)
 }
 
-func TestJudgeBodyVendored(t *testing.T) {
-	git := bodiesGit{
-		changes: []change{
-			{path: "vendor/a/a.go", after: readySrc},
-			{path: "vendor/a/b.go", after: "not even Go"},
-			{path: "svc/vendor/c.go", after: readySrc, mode: "120000"},
-		},
-		head: []string{"go.mod", "vendor/modules.txt", "svc/go.mod", "svc/vendor/modules.txt"},
-	}
-	lines, ok, err := bodies(git, fakeFiles{}, nil)
-	wantBodies(t, lines, ok, err, true, "VENDORED svc/vendor: 1 files not judged", "VENDORED vendor: 2 files not judged")
-}
-
-func TestJudgeBodyInAFolderOnlyNamedVendor(t *testing.T) {
-	for name, head := range map[string][]string{
-		"no modules.txt": {"go.mod"},
-		"no go.mod":      {"vendor/modules.txt"},
-		"another module": {"go.mod", "x/vendor/modules.txt"},
-	} {
-		git := bodiesGit{changes: []change{{path: "vendor/a.go", after: readySrc}}, head: head}
-		lines, ok, err := bodies(git, fakeFiles{"top/go.mod": goMod}, &fakeGo{})
-		if err != nil || ok || !slices.Equal(lines, []string{"BODY SURVIVED vendor/a.go:3 Ready"}) {
-			t.Errorf("%s: ok %t, err %v, lines %q", name, ok, err, lines)
-		}
-	}
-}
-
-func TestJudgeBodyMovedOutOfAVendoredFile(t *testing.T) {
-	// What a vendored file held is no earlier text of the code of the repository.
-	git := bodiesGit{
-		changes: []change{{path: "vendor/new.go", after: readySrc}, {path: "vendor/old.go", before: readySrc}},
-		head:    []string{"go.mod", "vendor/modules.txt"},
-	}
-	lines, ok, err := bodies(git, fakeFiles{}, nil)
-	wantBodies(t, lines, ok, err, true, "VENDORED vendor: 1 files not judged")
+func TestJudgeBodyUnderVendorAsAnyOther(t *testing.T) {
+	// An empty modules.txt is enough to make a folder look vendored: it exempts nothing.
+	git := bodiesGit{changes: []change{{path: "vendor/logic/a.go", after: readySrc}}}
+	lines, ok, err := bodies(git, fakeFiles{"top/go.mod": goMod, "top/vendor/modules.txt": ""}, &fakeGo{})
+	wantBodies(t, lines, ok, err, false, "BODY SURVIVED vendor/logic/a.go:3 Ready")
 }
 
 func TestJudgeBodyNotJudged(t *testing.T) {

@@ -94,6 +94,60 @@ func TestBuildAndTestWithAnOverlay(t *testing.T) {
 	}
 }
 
+// A folder of vendor/ that modules.txt does not list is refused under its folder name, and compiled under its import
+// path: the build takes it.
+func TestAVendoredPackageIsReachedByItsImportPath(t *testing.T) {
+	dir := module(t, map[string]string{
+		"a.go":               "package m\n\nimport \"logic\"\n\nfunc Check() bool { return logic.Allowed() }\n",
+		"vendor/modules.txt": "",
+		"vendor/logic/l.go":  "package logic\n\nfunc Allowed() bool { return true }\n",
+		"vendor/logic/l_test.go": "package logic\n\nimport \"testing\"\n\n" +
+			"func TestAllowed(t *testing.T) {\n\tif !Allowed() {\n\t\tt.Error(\"no\")\n\t}\n}\n",
+	})
+	tool := New(context.Background())
+	if got, err := tool.Compiles(dir, "vendor/logic/l.go"); err != nil || !got {
+		t.Errorf("compiles %t, err %v", got, err)
+	}
+	// The import path of this one leads to the standard library: it is named by its folder, and nothing compiles it.
+	shadowed := module(t, map[string]string{"a.go": ready, "vendor/modules.txt": "", "vendor/fmt/f.go": "package fmt\n"})
+	if got, err := tool.Compiles(shadowed, "vendor/fmt/f.go"); err != nil || got {
+		t.Errorf("shadowed: compiles %t, err %v", got, err)
+	}
+	overlay, remove, err := tool.Overlay(filepath.Join(dir, "vendor/logic/l.go"), "package logic\n\nfunc Allowed() bool { return false }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remove()
+	for name, c := range map[string]struct {
+		overlay string
+		passed  bool
+	}{"as it is": {"", true}, "replaced": {overlay, false}} {
+		if !tool.Build(dir, "./vendor/logic", c.overlay) {
+			t.Errorf("%s: does not build", name)
+		}
+		if passed, err := tool.Test(dir, "./vendor/logic", c.overlay, time.Minute); passed != c.passed || err != nil {
+			t.Errorf("%s: passed %t, err %v", name, passed, err)
+		}
+	}
+}
+
+func TestAVendoredPackageGoCannotBeAskedAboutIsAnError(t *testing.T) {
+	dir := module(t, map[string]string{"a.go": ready})
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("nonsense\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tool := New(context.Background())
+	if _, err := tool.Compiles(dir, "vendor/logic/l.go"); err == nil {
+		t.Error("compiles: no error")
+	}
+	if tool.Build(dir, "./vendor/logic", "") {
+		t.Error("built")
+	}
+	if passed, err := tool.Test(dir, "./vendor/logic", "", time.Minute); passed || err == nil || !strings.Contains(err.Error(), "go list") {
+		t.Errorf("passed %t, err %v", passed, err)
+	}
+}
+
 func TestBuildWantsTheTestsToCompileToo(t *testing.T) {
 	// The package builds, its tests do not: one declares what a replacement needs, inside the package or out of it.
 	inside := module(t, map[string]string{"a.go": "package m\n\nvar N int\n", "a_test.go": "package m\n\nvar X int = N\n"})
@@ -132,8 +186,29 @@ func TestAKilledGoLeavesNothingInTheTemporaryFolder(t *testing.T) {
 	}
 }
 
+func TestGoBuildsInTheGOTMPDIRGiven(t *testing.T) {
+	bin, tmp, seen := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "seen")
+	script := "#!/bin/sh\necho \"$GOTMPDIR\" >" + seen + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a script
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("GOTMPDIR", tmp)
+	if passed, err := New(context.Background()).Test(t.TempDir(), ".", "", time.Minute); !passed || err != nil {
+		t.Fatalf("passed %t, err %v", passed, err)
+	}
+	data, err := os.ReadFile(seen) //nolint:gosec // G304: written by the fixture
+	if err != nil || filepath.Dir(strings.TrimSpace(string(data))) != tmp {
+		t.Errorf("go built in %q, want a folder of %q (%v)", data, tmp, err)
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("left behind: %v %v", left, err)
+	}
+}
+
 func TestRunWithoutATemporaryFolderIsAnError(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("GOTMPDIR", "")
 	if passed, err := New(context.Background()).Test(t.TempDir(), ".", "", time.Minute); passed || err == nil {
 		t.Errorf("passed %t, err %v", passed, err)
 	}

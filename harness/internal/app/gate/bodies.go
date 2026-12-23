@@ -48,8 +48,6 @@ type bodiesRun struct {
 	top string
 	// sources are the files of HEAD that hold the changed functions.
 	sources map[string]string
-	// vendored counts, by vendor folder, the changed files that are not judged.
-	vendored map[string]int
 	// detected are the packages whose tests saw a replacement, by name.
 	detected map[string]packageOf
 	// timeouts are those of the packages whose tests passed as they are, by module folder and package.
@@ -68,7 +66,7 @@ func (g *Gate) Bodies(o BodiesOptions, tool GoTool) ([]string, bool, error) {
 		return nil, false, errors.New("git rev-parse --show-toplevel failed")
 	}
 	r := &bodiesRun{run: &run{g: g}, tool: tool, top: strings.TrimSpace(top), sources: map[string]string{},
-		vendored: map[string]int{}, detected: map[string]packageOf{}, timeouts: map[string]time.Duration{}}
+		detected: map[string]packageOf{}, timeouts: map[string]time.Duration{}}
 	changed, err := r.changed(repo, o.Base)
 	if err != nil {
 		return nil, false, err
@@ -84,7 +82,7 @@ func (g *Gate) Bodies(o BodiesOptions, tool GoTool) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	return append(r.notJudged(), lines...), ok, nil
+	return lines, ok, nil
 }
 
 // again runs once more, as they are, the tests of the packages that saw a replacement: tests that do not pass twice,
@@ -101,35 +99,6 @@ func (r *bodiesRun) again() error {
 		}
 	}
 	return nil
-}
-
-// notJudged are the lines that name what vendoring leaves out.
-func (r *bodiesRun) notJudged() []string {
-	var lines []string
-	for _, folder := range slices.Sorted(maps.Keys(r.vendored)) {
-		lines = append(lines, fmt.Sprintf("VENDORED %s: %d files not judged", rules.Escape(folder), r.vendored[folder]))
-	}
-	return lines
-}
-
-// vendorFolder is the vendor folder that holds the file, when HEAD has beside it the go.mod it vendors for, and in it
-// the modules.txt go writes.
-func (r *bodiesRun) vendorFolder(file string) (string, bool) {
-	parts := strings.Split(file, "/")
-	for i, part := range parts[:len(parts)-1] {
-		module := path.Join(parts[:i]...)
-		folder := path.Join(module, part)
-		if part == "vendor" && r.atHead(path.Join(module, "go.mod")) && r.atHead(path.Join(folder, "modules.txt")) {
-			return folder, true
-		}
-	}
-	return "", false
-}
-
-// atHead tells whether the commit judged holds the file, whatever the disk holds.
-func (r *bodiesRun) atHead(file string) bool {
-	code, _ := r.g.git.Run(r.top, "cat-file", "-e", "HEAD:"+file)
-	return code == 0
 }
 
 // goProduction tells the files whose functions are judged.
@@ -149,18 +118,11 @@ func (r *bodiesRun) changed(repo, base string) ([]gofunc.Func, error) {
 	var before, after []gofunc.Func
 	// A function may have left a file that is gone.
 	for _, f := range append(deleted, files...) {
-		if _, vendored := r.vendorFolder(f.Path); vendored {
-			continue
-		}
 		// A base that is not Go holds no function: everything is judged.
 		old, _ := gofunc.Parse(f.Path, f.Before)
 		before = append(before, old...)
 	}
 	for _, f := range files {
-		if folder, vendored := r.vendorFolder(f.Path); vendored {
-			r.vendored[folder]++
-			continue
-		}
 		if f.After == "" {
 			continue
 		}

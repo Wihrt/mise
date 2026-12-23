@@ -96,3 +96,31 @@ func TestBodiesControl(t *testing.T) {
 		t.Errorf("unknown base: %+v", v)
 	}
 }
+
+// Code under vendor/ beside a go.mod and a modules.txt is judged like the rest: both are files anyone can write.
+func TestRunGateBodiesUnderVendor(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	write("go.mod", "module example.com/m\n\ngo 1.22\n")
+	write("doc.go", "package m\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+	write("vendor/modules.txt", "")
+	write("vendor/logic/l.go", "package logic\n\nfunc Allowed() bool { return true }\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "change")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"gate", "bodies", "--base", "HEAD~1", "--repo", dir}, &stdout, &stderr, noEnv)
+	if want := "BODY SURVIVED vendor/logic/l.go:3 Allowed\nFAIL\n"; code != 1 || stdout.String() != want {
+		t.Errorf("exit %d, output %q, want %q", code, stdout.String(), want)
+	}
+}

@@ -24,10 +24,12 @@ const buildTimeout = 10 * time.Minute
 type Tool struct {
 	// ctx ends every command when the process is interrupted.
 	ctx context.Context
+	// tmp is the GOTMPDIR of the environment, "" when it has none.
+	tmp string
 }
 
 // New builds the adapter.
-func New(ctx context.Context) Tool { return Tool{ctx: ctx} }
+func New(ctx context.Context) Tool { return Tool{ctx: ctx, tmp: os.Getenv("GOTMPDIR")} }
 
 // environment is the one of a go command run in dir: -mod=mod, which would write go.mod, is left out of GOFLAGS.
 func environment(environ []string, dir string) []string {
@@ -44,9 +46,10 @@ func environment(environ []string, dir string) []string {
 
 // run runs `go <args>` in dir. It returns its standard output and error when keep, nothing else: a command that prints
 // a lot costs nothing. Past the timeout, or once the command ended, everything it started is killed, and the temporary
-// folder of its own, where go builds, is removed: a go that is killed does not clean it.
+// folder of its own, where go builds, is removed: a go that is killed does not clean it. That folder is made in the
+// GOTMPDIR of the environment when there is one.
 func (t Tool) run(dir string, timeout time.Duration, keep bool, args ...string) (stdout, stderr string, err error) {
-	tmp, err := os.MkdirTemp("", "qg-go-")
+	tmp, err := os.MkdirTemp(t.tmp, "qg-go-")
 	if err != nil {
 		return "", "", err
 	}
@@ -68,16 +71,44 @@ func (t Tool) run(dir string, timeout time.Duration, keep bool, args ...string) 
 	return out.String(), errs.String(), err
 }
 
+// list runs `go list` on one package and reads the fields asked for; a package go cannot load is not an error.
+func (t Tool) list(dir, pkg, fields string, into any) error {
+	stdout, stderr, err := t.run(dir, buildTimeout, true, "list", "-e", "-find", "-json="+fields, pkg)
+	if err != nil {
+		return fmt.Errorf("go list %s: %w: %s", pkg, err, strings.TrimSpace(stderr))
+	}
+	if err := json.Unmarshal([]byte(stdout), into); err != nil {
+		return fmt.Errorf("go list %s: %w", pkg, err)
+	}
+	return nil
+}
+
+// target is how go is asked for the package of a folder. Under vendor/, it compiles a package under its import path, and
+// refuses the folder of one that modules.txt does not list: the import path is taken when it leads to the folder.
+func (t Tool) target(dir, pkg string) (string, error) {
+	name, vendored := strings.CutPrefix(pkg, "./vendor/")
+	if !vendored {
+		return pkg, nil
+	}
+	var found struct{ Dir string }
+	if err := t.list(dir, name, "Dir", &found); err != nil {
+		return "", err
+	}
+	if found.Dir == filepath.Join(dir, pkg) {
+		return name, nil
+	}
+	return pkg, nil
+}
+
 // Compiles says whether a build of the package of file, a path from dir, takes it.
 func (t Tool) Compiles(dir, file string) (bool, error) {
-	folder := "./" + path.Dir(file)
-	stdout, stderr, err := t.run(dir, buildTimeout, true, "list", "-e", "-find", "-json=GoFiles,CgoFiles", folder)
+	folder, err := t.target(dir, "./"+path.Dir(file))
 	if err != nil {
-		return false, fmt.Errorf("go list %s: %w: %s", folder, err, strings.TrimSpace(stderr))
+		return false, err
 	}
 	var pkg struct{ GoFiles, CgoFiles []string }
-	if err := json.Unmarshal([]byte(stdout), &pkg); err != nil {
-		return false, fmt.Errorf("go list %s: %w", folder, err)
+	if err := t.list(dir, folder, "GoFiles,CgoFiles", &pkg); err != nil {
+		return false, err
 	}
 	return slices.Contains(append(pkg.GoFiles, pkg.CgoFiles...), path.Base(file)), nil
 }
@@ -110,6 +141,10 @@ func args(overlay, pkg string, command ...string) []string {
 // Build says whether the package compiles, and its test binary with it: a test file may take away what a replacement
 // needs, and tests that do not compile say nothing of it.
 func (t Tool) Build(dir, pkg, overlay string) bool {
+	pkg, err := t.target(dir, pkg)
+	if err != nil {
+		return false
+	}
 	for _, command := range [][]string{{"build"}, {"test", "-c", "-vet=off"}} {
 		if _, _, err := t.run(dir, buildTimeout, false, args(overlay, pkg, append(command, "-o", os.DevNull)...)...); err != nil {
 			return false
@@ -120,7 +155,11 @@ func (t Tool) Build(dir, pkg, overlay string) bool {
 
 // Test runs the tests of the package. Red, or still running after the timeout, is not an error.
 func (t Tool) Test(dir, pkg, overlay string, timeout time.Duration) (bool, error) {
-	_, _, err := t.run(dir, timeout, false, args(overlay, pkg, "test", "-vet=off", "-count=1", "-failfast")...)
+	pkg, err := t.target(dir, pkg)
+	if err != nil {
+		return false, err
+	}
+	_, _, err = t.run(dir, timeout, false, args(overlay, pkg, "test", "-vet=off", "-count=1", "-failfast")...)
 	var exit *exec.ExitError
 	switch {
 	case t.ctx.Err() != nil:
