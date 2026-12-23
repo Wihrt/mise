@@ -70,13 +70,16 @@ func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
 	return append(changes, history...), nil
 }
 
-// AddedFile is a file and the lines a range adds to it.
+// AddedFile is a file a range changes: its two versions, empty where it does not exist, and the lines added to it.
 type AddedFile struct {
-	Path  string
-	Lines []string
+	Path          string
+	Before, After string
+	Lines         []string
+	// Link tells that the head holds a symbolic link: its content is a path, the code is elsewhere.
+	Link bool
 }
 
-// Added gives, for each file keep accepts, the lines head adds since its common ancestor with base: the diff of the two
+// Added gives, for each file keep accepts, what head changes since its common ancestor with base: the diff of the two
 // commits, so what a merge commit brings counts, and a renamed file is added whole. A git command that fails is an
 // error, never an empty list.
 func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([]AddedFile, error) {
@@ -84,26 +87,37 @@ func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([
 	if err := c.resolve(base, head); err != nil {
 		return nil, err
 	}
-	list, err := c.changed("--name-only")
+	list, err := c.changed("--raw")
 	if err != nil {
 		return nil, err
 	}
 	var files []AddedFile
-	for _, file := range list {
-		if !keep(file) {
+	for entry := range slices.Chunk(list, 2) {
+		if !keep(entry[1]) {
 			continue
 		}
-		diff, err := c.diff(c.base, file)
+		one, err := c.addedTo(entry[0], entry[1])
 		if err != nil {
 			return nil, err
-		}
-		one := AddedFile{Path: file}
-		for _, block := range diff.Added {
-			one.Lines = append(one.Lines, block.Lines...)
 		}
 		files = append(files, one)
 	}
 	return files, nil
+}
+
+// addedTo reads one entry of the raw list: `:<mode> <mode> <object> <object> <status>`.
+func (c *comparison) addedTo(meta, file string) (AddedFile, error) {
+	fields := strings.Fields(meta)
+	one := AddedFile{Path: file, Link: fields[1] == "120000"}
+	diff, err := c.diff(c.base, file)
+	if err != nil {
+		return one, err
+	}
+	for _, block := range diff.Added {
+		one.Lines = append(one.Lines, block.Lines...)
+	}
+	one.Before, one.After, err = c.versions(fields[4], file)
+	return one, err
 }
 
 // changed lists the files that differ between the base and the head, in the format of the flag. The configuration of

@@ -9,6 +9,7 @@ import (
 
 	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
+	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/evidence"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
@@ -204,7 +205,8 @@ func (r *run) produced(o TestsOptions, dir string) ([]string, error) {
 	}
 	var files []string
 	for _, f := range added {
-		if evidence.ProductionLines(f.Path, f.Lines) > 0 {
+		// A link gives its file whatever the path it holds reads like.
+		if f.Link && !coverage.IsTestPath(f.Path) || evidence.AddsProduction(f.Path, f.Before, f.After, f.Lines) {
 			files = append(files, rules.Escape(f.Path))
 		}
 	}

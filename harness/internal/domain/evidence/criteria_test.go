@@ -120,28 +120,6 @@ func TestCriteriaAcceptsAFeatWhenAnotherCommitDeclaresACriterion(t *testing.T) {
 	}
 }
 
-func TestProductionLines(t *testing.T) {
-	for name, c := range map[string]struct {
-		path  string
-		lines []string
-		want  int
-	}{
-		"go code":               {"a/x.go", []string{"func f() {", "\treturn // why", "}"}, 3},
-		"go comment and blank":  {"a/x.go", []string{"// a", "\t// b", "", "  \r"}, 0},
-		"a hash is go code":     {"a/x.go", []string{"#x"}, 1},
-		"python code":           {"a/x.py", []string{"x = 1", "# note", "\t# note"}, 1},
-		"stub":                  {"a/x.pyi", []string{"x: int", "// code"}, 2},
-		"python lone CR":        {"a/x.py", []string{"# note\rimport os"}, 1},
-		"go test":               {"a/x_test.go", []string{"x"}, 0},
-		"python test directory": {"tests/unit/x.py", []string{"x"}, 0},
-		"markdown":              {"docs/x.md", []string{"# Title", "text"}, 0},
-	} {
-		if got := ProductionLines(c.path, c.lines); got != c.want {
-			t.Errorf("%s: got %d, want %d", name, got, c.want)
-		}
-	}
-}
-
 func TestCriteriaFromDiff(t *testing.T) {
 	fix := []Commit{{Subject: "fix(x): y"}}
 	got := Criteria(fix, nil, setOf(), []string{"a/x.go", "b/y.py"}, false)

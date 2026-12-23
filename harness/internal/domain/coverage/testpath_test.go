@@ -23,6 +23,11 @@ func TestIsTestPath(t *testing.T) {
 		"pkg/test_ab.py":        true,
 		"pkg/testing/a.go":      false,
 		"pkg/dir/a.tftest.hclx": false,
+		"a/add_test.impl.go":    false,
+		"a/add_test.impl.py":    false,
+		"a/add_test.go.py":      false,
+		"a/add_test.sh":         true,
+		"a/add_test.py":         true,
 	}
 	for p, want := range cases {
 		if got := IsTestPath(p); got != want {

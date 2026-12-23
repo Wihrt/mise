@@ -308,7 +308,7 @@ func TestTestExceptionsReadsTheStackToml(t *testing.T) {
 }
 
 // producedGit is a range of one fix commit that adds a line to a file; fail names the git command that fails.
-type producedGit struct{ file, added, message, fail string }
+type producedGit struct{ file, added, mode, message, fail string }
 
 func (g producedGit) Run(_ string, args ...string) (int, string) {
 	switch command := strings.Join(args, " "); {
@@ -316,8 +316,10 @@ func (g producedGit) Run(_ string, args ...string) (int, string) {
 		return 128, ""
 	case args[0] == "rev-parse" || args[0] == "merge-base":
 		return 0, "aaa\n"
-	case strings.Contains(command, "--name-only -z"):
-		return 0, g.file + "\x00docs/x.md\x00"
+	case strings.Contains(command, "--raw -z"):
+		return 0, ":000000 " + cmp.Or(g.mode, "100644") + " 0 1 A\x00" + g.file + "\x00:000000 100644 0 2 A\x00docs/x.md\x00"
+	case args[0] == "cat-file":
+		return 0, cmp.Or(g.added, "x = 1")
 	case strings.HasPrefix(command, "diff --text"):
 		return 0, "@@ -0,0 +1 @@\n+" + cmp.Or(g.added, "x = 1") + "\n"
 	case strings.Contains(command, "--format=%B"):
@@ -361,8 +363,19 @@ func TestTestsNamesNoFileThatOnlyGainsAComment(t *testing.T) {
 	}
 }
 
+func TestTestsCountsALinkWhosePathReadsLikeAComment(t *testing.T) {
+	link := producedGit{file: "a/x.go", added: "//tmp/testdata/x.go", mode: "120000", message: "fix: y"}
+	if code, out := producedOutput(link); code != 1 || !strings.Contains(out, "NO CRITERION a/x.go\n") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	link.file = "a/x_test.go"
+	if code, out := producedOutput(link); code != 0 {
+		t.Errorf("a link among the tests: exit %d\n%s", code, out)
+	}
+}
+
 func TestTestsAnswers2WhenGitCannotGiveTheAddedLines(t *testing.T) {
-	for _, fail := range []string{"--name-only -z", "diff --text", "--format=%B"} {
+	for _, fail := range []string{"--raw -z", "diff --text", "cat-file", "--format=%B"} {
 		if code, out := producedOutput(producedGit{file: "a/x.py", message: "fix: y", fail: fail}); code != 2 {
 			t.Errorf("%s fails: exit %d\n%s", fail, code, out)
 		}

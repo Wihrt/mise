@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,6 +37,17 @@ func TestProductionLinesCannotBeHidden(t *testing.T) {
 			r.git("checkout", "-q", "work")
 			r.git("merge", "-q", "--no-ff", "--no-commit", "side")
 			r.commit(map[string]string{"b.go": code})
+		},
+		"code behind the end of a block comment": func(r ruledRepo) {
+			r.commit(map[string]string{"b.go": "package a\n\n/*\nF does nothing.\n*/\nfunc F() {}\n"})
+			r.git("branch", "-f", "main")
+			r.commit(map[string]string{"b.go": "package a\n\n/*\nF does nothing.\n// */ func init() { println(1) } /*\n*/\nfunc F() {}\n"})
+		},
+		"a symbolic link whose path reads like a comment": func(r ruledRepo) {
+			if err := os.Symlink("/"+filepath.Join(r.dir, "testdata/a.go"), filepath.Join(r.dir, "b.go")); err != nil {
+				r.t.Fatal(err)
+			}
+			r.commit(nil)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

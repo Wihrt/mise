@@ -178,7 +178,8 @@ Avec une base, la porte juge aussi les commits de `<base>..HEAD` : un commit
 d'acceptation (`test(<slug>): acceptance`) porte une ligne `Criteres: <IDs>`
 (`Criteres: PRF-001, PRF-002`). Lignes qui refusent la passe : `UNKNOWN CRITERION`
 (aucune spec suivie ne l'a), `NO TEST FOR` (aucun test passé dont le nom contient
-l'ID), `NO CRITERION` (un commit `feat` sans `Criteres:` dans la plage),
+l'ID), `NO CRITERION` (sans `Criteres:` ni `Sans-critere: <raison>` dans la plage : un
+fichier à qui elle ajoute du code de production Go ou Python, ou, à défaut, un commit `feat`),
 `ACCEPTANCE TOUCHED` (un commit suivant touche un fichier d'un commit
 d'acceptation ; le registre `TESTS.md` est hors de cette règle). Ces lignes
 bloquantes vont aussi dans `GITHUB_STEP_SUMMARY`, section « La porte des tests ».

@@ -1,13 +1,11 @@
 package evidence
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
-	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
@@ -71,32 +69,6 @@ func Normalize(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// commentMarks are what a whole-line comment starts with, per extension of the production languages.
-var commentMarks = map[string]string{".go": "//", ".py": "#", ".pyi": "#"}
-
-// ProductionLines counts the added lines of a file that are production code: a Go or Python file outside the tests, a
-// line that is neither blank nor a comment alone.
-func ProductionLines(file string, added []string) int {
-	mark, ok := commentMarks[path.Ext(file)]
-	if !ok || coverage.IsTestPath(file) {
-		return 0
-	}
-	n := 0
-	for _, line := range added {
-		// A lone carriage return ends a line for Python, not for Go.
-		parts := []string{line}
-		if mark == "#" {
-			parts = strings.Split(line, "\r")
-		}
-		for _, part := range parts {
-			if code := strings.TrimSpace(part); code != "" && !strings.HasPrefix(code, mark) {
-				n++
-			}
-		}
-	}
-	return n
 }
 
 // Criteria judges the criteria the commits declare: each must be known to a spec and have a passed test whose
