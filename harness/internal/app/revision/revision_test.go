@@ -112,15 +112,16 @@ func TestCommitRefNamedLikeAShortSHA(t *testing.T) {
 		refs []string
 		ok   bool
 	}{
-		"a tag and a commit":     {"abc1234", []string{"refs/tags/abc1234"}, false},
-		"behind a suffix":        {"abc1234~1", []string{"refs/heads/abc1234"}, false},
-		"upper case":             {"ABC1234", []string{"refs/tags/ABC1234"}, false},
-		"no ref":                 {"abc1234", nil, true},
-		"no such object":         {"beef", []string{"refs/heads/beef"}, true},
-		"not hexadecimal":        {"abc1234x", []string{"refs/heads/abc1234x"}, true},
-		"the full name of a ref": {"refs/tags/abc1234", []string{"refs/tags/abc1234"}, true},
-		"too short to be a SHA":  {"abc", []string{"refs/heads/abc"}, true},
-		"a blob is not a commit": {"abc1234f", []string{"refs/heads/abc1234f"}, true},
+		"a tag and a commit":        {"abc1234", []string{"refs/tags/abc1234"}, false},
+		"behind a suffix":           {"abc1234~1", []string{"refs/heads/abc1234"}, false},
+		"upper case":                {"ABC1234", []string{"refs/tags/ABC1234"}, false},
+		"no ref":                    {"abc1234", nil, true},
+		"no such object":            {"beef", []string{"refs/heads/beef"}, true},
+		"not hexadecimal":           {"abc1234x", []string{"refs/heads/abc1234x"}, true},
+		"the full name of a ref":    {"refs/tags/abc1234", []string{"refs/tags/abc1234"}, true},
+		"too short to be a SHA":     {"abc", []string{"refs/heads/abc"}, true},
+		"four characters are a SHA": {"abc1", []string{"refs/heads/abc1"}, false},
+		"a blob is not a commit":    {"abc1234f", []string{"refs/heads/abc1234f"}, true},
 	} {
 		_, err := Commit(fakeGit{refs: c.refs, objects: objects}, "repo", c.rev)
 		if (err == nil) != c.ok || err != nil && !strings.Contains(err.Error(), "ambiguous") {
