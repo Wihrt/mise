@@ -154,7 +154,7 @@ Règles que les signatures ne disent pas :
 **Slug** `critere-du-diff`, préfixe `JUG`, branche `feat/critere-du-diff`, sur la branche de Task 3. **Criteria:** JUG-013. **Frontière** : `qg run`. Tâche mise : `test:go`.
 
 **Files:**
-- Modify: `harness/internal/domain/evidence/criteria.go` (`Criteria` ne regarde plus le type `feat`), `harness/internal/app/gate/tests.go`, `claude/CLAUDE.md` et `claude/skills/stacked-tdd-mr/SKILL.md` (« fix direct » et refactoring : ligne `Sans-critere: <raison>`, accord requis), avec les tests unitaires.
+- Modify: `harness/internal/domain/evidence/criteria.go` (`Criteria` regarde aussi le code ajouté, quel que soit le type du commit), `harness/internal/app/gate/tests.go`, `claude/CLAUDE.md` et `claude/skills/stacked-tdd-mr/SKILL.md` (« fix direct » et refactoring : ligne `Sans-critere: <raison>`, accord requis), avec les tests unitaires.
 - Test: `harness/acceptance/run_criterion_test.go`.
 
 **Interfaces:**
@@ -162,6 +162,8 @@ Règles que les signatures ne disent pas :
 - Produces: `func ProductionLines(path string, added []string) int` dans `evidence` : lignes ajoutées d'un `.go`, `.py` ou `.pyi` hors `IsTestPath`, ni vides ni faites d'un seul commentaire (`//` ou `#`).
 
 Une plage dont la somme dépasse zéro, sans `Criteres:` ni `Sans-critere:`, donne `NO CRITERION <fichier>` pour chaque fichier concerné. Une plage qui ne fait que retirer du code passe.
+
+Le refus d'un commit `feat` sans critère reste (PRF-007, test acquis) : quand aucun fichier n'est nommé, la ligne porte le sujet du commit, comme aujourd'hui. `Sans-critere: <raison>` lève les deux refus. Les lignes ajoutées sont celles du diff `<base>...HEAD`, pas celles des commits : une fusion qui apporte du code est vue. Un diff que git ne peut pas donner est une erreur, jamais une plage vide.
 
 - [ ] **Step 1 :** `TestProductionLines` (code, commentaire seul, test, `.md`) et `TestCriteriaFromDiff` (`fix:` refusé ; avec raison, accepté ; retrait pur, accepté) → FAIL, implémenter → PASS.
 - [ ] **Step 2 :** textes de `claude/`.
