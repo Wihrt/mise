@@ -115,3 +115,24 @@ func TestKeepsHelpers(t *testing.T) {
 		}
 	}
 }
+
+// A test function the file itself calls, at the base or at the head, is a helper; a comment calls nothing.
+func TestKeepsHelpersUsedInTheirFile(t *testing.T) {
+	const head = "package a\n\n"
+	const called, alone, example = "func h() { ExampleY() }\n", "// ExampleY is ExampleY.\n", "func ExampleY() { println(1) }\n"
+	const empty = "func ExampleY() {}\n"
+	for name, c := range map[string]struct {
+		before, after string
+		want          bool
+	}{
+		"called":                    {called + example, called + empty, false},
+		"called at the head only":   {alone + example, called + alone + empty, false},
+		"called at the base only":   {called + example, alone + empty, false},
+		"named by comments only":    {alone + example, alone + empty, true},
+		"the name of a method only": {alone + example + "func (S) ExampleY() {}\n", alone + empty + "func (S) ExampleY() {}\n", true},
+	} {
+		if got := KeepsHelpers("u_test.go", head+c.before, head+c.after, Diff{}, nil); got != c.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}

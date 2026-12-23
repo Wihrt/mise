@@ -129,12 +129,35 @@ func keepsGo(before, after string) bool {
 	return readOld && readNew && keeps(old, kept)
 }
 
-// keepsGoHelpers leaves aside the tests whose name used does not find. Without anything else there, the imports serve
-// the tests only.
+// references are the names a Go file uses, those of its functions apart; a comment uses none.
+func references(source string) map[string]bool {
+	found := map[string]bool{}
+	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
+	if err != nil {
+		return found
+	}
+	declared := map[*ast.Ident]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.FuncDecl:
+			declared[n.Name] = true
+		case *ast.Ident:
+			found[n.Name] = found[n.Name] || !declared[n]
+		}
+		return true
+	})
+	return found
+}
+
+// keepsGoHelpers leaves aside the tests whose name neither used finds nor the file uses, before or after. Without
+// anything else there, the imports serve the tests only.
 func keepsGoHelpers(before, after string, used func(name string) bool) bool {
 	old, readOld := declarations(before)
 	kept, readNew := declarations(after)
-	old = slices.DeleteFunc(old, func(d declaration) bool { return d.test != "" && !used(d.test) })
+	was, is := references(before), references(after)
+	old = slices.DeleteFunc(old, func(d declaration) bool {
+		return d.test != "" && !used(d.test) && !was[d.test] && !is[d.test]
+	})
 	if !slices.ContainsFunc(old, func(d declaration) bool { return !d.imported }) {
 		old = nil
 	}
