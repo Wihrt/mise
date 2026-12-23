@@ -15,7 +15,8 @@ import (
 )
 
 // TestCode names the imports by which production Go code of the commit reaches a folder of tests, where no gate judges
-// it: one line each. Every production Go file of the repository counts, built here or not; nothing is executed.
+// it, and the absolute folders a go.mod or a go.work names, which the commit cannot show: one line each. Every
+// production Go file of the repository counts, built here or not; nothing is executed.
 func (g *Gate) TestCode(repo, head string) ([]string, error) {
 	top, err := g.rootOf(g.files.Resolve(repo))
 	if err != nil {
@@ -25,11 +26,11 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	work, err := workspaceOf(tree)
+	modules := map[string]module{}
+	work, err := workspaceOf(tree, modules)
 	if err != nil {
 		return nil, err
 	}
-	modules := map[string]module{}
 	var lines []string
 	for _, file := range tree.Paths() {
 		if !goProduction(file) || !tree.IsFile(file) {
@@ -45,18 +46,29 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 		}
 		lines = append(lines, found...)
 	}
-	return lines, nil
+	return append(refusals(work, modules), lines...), nil
 }
 
-// reachesTests tells whether an import path leads to a folder of tests: that of a module of the repository, else one of
+// refusals are the lines of the files read that name a folder the gate cannot judge.
+func refusals(work workspace, modules map[string]module) []string {
+	lines := work.refused
+	for _, dir := range slices.Sorted(maps.Keys(modules)) {
+		lines = append(lines, modules[dir].refused...)
+	}
+	return lines
+}
+
+// reachesTests tells whether an import path may lead to a folder of tests: one of a module of the repository, or one of
 // vendor/, beside a go.mod or a go.work.
 func reachesTests(tree *revision.Tree, imported string, own module, work workspace) bool {
-	if folder, ok := folderOf(imported, own.folders, work.folders); ok && !strings.HasPrefix(folder, "../") {
-		return holdsTests(tree, folder)
+	found := foldersOf(imported, own.folders, work.folders)
+	for _, dir := range append([]string{own.dir}, work.dirs...) {
+		if vendored := path.Join(dir, "vendor", imported); tree.Holds(vendored) {
+			found = append(found, vendored)
+		}
 	}
-	return slices.ContainsFunc(append([]string{own.dir}, work.dirs...), func(dir string) bool {
-		vendored := path.Join(dir, "vendor", imported)
-		return tree.Holds(vendored) && holdsTests(tree, vendored)
+	return slices.ContainsFunc(found, func(folder string) bool {
+		return !strings.HasPrefix(folder, "../") && holdsTests(tree, folder)
 	})
 }
 
@@ -92,17 +104,27 @@ func holdsTests(tree *revision.Tree, folder string) bool {
 // testFolder tells whether the Go files of a folder are tests, by the rule every gate reads.
 func testFolder(folder string) bool { return coverage.IsTestPath(folder + "/package.go") }
 
-// folderOf is the folder of the repository that holds the package of an import path: that of the longest module path it
-// starts with. The workspace decides over the module, as it does for go.
-func folderOf(imported string, own, workspace map[string]string) (string, bool) {
+// folders are all the folders that may hold a module, by module path: go picks one, the gate reads them all.
+type folders map[string][]string
+
+func (f folders) add(more folders) {
+	for module, at := range more {
+		f[module] = append(f[module], at...)
+	}
+}
+
+// foldersOf are the folders of the repository that may hold the package of an import path: those of every module path it
+// starts with, the longest first.
+func foldersOf(imported string, known ...folders) []string {
+	var found []string
 	for module := imported; module != "." && module != "/"; module = path.Dir(module) {
-		for _, folders := range []map[string]string{workspace, own} {
-			if at, ok := folders[module]; ok {
-				return path.Join(at, strings.TrimPrefix(imported, module)), true
+		for _, of := range known {
+			for _, at := range of[module] {
+				found = append(found, path.Join(at, strings.TrimPrefix(imported, module)))
 			}
 		}
 	}
-	return "", false
+	return found
 }
 
 // parseGoMod reads a go.mod of the commit, as go does.
@@ -121,20 +143,32 @@ func parseGoMod(tree *revision.Tree, file string) (*modfile.File, error) {
 // anyVersion leaves a version as it is written: only paths are read.
 func anyVersion(_, version string) (string, error) { return version, nil }
 
-// replaced adds the folders a file of dir puts in the place of modules.
-func replaced(folders map[string]string, dir string, replaces []*modfile.Replace) {
+// replaced adds the folders that file puts in the place of modules, and refuses the absolute ones.
+func replaced(into folders, file string, replaces []*modfile.Replace) []string {
+	var refused []string
 	for _, r := range replaces {
+		switch {
 		// A folder is written from here: ./ or ../, never a module path.
-		if strings.HasPrefix(r.New.Path, ".") {
-			folders[r.Old.Path] = path.Join(dir, r.New.Path)
+		case strings.HasPrefix(r.New.Path, "."):
+			into[r.Old.Path] = append(into[r.Old.Path], path.Join(path.Dir(file), r.New.Path))
+		case modfile.IsDirectoryPath(r.New.Path):
+			refused = append(refused, absolute(file, r.New.Path))
 		}
 	}
+	return refused
 }
 
-// module is what the module of a folder knows: where its go.mod is, and the folders it provides by import path.
+// absolute is the line of a folder written from the root of the machine.
+func absolute(file, folder string) string {
+	return "ABSOLUTE FOLDER " + rules.Escape(file) + " " + rules.Escape(folder)
+}
+
+// module is what the module of a folder knows: where its go.mod is, the folders it provides by import path, and the
+// lines of those it may not name.
 type module struct {
 	dir     string
-	folders map[string]string
+	folders folders
+	refused []string
 }
 
 // moduleOf is the module of dir: its own folder, and those it replaces. known keeps them by the folder of the go.mod. A
@@ -149,39 +183,41 @@ func moduleOf(tree *revision.Tree, known map[string]module, dir string) (module,
 	if m, ok := known[dir]; ok {
 		return m, nil
 	}
-	mod, err := parseGoMod(tree, path.Join(dir, "go.mod"))
+	file := path.Join(dir, "go.mod")
+	mod, err := parseGoMod(tree, file)
 	if err != nil {
 		return module{}, err
 	}
-	folders := map[string]string{}
+	m := module{dir: dir, folders: folders{}}
 	if mod.Module != nil {
-		folders[mod.Module.Mod.Path] = dir
+		m.folders[mod.Module.Mod.Path] = []string{dir}
 	}
-	replaced(folders, dir, mod.Replace)
-	known[dir] = module{dir: dir, folders: folders}
-	return known[dir], nil
+	m.refused = replaced(m.folders, file, mod.Replace)
+	known[dir] = m
+	return m, nil
 }
 
 // workspace is what the go.work files of the repository add for any module.
 type workspace struct {
 	dirs    []string
-	folders map[string]string
+	folders folders
+	refused []string
 }
 
-func workspaceOf(tree *revision.Tree) (workspace, error) {
-	w := workspace{folders: map[string]string{}}
+func workspaceOf(tree *revision.Tree, known map[string]module) (workspace, error) {
+	w := workspace{folders: folders{}}
 	for _, file := range tree.Paths() {
 		if path.Base(file) != "go.work" || testFolder(path.Dir(file)) || !tree.IsFile(file) {
 			continue
 		}
-		if err := w.add(tree, file); err != nil {
+		if err := w.add(tree, known, file); err != nil {
 			return w, err
 		}
 	}
 	return w, nil
 }
 
-func (w *workspace) add(tree *revision.Tree, file string) error {
+func (w *workspace) add(tree *revision.Tree, known map[string]module, file string) error {
 	text, err := tree.Read(file)
 	if err != nil {
 		return err
@@ -193,12 +229,16 @@ func (w *workspace) add(tree *revision.Tree, file string) error {
 	dir := path.Dir(file)
 	w.dirs = append(w.dirs, dir)
 	for _, use := range work.Use {
-		of, err := moduleOf(tree, map[string]module{}, path.Join(dir, use.Path))
+		if path.IsAbs(use.Path) {
+			w.refused = append(w.refused, absolute(file, use.Path))
+			continue
+		}
+		of, err := moduleOf(tree, known, path.Join(dir, use.Path))
 		if err != nil {
 			return err
 		}
-		maps.Copy(w.folders, of.folders)
+		w.folders.add(of.folders)
 	}
-	replaced(w.folders, dir, work.Replace)
+	w.refused = append(w.refused, replaced(w.folders, file, work.Replace)...)
 	return nil
 }

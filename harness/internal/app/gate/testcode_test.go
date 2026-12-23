@@ -54,13 +54,58 @@ func TestTestCode(t *testing.T) {
 	}
 }
 
-func TestFolderOf(t *testing.T) {
-	own := map[string]string{"m": "a", "m/sub": "s"}
-	workspace := map[string]string{"m": "w", "x.y/z": "z"}
-	for imported, want := range map[string]string{"m": "w", "m/p/q": "w/p/q", "m/sub/p": "s/p", "x.y/z/p": "z/p", "fmt": "", "mm": "", "/m": ""} {
-		if got, ok := folderOf(imported, own, workspace); got != want || ok != (want != "") {
-			t.Errorf("%s: %q, %v", imported, got, ok)
+func TestFoldersOf(t *testing.T) {
+	own := folders{"m": {"a"}, "m/sub": {"s", "t"}}
+	workspace := folders{"m": {"w"}, "x.y/z": {"z"}}
+	for imported, want := range map[string][]string{
+		"m": {"a", "w"}, "m/sub/p": {"s/p", "t/p", "a/sub/p", "w/sub/p"}, "x.y/z/p": {"z/p"}, "fmt": nil, "mm": nil, "/m": nil,
+	} {
+		if got := foldersOf(imported, own, workspace); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", imported, got)
 		}
+	}
+}
+
+// go picks one folder for a module path, by rules the gate does not replay: one folder of tests among them is enough.
+func TestTestCodeReadsEveryFolder(t *testing.T) {
+	for name, files := range map[string]fakeFiles{
+		"two versions, tests first":  {"top/go.mod": "module m\nreplace x v1.0.0 => ./testdata/x\nreplace x v0.0.0 => ./ok\n"},
+		"two versions, tests last":   {"top/go.mod": "module m\nreplace x v0.0.0 => ./ok\nreplace x v1.0.0 => ./testdata/x\n"},
+		"go.work hides go.mod":       {"top/go.mod": "module m\nreplace x => ./testdata/x\n", "top/go.work": "replace x => ./ok\n"},
+		"go.work hides go.work":      {"top/go.mod": "module m\n", "top/a/go.work": "replace x => ../testdata/x\n", "top/b/go.work": "replace x => ../ok\n"},
+		"used module hides go.mod":   {"top/go.mod": "module m\nreplace x => ./testdata/x\n", "top/go.work": "use ./ok\n", "top/ok/go.mod": "module x\n"},
+		"used modules of one path":   {"top/go.mod": "module m\n", "top/go.work": "use (\n./testdata/x\n./ok\n)\n", "top/ok/go.mod": "module x\n", "top/testdata/x/go.mod": "module x\n"},
+		"a shorter path has a tests": {"top/go.mod": "module m\nreplace x => ./kit\nreplace x/sub => ./ok\n", "top/kit/sub": "tests/sub"},
+		"vendor beside a replace":    {"top/go.mod": "module m\nreplace x => ./ok\n", "top/vendor/x/sub": "../../testdata", "top/testdata/t.go": "package t\n"},
+	} {
+		files["top/a.go"] = imports("x/sub")
+		git := linking{committing{topGit{}, files}, []string{"kit/sub", "vendor/x/sub"}}
+		lines, err := New(git, files, nil, nil).TestCode("top", "head")
+		if err != nil || !slices.Equal(lines, []string{"TEST CODE IN PRODUCTION a.go x/sub"}) {
+			t.Errorf("%s: %v: %q", name, err, lines)
+		}
+	}
+}
+
+// An absolute folder says nothing of the commit: it is refused where it is written, once.
+func TestTestCodeRefusesAnAbsoluteFolder(t *testing.T) {
+	files := fakeFiles{
+		"top/go.mod":     "module m\nreplace x => /src/m/testdata/x\nreplace y v1.0.0 => ./ok\n",
+		"top/go.work":    "use (\n.\n/src/m/testdata/u\n)\nreplace z => \"/a b\"\n",
+		"top/a.go":       imports("x/p", "y"),
+		"top/b.go":       imports("z"),
+		"top/sub/go.mod": "module s\nreplace w => /w\n",
+		"top/sub/s.go":   imports("fmt"),
+	}
+	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
+	want := []string{
+		"ABSOLUTE FOLDER go.work /src/m/testdata/u",
+		"ABSOLUTE FOLDER go.work /a b",
+		"ABSOLUTE FOLDER go.mod /src/m/testdata/x",
+		"ABSOLUTE FOLDER sub/go.mod /w",
+	}
+	if err != nil || !slices.Equal(lines, want) {
+		t.Errorf("%v:\n%q\nwant\n%q", err, lines, want)
 	}
 }
 

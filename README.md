@@ -207,7 +207,12 @@ rangé dans un dossier `test`, `tests`, `acceptance` ou `testdata` ; `qg gate te
 Python qui importe un dossier de tests n'est pas refusé. Toute la tête est jugée : un
 import d'un dossier de tests qui existe déjà doit être retiré avant d'adopter la porte.
 Un paquet `main` rangé dans un dossier de tests et construit par autre chose (un
-`Dockerfile`, une tâche) n'est pas vu.
+`Dockerfile`, une tâche) n'est pas vu. Quand un chemin de module a plusieurs dossiers
+possibles (`go.mod`, chaque `go.work`, chaque version d'un `replace`, `vendor/`), un
+seul dossier de tests parmi eux suffit à refuser l'import. `ABSOLUTE FOLDER <fichier>
+<chemin>` refuse un `replace` ou un `use` qui nomme un dossier absolu : le commit ne
+montre pas ce qu'il contient. Un `go.mod` que `go` ne sait pas lire arrête la passe :
+un gabarit nomme le sien `go.mod.tmpl`.
 
 `qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque
 fonction Go de production changée et rejoue les tests de son paquet. Lignes qui
