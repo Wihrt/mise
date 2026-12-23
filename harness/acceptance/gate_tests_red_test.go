@@ -38,7 +38,7 @@ func redRepo(t *testing.T, state string) *levels {
 // redGate runs `mise run check <level>`, whose gate replays the acceptance commits at `full`.
 func redGate(l *levels, level string, extra ...string) (code int, out string) {
 	l.t.Helper()
-	env := summaryEnv(append([]string{"CHECK_HARNESS=" + harness, "PASSED=" + junitOf("TestABC001_x"), "FAILED=" + junitFailedOf("TestABC001_x")}, extra...)...)
+	env := summaryEnv(append([]string{"CHECK_QG=" + qg, "PASSED=" + junitOf("TestABC001_x"), "FAILED=" + junitFailedOf("TestABC001_x")}, extra...)...)
 	code, o, e := l.split(l.base, env, level)
 	return code, o + e
 }

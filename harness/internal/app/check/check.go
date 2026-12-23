@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wihrt/mise/harness/internal/domain"
 	"github.com/Wihrt/mise/harness/internal/domain/proof"
 )
 
@@ -36,6 +37,12 @@ type Files interface {
 	Put(path, content string) error
 }
 
+// FileTypes tells the type of a file.
+type FileTypes interface {
+	// IsCharDevice tells whether a path is a character device.
+	IsCharDevice(path string) bool
+}
+
 // Options is the command line of `harness check run`.
 type Options struct {
 	Repo string
@@ -48,24 +55,29 @@ type Runner struct {
 	git    Git
 	tasks  Tasks
 	files  Files
+	types  FileTypes
 	out    io.Writer
 	getenv func(string) string
 	now    func() time.Time
 }
 
 // NewRunner builds a Runner printing to out.
-func NewRunner(g Git, t Tasks, f Files, out io.Writer, getenv func(string) string, now func() time.Time) *Runner {
-	return &Runner{git: g, tasks: t, files: f, out: out, getenv: getenv, now: now}
+func NewRunner(g Git, t Tasks, f Files, ft FileTypes, out io.Writer, getenv func(string) string, now func() time.Time) *Runner {
+	return &Runner{git: g, tasks: t, files: f, types: ft, out: out, getenv: getenv, now: now}
 }
 
 // state is the commit and the working tree of a repository.
-func state(g Git, repo string) (sha string, dirty int, err error) {
+func state(g Git, f FileTypes, repo string) (sha string, dirty int, err error) {
 	code, head := g.Run(repo, "rev-parse", "HEAD")
 	if code != 0 {
 		return "", 0, fmt.Errorf("%s is not a git repository with a commit", repo)
 	}
-	_, status := g.Run(repo, "status", "--porcelain")
-	return strings.TrimSpace(head), strings.Count(status, "\n"), nil
+	code, status := g.Run(repo, "status", "--porcelain", "-uall")
+	if code != 0 {
+		return "", 0, fmt.Errorf("git status failed in %s", repo)
+	}
+	paths := domain.DirtyPaths(status, func(path string) bool { return f.IsCharDevice(filepath.Join(repo, path)) })
+	return strings.TrimSpace(head), len(paths), nil
 }
 
 // toplevel is the root of the worktree holding repo, where the proof lives.
@@ -86,7 +98,7 @@ func lastLine(output string) string {
 // Run returns the exit code of the check task, or 1 when the tree is dirty and nothing ran, or 2 when
 // the proof cannot be written.
 func (r *Runner) Run(o Options) int {
-	sha, dirty, err := state(r.git, o.Repo)
+	sha, dirty, err := state(r.git, r.types, o.Repo)
 	if err != nil {
 		_, _ = fmt.Fprintf(r.out, "ERROR: %v\nFAIL\n", err)
 		return 2
@@ -99,9 +111,9 @@ func (r *Runner) Run(o Options) int {
 	started := r.now()
 	code := r.tasks.Stream(o.Repo, "check", o.Args, io.MultiWriter(r.out, &log))
 	finished := r.now()
-	_, after, _ := state(r.git, o.Repo)
+	_, after, err := state(r.git, r.types, o.Repo)
 	p := proof.Proof{
-		SHA: sha, CleanBefore: true, CleanAfter: after == 0, ExitCode: code,
+		SHA: sha, CleanBefore: true, CleanAfter: err == nil && after == 0, ExitCode: code,
 		StartedAt: started, FinishedAt: finished, LastLine: lastLine(log.String()),
 		MutationBase: r.getenv("CHECK_BASE"),
 	}
@@ -121,12 +133,13 @@ func (r *Runner) Run(o Options) int {
 type Verifier struct {
 	git   Git
 	files Files
+	types FileTypes
 	out   io.Writer
 }
 
 // NewVerifier builds a Verifier printing to out.
-func NewVerifier(g Git, f Files, out io.Writer) *Verifier {
-	return &Verifier{git: g, files: f, out: out}
+func NewVerifier(g Git, f Files, ft FileTypes, out io.Writer) *Verifier {
+	return &Verifier{git: g, files: f, types: ft, out: out}
 }
 
 // Result is the verdict on a proof: Code is 0 when it holds, 1 when it does not, 2 when it cannot be read.
@@ -159,7 +172,10 @@ func (v *Verifier) Judge(repo, wantBase string) Result {
 	if err != nil {
 		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %s: %v", proofFile, err)}}
 	}
-	head, dirty, _ := state(v.git, repo)
+	head, dirty, err := state(v.git, v.types, repo)
+	if err != nil {
+		return Result{Code: 2, Reasons: []string{fmt.Sprintf("ERROR: %v", err)}}
+	}
 	verdict := proof.Judge(p, head, dirty == 0, wantBase)
 	code := 0
 	if !verdict.Pass() {

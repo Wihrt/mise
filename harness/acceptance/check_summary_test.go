@@ -16,7 +16,7 @@ import (
 // `check` can call `harness check summary`.
 
 // ciVars are the variables a CI sets that the summary reads; a run on a CI runner must not leak them into a fixture.
-var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR=", "CHECK_HARNESS="}
+var ciVars = []string{"GITHUB_ACTIONS=", "GITHUB_STEP_SUMMARY=", "GITLAB_CI=", "CHECK_JUNIT=", "CHECK_REPORT_DIR=", "CHECK_QG="}
 
 // summaryEnv puts the harness under test first on the PATH of the pass, and clears the CI variables the summary
 // reads (the extra ones come last, so they win).
@@ -32,7 +32,7 @@ func pathWithoutHarness(t *testing.T) string {
 	t.Helper()
 	var dirs []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if _, err := os.Stat(filepath.Join(dir, "harness")); err != nil { //nolint:gosec // G703: a folder of the PATH of the test run, only probed
+		if _, err := os.Stat(filepath.Join(dir, "qg")); err != nil { //nolint:gosec // G703: a folder of the PATH of the test run, only probed
 			dirs = append(dirs, dir)
 			continue
 		}
@@ -42,7 +42,7 @@ func pathWithoutHarness(t *testing.T) string {
 		}
 		shadow := t.TempDir()
 		for _, e := range entries {
-			if e.Name() == "harness" {
+			if e.Name() == "qg" {
 				continue
 			}
 			if err := os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(shadow, e.Name())); err != nil {
@@ -212,13 +212,13 @@ func TestRES007_WithoutHarnessThePassFailsAtTheCriteriaCheck(t *testing.T) {
 	noHarness := []string{"PATH=" + pathWithoutHarness(t)}
 
 	code, out, errOut := l.split("HEAD", noHarness, "full")
-	if code == 0 || !strings.Contains(out+errOut, "harness") {
+	if code == 0 || !strings.Contains(out+errOut, "qg") {
 		t.Errorf("full without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 
 	l.change(files{"a/x.txt": "a2\n"})
 	code, out, errOut = l.split(l.base, noHarness, "normal")
-	if code == 0 || !strings.Contains(out+errOut, "harness") {
+	if code == 0 || !strings.Contains(out+errOut, "qg") {
 		t.Errorf("normal without harness: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 }
@@ -273,7 +273,7 @@ func summarizeWith(t *testing.T, content string, more []string, env ...string) (
 	write(t, path, content)
 	env = append(append([]string{"CHECK_TASKS="}, ciVars...), env...)
 	args := append([]string{"check", "summary", "--report", path, "--level", "full"}, more...)
-	return runBoth(t, filepath.Dir(path), env, harness, args...)
+	return runBoth(t, filepath.Dir(path), env, qg, args...)
 }
 
 // [RES-010]
@@ -284,7 +284,7 @@ func TestRES010_AnUnreadableReportFailsTheSummary(t *testing.T) {
 			t.Errorf("%s: exit %d\nstdout %q\nstderr %q", name, code, out, errOut)
 		}
 	}
-	code, out, errOut := runBoth(t, t.TempDir(), nil, harness, "check", "summary", "--report", "absent.json", "--level", "full")
+	code, out, errOut := runBoth(t, t.TempDir(), nil, qg, "check", "summary", "--report", "absent.json", "--level", "full")
 	if code == 0 || out != "" || !strings.Contains(errOut, "absent.json") {
 		t.Errorf("absent: exit %d\nstdout %q\nstderr %q", code, out, errOut)
 	}
@@ -778,13 +778,13 @@ func TestRES028_ReportPlumbingNeverChangesTheStatusOfThePass(t *testing.T) {
 }
 
 // [RES-030]
-func TestRES030_TheHarnessCommandIsCHECK_HARNESSAndItsFailureFailsThePass(t *testing.T) {
+func TestRES030_TheQgCommandIsCHECK_QGAndItsFailureFailsThePass(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 	stubs := filepath.Join(l.parent, "stubs", "mise-tasks") // write makes files under mise-tasks executable
 	broken := filepath.Join(stubs, "broken")
-	write(t, filepath.Join(broken, "harness"), "#!/bin/sh\necho 'shim: no version is set' >&2\nexit 1\n")
-	recorder := filepath.Join(stubs, "recorder", "harness")
+	write(t, filepath.Join(broken, "qg"), "#!/bin/sh\necho 'shim: no version is set' >&2\nexit 1\n")
+	recorder := filepath.Join(stubs, "recorder", "qg")
 	args := filepath.Join(l.parent, "args")
 	write(t, recorder, "#!/bin/sh\necho \"$@\" >>"+args+"\n")
 	onPath := "PATH=" + broken + string(os.PathListSeparator) + os.Getenv("PATH")
@@ -800,16 +800,16 @@ func TestRES030_TheHarnessCommandIsCHECK_HARNESSAndItsFailureFailsThePass(t *tes
 		t.Errorf("failing harness, suites passing: exit %d\n%s", code, errOut)
 	}
 
-	// CHECK_HARNESS wins over the PATH and receives the summary command.
-	l.split("HEAD", []string{onPath, "CHECK_HARNESS=" + recorder}, "full")
+	// CHECK_QG wins over the PATH and receives the summary command.
+	l.split("HEAD", []string{onPath, "CHECK_QG=" + recorder}, "full")
 	got, err := os.ReadFile(args) //nolint:gosec // G304: a file of the test's own temporary folder
 	if err != nil || !strings.Contains(string(got), "check summary --report ") || !strings.Contains(string(got), "--level full") {
-		t.Errorf("CHECK_HARNESS: args %q, err %v", got, err)
+		t.Errorf("CHECK_QG: args %q, err %v", got, err)
 	}
 
-	// A CHECK_HARNESS that does not exist fails the pass, and the output names it.
-	code, out, errOut := l.split("HEAD", []string{"CHECK_HARNESS=" + filepath.Join(l.parent, "absent")}, "full")
+	// A CHECK_QG that does not exist fails the pass, and the output names it.
+	code, out, errOut := l.split("HEAD", []string{"CHECK_QG=" + filepath.Join(l.parent, "absent")}, "full")
 	if code == 0 || !strings.Contains(out+errOut, "absent") {
-		t.Errorf("absent CHECK_HARNESS: exit %d\n%s%s", code, out, errOut)
+		t.Errorf("absent CHECK_QG: exit %d\n%s%s", code, out, errOut)
 	}
 }

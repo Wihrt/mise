@@ -25,7 +25,7 @@ func reuseRepo(t *testing.T) (*repo, string) {
 
 func reuseGate(t *testing.T, r *repo) (int, string) {
 	t.Helper()
-	code, out, errOut := runBoth(t, r.dir, nil, harness, "gate", "coverage", "--reuse-check", "--task", "test", "--coverage", covReport, "--repo", r.dir)
+	code, out, errOut := runBoth(t, r.dir, nil, qg, "gate", "coverage", "--reuse-check", "--task", "test", "--coverage", covReport, "--repo", r.dir)
 	return code, out + errOut
 }
 
@@ -77,7 +77,7 @@ func TestCHK009_ServiceGateFindsTheProofOfTheRepositoryRoot(t *testing.T) {
 	if code, out := checkCmd(t, r, nil, "run"); code != 0 {
 		t.Fatalf("check run: exit %d\n%s", code, out)
 	}
-	code, out, errOut := runBoth(t, r.dir, nil, harness, "gate", "coverage", "--reuse-check", "--task", "test", "--coverage", covReport, "--repo", filepath.Join(r.dir, "services", "a"))
+	code, out, errOut := runBoth(t, r.dir, nil, qg, "gate", "coverage", "--reuse-check", "--task", "test", "--coverage", covReport, "--repo", filepath.Join(r.dir, "services", "a"))
 	out += errOut
 	without(t, out, "no valid check proof")
 	with(t, out, "UNCOVERED internal/app/app.go:6-7")
