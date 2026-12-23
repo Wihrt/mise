@@ -91,16 +91,22 @@ func line(verdict, file, named string) string {
 	return verdict + " " + rules.Escape(file) + " " + rules.Escape(named)
 }
 
-// verdictOn judges where an import path may lead: the folders of the modules of the repository, and those of vendor/.
-// Empty when nothing is wrong, as when no folder of the repository provides it.
-func (b *build) verdictOn(tree *revision.Tree, imported string) string {
-	found := b.foldersOf(imported)
+// vendoredOf are the folders of vendor/ that hold the package of an import path, or that the commit cannot follow.
+func (b *build) vendoredOf(tree *revision.Tree, imported string) []string {
+	var found []string
 	for _, vendor := range b.vendors {
 		vendored := path.Join(vendor, imported)
 		if _, ok := tree.Follow(vendored); !ok || tree.HoldsGo(vendored) {
 			found = append(found, vendored)
 		}
 	}
+	return found
+}
+
+// verdictOn judges where an import path may lead: the folders of the modules of the repository, and those of vendor/.
+// Empty when nothing is wrong, as when no folder of the repository provides it.
+func (b *build) verdictOn(tree *revision.Tree, imported string) string {
+	found := append(b.foldersOf(imported), b.vendoredOf(tree, imported)...)
 	lost := slices.ContainsFunc(found, func(folder string) bool {
 		_, ok := tree.Follow(folder)
 		return !ok
