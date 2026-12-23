@@ -10,6 +10,10 @@ func TestIsControlFile(t *testing.T) {
 		"services/api/mise.toml", "services/api/mise-tasks/test/go",
 		// a directory replaced by a file or a symlink
 		"mise-tasks", "services/.config/mise",
+		"mise/config.toml", "a/mise/config.ci.toml", "mise/conf.d/a.toml", "mise/conf.d/sub/x", "mise/tasks/build", "a/mise/tasks/go/test",
+		".miserc.toml", "a/.miserc.toml", ".config/miserc.toml",
+		// a file or a symlink that takes the place of a directory
+		"mise", "a/mise", ".config", "a/.config", "mise/conf.d", "mise/tasks",
 		// qg
 		"stack.toml", "COVERAGE.md",
 		// forge
@@ -25,6 +29,8 @@ func TestIsControlFile(t *testing.T) {
 		}
 	}
 	for _, p := range []string{
+		"harness/internal/adapters/mise/config.go", "mise/config.go", "mise/runner.go", "mise/sub/config.toml", "mise/settings.toml",
+		"miserc.toml", "a/miserc.toml", "a/conf.d/x.toml", "a/tasks/x", "premise/config.toml", ".config/other", "mise.d",
 		"internal/mise.go", "docs/mise-tasks.md", "config/mise/a.toml", "pyproject.toml", "add.go", "golangci.yml", "github/ci.yml",
 	} {
 		if IsControlFile(p, nil) {
@@ -43,12 +49,24 @@ func TestIsControlFileExtraPatterns(t *testing.T) {
 }
 
 func TestIsMiseConfig(t *testing.T) {
-	for p, want := range map[string]bool{
-		"mise.toml": true, ".mise.toml": true, "a/mise.ci.toml": true, ".mise.local.toml": true,
-		"mise.lock": false, ".tool-versions": false, "mise-tasks/check": false, "stack.toml": false,
+	for _, p := range []string{
+		"mise.toml", ".mise.toml", "a/mise.ci.toml", ".mise.local.toml",
+		"mise/config.toml", "a/mise/config.ci.toml", "mise/conf.d/a.toml",
+		".mise/config.toml", ".mise/config.ci.toml", ".mise/conf.d/a.toml",
+		".config/mise.toml", ".config/mise.ci.toml", ".config/mise/config.toml", ".config/mise/config.ci.toml",
+		"a/.config/mise/conf.d/a.toml", ".config/mise/mise.toml", ".config/mise/mise-ci.toml",
 	} {
-		if got := IsMiseConfig(p); got != want {
-			t.Errorf("IsMiseConfig(%s) = %v, want %v", p, got, want)
+		if !IsMiseConfig(p) {
+			t.Errorf("%s is a mise configuration", p)
+		}
+	}
+	for _, p := range []string{
+		"mise.lock", ".tool-versions", "mise-tasks/check", "stack.toml", "mise", ".config",
+		"mise/settings.toml", "mise/tasks/a.toml", "mise/conf.d/a.sh", "mise/conf.d/sub/a.toml", "mise/mise-ci.toml",
+		".config/miserc.toml", ".miserc.toml", ".config/mise/miserc.toml",
+	} {
+		if IsMiseConfig(p) {
+			t.Errorf("%s is not a mise configuration", p)
 		}
 	}
 }

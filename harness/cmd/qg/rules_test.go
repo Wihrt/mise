@@ -134,3 +134,14 @@ func TestRulesEscapesFileNames(t *testing.T) {
 
 	wantRules(t, r.dir, 1, `RULE FILE .github/é\n:\x3aerror:\x3ax`+"\nAPPROVAL REQUIRED\n", "--base", "main")
 }
+
+// A raised tool stays shown, not submitted, wherever mise reads its configuration.
+func TestRulesMiseDirectories(t *testing.T) {
+	r := newRuledRepo(t)
+	r.branch(map[string]string{"mise/config.toml": "[tools]\ngo = \"1.2\"\n", ".miserc.toml": "env = [\"a\"]\n"})
+	r.commit(map[string]string{"mise/config.toml": "[tools]\ngo = \"1.3\"\n"})
+	wantRules(t, r.dir, 0, "TOOL RAISED go 1.2 -> 1.3 in mise/config.toml\nPASS\n", "--base", "main")
+
+	r.commit(map[string]string{".miserc.toml": "env = [\"b\"]\n"})
+	wantRules(t, r.dir, 1, "RULE FILE .miserc.toml\nTOOL RAISED go 1.2 -> 1.3 in mise/config.toml\nAPPROVAL REQUIRED\n", "--base", "main")
+}
