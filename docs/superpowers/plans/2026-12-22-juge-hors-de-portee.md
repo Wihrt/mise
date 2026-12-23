@@ -160,8 +160,8 @@ Règles que les signatures ne disent pas :
 **Interfaces:**
 - Consumes: `evidence.ParseWaiver` (Task 2).
 - Produces: `func AddsProduction(path, before, after string, added []string) bool` dans `evidence` : le changement ajoute-t-il du code de production à un `.go`, `.py` ou `.pyi` hors `IsTestPath` ?
-  - **Go :** les lexèmes de `go/scanner` (points-virgules automatiques exclus) sont comparés, jamais les lignes. Le changement ajoute du code dès que les lexèmes d'après ne sont pas une sous-suite de ceux d'avant. Comptent comme des lexèmes : les directives (`//go:`, `//export`, `//line`, `// +build`) et, dans un fichier qui importe `"C"`, tout commentaire. Un fichier que le lexeur refuse ajoute du code.
-  - **Python :** toute ligne ajoutée non vide compte, sauf un commentaire sûr : une ligne qui commence par `#`, sans `\`, sans triple guillemet, sans déclaration d'encodage (PEP 263), et qui ne suit pas une ligne finie par `\`.
+  - **Go :** les lexèmes de `go/scanner` (points-virgules automatiques exclus) sont groupés par ligne, les lignes sans lexème ignorées. Le changement ajoute du code dès que les groupes d'après ne sont pas une sous-suite de ceux d'avant : retirer une ligne est libre, retirer un `!` dans une ligne ne l'est pas. Comptent comme des lexèmes : les directives (`//go:`, `//export`, `//line`, `// +build`) et, dans un fichier qui importe `"C"`, tout commentaire. Un fichier que le lexeur refuse ajoute du code.
+  - **Python :** toute ligne ajoutée non vide compte, sauf un commentaire sûr : une ligne qui commence par `#`, sans `\`, sans triple guillemet, sans déclaration d'encodage (PEP 263, deux premières lignes du fichier), et qui ne suit pas une ligne finie par `\`.
   - `IsTestPath` : pour un `.go` ou un `.py`, `_test` doit finir le nom (`add_test.impl.go` est du code de production).
 
 Une plage qui ajoute du code de production, sans `Criteres:` ni `Sans-critere:`, donne `NO CRITERION <fichier>` pour chaque fichier concerné. Une plage qui ne fait que retirer du code passe.
