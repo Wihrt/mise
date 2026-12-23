@@ -76,6 +76,17 @@ func TestCommit(t *testing.T) {
 	}
 }
 
+func TestIsFullSHA(t *testing.T) {
+	for rev, want := range map[string]bool{
+		strings.Repeat("a1", 20): true, strings.Repeat("a1", 32): true, strings.Repeat("g", 40): false,
+		strings.Repeat("g", 64): false, strings.Repeat("a1", 21): false, "a1": false,
+	} {
+		if got := isFullSHA(rev); got != want {
+			t.Errorf("%s: %v", rev, got)
+		}
+	}
+}
+
 type failingGit struct{}
 
 func (failingGit) Run(string, ...string) (int, string) { return 128, "" }
@@ -116,14 +127,14 @@ func (g treeGit) Run(_ string, args ...string) (int, string) {
 
 func TestTree(t *testing.T) {
 	git := treeGit{
-		files: map[string]string{"a/x.go": "text", "kit/impl/y.go": "y"},
+		files: map[string]string{"a/x.go": "text", "kit/impl/y.go": "y", "etc/passwd": "not what an absolute link leads to"},
 		links: map[string]string{"a/l.go": "x.go", "a/impl": "../kit/impl", "out": "../elsewhere", "loop": "loop", "abs": "/etc/passwd"},
 	}
 	tree, err := Open(git, "repo", "c0ffee")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := tree.Paths(); !slices.Equal(got, []string{"a/impl", "a/l.go", "a/x.go", "abs", "kit/impl/y.go", "loop", "out", "sub"}) {
+	if got := tree.Paths(); !slices.Equal(got, []string{"a/impl", "a/l.go", "a/x.go", "abs", "etc/passwd", "kit/impl/y.go", "loop", "out", "sub"}) {
 		t.Errorf("paths %q", got)
 	}
 	for name, want := range map[string]string{"a/x.go": "a/x.go", "a/l.go": "a/x.go", "a/impl/y.go": "kit/impl/y.go", "a/impl": "kit/impl"} {
@@ -131,7 +142,7 @@ func TestTree(t *testing.T) {
 			t.Errorf("Resolve(%s) = %s, want %s", name, got, want)
 		}
 	}
-	for name, want := range map[string]bool{"a/x.go": true, "a/l.go": true, "a/impl/y.go": true, "a/impl": false, "sub": false, "out": false, "loop": false, "abs": false, "gone": false} {
+	for name, want := range map[string]bool{"a/x.go": true, "a/l.go": true, "a/impl/y.go": true, "a/impl": false, "sub": false, "out": false, "loop": false, "abs": false, "gone": false, "abs/x": false} {
 		if got := tree.IsFile(name); got != want {
 			t.Errorf("IsFile(%s) = %v", name, got)
 		}

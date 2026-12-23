@@ -1,7 +1,9 @@
 package gate
 
 import (
+	"bytes"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +51,74 @@ func TestTestCode(t *testing.T) {
 		if _, err := New(git, files, nil, nil).TestCode("top/a", "head"); err == nil {
 			t.Errorf("git %s failing: no error", command)
 		}
+	}
+}
+
+func TestFolderOf(t *testing.T) {
+	own := map[string]string{"m": "a", "m/sub": "s"}
+	workspace := map[string]string{"m": "w", "x.y/z": "z"}
+	for imported, want := range map[string]string{"m": "w", "m/p/q": "w/p/q", "m/sub/p": "s/p", "x.y/z/p": "z/p", "fmt": "", "mm": "", "/m": ""} {
+		if got, ok := folderOf(imported, own, workspace); got != want || ok != (want != "") {
+			t.Errorf("%s: %q, %v", imported, got, ok)
+		}
+	}
+}
+
+// A folder of tests stays one behind a link, and a link to one is one.
+func TestTestCodeThroughALink(t *testing.T) {
+	files := fakeFiles{"top/go.mod": "module m\n", "top/a.go": imports("m/kit", "m/testdata/back"), "top/kit": "tests/kit", "top/testdata/back": "../a"}
+	lines, err := New(linking{committing{topGit{}, files}, []string{"kit", "testdata/back"}}, files, nil, nil).TestCode("top", "head")
+	want := []string{"TEST CODE IN PRODUCTION a.go m/kit", "TEST CODE IN PRODUCTION a.go m/testdata/back"}
+	if err != nil || !slices.Equal(lines, want) {
+		t.Errorf("%v: %q", err, lines)
+	}
+}
+
+// linking lists some files of the commit as symbolic links.
+type linking struct {
+	then  Git
+	links []string
+}
+
+func (g linking) Run(dir string, args ...string) (int, string) {
+	code, out := g.then.Run(dir, args...)
+	for _, link := range g.links {
+		out = strings.Replace(out, "100644 blob 0\t"+link+"\x00", "120000 blob 0\t"+link+"\x00", 1)
+	}
+	return code, out
+}
+
+// The gate alone prints the imports of test code, and fails on them.
+func TestTestsNamesTestCodeInProduction(t *testing.T) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne, "top/go.mod": "module m\n", "top/a.go": imports("m/testdata")}
+	var out bytes.Buffer
+	o := TestsOptions{Report: "r.json", Reports: "d", Level: "full", Repo: "top", CheckTasks: []string{"test:a"}}
+	code := New(committing{topGit{}, files}, files, nil, &out).Tests(o)
+	if code != 1 || out.String() != "TEST CODE IN PRODUCTION a.go m/testdata\nFAIL\n" {
+		t.Errorf("exit %d, output %q", code, out.String())
+	}
+}
+
+// A repository without a commit has nothing to read, unless a base asks for a range.
+func TestTestsWithoutACommit(t *testing.T) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}
+	for base, want := range map[string]int{"": 0, "main": 2} {
+		var out bytes.Buffer
+		o := TestsOptions{Report: "r.json", Reports: "d", Level: "full", Base: base, CheckTasks: []string{"test:a"}}
+		if code := New(failing{committing{nil, files}, "rev-parse"}, files, nil, &out).Tests(o); code != want {
+			t.Errorf("base %q: exit %d, output %q", base, code, out.String())
+		}
+	}
+}
+
+// Only Markdown declares criteria.
+func TestSpecifiedReadsMarkdown(t *testing.T) {
+	spec := func(id string) string { return "## Acceptance criteria\n\n### " + id + " — x\n" }
+	files := fakeFiles{"top/docs/a.md": spec("ABC-001"), "top/a.go": spec("ABC-002")}
+	r := &run{g: New(committing{nil, files}, files, nil, nil)}
+	got, err := r.specified("top", "head")
+	if err != nil || !slices.Equal(got, []string{"ABC-001"}) {
+		t.Errorf("%v: %q", err, got)
 	}
 }
 

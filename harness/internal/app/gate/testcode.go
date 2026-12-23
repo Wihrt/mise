@@ -58,18 +58,16 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 func testFolder(folder string) bool { return coverage.IsTestPath(folder + "/package.go") }
 
 // folderOf is the folder of the repository that holds the package of an import path: that of the longest module path it
-// starts with, among those of its module then of the workspace.
+// starts with. The workspace decides over the module, as it does for go.
 func folderOf(imported string, own, workspace map[string]string) (string, bool) {
-	found, folder := "", ""
-	for _, folders := range []map[string]string{own, workspace} {
-		for module, at := range folders {
-			rest, under := strings.CutPrefix(imported+"/", module+"/")
-			if under && len(module) > len(found) {
-				found, folder = module, path.Join(at, rest)
+	for module := imported; module != "." && module != "/"; module = path.Dir(module) {
+		for _, folders := range []map[string]string{workspace, own} {
+			if at, ok := folders[module]; ok {
+				return path.Join(at, strings.TrimPrefix(imported, module)), true
 			}
 		}
 	}
-	return folder, found != ""
+	return "", false
 }
 
 // modFile reads a go.mod or a go.work of the commit.

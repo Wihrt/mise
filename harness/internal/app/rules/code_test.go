@@ -94,6 +94,30 @@ func TestChangesTests(t *testing.T) {
 	}
 }
 
+// A file of tests the head empties is a deleted test; the registry of the head keeps the proofs of the base.
+func TestChangesEmptiedAndUnregistered(t *testing.T) {
+	const entry = "**ABC-001 a**\n- Implemented by: `a_test.go`, `proof`, `b_test.go`\n"
+	git := comparisonOf("M TESTS.md", "M a_test.go").registry(entry).
+		diffOf("B", "a_test.go", changed).blob("H:TESTS.md", "**ABC-001 a**\n- Implemented by: `a_test.go`\n").
+		blob("B:a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n").blob("H:a_test.go", "package a\n")
+	want := []string{"TEST DELETED a_test.go", "ACCEPTED TEST CHANGED proof", "ACCEPTED TEST CHANGED b_test.go"}
+	if got, err := changes(git); err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %q, err %v", got, err)
+	}
+	// A registry deleted names nothing any more.
+	gone := comparisonOf("D TESTS.md", "M kept").registry(entry).diffOf("B", "kept", changed).tree("B").tree("H")
+	want = []string{"ACCEPTED TEST CHANGED a_test.go", "ACCEPTED TEST CHANGED proof", "ACCEPTED TEST CHANGED b_test.go"}
+	if got, err := changes(gone); err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %q, err %v", got, err)
+	}
+	// What the range does not touch is not judged again.
+	quiet := comparisonOf("M other_test.go").registry(entry).diffOf("B", "other_test.go", changed).tree("B").tree("H").
+		blob("B:other_test.go", "package a\n").blob("H:other_test.go", "package a\n")
+	if got, err := changes(quiet); err != nil || len(got) != 0 {
+		t.Errorf("got %q, err %v", got, err)
+	}
+}
+
 // Every git command about exemptions, tests and commits, when it fails, is an error and never an empty list.
 func TestChangesCodeGitFailureIsAnError(t *testing.T) {
 	for name, full := range map[string]func() *fakeGit{"history": commits, "tests": tests} {

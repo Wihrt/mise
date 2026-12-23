@@ -33,10 +33,9 @@ func Commit(git Git, dir, rev string) (string, error) {
 
 // name is the ref name a revision starts from: what precedes the first suffix.
 func name(rev string) string {
-	if i := strings.IndexAny(rev, "~^:"); i >= 0 {
-		rev = rev[:i]
+	for _, suffix := range []string{"~", "^", ":", "@{"} {
+		rev, _, _ = strings.Cut(rev, suffix)
 	}
-	rev, _, _ = strings.Cut(rev, "@{")
 	return rev
 }
 

@@ -174,8 +174,8 @@ func (r *run) declared(repo, head string) (declared, error) {
 	if head == "" {
 		return declared{}, nil
 	}
-	data, found, err := r.g.committed(repo, head, "stack.toml")
-	if err != nil || !found {
+	data, _, err := r.g.committed(repo, head, "stack.toml")
+	if err != nil {
 		return declared{}, err
 	}
 	var stack struct {

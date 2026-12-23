@@ -103,7 +103,7 @@ func (c *comparison) report(kind, file string) []rules.Change {
 func (c *comparison) unregistered(list []string) ([]rules.Change, error) {
 	i := slices.Index(list, registry)
 	// The list alternates statuses and paths, and no status reads like the registry.
-	if i < 0 || len(c.registry.Entries) == 0 {
+	if i == -1 {
 		return nil, nil
 	}
 	_, after, err := c.versions(list[i-1], registry)
