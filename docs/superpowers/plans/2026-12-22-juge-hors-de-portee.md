@@ -59,14 +59,14 @@ La scission (#254, #258) et la preuve du rouge (#249, #250) sont sur `main` : la
 - Produces, `domain/rules` :
   - `type Change struct { Kind, Subject, Detail string }` ; `func (c Change) Line() string` ; `func (c Change) NeedsApproval() bool` (faux pour `ToolRaised` seul).
   - Genres : `ControlFile = "RULE FILE"`, `ToolRaised = "TOOL RAISED"`, `ToolChanged = "TOOL CHANGED"`.
-  - `func IsControlFile(path string, extra []string) bool` ; `func CompareMise(path, before, after string) []Change` ; `func ToolTableChanged(before, after string) bool` (pour `pyproject.toml`).
+  - `func IsControlFile(path string, extra []string) bool` ; `func CompareMise(decode Unmarshal, path, before, after string) []Change` ; `func ToolTableChanged(decode Unmarshal, before, after string) bool` (pour `pyproject.toml`).
 - Produces, `app/rules` :
   - `type Git interface { Run(dir string, args ...string) (code int, stdout string) }` ; `func New(Git) *Service`.
   - `func (s *Service) Changes(repo, base, head string) ([]rules.Change, error)`.
 - Commande : `qg rules --base <rev> [--head <rev>] [--repo <dir>]`, `--head` valant `HEAD`.
 
 Sont des fichiers de contrôle, à toute profondeur :
-- **mise :** `mise.toml`, `.mise.toml`, `mise.*.toml`, `.mise.*.toml`, `.tool-versions`, `mise.lock` ; tout ce qui est sous `mise-tasks/`, `.mise-tasks/`, `.mise/`, `.config/mise/`, ainsi que `.config/mise.toml` et `.config/mise.*.toml` ;
+- **mise :** `mise.toml`, `.mise.toml`, `mise.*.toml`, `.mise.*.toml`, `.tool-versions`, `mise.lock` ; tout ce qui est sous `mise-tasks/`, `.mise-tasks/`, `.mise/`, `.config/mise/`, ainsi que `.config/mise.toml` et `.config/mise.*.toml` ; `mise/config.toml`, `mise/config.*.toml`, tout ce qui est sous `mise/conf.d/` et `mise/tasks/` ; `.miserc.toml` et `.config/miserc.toml`, qui choisissent l'environnement chargé (vérifié avec mise le 2026-12-23) ; un fichier ou un lien nommé `mise` ou `.config`, qui remplacerait le dossier. Le reste d'un dossier `mise/` n'est pas une règle (`harness/internal/adapters/mise/`) ;
 - **qg :** `stack.toml`, `COVERAGE.md` ;
 - **forge :** `.github/`, `.gitlab-ci.yml`, `.gitlab/` ;
 - **outils :** `.pre-commit-config.yaml`, `.golangci.*`, `.gremlins.*`, `typos.toml`, `_typos.toml`, `.typos.toml`, `.editorconfig`, `.editorconfig-checker.json`, `.ecrc`, `.shellcheckrc`, `.gitleaks.toml`, `.gitleaksignore`, `.yamllint*`, `cog.toml`, `ruff.toml`, `.ruff.toml`, `mypy.ini`, `.coveragerc`, `setup.cfg`, `tox.ini`, `pytest.ini`, et `pyproject.toml` si `[tool]` change ;
