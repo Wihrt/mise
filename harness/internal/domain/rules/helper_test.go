@@ -34,6 +34,14 @@ func TestTestsGuard(t *testing.T) {
 	}
 }
 
+// Only the files the registry names are proofs: a helper of theirs is guarded, not named.
+func TestTestsProof(t *testing.T) {
+	tests := NewTests([]string{"a/x_test.go"})
+	if !tests.Proof("a/x_test.go") || tests.Proof("a/y_test.go") || !tests.Guard("a/y_test.go") {
+		t.Error("want x_test.go named, y_test.go guarded only")
+	}
+}
+
 func TestFreesItsTests(t *testing.T) {
 	for file, want := range map[string]bool{
 		"a_test.go": true, "d/test_a.py": true, "d/a_test.py": true,

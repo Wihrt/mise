@@ -51,6 +51,9 @@ const CI = "ci"
 // Tests is the name under which [exceptions.tests] dispenses a suite or a skipped test from the tests gate.
 const Tests = "tests"
 
+// Bodies is the name under which [exceptions.bodies] dispenses a function the bodies gate cannot judge.
+const Bodies = "bodies"
+
 // CheckException is the key of the [exceptions.ci] table.
 const CheckException Need = "check"
 
@@ -103,7 +106,7 @@ func (d Declaration) validateException(id string, need Need) error {
 		if need != CheckException {
 			return fmt.Errorf("[exceptions.ci]: %s: unknown need", need)
 		}
-	case Tests: // the keys are `<task>` or `<task> <test>`: free
+	case Tests, Bodies: // the keys are `<task>` or `<task> <test>`, `<file> <function>`: free
 	default:
 		if !slices.Contains(d.Tools, id) {
 			return fmt.Errorf("[exceptions.%s.%s]: %s is not in tools", id, need, id)

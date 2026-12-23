@@ -127,26 +127,37 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	return evidence.Excuse(findings, exceptions, full), nil
 }
 
-// testExceptions reads the [exceptions.tests] table of the stack.toml at the root of the repository, and nothing else
-// of the file: the gate does not judge the rest of the declaration. No file, no exception.
+// testExceptions reads the [exceptions.tests] table of the stack.toml of the repository.
 func (r *run) testExceptions(repo string) (evidence.Exceptions, error) {
+	exceptions, err := r.declared(repo)
+	return exceptions.Tests, err
+}
+
+// declared are the exceptions the gates of this package read.
+type declared struct {
+	Tests map[string]string `toml:"tests"`
+	// Bodies are keyed `<file> <function>`.
+	Bodies map[string]string `toml:"bodies"`
+}
+
+// declared reads the [exceptions] tables of the stack.toml at the root of the repository, and nothing else of the file:
+// the gate does not judge the rest of the declaration. No file, no exception.
+func (r *run) declared(repo string) (declared, error) {
 	file := path.Join(repo, "stack.toml")
 	if !r.g.files.IsFile(file) {
-		return nil, nil
+		return declared{}, nil
 	}
 	data, err := r.g.files.Read(file)
 	if err != nil {
-		return nil, failf("cannot read %s: %v", file, err)
+		return declared{}, failf("cannot read %s: %v", file, err)
 	}
 	var stack struct {
-		Exceptions struct {
-			Tests map[string]string `toml:"tests"`
-		} `toml:"exceptions"`
+		Exceptions declared `toml:"exceptions"`
 	}
 	if err := toml.Unmarshal([]byte(data), &stack); err != nil {
-		return nil, failf("%s: %v", file, err)
+		return declared{}, failf("%s: %v", file, err)
 	}
-	return stack.Exceptions.Tests, nil
+	return stack.Exceptions, nil
 }
 
 // history reads the commits of Base..HEAD, oldest first, with the files each touches. No base: none; a base git does

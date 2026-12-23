@@ -69,6 +69,11 @@ func TestValidate(t *testing.T) {
 			d.Exceptions = exceptions(Tests, "test:a T2")
 			d.Exceptions[Tests]["test:a T2"] = " "
 		}), "[exceptions.tests]: test:a T2: a reason is required"},
+		{"bodies exception with free keys", with(func(d *Declaration) { d.Exceptions = exceptions(Bodies, "a.go T.F") }), ""},
+		{"bodies exception without reason", with(func(d *Declaration) {
+			d.Exceptions = exceptions(Bodies, "a.go F")
+			d.Exceptions[Bodies]["a.go F"] = " "
+		}), "[exceptions.bodies]: a.go F: a reason is required"},
 		{"ci exception", with(func(d *Declaration) { d.Exceptions = exceptions(CI, CheckException) }), ""},
 		{"ci exception for another need", with(func(d *Declaration) { d.Exceptions = exceptions(CI, Unit) }), "[exceptions.ci]: unit: unknown need"},
 		{"ci exception without reason", with(func(d *Declaration) {
