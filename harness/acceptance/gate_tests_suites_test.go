@@ -10,7 +10,7 @@ import (
 
 // Slug preuve: PRF-001, PRF-006. A throwaway repository is built from the templates (levelRepo) with CHECK_TASKS
 // reduced to one test suite, test:a, a task file that can fail (FAIL=test:a) and writes the JUnit of JUNIT_A to
-// $CHECK_REPORT_DIR/test-a.xml. `mise run check` runs with the built harness given through CHECK_QG.
+// $CHECK_REPORT_DIR/test-a.xml. `mise run quality-gate` or `mise run check` runs with the built harness given through CHECK_QG.
 
 const (
 	suiteTestA = "#!/usr/bin/env bash\n#MISE description=\"Fake test suite\"\n#MISE sources=[\"a/**\"]\n" +
@@ -30,7 +30,7 @@ func gateRepo(t *testing.T) *levels {
 	return l
 }
 
-// gatePass runs `mise run check <level>` with the harness under test as CHECK_QG, JUNIT_A as the report of test:a.
+// gatePass runs `mise run quality-gate`, or `mise run check <level>`, with the harness under test as CHECK_QG, JUNIT_A as the report of test:a.
 func gatePass(l *levels, level, junit string, extra ...string) (code int, out, errOut string) {
 	l.t.Helper()
 	env := summaryEnv(append([]string{"CHECK_QG=" + qg, "JUNIT_A=" + junit}, extra...)...)
@@ -38,20 +38,20 @@ func gatePass(l *levels, level, junit string, extra ...string) (code int, out, e
 }
 
 // [PRF-001]
-func TestPRF001_ASuiteThatPlaysNoTestFailsCheckFull(t *testing.T) {
+func TestPRF001_ASuiteThatPlaysNoTestFailsTheGate(t *testing.T) {
 	l := gateRepo(t)
 
-	code, out, errOut := gatePass(l, "full", junitOnePassed)
+	code, out, errOut := gatePass(l, qualityGate, junitOnePassed)
 	if code != 0 {
 		t.Errorf("test:a wrote one passed test: exit %d\n%s%s", code, out, errOut)
 	}
 
-	code, out, errOut = gatePass(l, "full", junitNoTest)
+	code, out, errOut = gatePass(l, qualityGate, junitNoTest)
 	if code == 0 || !strings.Contains(out+errOut, "NO TESTS test:a") {
 		t.Errorf("test:a wrote a JUnit without test: exit %d\n%s%s", code, out, errOut)
 	}
 
-	code, out, errOut = gatePass(l, "full", "")
+	code, out, errOut = gatePass(l, qualityGate, "")
 	if code == 0 || !strings.Contains(out+errOut, "NO REPORT test:a") {
 		t.Errorf("test:a wrote no JUnit: exit %d\n%s%s", code, out, errOut)
 	}
@@ -61,9 +61,9 @@ func TestPRF001_ASuiteThatPlaysNoTestFailsCheckFull(t *testing.T) {
 func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 	l := gateRepo(t)
 
-	code, out, errOut := gatePass(l, "full", junitOnePassed, "FAIL=test:a")
+	code, out, errOut := gatePass(l, qualityGate, junitOnePassed, "FAIL=test:a")
 	if code == 0 {
-		t.Errorf("check full succeeded although test:a failed:\n%s%s", out, errOut)
+		t.Errorf("quality-gate succeeded although test:a failed:\n%s%s", out, errOut)
 	}
 	if got := line(out, "test:a"); !regexp.MustCompile(`^test:a\s+failed\b`).MatchString(got) {
 		t.Errorf("the summary does not name test:a as failed, line %q in:\n%s", got, out)
@@ -85,16 +85,17 @@ func TestPRF006_TheGateNeverTurnsARedPassGreen(t *testing.T) {
 		}
 		if c.name == "an absent" {
 			// An absent harness fails both levels at the criteria step (RES-030).
-			for _, level := range []string{"full", "normal"} {
+			for _, level := range []string{qualityGate, "normal"} {
 				if code, errOut := run(level); code == 0 {
 					t.Errorf("%s with %s CHECK_QG: exit %d\n%s", level, c.name, code, errOut)
 				}
 			}
 			continue
 		}
-		code, errOut := run("full")
-		if code == 0 || !strings.Contains(errOut, "no gate on the tests") {
-			t.Errorf("full with %s CHECK_QG: exit %d\n%s", c.name, code, errOut)
+		// The gate is that command itself: there is no second judge whose absence a pass would have to report.
+		code, errOut := run(qualityGate)
+		if code == 0 {
+			t.Errorf("quality-gate with %s CHECK_QG: exit %d\n%s", c.name, code, errOut)
 		}
 		code, errOut = run("normal")
 		if code != 0 || !strings.Contains(errOut, "no gate on the tests") {

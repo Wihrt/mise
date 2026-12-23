@@ -126,9 +126,9 @@ func isDependency(name string, suites []string) bool {
 }
 
 // total is the counts by status, the failures first, then in order of appearance, and the pass status.
-func (r Report) total(level string) string {
+func (r Report) total(name string) string {
 	if len(r.Tasks) == 0 {
-		return fmt.Sprintf("check %s: no task ran, %s", level, r.Status)
+		return fmt.Sprintf("%s: no task ran, %s", name, r.Status)
 	}
 	counts := map[string]int{}
 	var order []string
@@ -142,15 +142,15 @@ func (r Report) total(level string) string {
 	for _, s := range order {
 		parts = append(parts, fmt.Sprintf("%d %s", counts[s], s))
 	}
-	return fmt.Sprintf("check %s total: %s (%d tasks) in %s, %s",
-		level, strings.Join(parts, ", "), len(r.Tasks), FormatDuration(r.DurationMS), r.Status)
+	return fmt.Sprintf("%s total: %s (%d tasks) in %s, %s",
+		name, strings.Join(parts, ", "), len(r.Tasks), FormatDuration(r.DurationMS), r.Status)
 }
 
 // Table is the text summary: one line per task, the failures first, each failed suite followed by its failed tests,
 // then the total.
-func Table(r Report, level string, suites []string, tests testreport.Set) string {
+func Table(r Report, name string, suites []string, tests testreport.Set) string {
 	if len(r.Tasks) == 0 {
-		return strings.Join(append(warningLines(tests), r.total(level)), "\n") + "\n"
+		return strings.Join(append(warningLines(tests), r.total(name)), "\n") + "\n"
 	}
 	ordered := r.ordered()
 	rows := [][]string{{"SUITE", "RESULT", "TIME", ""}}
@@ -181,7 +181,7 @@ func Table(r Report, level string, suites []string, tests testreport.Set) string
 	}
 	out = append(out, otherLines(tests)...)
 	out = append(out, warningLines(tests)...)
-	out = append(out, r.total(level))
+	out = append(out, r.total(name))
 	return strings.Join(out, "\n") + "\n"
 }
 
@@ -204,33 +204,33 @@ func pad(rows [][]string) []string {
 	return lines
 }
 
-// Markdown is the summary for a CI job page: a heading naming the level, a table, the failed tests of each failed
+// Markdown is the summary for a CI job page: a heading naming the pass, a table, the failed tests of each failed
 // suite (or the end of its output), then the total. It stays under maxMarkdown bytes: the sections that do not fit are
 // replaced by a note.
-func Markdown(r Report, level string, suites []string, tests testreport.Set) string {
-	return markdown(r, level, suites, tests, maxMarkdown)
+func Markdown(r Report, name string, suites []string, tests testreport.Set) string {
+	return markdown(r, name, suites, tests, maxMarkdown)
 }
 
 // markdown is Markdown with the size cap as a parameter.
-func markdown(r Report, level string, suites []string, tests testreport.Set, limit int) string {
+func markdown(r Report, name string, suites []string, tests testreport.Set, limit int) string {
 	var head strings.Builder
-	fmt.Fprintf(&head, "### check %s\n\n", level)
+	fmt.Fprintf(&head, "### %s\n\n", name)
 	if len(r.Tasks) > 0 {
 		head.WriteString("| Suite | Result | Duration | Tests |\n|---|---|---|---|\n")
 		for _, t := range r.ordered() {
-			name := strings.ReplaceAll(t.Name, "|", `\|`)
+			suite := strings.ReplaceAll(t.Name, "|", `\|`)
 			if isDependency(t.Name, suites) {
-				name += " (dependency)"
+				suite += " (dependency)"
 			}
 			count := ""
 			if cases := tests.ByTask[t.Name]; len(cases) > 0 {
 				count = countText(cases)
 			}
-			fmt.Fprintf(&head, "| %s | %s | %s | %s |\n", name, strings.ReplaceAll(t.Status, "|", `\|`), t.duration(), count)
+			fmt.Fprintf(&head, "| %s | %s | %s | %s |\n", suite, strings.ReplaceAll(t.Status, "|", `\|`), t.duration(), count)
 		}
 		head.WriteString("\n")
 	}
-	total := fmt.Sprintf("**Total**: %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(level), "check "+level+" total: "), "check "+level+": "))
+	total := fmt.Sprintf("**Total**: %s\n", strings.TrimPrefix(strings.TrimPrefix(r.total(name), name+" total: "), name+": "))
 	room := limit - head.Len() - len(total) - len(truncatedNote)
 	var b strings.Builder
 	b.WriteString(head.String())
@@ -258,8 +258,8 @@ func escape(s string, property bool) string {
 // Annotations are the GitHub Actions error lines: one per failed task, then one per failed test with what is left of
 // maxAnnotatedTests, since GitHub shows only ten error annotations per step. A warning counts the failures that could
 // not be annotated.
-func Annotations(r Report, level string, tests testreport.Set) []string {
-	title := escape("check "+level, true)
+func Annotations(r Report, name string, tests testreport.Set) []string {
+	title := escape(name, true)
 	var out []string
 	failures := 0
 	for _, t := range r.Tasks {

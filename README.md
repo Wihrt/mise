@@ -165,14 +165,24 @@ Ses tests sont en Go : tests unitaires à côté du code, tests d'acceptation en
 boîte noire dans [`harness/acceptance/`](harness/acceptance/) (ils compilent le
 binaire et le lancent sur des dépôts git jetables).
 
-`mise run check normal|full` appelle aussi `qg gate tests` après les suites :
+`mise run quality-gate` rend le verdict d'une merge request : il lance
+`qg run --base "$CHECK_BASE"`, sur un arbre committé, qui joue `lint`,
+`qg criteria`, toutes les suites de `CHECK_TASKS` et les portes. C'est la commande
+à lancer avant d'ouvrir une merge request. `harness check run` la lance et en
+écrit la preuve, qui n'est qu'une aide locale : la passe tourne avec
+l'environnement de l'appelant, qui peut désigner un autre `qg` (`CHECK_QG`,
+`PATH`). Seule la passe de la CI juge une merge request. `mise run check lite` (prek sur l'index) et
+`mise run check normal` (les suites que le diff touche) sont des aides locales,
+sans valeur de preuve.
+
+`quality-gate` et `check normal` appellent `qg gate tests` après les suites :
 la passe échoue quand une suite de `CHECK_TASKS` nommée `test:*` n'a pas tourné
-(`NOT RUN`, en `full`), n'a écrit aucun JUnit (`NO REPORT`) ou n'y a joué aucun
-test (`NO TESTS`), et, en `full`, quand un test est sauté (`SKIPPED`) ; la table
+(`NOT RUN`, sous `quality-gate`), n'a écrit aucun JUnit (`NO REPORT`) ou n'y a joué aucun
+test (`NO TESTS`), et, sous `quality-gate`, quand un test est sauté (`SKIPPED`) ; la table
 `[exceptions.tests]` de `stack.toml` excuse une suite ou un test sauté (`STALE
-EXCEPTION` en `full` pour une exception devenue inutile). Sans `harness` (ou avec un `harness` qui ne connaît pas la
-porte), `check full` échoue avec `check: no gate on the tests`, `check normal`
-avertit seulement.
+EXCEPTION` sous `quality-gate` pour une exception devenue inutile). Une porte qui
+ne peut pas conclure fait échouer `quality-gate` ; `check normal` avertit
+seulement (`check: no gate on the tests`).
 
 Avec une base, la porte juge aussi les commits de `<base>..HEAD` : un commit
 d'acceptation (`test(<slug>): acceptance`) porte une ligne `Criteres: <IDs>`

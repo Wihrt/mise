@@ -74,7 +74,7 @@ func TestTable(t *testing.T) {
 		{"empty", empty, nil, []string{"check full: no task ran, passed"}, nil},
 	}
 	for _, tt := range tests {
-		got := Table(mustParse(t, tt.data), "full", tt.suites, testreport.Set{})
+		got := Table(mustParse(t, tt.data), "check full", tt.suites, testreport.Set{})
 		for _, w := range tt.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: missing %q in\n%s", tt.name, w, got)
@@ -89,7 +89,7 @@ func TestTable(t *testing.T) {
 }
 
 func TestTableListsFailuresFirstThenReportOrder(t *testing.T) {
-	got := strings.Split(Table(mustParse(t, redReport), "full", []string{"a", "b"}, testreport.Set{}), "\n")
+	got := strings.Split(Table(mustParse(t, redReport), "check full", []string{"a", "b"}, testreport.Set{}), "\n")
 	for i, prefix := range []string{"SUITE", "b", "a", "up"} {
 		if !strings.HasPrefix(got[i], prefix) {
 			t.Fatalf("line %d = %q, want prefix %q\n%s", i, got[i], prefix, strings.Join(got, "\n"))
@@ -101,13 +101,13 @@ func TestTableListsFailuresFirstThenReportOrder(t *testing.T) {
 }
 
 func TestTableMarksNoDependencyWithoutTheSuiteList(t *testing.T) {
-	if got := Table(mustParse(t, redReport), "full", nil, testreport.Set{}); strings.Contains(got, "dependency") {
+	if got := Table(mustParse(t, redReport), "check full", nil, testreport.Set{}); strings.Contains(got, "dependency") {
 		t.Errorf("marked a dependency without CHECK_TASKS:\n%s", got)
 	}
 }
 
 func TestMarkdown(t *testing.T) {
-	got := Markdown(mustParse(t, redReport), "full", []string{"a", "b"}, testreport.Set{})
+	got := Markdown(mustParse(t, redReport), "check full", []string{"a", "b"}, testreport.Set{})
 	for _, w := range []string{"### check full\n", "| Suite | Result | Duration | Tests |\n|---|---|---|---|\n", "| b | failed | 4.0s |  |\n", "| a | passed | 0.4s |  |\n", "| up (dependency) | passed | 10ms |  |\n", "**Total**: "} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in\n%s", w, got)
@@ -120,30 +120,30 @@ func TestMarkdown(t *testing.T) {
 
 func TestMarkdownEscapesPipesAndSaysWhenNothingRan(t *testing.T) {
 	r := Report{Status: "passed", Tasks: []Task{{Name: "a|b", Status: "passed"}}}
-	if got := Markdown(r, "normal", nil, testreport.Set{}); !strings.Contains(got, `| a\|b | passed | - |  |`) {
+	if got := Markdown(r, "check normal", nil, testreport.Set{}); !strings.Contains(got, `| a\|b | passed | - |  |`) {
 		t.Errorf("pipe not escaped:\n%s", got)
 	}
-	if got := Markdown(mustParse(t, empty), "normal", nil, testreport.Set{}); !strings.Contains(got, "no task ran") || strings.Contains(got, "| Suite") {
+	if got := Markdown(mustParse(t, empty), "check normal", nil, testreport.Set{}); !strings.Contains(got, "no task ran") || strings.Contains(got, "| Suite") {
 		t.Errorf("empty report:\n%s", got)
 	}
 }
 
 func TestAnnotations(t *testing.T) {
-	got := Annotations(mustParse(t, redReport), "full", testreport.Set{})
+	got := Annotations(mustParse(t, redReport), "check full", testreport.Set{})
 	if len(got) != 1 || got[0] != "::error title=check full::b failed (exit 3, 4.0s)" {
 		t.Errorf("got %q", got)
 	}
-	if got := Annotations(mustParse(t, greenReport), "full", testreport.Set{}); len(got) != 0 {
+	if got := Annotations(mustParse(t, greenReport), "check full", testreport.Set{}); len(got) != 0 {
 		t.Errorf("annotated a green pass: %q", got)
 	}
-	if got := Annotations(mustParse(t, cancelled), "full", testreport.Set{}); len(got) != 0 {
+	if got := Annotations(mustParse(t, cancelled), "check full", testreport.Set{}); len(got) != 0 {
 		t.Errorf("annotated a task that did not fail: %q", got)
 	}
 }
 
 func TestAnnotationsWithoutExitCodeAndEscaping(t *testing.T) {
 	r := Report{Tasks: []Task{{Name: "x\ny", Status: "failed"}}}
-	got := Annotations(r, "a:b,c", testreport.Set{})
+	got := Annotations(r, "check a:b,c", testreport.Set{})
 	if len(got) != 1 || got[0] != "::error title=check a%3Ab%2Cc::x%0Ay failed (-)" {
 		t.Errorf("got %q", got)
 	}
@@ -161,7 +161,7 @@ func TestJUnit(t *testing.T) {
 		{Name: "h", Status: "exotic"},
 		{Name: "i", Status: "passed"},
 	}}
-	got := JUnit(r, `full "x"`)
+	got := JUnit(r, `check full "x"`)
 	for _, want := range []string{
 		`<?xml version="1.0" encoding="UTF-8"?>`,
 		`<testsuite name="check full &#34;x&#34;" tests="9" failures="2" skipped="4" time="5.000">`,
@@ -182,7 +182,7 @@ func TestJUnit(t *testing.T) {
 }
 
 func TestJUnitOfAnEmptyReport(t *testing.T) {
-	got := JUnit(mustParse(t, empty), "normal")
+	got := JUnit(mustParse(t, empty), "check normal")
 	if !strings.Contains(got, `<testsuite name="check normal" tests="0" failures="0" skipped="0" time="0.057">`) {
 		t.Errorf("got\n%s", got)
 	}
@@ -208,7 +208,7 @@ func detail() testreport.Set {
 }
 
 func TestTableShowsTheFailedTestsUnderTheirSuite(t *testing.T) {
-	got := Table(mustParse(t, redReport), "full", []string{"a", "b"}, detail())
+	got := Table(mustParse(t, redReport), "check full", []string{"a", "b"}, detail())
 	want := []string{
 		"b  ", "failed", "exit 3, 3 tests, 1 failed, 1 skipped",
 		"  FAIL pkg › TestBad (12ms)", "      line one", "      line two", "      line three",
@@ -234,7 +234,7 @@ func TestTableCapsTheFailedTestsOfASuite(t *testing.T) {
 		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
 	}
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}}
-	got := Table(mustParse(t, redReport), "full", nil, set)
+	got := Table(mustParse(t, redReport), "check full", nil, set)
 	if strings.Count(got, "  FAIL ") != 10 || !strings.Contains(got, "  … and 3 more") {
 		t.Errorf("cap:\n%s", got)
 	}
@@ -242,25 +242,25 @@ func TestTableCapsTheFailedTestsOfASuite(t *testing.T) {
 
 func TestTableSaysWhenAFailedSuiteHasNoTestReport(t *testing.T) {
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"a": {{Name: "t", Status: testreport.Passed}}}}
-	got := Table(mustParse(t, redReport), "full", nil, set)
+	got := Table(mustParse(t, redReport), "check full", nil, set)
 	if !strings.Contains(got, "  no test report: see the log") || strings.Count(got, "no test report") != 1 {
 		t.Errorf("got\n%s", got)
 	}
 	set.ByTask["b"] = []testreport.Case{{Name: "t", Status: testreport.Passed}}
-	if got := Table(mustParse(t, redReport), "full", nil, set); !strings.Contains(got, "  no failed test in the report: see the log") {
+	if got := Table(mustParse(t, redReport), "check full", nil, set); !strings.Contains(got, "  no failed test in the report: see the log") {
 		t.Errorf("a failed suite whose report has no failure:\n%s", got)
 	}
 }
 
 func TestTableStaysAtTheSuiteLevelWithoutReportFiles(t *testing.T) {
-	got := Table(mustParse(t, redReport), "full", nil, testreport.Set{ByTask: map[string][]testreport.Case{}})
+	got := Table(mustParse(t, redReport), "check full", nil, testreport.Set{ByTask: map[string][]testreport.Case{}})
 	if strings.Contains(got, "no test report") || strings.Contains(got, "tests") {
 		t.Errorf("got\n%s", got)
 	}
 }
 
 func TestMarkdownListsTheFailedTestsInDetails(t *testing.T) {
-	got := Markdown(mustParse(t, redReport), "full", nil, detail())
+	got := Markdown(mustParse(t, redReport), "check full", nil, detail())
 	for _, w := range []string{
 		"#### Failed tests of b\n", "<details><summary>pkg › TestBad (12ms)</summary>\n", "line five", "</details>",
 		"#### Failed tests of other reports\n", "> Warning: bad.xml: not a JUnit report: EOF",
@@ -270,18 +270,18 @@ func TestMarkdownListsTheFailedTestsInDetails(t *testing.T) {
 		}
 	}
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Name: "x<y>&\"", Status: testreport.Failed, Detail: "```\nz"}}}}
-	got = Markdown(mustParse(t, redReport), "full", nil, set)
+	got = Markdown(mustParse(t, redReport), "check full", nil, set)
 	if !strings.Contains(got, "x&lt;y&gt;&amp;&#34;") || strings.Contains(got, "```\nz") {
 		t.Errorf("escaping:\n%s", got)
 	}
 	set = testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"a": {{Name: "t", Status: testreport.Passed}}}}
-	if got = Markdown(mustParse(t, redReport), "full", nil, set); !strings.Contains(got, "No test report for b: see the log.") {
+	if got = Markdown(mustParse(t, redReport), "check full", nil, set); !strings.Contains(got, "No test report for b: see the log.") {
 		t.Errorf("missing report line:\n%s", got)
 	}
 }
 
 func TestAnnotationsNameTheFailedTestsWithFileAndLine(t *testing.T) {
-	got := Annotations(mustParse(t, redReport), "full", detail())
+	got := Annotations(mustParse(t, redReport), "check full", detail())
 	want := []string{
 		"::error title=check full::b failed (exit 3, 4.0s)",
 		"::error file=bad_test.go,line=12,title=check full::b › pkg › TestBad failed: line one",
@@ -302,14 +302,14 @@ func TestParseNamesTheTaskThatHasNoName(t *testing.T) {
 func TestTableColumnsAreSeparatedByTwoSpaces(t *testing.T) {
 	r := Report{Status: "passed", DurationMS: 5, Tasks: []Task{{Name: "a", Status: "passed", DurationMS: new(int64(400))}, {Name: "bb", Status: "passed", DurationMS: new(int64(400))}}}
 	want := "SUITE  RESULT  TIME\na      passed  0.4s\nbb     passed  0.4s\ncheck full total: 2 passed (2 tasks) in 5ms, passed\n"
-	if got := Table(r, "full", nil, testreport.Set{}); got != want {
+	if got := Table(r, "check full", nil, testreport.Set{}); got != want {
 		t.Errorf("got\n%q\nwant\n%q", got, want)
 	}
 }
 
 func TestAnnotationOfATestWithAFileButNoLine(t *testing.T) {
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Name: "T", Status: testreport.Failed, File: "x_test.go"}}}}
-	got := Annotations(mustParse(t, redReport), "full", set)
+	got := Annotations(mustParse(t, redReport), "check full", set)
 	if len(got) != 2 || got[1] != "::error file=x_test.go,title=check full::b › T failed" {
 		t.Errorf("got %q", got)
 	}
@@ -317,7 +317,7 @@ func TestAnnotationOfATestWithAFileButNoLine(t *testing.T) {
 
 func TestCountsNameOnlyWhatHappened(t *testing.T) {
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"a": {{Name: "x", Status: testreport.Passed}, {Name: "y", Status: testreport.Passed}}}}
-	got := Table(mustParse(t, redReport), "full", nil, set)
+	got := Table(mustParse(t, redReport), "check full", nil, set)
 	if !strings.Contains(got, "2 tests\n") || strings.Contains(got, "0 failed") || strings.Contains(got, "0 skipped") {
 		t.Errorf("got\n%s", got)
 	}
@@ -325,14 +325,14 @@ func TestCountsNameOnlyWhatHappened(t *testing.T) {
 
 func TestOtherReportsWithoutFailureListNoTest(t *testing.T) {
 	set := testreport.Set{Enabled: true, Other: []testreport.Case{{Name: "x", Status: testreport.Passed}}}
-	got := Table(mustParse(t, greenReport), "full", nil, set)
+	got := Table(mustParse(t, greenReport), "check full", nil, set)
 	if !strings.Contains(got, "other reports: 1 test\n") || strings.Contains(got, "no failed test") {
 		t.Errorf("got\n%s", got)
 	}
 }
 
 func TestMarkdownWithoutATailHasNoOutputBlock(t *testing.T) {
-	if got := Markdown(mustParse(t, redReport), "full", nil, testreport.Set{}); strings.Contains(got, "<details>") {
+	if got := Markdown(mustParse(t, redReport), "check full", nil, testreport.Set{}); strings.Contains(got, "<details>") {
 		t.Errorf("got\n%s", got)
 	}
 }
@@ -342,7 +342,7 @@ func TestMarkdownCapsTheFailedTestsOfASuite(t *testing.T) {
 	for i := range 25 {
 		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
 	}
-	got := Markdown(mustParse(t, redReport), "full", nil, testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
+	got := Markdown(mustParse(t, redReport), "check full", nil, testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
 	if strings.Count(got, "<details>") != 20 || !strings.Contains(got, "… and 5 more") {
 		t.Errorf("cap: %d details\n%s", strings.Count(got, "<details>"), got)
 	}
@@ -353,7 +353,7 @@ func TestAnnotationsOfExactlyTheCapWarnAboutNothing(t *testing.T) {
 	for i := range maxAnnotatedTests - 1 {
 		cases = append(cases, testreport.Case{Name: fmt.Sprintf("T%d", i), Status: testreport.Failed})
 	}
-	got := Annotations(mustParse(t, redReport), "full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
+	got := Annotations(mustParse(t, redReport), "check full", testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": cases}})
 	if len(got) != maxAnnotatedTests || strings.Contains(strings.Join(got, "\n"), "::warning") {
 		t.Errorf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
 	}
@@ -369,7 +369,7 @@ func TestAnnotationsShareOneBudgetOfTenSuitesFirst(t *testing.T) {
 			byTask[name] = append(byTask[name], testreport.Case{Name: fmt.Sprintf("%s-T%d", name, i), Status: testreport.Failed})
 		}
 	}
-	got := Annotations(Report{Tasks: tasks}, "full", testreport.Set{Enabled: true, ByTask: byTask})
+	got := Annotations(Report{Tasks: tasks}, "check full", testreport.Set{Enabled: true, ByTask: byTask})
 	if len(got) != 10+1 {
 		t.Fatalf("got %d lines:\n%s", len(got), strings.Join(got, "\n"))
 	}
@@ -391,7 +391,7 @@ func TestAnnotationsStopAtTenSuites(t *testing.T) {
 	for i := range 12 {
 		tasks = append(tasks, Task{Name: fmt.Sprintf("s%d", i), Status: Failed})
 	}
-	got := Annotations(Report{Tasks: tasks}, "full", testreport.Set{})
+	got := Annotations(Report{Tasks: tasks}, "check full", testreport.Set{})
 	if len(got) != 11 || got[10] != "::warning title=check full::2 more failures are not annotated" {
 		t.Errorf("got %d lines, last %q", len(got), got[len(got)-1])
 	}
@@ -403,8 +403,8 @@ func TestNoQuotedLineIsLongerThanTheCap(t *testing.T) {
 	set := testreport.Set{Enabled: true, ByTask: map[string][]testreport.Case{"b": {{Class: huge, Name: huge, Status: testreport.Failed, Detail: huge}}}}
 	r := mustParse(t, redReport)
 	for name, out := range map[string]string{
-		"table": Table(r, "full", nil, set), "markdown": Markdown(r, "full", nil, set),
-		"annotations": strings.Join(Annotations(r, "full", set), "\n"), "junit": JUnit(r.WithTails("[b] $ x\n"+huge+"\n", 5), "full"),
+		"table": Table(r, "check full", nil, set), "markdown": Markdown(r, "check full", nil, set),
+		"annotations": strings.Join(Annotations(r, "check full", set), "\n"), "junit": JUnit(r.WithTails("[b] $ x\n"+huge+"\n", 5), "check full"),
 	} {
 		if len(out) > 20_000 {
 			t.Errorf("%s: %d bytes from a 4 MB line", name, len(out))
@@ -419,7 +419,7 @@ func TestMarkdownIsCappedAndSaysSo(t *testing.T) {
 		code := 1
 		tasks = append(tasks, Task{Name: fmt.Sprintf("suite-%d", i), Status: Failed, ExitCode: &code, Tail: []string{line, line, line, line}})
 	}
-	got := Markdown(Report{Status: "failed", Tasks: tasks}, "full", nil, testreport.Set{})
+	got := Markdown(Report{Status: "failed", Tasks: tasks}, "check full", nil, testreport.Set{})
 	if len(got) > maxMarkdown {
 		t.Errorf("markdown is %d bytes, cap %d", len(got), maxMarkdown)
 	}
@@ -433,7 +433,7 @@ func TestMarkdownIsCappedAndSaysSo(t *testing.T) {
 
 func TestMarkdownEscapesWarnings(t *testing.T) {
 	set := testreport.Set{Enabled: true, Warnings: []string{"a<b>.xml: not a JUnit report: XML syntax error: <script>"}}
-	got := Markdown(mustParse(t, greenReport), "full", nil, set)
+	got := Markdown(mustParse(t, greenReport), "check full", nil, set)
 	if strings.Contains(got, "<script>") || !strings.Contains(got, "&lt;script&gt;") {
 		t.Errorf("got\n%s", got)
 	}
@@ -442,14 +442,14 @@ func TestMarkdownEscapesWarnings(t *testing.T) {
 func TestMarkdownKeepsABlockThatFitsExactly(t *testing.T) {
 	code := 1
 	r := Report{Status: "failed", Tasks: []Task{{Name: "b", Status: Failed, ExitCode: &code, Tail: []string{"boom"}}}}
-	full := markdown(r, "full", nil, testreport.Set{}, 1<<20)
+	full := markdown(r, "check full", nil, testreport.Set{}, 1<<20)
 	if strings.Contains(full, "truncated") {
 		t.Fatal("the fixture is already truncated")
 	}
-	if got := markdown(r, "full", nil, testreport.Set{}, len(full)+len(truncatedNote)); got != full {
+	if got := markdown(r, "check full", nil, testreport.Set{}, len(full)+len(truncatedNote)); got != full {
 		t.Errorf("a block that fits exactly was dropped:\n%s", got)
 	}
-	if got := markdown(r, "full", nil, testreport.Set{}, len(full)+len(truncatedNote)-1); !strings.Contains(got, "Output truncated") || strings.Contains(got, "boom") {
+	if got := markdown(r, "check full", nil, testreport.Set{}, len(full)+len(truncatedNote)-1); !strings.Contains(got, "Output truncated") || strings.Contains(got, "boom") {
 		t.Errorf("a block that does not fit was kept:\n%s", got)
 	}
 }
@@ -460,7 +460,7 @@ func TestMarkdownCountsTheTestsOfASuiteAndLeavesTheOthersEmpty(t *testing.T) {
 		"b": {{Name: "t1", Status: testreport.Passed}, {Name: "t2", Status: testreport.Failed}, {Name: "t3", Status: testreport.Skipped}},
 		"a": {{Name: "t", Status: testreport.Passed}},
 	}}
-	got := Markdown(mustParse(t, redReport), "full", []string{"a", "b"}, set)
+	got := Markdown(mustParse(t, redReport), "check full", []string{"a", "b"}, set)
 	for _, w := range []string{"| b | failed | 4.0s | 3 tests, 1 failed, 1 skipped |\n", "| a | passed | 0.4s | 1 test |\n", "| up (dependency) | passed | 10ms |  |\n"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("missing %q in\n%s", w, got)

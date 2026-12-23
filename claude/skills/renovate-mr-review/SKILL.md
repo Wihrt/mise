@@ -18,7 +18,7 @@ A version bump is reviewed like code: read what changed between the two versions
 - Kubernetes compatibility: the chart's `kubeVersion` and the APIs it renders against the cluster's version.
 - CI action: pinned by commit sha; check the sha is the tag's (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`).
 - OpenTofu provider: read the upgrade guide for a major; `tofu init -upgrade`, then `tofu plan` shows no change, or only the ones the notes announce; the lock file is updated in the same MR for every platform in use (`tofu providers lock -platform=...`).
-- CLI tool in `mise.toml`: `mise run check` green, and the notes read for changed defaults or flags the tasks use.
+- CLI tool in `mise.toml`: `mise run quality-gate` green, and the notes read for changed defaults or flags the tasks use.
 
 ## Verdict
 - One comment on the MR: `safe`, `needs change` or `hold`, then the evidence (notes read with links, the render diff, the commands run), then what was not verified. The live upgrade is never verified by the pipeline: say so.

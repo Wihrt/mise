@@ -122,10 +122,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors cette suite tourne
 - Implemented by: `harness/acceptance/check_levels_test.go`
 
-**NIV-003 `check full` joue tout, même ce qui vient de passer**
-- Étant donné le même dépôt, sans commit depuis `CHECK_BASE`, juste après un `check full` réussi
-- Quand on relance `mise run check full`
-- Alors chaque suite retourne, une suite en échec n'empêche pas les suivantes, et la commande sort en échec
+**NIV-003 `quality-gate` joue tout, même ce qui vient de passer**
+- Étant donné le même dépôt, sans commit depuis `CHECK_BASE`, juste après un `quality-gate` réussi
+- Quand on relance `mise run quality-gate`
+- Alors chaque suite retourne, une suite en échec n'empêche pas les suivantes, et la commande sort en échec ; `mise run check full` est refusé sans lancer de suite
 - Implemented by: `harness/acceptance/check_levels_test.go`
 
 **NIV-004 `check normal` refuse de juger ce qu'il ne peut pas voir**
@@ -171,7 +171,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-001 Une suite en échec est nommée, et le code de sortie de la passe ne change pas**
 - Given un dépôt jetable construit depuis les gabarits, avec deux suites dont la première échoue, et `harness` sur le `PATH`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then la sortie standard contient une ligne par suite, avec son statut (`failed` pour la première, `passed` pour la seconde) ; la ligne de la suite en échec porte son code de sortie et précède celle de la suite réussie ; la commande sort en échec, comme sans résumé
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
@@ -189,31 +189,31 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-004 Une dépendance est marquée comme telle**
 - Given le même dépôt, dont la seconde suite dépend d'une tâche de démarrage absente de `CHECK_TASKS`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then la ligne de la tâche de démarrage est marquée `dependency`, celles des suites ne le sont pas
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-005 `GITHUB_STEP_SUMMARY` reçoit un tableau Markdown**
 - Given le dépôt de RES-001, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
-- When on lance `mise run check full`
-- Then le fichier contient un titre qui nomme le niveau `full` et un tableau d'en-tête `Suite | Result | Duration` ; le tableau a une ligne par tâche, la suite en échec marquée `failed` ; ce qui était déjà dans le fichier est conservé ; sans `GITHUB_STEP_SUMMARY`, aucun fichier n'est écrit
+- When on lance `mise run quality-gate`
+- Then le fichier contient un titre qui nomme `quality-gate` et un tableau d'en-tête `Suite | Result | Duration` ; le tableau a une ligne par tâche, la suite en échec marquée `failed` ; ce qui était déjà dans le fichier est conservé ; sans `GITHUB_STEP_SUMMARY`, aucun fichier n'est écrit
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-006 L'annotation `::error` n'apparaît que sous GitHub Actions**
 - Given le dépôt de RES-001
-- When on lance `mise run check full` avec `GITHUB_ACTIONS=true`, puis sans
-- Then avec : une ligne `::error title=check full::suite-a failed (exit 1, …)` pour la suite en échec, aucune pour la réussie ; sans : aucune ligne `::error`
+- When on lance `mise run quality-gate` avec `GITHUB_ACTIONS=true`, puis sans
+- Then avec : une ligne `::error title=quality-gate::suite-a failed (exit 1, …)` pour la suite en échec, aucune pour la réussie ; sans : aucune ligne `::error`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-007 Sans `harness`, la passe échoue au contrôle des critères**
 - Given le dépôt de RES-001, `harness` absent du `PATH` et pas de `CHECK_HARNESS`
-- When on lance `mise run check full`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
+- When on lance `mise run quality-gate`, puis `mise run check normal` sur un commit qui ne fait échouer aucune suite
 - Then les deux commandes sortent en échec et la sortie nomme `harness`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-008 Le rapport temporaire est supprimé**
 - Given le dépôt de RES-001, avec un `TMPDIR` vide qui lui est propre
-- When on lance `mise run check full` (échec), puis `mise run check normal` (succès)
+- When on lance `mise run quality-gate` (échec), puis `mise run check normal` (succès)
 - Then le `TMPDIR` est vide après chacune
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
@@ -237,13 +237,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-012 Sous GitLab CI, un rapport JUnit a un cas par tâche et un échec sur la tâche en échec**
 - Given le dépôt de RES-001, `GITLAB_CI=true`
-- When on lance `mise run check full` avec une suite qui échoue
-- Then `.tdd/check-report/check.xml` existe, XML bien formé, avec une `testsuite` nommée `check full` ; elle a un `testcase` par tâche du rapport, et un `failure message="exit 1"` sur la suite en échec seulement ; le tableau de texte est aussi sur la sortie standard ; la passe sort en échec
+- When on lance `mise run quality-gate` avec une suite qui échoue
+- Then `.tdd/check-report/check.xml` existe, XML bien formé, avec une `testsuite` nommée `quality-gate` ; elle a un `testcase` par tâche du rapport, et un `failure message="exit 1"` sur la suite en échec seulement ; le tableau de texte est aussi sur la sortie standard ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-013 Pas de JUnit hors GitLab CI, sauf demande explicite**
 - Given le dépôt de RES-001
-- When on lance `mise run check full` sans `GITLAB_CI` (puis avec `GITHUB_ACTIONS=true`), puis avec `CHECK_JUNIT=<chemin>`, puis `harness check summary --junit <chemin>`
+- When on lance `mise run quality-gate` sans `GITLAB_CI` (puis avec `GITHUB_ACTIONS=true`), puis avec `CHECK_JUNIT=<chemin>`, puis `harness check summary --junit <chemin>`
 - Then sans demande, `.tdd/check-report/check.xml` n'existe pas ; avec `CHECK_JUNIT` ou `--junit`, le fichier est écrit à ce chemin (dossier créé), et pas au défaut
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
@@ -261,61 +261,61 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-016 Chaque passe a un dossier de rapports neuf, que les suites voient**
 - Given le dépôt de RES-001, et un fichier `stale.xml` laissé par une passe précédente dans `.tdd/check-report`, le dossier par défaut, sans marqueur
-- When on lance `mise run check full`, puis avec `CHECK_REPORT_DIR=<autre chemin>`, puis `mise run check lite`
+- When on lance `mise run quality-gate`, puis avec `CHECK_REPORT_DIR=<autre chemin>`, puis `mise run check lite`
 - Then une suite voit `CHECK_REPORT_DIR` égal au chemin absolu de `.tdd/check-report`, et `stale.xml` a disparu ; `git status --porcelain` reste vide ; avec la variable, la suite voit ce chemin et le dossier existe ; `lite` ne lance aucune suite
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-017 Le test en échec est nommé sous sa suite, dans le résumé GitHub et en annotation**
 - Given le dépôt de RES-001, dont la première suite échoue après avoir écrit un JUnit avec un test en échec, la seconde un JUnit sans échec, `GITHUB_ACTIONS=true` et `GITHUB_STEP_SUMMARY`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then sur la sortie standard, la ligne de la suite en échec est suivie de `FAIL classe › nom (durée)` puis du début du message ; les lignes des suites portent leur décompte (`2 tests, 1 failed`, `1 test`) ; le fichier de `GITHUB_STEP_SUMMARY` a une section `Failed tests of <suite>` avec le test dans un `<details>` ; une annotation `::error file=…,line=…` nomme le test ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-018 Une suite en échec sans fichier de rapport le dit**
 - Given le dépôt de RES-001, dont la seconde suite écrit un JUnit et la première, en échec, n'en écrit pas
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then la ligne de la première suite est suivie de `no test report: see the log`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-019 Un fichier mal formé est une ligne d'avertissement, les autres restent**
 - Given le dépôt de RES-001, dont une suite écrit un JUnit valide avec un test en échec, une autre un fichier tronqué
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then une seule ligne `warning: <fichier>: …` nomme le fichier tronqué ; le test en échec du fichier valide est rendu ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-020 Sans fichier de rapport, le résumé reste au niveau des suites**
 - Given le dépôt de RES-001, dont aucune suite n'écrit de rapport
-- When on lance `mise run check full` avec une suite qui échoue
+- When on lance `mise run quality-gate` avec une suite qui échoue
 - Then la sortie ne contient ni `no test report`, ni décompte de tests, ni `warning`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-021 Un fichier est attribué par son nom, les autres sont rangés à part**
 - Given le dépôt de RES-001, dont une suite écrit `suite-a-chromium.xml` et l'autre `elsewhere.xml`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then les tests de `suite-a-chromium.xml` sont sous `suite-a` ; ceux d'`elsewhere.xml` figurent sur une ligne `other reports: …` et ne sont comptés pour aucune suite
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-022 Le JUnit du niveau suite est dans le dossier des rapports, avec ceux des suites**
 - Given le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR` vers un dossier, et une suite qui y écrit un JUnit
-- When on lance `mise run check full`
-- Then le dossier contient le fichier de la suite et `check.xml` (testsuite `check full`) ; `.tdd/check-junit.xml` n'est pas écrit
+- When on lance `mise run quality-gate`
+- Then le dossier contient le fichier de la suite et `check.xml` (testsuite `quality-gate`) ; `.tdd/check-junit.xml` n'est pas écrit
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-023 Une suite en échec sans rapport montre la fin de sa propre sortie, et rien de celle d'une autre**
 - Given le dépôt de RES-001, hors terminal, dont les deux suites impriment quarante lignes (stdout, puis une dernière sur stderr, la dernière ligne de stdout en couleur) et dont la première échoue sans JUnit ; `GITHUB_STEP_SUMMARY`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then sous la ligne de la première suite : `last 30 lines of its output:` puis ses 30 dernières lignes, sans séquence d'échappement, la ligne de stderr en dernier ; aucune ligne de la seconde suite n'y figure, et la suite réussie n'a pas de fin de sortie ; la sortie des suites est toujours affichée au fur et à mesure ; le résumé de job a un `<details>` « Output of <suite> » avec ces lignes ; la passe sort en échec
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-024 Pas de fin de sortie quand le rapport nomme les tests en échec**
 - Given le dépôt de RES-001, dont la première suite échoue en imprimant une ligne
-- When on lance `mise run check full` avec un JUnit qui nomme un test en échec, puis avec un JUnit sans échec
+- When on lance `mise run quality-gate` avec un JUnit qui nomme un test en échec, puis avec un JUnit sans échec
 - Then dans le premier cas, la liste des tests en échec est montrée et aucune fin de sortie ; dans le second, `no failed test in the report` est suivi de la fin de sortie
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-025 Le JUnit du niveau suite porte la fin de la sortie, et la passe garde sortie et code**
 - Given le dépôt de RES-001, `GITLAB_CI=true`, `CHECK_REPORT_DIR`, une suite qui échoue en imprimant une ligne
-- When on lance `mise run check full`, puis sans échec
+- When on lance `mise run quality-gate`, puis sans échec
 - Then `check.xml` a, pour cette suite, `<failure message="exit 1">` dont le corps est la ligne ; `check.log` du dossier contient la sortie de la passe, avec les lignes de tâche ; la sortie standard montre la ligne au fur et à mesure et la passe sort en échec ; la passe verte sort en succès et sans fin de sortie
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
@@ -327,14 +327,15 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-027 Une passe ne supprime jamais ce qu'elle n'a pas écrit**
 - Given le dépôt de RES-001, et `CHECK_REPORT_DIR` qui nomme un dossier contenant un `x.xml` et un `check.log` qui ne sont pas de la passe, sans marqueur
-- When on lance `mise run check full` avec une suite qui échoue
-- Then `x.xml` et `check.log` existent encore, inchangés ; les suites voient `CHECK_REPORT_DIR` vide ; une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec ; un dossier vide est adopté (un JUnit de suite y est écrit), puis nettoyé par la passe suivante
+- When on lance `mise run quality-gate`, puis `mise run check normal` sur un commit qui touche la première suite, en échec ; puis `mise run quality-gate` avec un dossier vide
+- Then `x.xml` et `check.log` existent encore, inchangés ; `quality-gate`, plus strict, échoue avant toute suite et dit `no report folder` une fois ; sous `check normal` les suites voient `CHECK_REPORT_DIR` vide, une seule ligne `check: no test reports` est écrite sur la sortie d'erreur, le tableau des suites est imprimé, et la passe sort en échec ; un dossier vide est adopté (un JUnit de suite y est écrit), puis nettoyé par la passe suivante
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-028 La mécanique du résumé ne change jamais l'état de la passe**
 - Given le dépôt de RES-001, et soit un `CHECK_REPORT_DIR` sous un fichier ordinaire, soit un `mktemp` qui échoue, soit les deux
-- When on lance `mise run check full`, une suite en échec, puis aucune
+- When on lance `mise run check normal` sur un commit qui touche les deux suites, la seconde en échec, puis aucune
 - Then l'état de la passe est celui des suites (échec, puis succès) et chaque suite a tourné ; une ligne `check: no …` sur la sortie d'erreur dit que le résumé, ou les rapports de tests, sont désactivés
+- Et `quality-gate`, plus strict : avec `CHECK_REPORT_DIR` sous un fichier ordinaire, la porte ne peut pas conclure et échoue en disant `no report folder`. `mktemp` ne joue aucun rôle dans `qg run`
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-029 Les bornes du résumé**
@@ -345,8 +346,8 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **RES-030 La commande du harnais est `CHECK_HARNESS`, et son échec fait échouer la passe**
 - Given le dépôt de RES-001, un `harness` sur le PATH qui échoue, et un `CHECK_HARNESS` qui nomme soit un enregistreur d'arguments, soit un fichier absent
-- When on lance `mise run check full`, une suite en échec puis aucune
-- Then sans `CHECK_HARNESS`, le `harness` du PATH qui échoue fait échouer la passe, même quand les suites passent ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `check summary --report … --level full` ; un `CHECK_HARNESS` introuvable fait échouer la passe, et la sortie le nomme ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
+- When on lance `mise run quality-gate`, une suite en échec puis aucune
+- Then sans `CHECK_HARNESS`, le `harness` du PATH qui échoue fait échouer la passe, même quand les suites passent ; avec `CHECK_HARNESS`, la commande est lancée à la place de celui du PATH, avec `run --base <base>` ; un `CHECK_HARNESS` introuvable fait échouer la passe, et la sortie le nomme ; ce dépôt nomme dans son `[env]` son binaire `.tdd/harness` et `setup`, dont `check` dépend, le construit : le résumé ne dépend pas de la sélection des suites
 - Implemented by: `harness/acceptance/check_summary_test.go`
 
 **RES-031 Le tableau Markdown compte les tests de chaque suite**
@@ -405,10 +406,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then 1 et l'ID nommé si un ID est défini deux fois, s'il est à la fois entrée et remplacé, ou si `Implemented by:` nomme un dossier
 - Implemented by: `harness/acceptance/criteria_test.go`
 
-**CRT-008 `check` joue le contrôle à `normal` et à `full`, pas à `lite`**
+**CRT-008 Le contrôle est joué par `check normal` et `quality-gate`, pas par `check lite`**
 - Given un dépôt jetable outillé avec le gabarit `mise-tasks/check`, des suites qui passent, et une citation orpheline commise
-- When on lance `mise run check normal`, `mise run check full` et `mise run check lite`
-- Then `normal` et `full` échouent et la sortie nomme l'ID orphelin ; `lite` ne joue pas le contrôle
+- When on lance `mise run check normal`, `mise run quality-gate` et `mise run check lite`
+- Then `check normal` et `quality-gate` échouent et la sortie nomme l'ID orphelin ; `lite` ne joue pas le contrôle
 - Implemented by: `harness/acceptance/criteria_check_test.go`
 
 ## `claude/docs/specs/2026-12-11-harnais-socle-poste-par-dessus-design.md`
@@ -752,9 +753,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then aucune décision `deny` n'est rendue
 - Implemented by: `claude/hooks/tests/never-merge-api.bats`
 
-**RNV-001 `check` ne lance aucun test avant la fin du lint**
-- Given le dépôt, sa tâche `check` et ses tâches `lint` et `test:*`
-- When `mise run check` est lancé
+**RNV-001 `quality-gate` ne lance aucun test avant la fin du lint**
+- Given le dépôt, sa tâche `quality-gate` et ses tâches `lint` et `test:*`
+- When `mise run quality-gate` est lancé
 - Then aucune tâche `test:*` ne démarre avant la fin de `lint`, et `test:*` et `mutation:*` sont lancées quand `lint` réussit
 - Implemented by: `.config/tests/check-order.bats`
 
@@ -1101,10 +1102,10 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then code 2 et la sortie nomme `helm`
 - Implemented by: `harness/acceptance/catalog_needs_test.go`
 
-**CAT-023 La CI doit lancer `mise run check`**
+**CAT-023 La CI doit lancer `mise run quality-gate`**
 - Given un dépôt Go outillé dont le seul workflow lance `mise run lint` et `mise run test`
 - When `harness local tooling` l'audite
-- Then code 1, `FAIL`, `MISSING` nomme `ci` ; aucun `MISSING ci` quand un `run:` GitHub ou un `script:` GitLab lance `mise run check`
+- Then code 1, `FAIL`, `MISSING` nomme `ci` ; aucun `MISSING ci` quand un `run:` GitHub ou un `script:` GitLab lance `mise run quality-gate`
 - Implemented by: `harness/acceptance/catalog_needs_test.go`
 
 **CAT-024 L'ancien format complet est refusé avec ses deux traductions**
@@ -1398,7 +1399,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 ## `docs/superpowers/specs/2026-12-08-preuve-de-check-design.md`
 
 **CHK-001 Une preuve valide passe la vérification**
-- Given un dépôt propre dont `mise run check` réussit
+- Given un dépôt propre dont `mise run quality-gate` réussit
 - When `harness check run` puis `harness check verify` sont lancés
 - Then `check run` sort 0 avec une dernière ligne `PROOF`, `check verify` imprime `PASS` et sort 0
 - Implemented by: `harness/acceptance/check_proof_test.go`
@@ -1409,16 +1410,16 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Then la sortie contient `STALE` et la dernière ligne est `FAIL`, code 1
 - Implemented by: `harness/acceptance/check_proof_test.go`
 
-**CHK-003 Un `check` qui échoue ne prouve rien**
-- Given un dépôt propre dont `mise run check` échoue
+**CHK-003 Un `quality-gate` qui échoue ne prouve rien**
+- Given un dépôt propre dont `mise run quality-gate` échoue
 - When `harness check run` puis `harness check verify` sont lancés
-- Then `check run` sort avec le code du `check`, `check verify` imprime `CHECK FAILED` et `FAIL`, code 1
+- Then `check run` sort avec le code du `quality-gate`, `check verify` imprime `CHECK FAILED` et `FAIL`, code 1
 - Implemented by: `harness/acceptance/check_proof_test.go`
 
 **CHK-004 Un arbre modifié ne produit pas de preuve et en invalide une**
 - Given un dépôt avec un fichier suivi modifié et non commité (ou une preuve valide puis un fichier modifié)
 - When `harness check run` (ou `check verify`) est lancé
-- Then `mise run check` n'est pas lancé, la sortie contient `DIRTY` et finit par `FAIL`, code 1
+- Then `mise run quality-gate` n'est pas lancé, la sortie contient `DIRTY` et finit par `FAIL`, code 1
 - Implemented by: `harness/acceptance/check_proof_test.go`
 
 **CHK-005 Une preuve faite contre une autre base de mutation est refusée**
@@ -1505,21 +1506,21 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 ## `docs/superpowers/specs/2026-12-14-preuve-jugee-en-ci-design.md`
 
-**PRF-001 Une suite de tests qui ne joue aucun test fait échouer `check full`**
+**PRF-001 Une suite de tests qui ne joue aucun test fait échouer `quality-gate`**
 - Given un dépôt jetable construit depuis les gabarits, avec une suite `test:a` dans `CHECK_TASKS`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then quand `test:a` réussit et écrit un JUnit d'au moins un test réussi, la passe réussit ; quand `test:a` réussit et écrit un JUnit sans aucun test, la passe échoue et la sortie contient `NO TESTS test:a` ; quand `test:a` réussit sans écrire de JUnit, la passe échoue et la sortie contient `NO REPORT test:a`
 - Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
-**PRF-002 Un test sauté fait échouer `check full`, sauf exception motivée**
+**PRF-002 Un test sauté fait échouer `quality-gate`, sauf exception motivée**
 - Given le même dépôt, dont `test:a` écrit un JUnit avec un test réussi et un test sauté `T2`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then la passe échoue et la sortie contient `SKIPPED test:a T2` ; avec `"test:a T2" = "<raison>"` sous `[exceptions.tests]` de `stack.toml`, la passe réussit ; avec cette exception et un JUnit où `T2` n'est plus sauté, la passe échoue et la sortie contient `STALE EXCEPTION`
 - Implemented by: `harness/acceptance/gate_tests_skipped_test.go`
 
-**PRF-003 Un critère livré sans test réussi fait échouer `check full`**
+**PRF-003 Un critère livré sans test réussi fait échouer `quality-gate`**
 - Given le même dépôt, une spec suivie par git qui porte le critère `ABC-001`, et un commit `test(x): acceptance` dont le message finit par `Criteres: ABC-001`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then quand le JUnit de la passe porte un test réussi nommé `TestABC001_x`, la passe réussit ; quand il porte un test réussi nommé `ABC-001 x`, la passe réussit ; quand aucun test réussi ne porte l'identifiant, la passe échoue et la sortie contient `NO TEST FOR ABC-001` ; quand le message déclare `ABC-999`, absent de toute spec, la passe échoue et la sortie contient `UNKNOWN CRITERION ABC-999`
 - Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
 
@@ -1531,25 +1532,25 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **PRF-005 La passe montre ce que la merge request change à sa règle, sans refuser**
 - Given le même dépôt, dont un commit de la plage retire une suite de `CHECK_TASKS` et ajoute une entrée sous `[exceptions]` de `stack.toml`
-- When on lance `mise run check full`
-- Then la sortie contient une ligne `RULE CHANGED` qui nomme `CHECK_TASKS` ; la sortie contient une ligne `RULE CHANGED` qui nomme `stack.toml` ; ces lignes seules ne font pas échouer la passe ; avec `GITHUB_STEP_SUMMARY` défini, le fichier porte une section « La règle a changé » avec ces deux lignes
+- When on lance `mise run quality-gate`
+- Then la sortie contient une ligne `RULE FILE` qui nomme `mise.toml`, le fichier de `CHECK_TASKS` ; la sortie contient une ligne `RULE FILE` qui nomme `stack.toml` ; ces lignes seules ne font pas échouer la passe ; avec `GITHUB_STEP_SUMMARY` défini, le fichier porte une section « La règle a changé » avec ces deux lignes
 - Implemented by: `harness/acceptance/gate_tests_rule_test.go`
 
 **PRF-006 La porte ne rend jamais verte une passe rouge**
 - Given le même dépôt, dont `test:a` échoue
-- When on lance `mise run check full`
-- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `check full` et `check normal` échouent (à l'étape `harness criteria`, RES-030) ; quand `CHECK_HARNESS` nomme une commande qui passe `criteria` et sort en code 1 à tout autre appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `check full` échoue et stderr contient `no gate on the tests`
+- When on lance `mise run quality-gate`
+- Then la passe échoue ; le résumé de la passe nomme `test:a` en échec ; quand `test:a` réussit avec un JUnit d'un test réussi et que `CHECK_HARNESS` nomme une commande absente, `quality-gate` et `check normal` échouent (à l'étape `harness criteria`, RES-030) ; quand `CHECK_HARNESS` nomme une commande qui passe `criteria` et sort en code 1 à tout autre appel, `check normal` réussit et stderr contient `no gate on the tests` ; dans ce même cas, `quality-gate`, qui est cette commande, échoue
 - Implemented by: `harness/acceptance/gate_tests_suites_test.go`
 
-**PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `check full`**
+**PRF-007 Une merge request de fonctionnalité sans critère déclaré fait échouer `quality-gate`**
 - Given le même dépôt et une spec suivie par git qui porte le critère `ABC-001`
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then quand la plage porte un commit `feat(x): y` et aucune ligne `Criteres:`, la passe échoue et la sortie contient `NO CRITERION` ; quand la plage porte ce commit `feat` et un commit `test(x): acceptance` qui déclare `Criteres: ABC-001`, avec un test réussi à cet identifiant, la passe réussit ; quand la plage ne porte qu'un commit `fix(x): y`, la passe réussit ; quand la plage ne porte qu'un commit `chore(tooling): y`, la passe réussit
 - Implemented by: `harness/acceptance/gate_tests_criteria_test.go`
 
 **PRF-008 Les lignes bloquantes de la porte sont écrites dans le résumé du job**
 - Given le même dépôt, dont `test:a` écrit un JUnit d'un test sauté sans exception, et `GITHUB_STEP_SUMMARY` qui nomme un fichier
-- When on lance `mise run check full`
+- When on lance `mise run quality-gate`
 - Then la passe échoue ; le fichier du résumé contient une section `## La porte des tests` ; cette section contient la ligne `SKIPPED` que la sortie de la passe imprime pour `test:a`
 - Implemented by: `harness/acceptance/gate_tests_summary_test.go`
 
@@ -2052,4 +2053,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné une entrée de hook qui n'est pas du JSON
 - Quand `harness hook never-merge` est lancé
 - Alors l'appel d'outil est refusé, selon le contrat des hooks de Claude Code
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/hook_unreadable_test.go`

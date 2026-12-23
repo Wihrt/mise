@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -14,28 +13,30 @@ func TestParseCheck(t *testing.T) {
 		name             string
 		args             []string
 		mode, repo, base string
-		rest             []string
 		wantErr          bool
 	}{
-		{"run", []string{"run"}, "run", ".", "", nil, false},
-		{"run with repo and args", []string{"run", "--repo", "d", "--", "-v", "x"}, "run", "d", "", []string{"-v", "x"}, false},
-		{"verify with base", []string{"verify", "--mutation-base", "main"}, "verify", ".", "main", nil, false},
-		{"no mode", nil, "", "", "", nil, true},
-		{"unknown mode", []string{"stamp"}, "", "", "", nil, true},
-		{"base is for verify", []string{"run", "--mutation-base", "main"}, "", "", "", nil, true},
-		{"stray argument", []string{"verify", "x"}, "", "", "", nil, true},
+		{"run", []string{"run"}, "run", ".", "", false},
+		{"run with repo", []string{"run", "--repo", "d"}, "run", "d", "", false},
+		{"run takes no argument", []string{"run", "full"}, "", "", "", true},
+		{"run takes no argument after a dash dash", []string{"run", "--", "full"}, "", "", "", true},
+		{"run takes no option for mise", []string{"run", "--", "-v"}, "", "", "", true},
+		{"verify with base", []string{"verify", "--mutation-base", "main"}, "verify", ".", "main", false},
+		{"no mode", nil, "", "", "", true},
+		{"unknown mode", []string{"stamp"}, "", "", "", true},
+		{"base is for verify", []string{"run", "--mutation-base", "main"}, "", "", "", true},
+		{"stray argument", []string{"verify", "x"}, "", "", "", true},
 	}
 	for _, tt := range tests {
-		mode, repo, base, rest, err := parseCheck(tt.args)
-		if (err != nil) != tt.wantErr || mode != tt.mode || repo != tt.repo || base != tt.base || !slices.Equal(rest, tt.rest) {
-			t.Errorf("%s: got %q %q %q %v %v", tt.name, mode, repo, base, rest, err)
+		mode, repo, base, err := parseCheck(tt.args)
+		if (err != nil) != tt.wantErr || mode != tt.mode || repo != tt.repo || base != tt.base {
+			t.Errorf("%s: got %q %q %q %v", tt.name, mode, repo, base, err)
 		}
 	}
 }
 
 func TestRunCheckAnswersUsage(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := runCheck([]string{"run", "-h"}, &out, &errOut, noEnv); code != 0 || !strings.Contains(out.String(), "harness check run") {
+	if code := runCheck([]string{"run", "-h"}, &out, &errOut, noEnv); code != 0 || !strings.Contains(out.String(), "run `mise run quality-gate` and write") {
 		t.Errorf("help: exit %d, stdout %q", code, out.String())
 	}
 	out.Reset()

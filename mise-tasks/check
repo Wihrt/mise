@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-#MISE description="Check the change: lite (prek on the index), normal (the suites the diff touches), full (every suite)"
+#MISE description="Help while working, no proof: lite (prek on the index), normal (the suites the diff touches)"
 #MISE depends=["setup"]
-#USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" "full" }
+#USAGE arg "[level]" env="CHECK_LEVEL" default="normal" { choices "lite" "normal" }
 #USAGE flag "--plan" env="CHECK_PLAN" help="say what the level would run, and why, without running it"
 set -euo pipefail
-# The one entry of the three levels. The suites are the tasks named by CHECK_TASKS (mise.toml [env], the order of the list is not the order of play: mise plays the tasks without `depends` before those with one), each
+# Two local levels, without value as proof: the verdict of a merge request is `mise run quality-gate`.
+# The suites are the tasks named by CHECK_TASKS (mise.toml [env], the order of the list is not the order of play: mise plays the tasks without `depends` before those with one), each
 # a task that runs a command and declares its `sources`: mise --affected picks, from the diff since CHECK_BASE, the ones to run.
 # `check` depends on setup (hooks and dependencies outside mise, the audit's setup row), so every level starts from an installed
 # environment. This script sequences and guards; it never decides from an output it would parse. Optional [env]: CHECK_DOWN (the task that
 # stops what a suite's depends started), CHECK_ENV (space-separated NAME=value, exported before anything is launched).
-# CHECK_DOWN runs at the end of every normal or full pass that reached the suites, even when the diff selected none: the stop
+# CHECK_DOWN runs at the end of every normal pass that reached the suites, even when the diff selected none: the stop
 # task must be idempotent.
 # What mise 2026.11.10 does (checked in a throwaway repository):
 # - a `#MISE sources=[...]` line of a task file is read, as `mise tasks ls --json` shows;
@@ -24,17 +25,17 @@ set -euo pipefail
 # are done, whatever their result, `qg check summary` renders it: the table, the job summary and the annotations of a CI.
 # Between the suites and the summary `qg gate tests` judges what the suites proved (a suite that did not run, wrote no
 # JUnit file or played no test); this script only passes it the report and reads its exit code, to fail a pass that succeeded: 1
-# fails it, never turns a failed pass green. A qg that is absent or exits 2 (an older one that does not know the gate) fails
-# a full pass with `check: no gate on the tests: <reason>` on stderr; a normal pass prints the same line and keeps its status.
+# fails it, never turns a failed pass green. A qg that is absent or exits 2 (an older one that does not know the gate) makes
+# the pass print `check: no gate on the tests: <reason>` on stderr, and it keeps its status.
 # CHECK_QG (default `qg`) is the qg command used for the criteria control and for the summary: a repo whose
 # PATH holds no working qg, a mise shim with no version for one, names its own binary there, and builds it before the pass
 # (a dependency of setup). The summary never changes the status of the pass, but the criteria control does: a missing or
-# failing qg fails `normal` and `full` at the criteria step (`lite` does not run it).
+# failing qg fails `normal` at the criteria step (`lite` does not run it).
 # CHECK_REPORT_DIR is the folder, fresh for each pass (its .xml files of the last pass are removed), where a suite that wants
 # its failed tests named writes JUnit files, `<task with : written ->[-anything].xml`; the summary reads them. Default
 # .tdd/check-report (ignored by git, so it neither dirties the tree `normal` refuses to judge nor disappears before the summary,
 # and a CI job can upload it); override it with an absolute path.
-# --force on both levels: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
+# --force: a pass replays what the diff selects, mise's "sources up-to-date" cache never skips a suite.
 level="${usage_level:?}"
 plan_only="${usage_plan:-false}"
 export CHECK_LEVEL="$level"
@@ -98,16 +99,11 @@ tasks() {
   unset 'suites[${#suites[@]}-1]'
 }
 
-# plan says what the level would run, and why, without launching a suite or what a suite depends on.
+# plan says what normal would run, and why, without launching a suite or what a suite depends on.
 plan() {
-  if [ "$level" = full ]; then
-    echo "check full runs lint, qg criteria, then every task of CHECK_TASKS:"
-    printf '  %s\n' "${names[@]}"
-  else
-    echo "check normal runs prek, qg criteria, then the suites the diff selects:"
-    # --affected-head HEAD: on a CI mise would otherwise take the commit the CI announces (GITHUB_SHA) as the head.
-    mise run --affected --affected-base "$CHECK_BASE" --affected-head HEAD --affected-json "${suites[@]}"
-  fi
+  echo "check normal runs prek, qg criteria, then the suites the diff selects:"
+  # --affected-head HEAD: on a CI mise would otherwise take the commit the CI announces (GITHUB_SHA) as the head.
+  mise run --affected --affected-base "$CHECK_BASE" --affected-head HEAD --affected-json "${suites[@]}"
 }
 
 # prepare_reports exports the folder of the JUnit files of the pass, empty of what the last pass left. The pass only removes
@@ -151,7 +147,7 @@ summarize() {
 }
 
 # judge runs the gate on the tests and returns 1 when it fails the pass. A gate that cannot run (no report of the pass, no
-# qg, one that does not answer to `gate tests --help` (a shim with no version fails on every call, which is no refusal of the gate), an exit other than 0 and 1) fails the pass in full, and only warns in normal. The gate's own output is on stdout.
+# qg, one that does not answer to `gate tests --help` (a shim with no version fails on every call, which is no refusal of the gate), an exit other than 0 and 1) only warns. The gate's own output is on stdout.
 judge() {
   local qg="${CHECK_QG:-qg}" status=0 reason=""
   if [ -z "$report" ]; then
@@ -167,7 +163,6 @@ judge() {
     reason="$qg gate tests failed (exit $status)"
   fi
   echo "check: no gate on the tests: $reason" >&2
-  [ "$level" = full ] && return 1
   return 0
 }
 
@@ -211,11 +206,11 @@ down() {
   exit "$status"
 }
 
-# criteria plays the registry check (qg criteria). The registry read is the same with or without a base; given a base,
-# only the violations involving a file changed since that base are reported.
+# criteria plays the registry check (qg criteria): the whole registry is read, only the violations involving a file
+# changed since CHECK_BASE are reported.
 criteria() {
   local qg="${CHECK_QG:-qg}"
-  "$qg" criteria --repo . ${1:+--base "$1"}
+  "$qg" criteria --repo . --base "$CHECK_BASE"
 }
 
 normal() {
@@ -224,17 +219,10 @@ normal() {
     return 0
   fi
   prek run --from-ref "$CHECK_BASE" --to-ref HEAD --skip no-commit-to-branch
-  criteria "$CHECK_BASE"
+  criteria
   trap down EXIT
   # --affected-head HEAD: see plan.
   run_suites --affected --affected-base "$CHECK_BASE" --affected-head HEAD
-}
-
-full() {
-  mise run lint
-  criteria
-  trap down EXIT
-  run_suites --continue-on-error
 }
 
 apply_env
@@ -247,10 +235,10 @@ if [ "$level" = lite ]; then
   exit
 fi
 : "${CHECK_BASE:=origin/main}"
-[ "$level" = normal ] && refuse_unseen
+refuse_unseen
 tasks
 if [ "$plan_only" = true ]; then
   plan
   exit
 fi
-"$level"
+normal

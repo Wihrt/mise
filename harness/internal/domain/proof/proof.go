@@ -1,4 +1,4 @@
-// Package proof is the proof that `mise run check` passed on a commit, and the verdict on it.
+// Package proof is the proof that `mise run quality-gate` passed on a commit, and the verdict on it.
 package proof
 
 import (
@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Proof is what `harness check run` recorded about one run of the check task.
+// Proof is what `harness check run` recorded about one run of the quality-gate task.
 type Proof struct {
 	SHA          string    `json:"sha"`
 	CleanBefore  bool      `json:"clean_before"`

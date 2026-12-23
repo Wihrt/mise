@@ -193,6 +193,23 @@ func withReports(extra map[string]string) *memFiles {
 	return &memFiles{files: files}
 }
 
+func TestSummarizeNamesTheSummaryAfterItsTitle(t *testing.T) {
+	files := &memFiles{files: map[string]string{"r.json": failedReport}}
+	env := map[string]string{"GITHUB_ACTIONS": "true", "GITLAB_CI": "true"}
+	code, out, errOut := summarizeWith(files, env, SummaryOptions{Report: "r.json", Level: "full", Title: "quality-gate", ReportsDir: "rep"})
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	for _, want := range []string{"quality-gate total: ", "::error title=quality-gate::b failed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("out lacks %q: %q", want, out)
+		}
+	}
+	if got := files.files["rep/check.xml"]; !strings.Contains(got, `<testsuite name="quality-gate"`) || strings.Contains(out, "check full") {
+		t.Errorf("junit %q, out %q", got, out)
+	}
+}
+
 func TestSummarizeAddsTheTestLevelFromTheReportFolder(t *testing.T) {
 	files := withReports(map[string]string{"step.md": ""})
 	env := map[string]string{"CHECK_TASKS": "a b", "GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": "step.md"}

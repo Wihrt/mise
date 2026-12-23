@@ -11,7 +11,7 @@ import (
 // Slug preuve-du-rouge: RGE-001 to RGE-008. Same throwaway repository as PRF-003 (specRepo, test:a the only suite). The
 // suite reads what it reports from the file a/code.txt, tracked by the repository: "new" writes a passed test named
 // TestABC001_x, "old" writes it failed, "crash" exits in error without any JUnit file. A commit of the range that
-// changes a/code.txt therefore changes the result of the suite at that commit, which the gate replays at `full`.
+// changes a/code.txt therefore changes the result of the suite at that commit, which the gate replays in `quality-gate`.
 
 const (
 	redSuite = "#!/usr/bin/env bash\n#MISE description=\"Fake test suite\"\n#MISE sources=[\"a/**\"]\n" +
@@ -35,7 +35,7 @@ func redRepo(t *testing.T, state string) *levels {
 	return l
 }
 
-// redGate runs `mise run check <level>`, whose gate replays the acceptance commits at `full`.
+// redGate runs `mise run quality-gate`, which replays the acceptance commits, or `mise run check <level>`.
 func redGate(l *levels, level string, extra ...string) (code int, out string) {
 	l.t.Helper()
 	env := summaryEnv(append([]string{"CHECK_QG=" + qg, "PASSED=" + junitOf("TestABC001_x"), "FAILED=" + junitFailedOf("TestABC001_x")}, extra...)...)
@@ -50,7 +50,7 @@ func TestRGE001_ARedTestAtTheAcceptanceCommitIsProved(t *testing.T) {
 	l := redRepo(t, "old")
 	sha := l.commit(files{"a/t_test": "t\n"}, "test(x): acceptance\n\nCriteres: ABC-001")
 	l.commit(files{"a/code.txt": "new\n"}, featABC1)
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code != 0 {
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
@@ -64,7 +64,7 @@ func TestRGE002_ATestAlreadyGreenAtTheAcceptanceCommitIsRefused(t *testing.T) {
 	l := redRepo(t, "new")
 	l.commit(files{"a/t_test": "t\n"}, "test(x): acceptance\n\nCriteres: ABC-001")
 	l.commit(files{"a/y.txt": "y\n"}, featABC1)
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code != 1 {
 		t.Errorf("exit %d, want 1\n%s", code, out)
 	}
@@ -78,7 +78,7 @@ func TestRGE003_ADeclaredCharacterizationPassesAndShows(t *testing.T) {
 	l := redRepo(t, "new")
 	l.commit(files{"a/t_test": "t\n"}, acceptanceBoth)
 	summary := filepath.Join(t.TempDir(), "summary.md")
-	code, out := redGate(l, "full", "GITHUB_STEP_SUMMARY="+summary)
+	code, out := redGate(l, qualityGate, "GITHUB_STEP_SUMMARY="+summary)
 	if code != 0 {
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
@@ -98,7 +98,7 @@ func TestRGE003_ADeclaredCharacterizationPassesAndShows(t *testing.T) {
 func TestRGE004_ACriterionDeclaredOutsideAnAcceptanceCommitIsRefused(t *testing.T) {
 	l := redRepo(t, "new")
 	l.commit(files{"a/y.txt": "y\n"}, featABC1)
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code != 1 {
 		t.Errorf("exit %d, want 1\n%s", code, out)
 	}
@@ -112,9 +112,9 @@ func TestRGE005_LevelNormalReplaysNothing(t *testing.T) {
 	l := redRepo(t, "new")
 	l.commit(files{"a/t_test": "t\n"}, "test(x): acceptance\n\nCriteres: ABC-001")
 	l.commit(files{"a/y.txt": "y\n"}, featABC1)
-	_, out := redGate(l, "full")
+	_, out := redGate(l, qualityGate)
 	if !strings.Contains(out, "NOT RED ABC-001") {
-		t.Fatalf("level full on the same repository lacks NOT RED ABC-001:\n%s", out)
+		t.Fatalf("quality-gate on the same repository lacks NOT RED ABC-001:\n%s", out)
 	}
 	_, out = redGate(l, "normal")
 	if redWord.MatchString(out) || strings.Contains(out, "NOT RED") {
@@ -127,7 +127,7 @@ func TestRGE006_ASuiteFailingWithoutReportAtTheAcceptanceCommitIsRed(t *testing.
 	l := redRepo(t, "crash")
 	l.commit(files{"a/t_test": "t\n"}, "test(x): acceptance\n\nCriteres: ABC-001")
 	l.commit(files{"a/code.txt": "new\n"}, featABC1)
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code != 0 {
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
@@ -144,7 +144,7 @@ func TestRGE007_TheGateLeavesNothingBehind(t *testing.T) {
 	if st := l.sh("git", "status", "--short"); st != "" {
 		t.Fatalf("fixture: tree not clean before the gate:\n%s", st)
 	}
-	_, out := redGate(l, "full")
+	_, out := redGate(l, qualityGate)
 	if !strings.Contains(out, "NOT RED ABC-001") {
 		t.Fatalf("the gate did not replay the acceptance commit:\n%s", out)
 	}
@@ -161,7 +161,7 @@ func TestRGE008_ACharacterizationBesideAFeatureIsRefused(t *testing.T) {
 	l := redRepo(t, "new")
 	l.commit(files{"a/t_test": "t\n"}, acceptanceBoth)
 	l.commit(files{"a/y.txt": "y\n"}, featABC1)
-	code, out := redGate(l, "full")
+	code, out := redGate(l, qualityGate)
 	if code != 1 {
 		t.Errorf("exit %d, want 1\n%s", code, out)
 	}

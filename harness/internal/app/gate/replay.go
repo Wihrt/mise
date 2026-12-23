@@ -41,8 +41,10 @@ func (r *run) replayAt(o TestsOptions, dir, work, sha string) ([]string, error) 
 		return nil, failf("cannot create %s: %v", reports, err)
 	}
 	suites := evidence.TestSuites(o.CheckTasks)
+	// The reports are read from the copy; an old commit writes neither the JUnit file nor the job summary of this pass.
+	env := []string{"CHECK_REPORT_DIR=" + reports, "CHECK_JUNIT=", "GITHUB_STEP_SUMMARY="}
 	for _, suite := range suites {
-		if _, err := r.g.tasks.RunWith(work, suite, []string{"CHECK_REPORT_DIR=" + reports}, replayTimeout); err != nil {
+		if _, err := r.g.tasks.RunWith(work, suite, env, replayTimeout); err != nil {
 			return nil, failf("cannot run %s at %s: %v", suite, sha, err)
 		}
 	}

@@ -209,7 +209,7 @@ func TestRunPassesAndNamesEveryControl(t *testing.T) {
 	if len(p.mise.calls) != 2 {
 		t.Errorf("%d mise runs", len(p.mise.calls))
 	}
-	if suites.env["CHECK_BASE"] != "base-sha" || suites.env["CHECK_LEVEL"] != "full" || suites.env["CHECK_REPORT_DIR"] != filepath.Join(p.repo, ".tdd/check-report") {
+	if suites.env["CHECK_BASE"] != "base-sha" || suites.env["CHECK_LEVEL"] != "" || suites.env["CHECK_REPORT_DIR"] != filepath.Join(p.repo, ".tdd/check-report") {
 		t.Errorf("environment of the suites: %v", suites.env)
 	}
 }
@@ -441,7 +441,7 @@ func TestRunSummarizesTheSuitesThatRan(t *testing.T) {
 	var got []check.SummaryOptions
 	p.deps.Summarize = func(o check.SummaryOptions) { got = append(got, o) }
 	p.run()
-	if len(got) != 1 || got[0].ReportsDir != "/repo/.tdd/check-report" || got[0].Level != "full" || got[0].Log != "/repo/.tdd/check-report/check.log" {
+	if len(got) != 1 || got[0].ReportsDir != "/repo/.tdd/check-report" || got[0].Title != "quality-gate" || got[0].Log != "/repo/.tdd/check-report/check.log" {
 		t.Errorf("summaries %+v", got)
 	}
 	got = nil

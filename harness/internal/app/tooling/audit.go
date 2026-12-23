@@ -295,7 +295,7 @@ func (a *Audit) folder(ctx context.Context, repo string, parent *inherited) (jud
 	return judged{lines: lines, decl: &d, tools: declared, scripts: scripts}, nil
 }
 
-// ciLine judges the CI files of the root: a step must run mise run check.
+// ciLine judges the CI files of the root: a step must run mise run quality-gate.
 func (a *Audit) ciLine(repo string, d tooling.Declaration, tracked []string) (tooling.Line, error) {
 	var commands []string
 	for _, file := range tooling.CIFiles(tracked) {

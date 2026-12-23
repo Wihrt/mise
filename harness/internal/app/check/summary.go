@@ -37,8 +37,10 @@ type ReportFiles interface {
 type SummaryOptions struct {
 	// Report is the file `mise run --report-file` wrote.
 	Report string
-	// Level is the level of the pass, named in the headings.
+	// Level is the level of the pass, named in the headings as `check <level>`.
 	Level string
+	// Title names the pass in the headings instead of its level; empty means none.
+	Title string
 	// JUnit is the file to write a JUnit report to; empty lets the environment decide.
 	JUnit string
 	// ReportsDir is the folder the suites wrote their JUnit files to (CHECK_REPORT_DIR); empty means none.
@@ -66,7 +68,7 @@ const (
 type renderer interface {
 	// target names what the renderer writes, for its error message.
 	target() string
-	render(r checkreport.Report, level string, suites []string, tests testreport.Set) error
+	render(r checkreport.Report, title string, suites []string, tests testreport.Set) error
 }
 
 // Summarizer renders the report of a pass for a person and for the CI that runs it.
@@ -87,8 +89,8 @@ type textTable struct{ out io.Writer }
 
 func (textTable) target() string { return "standard output" }
 
-func (t textTable) render(r checkreport.Report, level string, suites []string, tests testreport.Set) error {
-	_, err := io.WriteString(t.out, checkreport.Table(r, level, suites, tests))
+func (t textTable) render(r checkreport.Report, title string, suites []string, tests testreport.Set) error {
+	_, err := io.WriteString(t.out, checkreport.Table(r, title, suites, tests))
 	return err
 }
 
@@ -97,8 +99,8 @@ type githubAnnotations struct{ out io.Writer }
 
 func (githubAnnotations) target() string { return "standard output" }
 
-func (g githubAnnotations) render(r checkreport.Report, level string, _ []string, tests testreport.Set) error {
-	for _, line := range checkreport.Annotations(r, level, tests) {
+func (g githubAnnotations) render(r checkreport.Report, title string, _ []string, tests testreport.Set) error {
+	for _, line := range checkreport.Annotations(r, title, tests) {
 		if _, err := fmt.Fprintln(g.out, line); err != nil {
 			return err
 		}
@@ -114,8 +116,8 @@ type githubStepSummary struct {
 
 func (g githubStepSummary) target() string { return g.path }
 
-func (g githubStepSummary) render(r checkreport.Report, level string, suites []string, tests testreport.Set) error {
-	return g.files.Append(g.path, checkreport.Markdown(r, level, suites, tests)+"\n")
+func (g githubStepSummary) render(r checkreport.Report, title string, suites []string, tests testreport.Set) error {
+	return g.files.Append(g.path, checkreport.Markdown(r, title, suites, tests)+"\n")
 }
 
 // gitlabJUnit writes the JUnit file GitLab shows in the merge request and the Tests tab of the pipeline.
@@ -126,8 +128,8 @@ type gitlabJUnit struct {
 
 func (g gitlabJUnit) target() string { return g.path }
 
-func (g gitlabJUnit) render(r checkreport.Report, level string, _ []string, tests testreport.Set) error {
-	return g.files.Put(g.path, checkreport.JUnit(r, level))
+func (g gitlabJUnit) render(r checkreport.Report, title string, _ []string, tests testreport.Set) error {
+	return g.files.Put(g.path, checkreport.JUnit(r, title))
 }
 
 // junitPath is the file of the JUnit report: the flag, else CHECK_JUNIT, else the default under GitLab CI; empty
@@ -223,8 +225,9 @@ func (s *Summarizer) Summarize(o SummaryOptions) int {
 		mask(report, tests, o.Mask.Replace)
 	}
 	code := 0
+	title := cmp.Or(o.Title, "check "+o.Level)
 	for _, r := range s.renderers(o) {
-		if err := r.render(report, o.Level, suites, tests); err != nil {
+		if err := r.render(report, title, suites, tests); err != nil {
 			_, _ = fmt.Fprintf(s.errOut, "qg check summary: %s: %v\n", r.target(), err)
 			code = 1
 		}

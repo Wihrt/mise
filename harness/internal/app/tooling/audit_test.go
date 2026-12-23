@@ -86,7 +86,7 @@ func conforming() (fakeTree, fakeMise, fakePrek) {
 	tree := fakeTree{
 		tracked: []string{"stack.toml", "go.mod", "internal/a.go", "mise.toml", "MISE.md", ".adr-dir", "docs/README.md", ".pre-commit-config.yaml", "docs/adr/0001-x.md", "renovate.json", ".github/workflows/ci.yml"},
 		exists:  map[string]bool{"stack.toml": true, "go.mod": true, "mise.toml": true, "docs/README.md": true},
-		files:   map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr\n", "mise.toml": goTools, ".github/workflows/ci.yml": "mise run check"},
+		files:   map[string]string{"MISE.md": "doc", ".adr-dir": "docs/adr\n", "mise.toml": goTools, ".github/workflows/ci.yml": "mise run quality-gate"},
 	}
 	cfg := tooling.MiseConfig{
 		Tools: []tooling.Tool{{Name: "prek", Requested: "0.5.10", Resolved: "0.5.10", Installed: true}},
@@ -174,7 +174,7 @@ func TestRun(t *testing.T) {
 			"OK stack.toml\nOK declaration\nMISSING mise.toml: none of mise.toml, .config/mise.toml, .mise.toml\nOK tools\n" +
 				"MISSING tasks: MISE.md is absent: mise generate task-docs\nOK arguments\nOK task files\nMISSING check: no argument with env CHECK_LEVEL; no flag with env CHECK_PLAN\nMISSING check tasks: CHECK_TASKS is empty\nMISSING adr: .adr-dir is absent\n" +
 				"MISSING docs/README.md: absent\nMISSING prek: no .pre-commit-config.yaml, .pre-commit-config.yml or prek.toml; prek is not in [tools]\n" +
-				"OK hooks\nMISSING renovate: no Renovate configuration file (renovate.json, .github/renovate.json, ...)\nOK legacy\nMISSING ci: no CI step runs mise run check\nOK dependencies\nMISSING setup: no task setup\nFAIL\n"},
+				"OK hooks\nMISSING renovate: no Renovate configuration file (renovate.json, .github/renovate.json, ...)\nOK legacy\nMISSING ci: no CI step runs mise run quality-gate\nOK dependencies\nMISSING setup: no task setup\nFAIL\n"},
 		{"a need names a task nothing reaches", fakeDecls{found: true, d: goDecl(map[string]map[tooling.Need]tooling.Entry{"go": {
 			"unit": {Task: "t"}, "architecture": {Task: "lint:go"}, "acceptance": {Task: "lint"}, "mutation": {Task: "orphan"}}})},
 			with(func(w *world) {
@@ -722,9 +722,9 @@ func TestRunJudgesTheCIFilesOfTheRoot(t *testing.T) {
 		code  int
 		want  string
 	}{
-		{"a workflow runs check", map[string]string{".github/workflows/ci.yml": "mise run check"}, nil, 0, "OK ci\n"},
-		{"a gitlab job runs check", map[string]string{".github/workflows/ci.yml": "mise run lint", ".gitlab-ci.yml": "mise run check"}, nil, 0, "OK ci\n"},
-		{"no file runs check", map[string]string{".github/workflows/ci.yml": "mise run lint"}, nil, 1, "MISSING ci: no CI step runs mise run check\n"},
+		{"a workflow runs the gate", map[string]string{".github/workflows/ci.yml": "mise run quality-gate"}, nil, 0, "OK ci\n"},
+		{"a gitlab job runs the gate", map[string]string{".github/workflows/ci.yml": "mise run lint", ".gitlab-ci.yml": "mise run quality-gate"}, nil, 0, "OK ci\n"},
+		{"no file runs the gate", map[string]string{".github/workflows/ci.yml": "mise run lint"}, nil, 1, "MISSING ci: no CI step runs mise run quality-gate\n"},
 		{"unreadable file", map[string]string{".github/workflows/ci.yml": "x"}, map[string]error{".github/workflows/ci.yml": boom}, 2, "ERROR: boom\n"},
 		{"broken file", map[string]string{".github/workflows/ci.yml": "[x"}, nil, 2, "ERROR: .github/workflows/ci.yml: broken table\n"},
 	}

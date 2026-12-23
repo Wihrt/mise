@@ -52,7 +52,7 @@ func TestCAT022_ANeedUnderAnUnlistedToolIsRefused(t *testing.T) {
 }
 
 // [CAT-023]
-func TestCAT023_TheCIMustRunMiseRunCheck(t *testing.T) {
+func TestCAT023_TheCIMustRunTheQualityGate(t *testing.T) {
 	const workflow = ".github/workflows/ci.yml"
 	dir := tooledRepo(t, "go")
 
@@ -68,22 +68,22 @@ func TestCAT023_TheCIMustRunMiseRunCheck(t *testing.T) {
 
 	mutate(t, dir, func(dir string) {
 		write(t, filepath.Join(dir, workflow), "name: ci\non: [push]\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n"+
-			"      - run: mise run check\n")
+			"      - run: mise run quality-gate\n")
 	})
 	_, out = tooling(t, dir)
 	if hasLine(out, "MISSING ci") {
-		t.Errorf("a MISSING line names ci although a run: step runs mise run check:\n%s", out)
+		t.Errorf("a MISSING line names ci although a run: step runs mise run quality-gate:\n%s", out)
 	}
 
 	mutate(t, dir, func(dir string) {
 		if err := os.RemoveAll(filepath.Join(dir, ".github")); err != nil {
 			t.Fatal(err)
 		}
-		write(t, filepath.Join(dir, ".gitlab-ci.yml"), "check:\n  script:\n    - mise run check\n")
+		write(t, filepath.Join(dir, ".gitlab-ci.yml"), "check:\n  script:\n    - mise run quality-gate\n")
 	})
 	_, out = tooling(t, dir)
 	if hasLine(out, "MISSING ci") {
-		t.Errorf("a MISSING line names ci although a script: line runs mise run check:\n%s", out)
+		t.Errorf("a MISSING line names ci although a script: line runs mise run quality-gate:\n%s", out)
 	}
 }
 

@@ -15,7 +15,7 @@ func TestPRF008_TheBlockingLinesOfTheGateAreWrittenInTheJobSummary(t *testing.T)
 	l := gateRepo(t)
 	summary := filepath.Join(t.TempDir(), "summary.md")
 
-	code, out, errOut := gatePass(l, "full", junitOneSkipped, "GITHUB_STEP_SUMMARY="+summary)
+	code, out, errOut := gatePass(l, qualityGate, junitOneSkipped, "GITHUB_STEP_SUMMARY="+summary)
 	if code == 0 {
 		t.Errorf("the pass must fail: exit %d\n%s%s", code, out, errOut)
 	}
