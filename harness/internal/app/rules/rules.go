@@ -83,6 +83,26 @@ type AddedFile struct {
 // commits, so what a merge commit brings counts, and a renamed file is added whole. A git command that fails is an
 // error, never an empty list.
 func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([]AddedFile, error) {
+	// A submodule, mode 160000, is no file, and a deleted file, mode 000000, adds nothing.
+	added := func(meta []string) bool { return meta[1] != "160000" && meta[4] != "D" }
+	return s.entries(repo, base, head, keep, added, (*comparison).addedTo)
+}
+
+// Deleted gives, for each file keep accepts that head no longer holds, its text at the common ancestor: what the range
+// takes away, and may have moved elsewhere. After and Lines are empty.
+func (s *Service) Deleted(repo, base, head string, keep func(file string) bool) ([]AddedFile, error) {
+	// The head holds no file, or a submodule, where the base held one.
+	deleted := func(meta []string) bool {
+		return (meta[1] == "000000" || meta[1] == "160000") && meta[0] != ":160000"
+	}
+	return s.entries(repo, base, head, keep, deleted, (*comparison).removedFrom)
+}
+
+// entries reads, with read, the files keep accepts whose entry of the raw list is wanted. An entry is
+// `:<mode> <mode> <object> <object> <status>`.
+func (s *Service) entries(repo, base, head string, keep func(string) bool, wanted func(meta []string) bool,
+	read func(c *comparison, meta []string, file string) (AddedFile, error),
+) ([]AddedFile, error) {
 	c := &comparison{git: s.git, repo: repo}
 	if err := c.resolve(base, head); err != nil {
 		return nil, err
@@ -93,19 +113,23 @@ func (s *Service) Added(repo, base, head string, keep func(file string) bool) ([
 	}
 	var files []AddedFile
 	for entry := range slices.Chunk(list, 2) {
-		// `:<mode> <mode> <object> <object> <status>`
 		meta := strings.Fields(entry[0])
-		// A submodule, mode 160000, is no file, and a deleted file, mode 000000, adds nothing.
-		if meta[1] == "160000" || meta[4] == "D" || !keep(entry[1]) {
+		if !wanted(meta) || !keep(entry[1]) {
 			continue
 		}
-		one, err := c.addedTo(meta, entry[1])
+		one, err := read(c, meta, entry[1])
 		if err != nil {
 			return nil, err
 		}
 		files = append(files, one)
 	}
 	return files, nil
+}
+
+// removedFrom reads what a file held before it went.
+func (c *comparison) removedFrom(_ []string, file string) (AddedFile, error) {
+	before, err := c.blob(c.base, file)
+	return AddedFile{Path: file, Before: before}, err
 }
 
 // addedTo reads what an entry of the raw list adds to its file.

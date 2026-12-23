@@ -17,6 +17,7 @@ import (
 
 var gateUsage = strings.Join([]string{
 	"usage:",
+	"  qg gate bodies --base REV [--repo DIR]",
 	"  qg gate mutation --report REPORT [--base REV] [--repo DIR]",
 	"  qg gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
 	"  qg gate verdict --pass TEXT",
@@ -37,7 +38,7 @@ func (l list) Set(v string) error {
 // parseGate reads the command line of `qg gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
-		return gate.Options{}, errors.New("a mode is required: coverage, mutation or tests")
+		return gate.Options{}, errors.New("a mode is required: bodies, coverage, mutation or tests")
 	}
 	var o gate.Options
 	if args[0] != "coverage" {
@@ -132,16 +133,24 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	}
 	var run func() int
 	var err error
-	switch {
-	case len(args) > 0 && args[0] == "tests":
+	mode, rest := "", []string(nil)
+	if len(args) > 0 {
+		mode, rest = args[0], args[1:]
+	}
+	switch mode {
+	case "tests":
 		var o gate.TestsOptions
-		o, err = parseTests(args[1:])
+		o, err = parseTests(rest)
 		o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
 		o.Summary = getenv("GITHUB_STEP_SUMMARY")
 		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o) }
-	case len(args) > 0 && args[0] == "mutation":
+	case "bodies":
+		var o gate.BodiesOptions
+		o, err = parseBodies(rest)
+		run = func() int { return runBodies(o, stdout) }
+	case "mutation":
 		var o gate.MutationOptions
-		o, err = parseMutation(args[1:])
+		o, err = parseMutation(rest)
 		run = func() int { return judgeMutation(o, stdout, stderr, getenv) }
 	default:
 		var o gate.Options

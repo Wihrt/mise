@@ -184,6 +184,16 @@ fichier à qui elle ajoute du code de production Go ou Python, ou, à défaut, u
 d'acceptation ; le registre `TESTS.md` est hors de cette règle). Ces lignes
 bloquantes vont aussi dans `GITHUB_STEP_SUMMARY`, section « La porte des tests ».
 
+`qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque
+fonction Go de production changée et rejoue les tests de son paquet. Lignes qui
+refusent : `BODY SURVIVED` (aucun test ne voit le remplacement), `BODY NOT JUDGED`
+(la porte ne sait pas la juger) et `STALE EXCEPTION`. La table `[exceptions.bodies]`
+de `stack.toml` (clé `"<fichier> <fonction>"`, valeur la raison) excuse seulement
+`BODY NOT JUDGED`. Un seul remplacement vu suffit : une fonction qui rend une valeur
+et une erreur passe quand seule l'erreur est vérifiée. La porte ne liste ni les
+fonctions littérales des variables ni le code des dossiers de tests. Le code Go copié sous
+`vendor/` ou généré, sans test dans son paquet, est refusé : aucune exception n'existe.
+
 La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
 et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
 `[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.

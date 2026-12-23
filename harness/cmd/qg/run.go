@@ -82,7 +82,9 @@ func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) str
 	// An interrupted pass still stops what it started, and ends in FAIL.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	return quality.New(qualityDeps(ctx, stdout, stderr, getenv)).Run(o)
+	deps := qualityDeps(ctx, stdout, stderr, getenv)
+	deps.Gates = []quality.Control{bodiesControl(ctx, gate.BodiesOptions{Repo: o.Repo, Base: o.Base})}
+	return quality.New(deps).Run(o)
 }
 
 func qualityDeps(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) quality.Deps {
