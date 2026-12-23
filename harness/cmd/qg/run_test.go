@@ -90,3 +90,16 @@ func TestParseRunRefusesAFlagItDoesNotKnowAfterTheBase(t *testing.T) {
 		t.Errorf("%+v, %v", o, err)
 	}
 }
+
+func TestRunCommandReadsTheExceptionsOfStackToml(t *testing.T) {
+	deps := qualityDeps(t.Context(), &bytes.Buffer{}, &bytes.Buffer{}, noEnv)
+	repo := t.TempDir()
+	stack := "[exceptions.tests]\n\"test:a\" = \"no JUnit\"\n"
+	if err := os.WriteFile(filepath.Join(repo, "stack.toml"), []byte(stack), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exceptions, err := deps.Exceptions(repo)
+	if err != nil || exceptions["test:a"] != "no JUnit" {
+		t.Errorf("%v, %v", exceptions, err)
+	}
+}

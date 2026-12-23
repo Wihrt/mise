@@ -65,6 +65,11 @@ func (g *Gate) JudgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	return (&run{g: g}).judgeTests(o)
 }
 
+// TestExceptions reads the [exceptions.tests] of the stack.toml of the repository.
+func (g *Gate) TestExceptions(repo string) (evidence.Exceptions, error) {
+	return (&run{g: g}).testExceptions(repo)
+}
+
 // judgeAll are the findings of the pass and the changes it makes to its own rule.
 func (r *run) judgeAll(o TestsOptions) (findings, rules []evidence.Finding, err error) {
 	if findings, err = r.judgeTests(o); err != nil {

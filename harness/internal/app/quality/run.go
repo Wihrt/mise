@@ -90,6 +90,8 @@ type Deps struct {
 	Criteria func(repo string) (violations []string, planned int, err error)
 	// Tests judges what the suites proved.
 	Tests func(gate.TestsOptions) ([]evidence.Finding, error)
+	// Exceptions are the [exceptions.tests] of the stack.toml of the repository.
+	Exceptions func(repo string) (evidence.Exceptions, error)
 	// Summarize renders the report of the suites; it never changes the verdict.
 	Summarize func(check.SummaryOptions)
 	// Gates are more controls, played after the tests gate.

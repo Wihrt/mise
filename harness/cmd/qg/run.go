@@ -88,6 +88,9 @@ func qualityDeps(ctx context.Context, stdout, stderr io.Writer, getenv func(stri
 		Tests: func(o gate.TestsOptions) ([]evidence.Finding, error) {
 			return gate.New(git.NewRunner(), files, mise.NewRunner(), stdout).JudgeTests(o)
 		},
+		Exceptions: func(dir string) (evidence.Exceptions, error) {
+			return gate.New(git.NewRunner(), files, mise.NewRunner(), stdout).TestExceptions(dir)
+		},
 		Summarize: func(o check.SummaryOptions) { check.NewSummarizer(files, stdout, stderr, getenv).Summarize(o) },
 	}
 }

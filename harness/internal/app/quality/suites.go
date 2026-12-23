@@ -174,14 +174,29 @@ func (s *suiteRun) judge(task string) Verdict {
 	return Verdict{State: Pass}
 }
 
-// judgeTests is the verdict of a suite of tests that succeeded: its JUnit has to be there, with no failed test.
+// judgeTests is the verdict of a suite of tests that succeeded: its JUnit has to be there, with no failed test, unless
+// an exception of the repository covers the suite.
 func (s *suiteRun) judgeTests(task string) Verdict {
 	cases, wrote := s.tests.ByTask[task]
 	if !wrote {
-		return Verdict{}
+		return s.excused(task)
 	}
 	_, failed, _ := testreport.Count(cases)
 	return passed(failed == 0)
+}
+
+// excused is the verdict of a suite that succeeded without a JUnit file: PASS when [exceptions.tests] names the suite,
+// with its reason, else none.
+func (s *suiteRun) excused(task string) Verdict {
+	exceptions, err := s.pass.Exceptions(s.pass.repo)
+	if err != nil {
+		return broken("%v", err)
+	}
+	reason := strings.TrimSpace(exceptions[task])
+	if reason == "" {
+		return Verdict{}
+	}
+	return passed(true, "EXCEPTION "+rules.Escape(task)+" "+rules.Escape(reason))
 }
 
 // rest is what fails outside the suites named: a dependency, or mise itself.

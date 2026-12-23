@@ -293,3 +293,11 @@ func TestJudgeTestsGivesTheFindings(t *testing.T) {
 		t.Errorf("%v, %v", findings, err)
 	}
 }
+
+func TestTestExceptionsReadsTheStackToml(t *testing.T) {
+	files := fakeFiles{"repo/stack.toml": "[exceptions.tests]\n\"test:a\" = \"why\"\n"}
+	exceptions, err := New(nil, files, nil, nil).TestExceptions("repo")
+	if err != nil || exceptions["test:a"] != "why" {
+		t.Errorf("%v, %v", exceptions, err)
+	}
+}

@@ -113,12 +113,13 @@ func newPass(t *testing.T) *fixture {
 	p.mise = &fakeMise{env: map[string]string{"CHECK_TASKS": "test:a mutation:a"}, environ: environ, play: green(p.files)}
 	p.deps = Deps{
 		Git: p.git, Mise: p.mise, Files: p.files, Out: &p.out,
-		Getenv:    func(k string) string { return environ[k] },
-		Setenv:    func(k, v string) error { environ[k] = v; return nil },
-		Rules:     func(string, string, string) ([]rules.Change, error) { return p.changes, nil },
-		Criteria:  func(string) ([]string, int, error) { return nil, 0, nil },
-		Tests:     func(gate.TestsOptions) ([]evidence.Finding, error) { return nil, nil },
-		Summarize: func(check.SummaryOptions) {},
+		Getenv:     func(k string) string { return environ[k] },
+		Setenv:     func(k, v string) error { environ[k] = v; return nil },
+		Rules:      func(string, string, string) ([]rules.Change, error) { return p.changes, nil },
+		Criteria:   func(string) ([]string, int, error) { return nil, 0, nil },
+		Exceptions: func(string) (evidence.Exceptions, error) { return nil, nil },
+		Tests:      func(gate.TestsOptions) ([]evidence.Finding, error) { return nil, nil },
+		Summarize:  func(check.SummaryOptions) {},
 	}
 	return p
 }

@@ -4,7 +4,10 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain/evidence"
 )
 
 // suites runs a pass whose suites write report, and the files of the report folder; the mise run exits code.
@@ -165,4 +168,58 @@ func TestRunWhenTheEnvironmentCannotBeSet(t *testing.T) {
 			t.Errorf("%s: the suites ran", name)
 		}
 	}
+}
+
+func TestAnExceptionOfTheRepositoryCoversASuiteWithoutReport(t *testing.T) {
+	passedReport := reportOf(task("test:a", "passed"), task("mutation:a", "passed"))
+	excused := evidence.Exceptions{"test:a": "tofu test writes no JUnit", "mutation:a": "never"}
+	cases := map[string]struct {
+		report     string
+		exceptions evidence.Exceptions
+		verdict    string
+		exit       int
+		line       string
+	}{
+		"excused":            {passedReport, excused, "PASS\n", 0, "EXCEPTION test:a tofu test writes no JUnit\n"},
+		"no exception":       {passedReport, nil, "PASS\n", 1, "NO VERDICT test:a"},
+		"key of one test":    {passedReport, evidence.Exceptions{"test:a T1": "r"}, "PASS\n", 1, "NO VERDICT test:a"},
+		"blank reason":       {passedReport, evidence.Exceptions{"test:a": " "}, "PASS\n", 1, "NO VERDICT test:a"},
+		"failed suite":       {reportOf(task("test:a", "failed"), task("mutation:a", "passed")), excused, "PASS\n", 1, "FAIL test:a"},
+		"suite did not run":  {reportOf(task("test:a", "skipped"), task("mutation:a", "passed")), excused, "PASS\n", 1, "NO VERDICT test:a"},
+		"suite not reported": {reportOf(task("mutation:a", "passed")), excused, "PASS\n", 1, "NO VERDICT test:a"},
+		"mutation suite":     {passedReport, excused, "", 1, "NO VERDICT mutation:a"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newPass(t)
+			p.deps.Exceptions = func(string) (evidence.Exceptions, error) { return c.exceptions, nil }
+			p.mise.play = func(dir string, args []string) int {
+				if slices.Contains(args, "--report-file") {
+					p.files.files[reportFile(args)] = c.report
+					p.files.files[filepath.Join(dir, "mutation-a.verdict")] = c.verdict
+				}
+				return 0
+			}
+			code, out := p.run()
+			want(t, code, out, c.exit, c.line)
+			// An exception is shown for the suite of tests it excuses, and for nothing else.
+			excusedSuite := c.exit == 0 || name == "mutation suite"
+			if strings.Contains(out, "EXCEPTION") != excusedSuite || strings.Contains(out, "EXCEPTION mutation") {
+				t.Errorf("exception shown, want %v:\n%s", excusedSuite, out)
+			}
+		})
+	}
+}
+
+func TestAnUnreadableStackTomlHasNoVerdict(t *testing.T) {
+	p := newPass(t)
+	p.deps.Exceptions = func(string) (evidence.Exceptions, error) { return nil, errors.New("stack.toml: bad") }
+	p.mise.play = func(_ string, args []string) int {
+		if slices.Contains(args, "--report-file") {
+			p.files.files[reportFile(args)] = reportOf(task("test:a", "passed"), task("mutation:a", "passed"))
+		}
+		return 0
+	}
+	code, out := p.run()
+	want(t, code, out, 2, "stack.toml: bad", "NO VERDICT test:a")
 }
