@@ -94,6 +94,51 @@ func TestBuildAndTestWithAnOverlay(t *testing.T) {
 	}
 }
 
+func TestBuildWantsTheTestsToCompileToo(t *testing.T) {
+	// The package builds, its tests do not: one declares what a replacement needs, inside the package or out of it.
+	inside := module(t, map[string]string{"a.go": "package m\n\nvar N int\n", "a_test.go": "package m\n\nvar X int = N\n"})
+	outside := module(t, map[string]string{"a.go": "package m\n\nconst N = 1\n",
+		"a_test.go": "package m_test\n\nimport \"example.com/m\"\n\nvar X = [m.N]int{}\n\nvar Y [1]int = X\n"})
+	for name, c := range map[string]struct{ dir, source string }{
+		"inside":  {inside, "package m\n\nvar N string\n"},
+		"outside": {outside, "package m\n\nconst N = 2\n"},
+	} {
+		tool := New(context.Background())
+		if !tool.Build(c.dir, ".", "") {
+			t.Fatalf("%s: does not build as it is", name)
+		}
+		overlay, remove, err := tool.Overlay(filepath.Join(c.dir, "a.go"), c.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tool.Build(c.dir, ".", overlay) {
+			t.Errorf("%s: built with tests that do not compile", name)
+		}
+		remove()
+	}
+}
+
+func TestAKilledGoLeavesNothingInTheTemporaryFolder(t *testing.T) {
+	dir := module(t, map[string]string{"a.go": ready, "a_test.go": "package m\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n" +
+		"func TestHang(*testing.T) { time.Sleep(time.Hour) }\n"})
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("GOTMPDIR", "")
+	if passed, err := New(context.Background()).Test(dir, ".", "", 5*time.Second); passed || err != nil {
+		t.Errorf("passed %t, err %v", passed, err)
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("left behind: %v %v", left, err)
+	}
+}
+
+func TestRunWithoutATemporaryFolderIsAnError(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "none"))
+	if passed, err := New(context.Background()).Test(t.TempDir(), ".", "", time.Minute); passed || err == nil {
+		t.Errorf("passed %t, err %v", passed, err)
+	}
+}
+
 func TestTestStopsAfterItsTimeoutWithItsChildren(t *testing.T) {
 	// The test forks a child that keeps its output open and never ends.
 	dir := module(t, map[string]string{"a.go": ready, "a_test.go": `package m

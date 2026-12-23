@@ -43,13 +43,19 @@ func environment(environ []string, dir string) []string {
 }
 
 // run runs `go <args>` in dir. It returns its standard output and error when keep, nothing else: a command that prints
-// a lot costs nothing. Past the timeout, or once the command ended, everything it started is killed.
+// a lot costs nothing. Past the timeout, or once the command ended, everything it started is killed, and the temporary
+// folder of its own, where go builds, is removed: a go that is killed does not clean it.
 func (t Tool) run(dir string, timeout time.Duration, keep bool, args ...string) (stdout, stderr string, err error) {
+	tmp, err := os.MkdirTemp("", "qg-go-")
+	if err != nil {
+		return "", "", err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
 	ctx, cancel := context.WithTimeout(t.ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: go, on the packages of the repository under judgement
 	var out, errs bytes.Buffer
-	cmd.Dir, cmd.Env = dir, environment(os.Environ(), dir)
+	cmd.Dir, cmd.Env = dir, append(environment(os.Environ(), dir), "GOTMPDIR="+tmp)
 	if keep {
 		cmd.Stdout, cmd.Stderr = &out, &errs
 	}
@@ -101,10 +107,15 @@ func args(overlay, pkg string, command ...string) []string {
 	return append(command, pkg)
 }
 
-// Build says whether the package compiles.
+// Build says whether the package compiles, and its test binary with it: a test file may take away what a replacement
+// needs, and tests that do not compile say nothing of it.
 func (t Tool) Build(dir, pkg, overlay string) bool {
-	_, _, err := t.run(dir, buildTimeout, false, args(overlay, pkg, "build", "-o", os.DevNull)...)
-	return err == nil
+	for _, command := range [][]string{{"build"}, {"test", "-c", "-vet=off"}} {
+		if _, _, err := t.run(dir, buildTimeout, false, args(overlay, pkg, append(command, "-o", os.DevNull)...)...); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // Test runs the tests of the package. Red, or still running after the timeout, is not an error.
