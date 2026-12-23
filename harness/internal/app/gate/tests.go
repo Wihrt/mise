@@ -138,7 +138,7 @@ type declared struct {
 	Tests map[string]string `toml:"tests"`
 	// Bodies are keyed `<file> <function>`.
 	Bodies map[string]string `toml:"bodies"`
-	// Complexity is keyed as Bodies.
+	// Complexity is keyed `<file> <function> cyclomatic=<n> cognitive=<n>`.
 	Complexity map[string]string `toml:"complexity"`
 }
 

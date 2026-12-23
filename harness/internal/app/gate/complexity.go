@@ -10,9 +10,14 @@ import (
 // Measurer lists the functions of a Go source with their complexities.
 type Measurer func(file, src string) ([]gofunc.Measure, error)
 
+// figures name a function and its measures, as a TOO COMPLEX line and the key of an exception write them.
+func figures(m gofunc.Measure) string {
+	return fmt.Sprintf("%s cyclomatic=%d cognitive=%d", m.Func.Name, m.Cyclomatic, m.Cognitive)
+}
+
 // Complexity refuses the production functions that HEAD brings or makes worse above a complexity threshold since base,
-// but those [exceptions.complexity] excuses. It returns its lines and whether it refuses nothing; an error when it
-// cannot conclude.
+// but those [exceptions.complexity] excuses: its key is `<file> <figures>`, so an approval holds for the measures it
+// names only. It returns its lines and whether it refuses nothing; an error when it cannot conclude.
 func (g *Gate) Complexity(o Range, measure Measurer) ([]string, bool, error) {
 	repo := g.files.Resolve(o.Repo)
 	top, err := g.rootOf(repo)
@@ -28,15 +33,18 @@ func (g *Gate) Complexity(o Range, measure Measurer) ([]string, bool, error) {
 		return nil, false, err
 	}
 	l := newLedger(declared.Complexity)
+	measured := map[gofunc.Func]gofunc.Measure{}
+	for _, m := range after {
+		measured[m.Func] = m
+	}
 	for _, m := range gofunc.Worse(before, after) {
-		l.judged(m.Func.File+" "+m.Func.Name, fmt.Sprintf("TOO COMPLEX %s:%d %s cyclomatic=%d cognitive=%d",
-			rules.Escape(m.Func.File), m.Func.Line, m.Func.Name, m.Cyclomatic, m.Cognitive))
+		l.judged(m.Func.File+" "+figures(m), fmt.Sprintf("TOO COMPLEX %s:%d %s", rules.Escape(m.Func.File), m.Func.Line, figures(m)))
 	}
 	// A function changed without being refused needs no exception.
 	for _, f := range gofunc.Changed(funcsOf(before), funcsOf(after)) {
-		l.judged(f.File+" "+f.Name, "")
+		l.judged(f.File+" "+figures(measured[f]), "")
 	}
-	lines, ok := l.close(heldAt(g, top, measure, func(m gofunc.Measure) string { return m.Func.Name }))
+	lines, ok := l.close(heldAt(g, top, measure, figures))
 	return lines, ok, nil
 }
 

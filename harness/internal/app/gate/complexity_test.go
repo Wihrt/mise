@@ -2,6 +2,7 @@ package gate
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -32,35 +33,55 @@ func judgeExcused(git bodiesGit, files fakeFiles) ([]string, bool, error) {
 	return New(git, files, nil, nil).Complexity(Range{Repo: "top", Base: "base"}, measured)
 }
 
-// TestComplexityExceptions: an exception with a reason excuses a refused function; it is stale when the function it
-// names was changed without needing it, or is not there.
+// TestComplexityExceptions: an exception with a reason excuses a function refused with the measures its key holds, and
+// no other. It is stale when the function it names was changed without needing it, has other measures, or is not there.
 func TestComplexityExceptions(t *testing.T) {
 	const eleven, ten = "xxxxxxxxxxx", "xxxxxxxxxx"
+	// key is the key of an exception, at the measures the fake gives.
+	key := func(function string, cyclomatic int) string {
+		return fmt.Sprintf("%s cyclomatic=%d cognitive=2", function, cyclomatic)
+	}
+	entry := func(function string, cyclomatic int, reason string) string {
+		return fmt.Sprintf("%q = %q\n", key(function, cyclomatic), reason)
+	}
 	stack := func(entries string) fakeFiles {
 		return fakeFiles{"top/stack.toml": "[exceptions.complexity]\n" + entries, "top/other.go": "Kept " + eleven,
-			"top/bad.go": "broken",
-			"top/a.go":   "F " + eleven}
+			"top/bad.go": "broken", "top/a.go": "F " + eleven,
+			"top/b.go": "F " + eleven + "x", "top/c.go": "F " + ten}
 	}
 	grown := bodiesGit{changes: []change{{path: "a.go", after: "F " + eleven}}}
-	refused := "TOO COMPLEX a.go:1 F cyclomatic=11 cognitive=2"
+	refused := func(function string, line, cyclomatic int) string {
+		file, name, _ := strings.Cut(function, " ")
+		return fmt.Sprintf("TOO COMPLEX %s:%d %s", file, line, key(name, cyclomatic))
+	}
+	inits := bodiesGit{changes: []change{{path: "a.go", after: "init " + eleven + "\ninit " + eleven + "x\ninit x"}}}
 	for name, c := range map[string]struct {
 		git     bodiesGit
 		entries string
 		ok      bool
 		want    []string
 	}{
-		"excused": {grown, `"a.go F" = " renamed "`, true, []string{"EXCEPTION a.go F renamed"}},
-		"blank":   {grown, `"a.go F" = " "`, false, []string{refused}},
-		"changed, not needed": {bodiesGit{changes: []change{{path: "a.go", before: "F " + eleven, after: "F " + ten}}},
-			`"a.go F" = "r"`, false, []string{"STALE EXCEPTION a.go F"}},
-		// Untouched functions keep their exception, in a file the range changes or not; a function that is gone does not.
+		"excused": {grown, entry("a.go F", 11, " renamed "), true, []string{"EXCEPTION " + key("a.go F", 11) + " renamed"}},
+		"blank":   {grown, entry("a.go F", 11, " "), false, []string{refused("a.go F", 1, 11)}},
+		// An approval does not cover what the function grows to.
+		"other measures": {bodiesGit{changes: []change{{path: "b.go", before: "F " + eleven, after: "F " + eleven + "x"}}},
+			entry("b.go F", 11, "r"), false, []string{refused("b.go F", 1, 12), "STALE EXCEPTION " + key("b.go F", 11)}},
+		"without measures": {grown, `"a.go F" = "r"`, false, []string{refused("a.go F", 1, 11), "STALE EXCEPTION a.go F"}},
+		"changed, not needed": {bodiesGit{changes: []change{{path: "c.go", before: "F " + eleven, after: "F " + ten}}},
+			entry("c.go F", 10, "r"), false, []string{"STALE EXCEPTION " + key("c.go F", 10)}},
+		// Untouched functions keep their exception, in a file the range changes or not, at the same measures only.
 		"left alone": {bodiesGit{changes: []change{{path: "a.go", before: "F " + eleven, after: "F " + eleven + "\nG x"}}},
-			"\"a.go F\" = \"r\"\n\"other.go Kept\" = \"r\"", true, nil},
-		"gone": {bodiesGit{}, "\"other.go Gone\" = \"r\"\n\"none.go F\" = \"r\"\n\"bad.go F\" = \"r\"\n\"nospace\" = \"r\"", false,
-			[]string{"STALE EXCEPTION bad.go F", "STALE EXCEPTION none.go F", "STALE EXCEPTION nospace", "STALE EXCEPTION other.go Gone"}},
-		// One of two of a name needs it: the other does not make it stale.
-		"two of a name": {bodiesGit{changes: []change{{path: "a.go", after: "init " + eleven + "\ninit x"}}}, `"a.go init" = "r"`,
-			true, []string{"EXCEPTION a.go init r"}},
+			entry("a.go F", 11, "r") + entry("other.go Kept", 11, "r"), true, nil},
+		"left alone at other measures": {bodiesGit{}, entry("other.go Kept", 12, "r"), false,
+			[]string{"STALE EXCEPTION " + key("other.go Kept", 12)}},
+		"gone": {bodiesGit{}, entry("other.go Gone", 11, "r") + entry("none.go F", 11, "r") + entry("bad.go F", 11, "r") +
+			`"nospace" = "r"`, false, []string{"STALE EXCEPTION " + key("bad.go F", 11), "STALE EXCEPTION " + key("none.go F", 11),
+			"STALE EXCEPTION nospace", "STALE EXCEPTION " + key("other.go Gone", 11)}},
+		// Of two of a name, each needs its own key.
+		"one key for two of a name": {inits, entry("a.go init", 11, "r"), false,
+			[]string{"EXCEPTION " + key("a.go init", 11) + " r", refused("a.go init", 2, 12)}},
+		"a key for each": {inits, entry("a.go init", 11, "r") + entry("a.go init", 12, "s"), true,
+			[]string{"EXCEPTION " + key("a.go init", 11) + " r", "EXCEPTION " + key("a.go init", 12) + " s"}},
 	} {
 		lines, ok, err := judgeExcused(c.git, stack(c.entries))
 		if err != nil || ok != c.ok || !slices.Equal(lines, c.want) {

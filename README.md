@@ -205,10 +205,13 @@ texte n'est plus celui d'avant. Un dossier de paquet renommé ou une fonction d�
 telle quelle ne la rendent pas nouvelle (`init` et `_` changés ne se comparent que dans
 leur fichier). Les fonctions littérales des variables de paquet sont mesurées sous le
 nom de la variable, `Nom.1`, `Nom.2` quand elle en porte plusieurs. La table
-`[exceptions.complexity]` de `stack.toml` (clé `"<fichier> <fonction>"`, valeur la
-raison, jamais vide) excuse une fonction refusée (ligne `EXCEPTION`), y compris si elle
-grossit ensuite ; `STALE EXCEPTION` quand la fonction a changé sans en avoir besoin ou
-n'existe plus. Le code Go des fichiers et des dossiers de tests n'est pas mesuré ; le
+`[exceptions.complexity]` de `stack.toml` excuse une fonction refusée (ligne
+`EXCEPTION`). Sa clé porte les mesures approuvées :
+`"<fichier> <fonction> cyclomatic=<n> cognitive=<n>"`, la ligne `TOO COMPLEX` sans son
+préfixe ni son numéro de ligne ; la valeur est la raison, jamais vide. Elle ne vaut que
+pour ces mesures : la fonction qui grossit est refusée de nouveau, et chaque `init` d'un
+fichier demande sa clé. `STALE EXCEPTION` quand la fonction a changé sans en avoir besoin,
+n'a plus ces mesures ou n'existe plus. Le code Go des fichiers et des dossiers de tests n'est pas mesuré ; le
 code sous `vendor/` ou généré est jugé comme le reste.
 
 La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,

@@ -10,7 +10,7 @@ import (
 )
 
 // ledger gathers the lines of a gate on functions whose refusals a table of [exceptions] can excuse, keyed
-// `<file> <function>`, the value the reason.
+// `<file> <function>`, followed for some gates by what was approved of it; the value is the reason.
 type ledger struct {
 	exceptions map[string]string
 	// covers says, by key of a function that was judged, whether an exception covers something.
@@ -41,7 +41,7 @@ func (l *ledger) judged(key, finding string) {
 }
 
 // close refuses the exceptions that cover nothing, and gives the lines and whether nothing is refused. An exception
-// covers nothing when its function was judged without needing it, or is not held: a function the range leaves alone is
+// covers nothing when its function was judged without needing it, or is not held as its key says: a function the range leaves alone is
 // not judged, and nothing says its exception is useless.
 func (l *ledger) close(held func(file, name string) bool) ([]string, bool) {
 	for _, key := range slices.Sorted(maps.Keys(l.exceptions)) {
