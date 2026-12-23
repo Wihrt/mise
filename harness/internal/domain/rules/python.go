@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -12,26 +13,30 @@ var (
 	// appendable is a line that may begin at column 0 after the lines there were.
 	appendable = regexp.MustCompile(`^(#.*|@.*|(async\s+)?def\s+test.*|class\s+Test.*|\)[)\s]*(->[^;]*)?:?\s*(#.*)?|` +
 		`(from\s+[\w.]+\s+)?import\b[^*;\\]*)?\r?$`)
-	definition = regexp.MustCompile(`^(?:async\s+)?(?:def|class)\s+(\w+)`)
-	imported   = regexp.MustCompile(`^(?:from\s+[\w.]+\s+)?import\s+(.*)`)
-	assigned   = regexp.MustCompile(`^([A-Za-z_][\w \t,]*)(?::[^=]*)?=(?:[^=]|$)`)
+	// The names are read whole, whatever letters they hold: Python folds them (NFKC).
+	definition = regexp.MustCompile(`^(?:async\s+)?(def|class)\s+([^\s(:\[\\]+)`)
+	imported   = regexp.MustCompile(`^(?:from\s+\S+\s+)?import\s+(.*)`)
+	assigned   = regexp.MustCompile(`^([\pL_][\pL\pM\pN_ \t,]*)(?::[^=]*)?=(?:[^=]|$)`)
 	comment    = regexp.MustCompile(`#.*`)
 )
 
-// addsPythonTests tells whether after keeps the text of before as it was, with imports inserted, and appends to it
-// only tests that take no name it had. What this textual reading cannot decide is a change.
-func addsPythonTests(before, after string) bool {
-	old, lines := pythonLines(before), pythonLines(after)
+// appendsTests tells whether lines keeps old as it was, with imports inserted, and appends to it only tests that take
+// no name of named. What this textual reading cannot decide is a change.
+func appendsTests(old, lines, named []string) bool {
 	inserted, tail, kept := splitAdded(old, lines)
 	if !kept {
 		return false
 	}
 	added := slices.Concat(inserted, tail)
 	// A form feed or a lone carriage return makes Python see other lines, or another column, than these.
-	if slices.ContainsFunc(added, func(l string) bool { return strings.ContainsAny(strings.TrimSuffix(l, "\r"), "\r\f") }) {
+	if slices.ContainsFunc(added, strangeBreak) {
 		return false
 	}
-	return appends(tail) && !takes(added, old)
+	return appends(tail) && !takes(added, named)
+}
+
+func strangeBreak(line string) bool {
+	return strings.ContainsAny(strings.TrimSuffix(line, "\r"), "\r\f")
 }
 
 func pythonLines(text string) []string {
@@ -78,13 +83,25 @@ func appends(tail []string) bool {
 	return !slices.ContainsFunc(tail, func(l string) bool { return !indented(l) && !appendable.MatchString(l) })
 }
 
-// takes tells whether the added lines define or import at column 0 a name old already had.
+// takes tells whether the added lines define or import at column 0 a name old already had, or one Python may fold into
+// another.
 func takes(added, old []string) bool {
 	had := map[string]bool{}
 	for _, name := range bound(old, true) {
 		had[name] = true
 	}
-	return slices.ContainsFunc(bound(added, false), func(name string) bool { return had[name] })
+	return slices.ContainsFunc(bound(added, false), func(name string) bool { return had[name] || folds(name) })
+}
+
+// folded are the letters of the accented Latin blocks that NFKC rewrites, and their two signs.
+var folded = []rune("×÷ĲĳĿŀŉſǄǅǆǇǈǉǊǋǌǱǲǳẚẛ")
+
+// folds tells whether a name holds more than ASCII and precomposed accented Latin letters: NFKC may make it another.
+func folds(name string) bool {
+	return strings.ContainsFunc(name, func(r rune) bool {
+		accented := r >= 0xC0 && r <= 0x24F || r >= 0x1E00 && r <= 0x1EFF
+		return r >= utf8.RuneSelf && (!accented || slices.Contains(folded, r))
+	})
 }
 
 // bound lists the names the lines define, import or assign at column 0; with nested, definitions and imports at any depth.
@@ -96,7 +113,7 @@ func bound(lines []string, nested bool) []string {
 		}
 		text := strings.TrimLeft(line, " \t")
 		if m := definition.FindStringSubmatch(text); m != nil {
-			names = append(names, m[1])
+			names = append(names, m[2])
 		} else if m := imported.FindStringSubmatch(text); m != nil {
 			names = append(names, importedNames(m[1], lines[i+1:])...)
 		} else if m := assigned.FindStringSubmatch(line); m != nil {

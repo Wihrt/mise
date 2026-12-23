@@ -63,8 +63,8 @@ func TestOnlyAddsTestsPython(t *testing.T) {
 			t.Errorf("%s: kept", name)
 		}
 	}
-	if OnlyAddsTests("test_a.py", before, before, Diff{Removed: true}) {
-		t.Error("a removed line")
+	if OnlyAddsTests("test_a.py", "a = '\ufffd'\n", "a = '\ufffd'\n", Diff{Removed: true}) {
+		t.Error("a change that only the diff sees")
 	}
 	if !OnlyAddsTests("test_a.py", "a = '''x'''\nb = 1\n", "a = '''x'''\nimport z\nb = 1\n", Diff{}) {
 		t.Error("inserted after a closed string")

@@ -28,6 +28,9 @@ func NewTests(proofs []string) Tests {
 	return t
 }
 
+// Proof tells whether the registry names the file.
+func (t Tests) Proof(file string) bool { return t.proofs[file] }
+
 // Guard tells whether a file is a proof, or helps one: a test file of its folder or of the testdata/ below it, or a
 // conftest.py of a folder above. Emptying a helper empties the tests that call it. A mise configuration is judged tool
 // by tool elsewhere.

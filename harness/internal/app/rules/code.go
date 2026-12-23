@@ -61,7 +61,11 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	if status == "A" || !c.tests.Guard(file) {
 		return nil, nil
 	}
-	rewritten, err := c.rewritten(c.base, file)
+	keeps := rules.OnlyAddsTests
+	if !c.tests.Proof(file) {
+		keeps = rules.KeepsHelpers
+	}
+	rewritten, err := c.rewritten(c.base, file, keeps)
 	if err != nil || !rewritten {
 		return nil, err
 	}
@@ -143,7 +147,7 @@ func (c *comparison) acceptedBy(sha string, head map[string]bool) ([]rules.Chang
 		}
 		rewritten := !head[file]
 		if !rewritten {
-			if rewritten, err = c.rewritten(sha, file); err != nil {
+			if rewritten, err = c.rewrittenByBranch(sha, file); err != nil {
 				return nil, err
 			}
 		}
@@ -161,6 +165,28 @@ func nulList(list string) []string {
 	return entries[:len(entries)-1]
 }
 
+// rewrittenByBranch is rewritten, without what main changed to the file and a merge brought back.
+func (c *comparison) rewrittenByBranch(sha, file string) (bool, error) {
+	rewritten, err := c.rewritten(sha, file, rules.OnlyAddsTests)
+	if err != nil || !rewritten {
+		return false, err
+	}
+	// Without the file at the merge base, nothing of it comes from main.
+	base, err := c.tree(c.base)
+	if err != nil || !base[file] {
+		return true, err
+	}
+	var versions []string
+	for _, commit := range []string{sha, c.base, c.head} {
+		version, err := c.blob(commit, file)
+		if err != nil {
+			return false, err
+		}
+		versions = append(versions, version)
+	}
+	return !rules.KeptApartFromMain(file, versions[0], versions[1], versions[2]), nil
+}
+
 // tree is the files of a commit.
 func (c *comparison) tree(sha string) (map[string]bool, error) {
 	list, err := c.read("ls-tree", "-r", "-z", "--full-tree", "--name-only", sha)
@@ -174,8 +200,11 @@ func (c *comparison) tree(sha string) (map[string]bool, error) {
 	return files, nil
 }
 
+// keeps tells whether a change to a file keeps what is guarded in it.
+type keeps func(file, before, after string, diff rules.Diff) bool
+
 // rewritten tells whether the head changes a file of the commit otherwise than by adding tests to it.
-func (c *comparison) rewritten(from, file string) (bool, error) {
+func (c *comparison) rewritten(from, file string, keeps keeps) (bool, error) {
 	diff, err := c.diff(from, file)
 	// No line changed: the same content.
 	if err != nil || (!diff.Removed && len(diff.Added) == 0) {
@@ -189,7 +218,7 @@ func (c *comparison) rewritten(from, file string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return !rules.OnlyAddsTests(file, before, after, diff), nil
+	return !keeps(file, before, after, diff), nil
 }
 
 // diff reads the lines the head changes to one file. No attribute nor configuration of the repository makes it

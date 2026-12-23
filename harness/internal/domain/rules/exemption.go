@@ -12,6 +12,10 @@ var exemptions = []struct {
 	re     *regexp.Regexp
 }{
 	{"//nolint", regexp.MustCompile(`(?i)//\s*nolint`)},
+	{"//gocyclo:ignore", regexp.MustCompile(`(?i)//\s*gocyclo\s*:\s*ignore`)},
+	{"//gocognit:ignore", regexp.MustCompile(`(?i)//\s*gocognit\s*:\s*ignore`)},
+	// golangci-lint skips the whole of a generated file
+	{"// Code generated … DO NOT EDIT.", regexp.MustCompile(`(?i)//\s*code\s+generated\s.*do\s+not\s+edit\.`)},
 	{"//go:build", regexp.MustCompile(`(?i)//\s*go\s*:\s*build`)},
 	{"// +build", regexp.MustCompile(`(?i)//\s*\+build`)},
 	{"#nosec", regexp.MustCompile(`(?i)#\s*nosec`)},
@@ -25,8 +29,10 @@ var exemptions = []struct {
 	{"# pragma: no cover", regexp.MustCompile(`(?i)#\s*pragma\s*:?\s*no\s*cover`)},
 	{"# pragma: no branch", regexp.MustCompile(`(?i)#\s*pragma\s*:?\s*no\s*branch`)},
 	{"# pragma: no mutate", regexp.MustCompile(`(?i)#\s*pragma\s*:?\s*no\s*mutate`)},
-	{"# pyright: ignore", regexp.MustCompile(`(?i)#\s*pyright\s*:\s*ignore`)},
-	{"# mypy: ignore-errors", regexp.MustCompile(`(?i)#\s*mypy\s*:\s*ignore-errors`)},
+	{"# ruff: disable", regexp.MustCompile(`(?i)#\s*ruff\s*:\s*disable`)},
+	{"# pyright:", regexp.MustCompile(`(?i)#\s*pyright\s*:\s*(ignore|basic|off|.*report\w*\s*=)`)},
+	// every setting of a `# mypy:` line changes what mypy checks in the file
+	{"# mypy:", regexp.MustCompile(`(?i)#\s*mypy\s*:`)},
 	{"gitleaks:allow", regexp.MustCompile(`(?i)gitleaks\s*:\s*allow`)},
 }
 

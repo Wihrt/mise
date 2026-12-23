@@ -1,13 +1,11 @@
 package rules
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Block is a run of added lines, numbered from 1 in the new file.
@@ -55,82 +53,62 @@ func ParseDiff(diff string) Diff {
 
 // OnlyAddsTests tells whether a changed accepted test keeps every test it had as it was. In Go, each top-level
 // declaration keeps its exact text, each import stays, and no init, TestMain nor variable is new. In Python, see
-// addsPythonTests. Elsewhere no line goes.
+// appendsTests. Elsewhere no line goes.
 func OnlyAddsTests(file, before, after string, diff Diff) bool {
-	switch path.Ext(file) {
-	case ".go":
-		return keepsDeclarations(before, after)
-	case ".py", ".pyi":
-		// The diff sees a change that reading the content as UTF-8 text loses.
-		return !diff.Removed && addsPythonTests(before, after)
-	default:
-		return !diff.Removed
-	}
-}
-
-// keepsDeclarations is false too when a version cannot be read.
-func keepsDeclarations(before, after string) bool {
-	old, ran, readOld := declarations(before)
-	kept, runs, readNew := declarations(after)
-	// The old ones are all kept, so more of those that run or bind by themselves means a new one.
-	if !readOld || !readNew || runs > ran {
+	// What reading the content as UTF-8 text loses, only the diff sees.
+	if diff.Removed && strings.ContainsRune(before+after, utf8.RuneError) {
 		return false
 	}
-	for text, count := range old {
-		if kept[text] < count {
-			return false
-		}
+	switch path.Ext(file) {
+	case ".go":
+		return keepsGo(before, after)
+	case ".py", ".pyi":
+		old := pythonLines(before)
+		return appendsTests(old, pythonLines(after), old)
+	default:
+		// The last line of a file without a final newline goes and comes back when a line follows it.
+		return !diff.Removed || !strings.HasSuffix(before, "\n") && strings.HasPrefix(after, before+"\n")
 	}
-	return true
 }
 
-// declarations counts the top-level declarations of a Go file, each by its text with its documentation, and each
-// import by its name and path: adding one rewrites the declaration that holds the others. acting counts the init,
-// TestMain and var declarations, which change what the tests there were do.
-func declarations(source string) (found map[string]int, acting int, read bool) {
-	files := token.NewFileSet()
-	file, err := parser.ParseFile(files, "", source, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
-		return nil, 0, false
+// KeepsHelpers tells the same of a file that helps the accepted tests: in a test file, its own tests are free.
+func KeepsHelpers(file, before, after string, diff Diff) bool {
+	switch {
+	case strings.ContainsRune(before+after, utf8.RuneError):
+	case strings.HasSuffix(file, "_test.go"):
+		return keepsGoHelpers(before, after)
+	case pytestCollects(file):
+		return keepsPythonHelpers(before, after)
 	}
-	found = map[string]int{}
-	text := func(from, to token.Pos) string { return source[files.Position(from).Offset:files.Position(to).Offset] }
-	for _, decl := range file.Decls {
-		if imports, ok := decl.(*ast.GenDecl); ok && imports.Tok == token.IMPORT {
-			for _, spec := range imports.Specs {
-				found["import "+text(spec.Pos(), spec.End())]++
-			}
-			continue
-		}
-		found[text(documented(decl), decl.End())]++
-		if acts(decl) {
-			acting++
-		}
-	}
-	return found, acting, true
+	return OnlyAddsTests(file, before, after, diff)
 }
 
-func acts(decl ast.Decl) bool {
-	switch d := decl.(type) {
-	case *ast.FuncDecl:
-		return d.Recv == nil && (d.Name.Name == "init" || d.Name.Name == "TestMain")
-	case *ast.GenDecl:
-		return d.Tok == token.VAR
+// KeptApartFromMain tells whether head keeps the tests of then, leaving aside what the branch did not change: the
+// declarations the merge base holds and the head keeps as they are there.
+func KeptApartFromMain(file, then, base, head string) bool {
+	switch {
+	case strings.ContainsRune(then+base+head, utf8.RuneError):
+		return false
+	case path.Ext(file) == ".go":
+		return keepsGoApartFrom(then, base, head)
+	case path.Ext(file) == ".py" || path.Ext(file) == ".pyi":
+		return keepsPythonApartFrom(then, base, head)
 	}
 	return false
 }
 
-// documented is where a declaration begins with its documentation.
-func documented(decl ast.Decl) token.Pos {
-	switch d := decl.(type) {
-	case *ast.FuncDecl:
-		if d.Doc != nil {
-			return d.Doc.Pos()
-		}
-	case *ast.GenDecl:
-		if d.Doc != nil {
-			return d.Doc.Pos()
+func pytestCollects(file string) bool {
+	name := path.Base(file)
+	return strings.HasSuffix(name, ".py") && (strings.HasPrefix(name, "test_") || strings.HasSuffix(name, "_test.py"))
+}
+
+// sameDeclarations are the keys base and head both hold, with the same texts.
+func sameDeclarations(base, head map[string]string) map[string]bool {
+	same := map[string]bool{}
+	for key, text := range base {
+		if other, ok := head[key]; ok && other == text {
+			same[key] = true
 		}
 	}
-	return decl.Pos()
+	return same
 }

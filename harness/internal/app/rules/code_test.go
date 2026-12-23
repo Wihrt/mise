@@ -56,6 +56,7 @@ func commits() *fakeGit {
 			"ffffffffff", "fix: a", "fix: a\n\nSans-critere: a typo\n",
 			"c2c2c2c2c2", "test(b): acceptance", "test(b): acceptance\n")).
 		tree("H", "kept", "new.py", "rewritten", "mode", "TESTS.md").
+		tree("B").
 		answer(filesOf("c1c1c1c1c1"), entries("TESTS.md", "gone", "deleted-there", "kept", "new.py")).
 		tree("c1c1c1c1c1", "TESTS.md", "gone", "kept", "new.py").
 		diffOf("c1c1c1c1c1", "kept", "").
@@ -86,7 +87,7 @@ func TestChangesTests(t *testing.T) {
 	if got, err := changes(tests()); err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %q, err %v", got, err)
 	}
-	git := tests().diffOf("B", "kept.py", changed)
+	git := tests().diffOf("B", "kept.py", changed).blob("H:kept.py", "b\n")
 	want = []string{"TEST DELETED tests/a", "TEST DELETED proof", "ACCEPTED TEST CHANGED kept.py", "EXEMPTION new.py:5 # noqa"}
 	if got, err := changes(git); err != nil || !slices.Equal(got, want) {
 		t.Errorf("rewritten: got %q, err %v", got, err)
@@ -130,5 +131,48 @@ func TestChangesHelpers(t *testing.T) {
 	want := []string{"ACCEPTED TEST CHANGED tests/conftest.py", "TEST DELETED tests/gone"}
 	if got, err := changes(git); err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %q, err %v", got, err)
+	}
+}
+
+// What main changed to a test an acceptance commit brought, and a merge took back, is not the branch's change.
+func TestChangesMainBroughtBack(t *testing.T) {
+	const then, merged = "def test_a():\n    assert 1\n", "def test_a():\n    assert 2\n"
+	full := func() *fakeGit {
+		return comparisonOf().answer(logCommand, entries("c1c1c1c1c1", "test(a): acceptance", "")).
+			tree("H", "test_a.py").tree("B", "test_a.py").answer(filesOf("c1c1c1c1c1"), entries("test_a.py")).
+			tree("c1c1c1c1c1", "test_a.py").diffOf("c1c1c1c1c1", "test_a.py", changed).
+			blob("c1c1c1c1c1:test_a.py", then).blob("H:test_a.py", merged).blob("B:test_a.py", merged)
+	}
+	whole := full()
+	if got, err := changes(whole); err != nil || got != nil {
+		t.Fatalf("got %q, err %v", got, err)
+	}
+	for n := 1; n <= len(whole.ran); n++ {
+		git := full()
+		git.n = n
+		if found, err := New(git).Changes("repo", "main", "work"); err == nil || found != nil {
+			t.Errorf("%q: changes %q, err %v", git.failed, found, err)
+		}
+	}
+	want := []string{"ACCEPTED TEST CHANGED test_a.py"}
+	for name, git := range map[string]*fakeGit{"not at the merge base": full().tree("B"), "the branch's own": full().blob("B:test_a.py", then)} {
+		if got, err := changes(git); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, err %v", name, got, err)
+		}
+	}
+}
+
+// Beside a proof, a unit test is free and a helper is not.
+func TestChangesUnitTestBesideProof(t *testing.T) {
+	const before = "def check():\n    pass\n\n\ndef test_u():\n    assert 1\n"
+	for after, want := range map[string][]string{
+		strings.Replace(before, "assert 1", "assert 2", 1):  nil,
+		strings.Replace(before, "    pass", "    raise", 1): {"ACCEPTED TEST CHANGED test_u.py"},
+	} {
+		git := comparisonOf("M test_u.py").registry("**ABC-001 a**\n- Implemented by: `proof`\n").
+			diffOf("B", "test_u.py", changed).blob("B:test_u.py", before).blob("H:test_u.py", after)
+		if got, err := changes(git); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, err %v", after, got, err)
+		}
 	}
 }

@@ -65,4 +65,9 @@ func TestOnlyAddsTestsElsewhere(t *testing.T) {
 	if !OnlyAddsTests("tests/a.txt", "", "", added) || OnlyAddsTests("tests/a.txt", "", "", Diff{Removed: true}) {
 		t.Error("only a removed line rewrites")
 	}
+	gone := Diff{Removed: true}
+	if !OnlyAddsTests("tests/a.txt", "a", "a\nb\n", gone) || OnlyAddsTests("tests/a.txt", "a", "ab\n", gone) ||
+		OnlyAddsTests("tests/a.txt", "a\n", "a\n\nb\n", gone) {
+		t.Error("only a line after a missing final newline")
+	}
 }
