@@ -50,7 +50,10 @@ func Parse(file, src string) ([]Func, error) {
 	return funcs, nil
 }
 
-func parse(file, src string) (parsed, error) {
+func parse(file, src string) (parsed, error) { return read(file, src, skipped) }
+
+// read parses a source and keeps the functions that have a body and that skip lets through.
+func read(file, src string, skip func(pkg string, decl *ast.FuncDecl) bool) (parsed, error) {
 	p := parsed{fset: token.NewFileSet()}
 	var err error
 	if p.file, err = parser.ParseFile(p.fset, file, src, 0); err != nil {
@@ -58,7 +61,7 @@ func parse(file, src string) (parsed, error) {
 	}
 	for _, d := range p.file.Decls {
 		decl, ok := d.(*ast.FuncDecl)
-		if !ok || decl.Body == nil || skipped(p.file.Name.Name, decl) {
+		if !ok || decl.Body == nil || skip(p.file.Name.Name, decl) {
 			continue
 		}
 		f := Func{File: file, Name: decl.Name.Name, Line: p.fset.PositionFor(decl.Pos(), false).Line}

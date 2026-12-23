@@ -83,8 +83,13 @@ func runQuality(args []string, stdout, stderr io.Writer, getenv func(string) str
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	deps := qualityDeps(ctx, stdout, stderr, getenv)
-	deps.Gates = []quality.Control{bodiesControl(ctx, gate.BodiesOptions{Repo: o.Repo, Base: o.Base})}
+	deps.Gates = changedGates(ctx, gate.Range{Repo: o.Repo, Base: o.Base})
 	return quality.New(deps).Run(o)
+}
+
+// changedGates are the gates on the functions a merge request changes.
+func changedGates(ctx context.Context, o gate.Range) []quality.Control {
+	return []quality.Control{complexityControl(ctx, o), bodiesControl(ctx, o)}
 }
 
 func qualityDeps(ctx context.Context, stdout, stderr io.Writer, getenv func(string) string) quality.Deps {

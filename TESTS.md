@@ -2046,7 +2046,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
   - une nouvelle fonction au-dessus du seuil est refusée
   - la fonction existante rendue plus complexe est refusée
   - la fonction existante inchangée, ou simplifiée, est acceptée
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/gate_complexity_test.go`
 
 **JUG-021 Un garde qui ne peut pas lire son entrée refuse l'appel**
 - Étant donné une entrée de hook qui n'est pas du JSON

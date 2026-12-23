@@ -194,6 +194,27 @@ et une erreur passe quand seule l'erreur est vérifiée. La porte ne liste ni le
 fonctions littérales des variables ni le code des dossiers de tests. Le code Go copié sous
 `vendor/` ou généré, sans test dans son paquet, est refusé : aucune exception n'existe.
 
+`qg run` (tâche `quality-gate`) joue aussi la porte de complexité, qui se lance
+seule par `qg gate complexity --base <rev>` : une fonction Go de production au-dessus de 10 en
+complexité cyclomatique ou de 15 en complexité cognitive est refusée si elle est
+nouvelle, ou si cette mesure a augmenté depuis la base
+(`TOO COMPLEX <fichier>:<ligne> <fonction> cyclomatic=<n> cognitive=<n>`).
+
+Est nouvelle aussi une fonction renommée, ou dont le type récepteur est renommé : son
+texte n'est plus celui d'avant. Un dossier de paquet renommé ou une fonction déplacée
+telle quelle ne la rendent pas nouvelle (`init` et `_` changés ne se comparent que dans
+leur fichier). Les fonctions littérales des variables de paquet sont mesurées sous le
+nom de la variable, `Nom.1`, `Nom.2` quand elle en porte plusieurs. La table
+`[exceptions.complexity]` de `stack.toml` excuse une fonction refusée (ligne
+`EXCEPTION`). Sa clé porte les mesures approuvées :
+`"<fichier> <fonction> cyclomatic=<n> cognitive=<n>"`, la ligne `TOO COMPLEX` sans son
+préfixe ni son numéro de ligne ; la valeur est la raison, jamais vide. Elle ne vaut que
+pour ces mesures : la fonction qui grossit est refusée de nouveau. Elle vaut pour une
+seule fonction : deux `init` (ou deux `_`) d'un même fichier aux mêmes mesures ne peuvent
+pas partager une approbation, il faut les simplifier ou les séparer. `STALE EXCEPTION` quand la fonction a changé sans en avoir besoin,
+n'a plus ces mesures ou n'existe plus. Le code Go des fichiers et des dossiers de tests n'est pas mesuré ; le
+code sous `vendor/` ou généré est jugé comme le reste.
+
 La porte montre aussi, sans refuser, ce que la merge request change à sa règle (lignes `RULE CHANGED <sujet> <chemin>`,
 et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la valeur de `CHECK_TASKS`, les `#MISE sources=`,
 `[exceptions]` de `stack.toml`, `COVERAGE.md`, `mise-tasks/mutation/`, les hooks, la CI et les tests supprimés.

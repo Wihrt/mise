@@ -145,18 +145,24 @@ func silent(task, why string) Verdict {
 	return Verdict{Lines: []string{rules.Escape(task) + ": no verdict: " + rules.Escape(why)}}
 }
 
-// judge is the verdict of one suite of CHECK_TASKS.
-func (s *suiteRun) judge(task string) Verdict {
-	s.play()
-	if s.problem != nil {
-		return *s.problem
-	}
+// status is what the report of mise says of a task, "" when it does not name it.
+func (s *suiteRun) status(task string) string {
 	status := ""
 	for _, t := range s.parsed.Tasks {
 		if t.Name == task {
 			status = t.Status
 		}
 	}
+	return status
+}
+
+// judge is the verdict of one suite of CHECK_TASKS.
+func (s *suiteRun) judge(task string) Verdict {
+	s.play()
+	if s.problem != nil {
+		return *s.problem
+	}
+	status := s.status(task)
 	verdict := s.verdictFile(task)
 	switch {
 	case status == checkreport.Failed || verdict == "FAIL":

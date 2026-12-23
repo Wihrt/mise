@@ -18,6 +18,7 @@ import (
 var gateUsage = strings.Join([]string{
 	"usage:",
 	"  qg gate bodies --base REV [--repo DIR]",
+	"  qg gate complexity --base REV [--repo DIR]",
 	"  qg gate mutation --report REPORT [--base REV] [--repo DIR]",
 	"  qg gate tests --report FILE --level normal|full [--reports DIR] [--base REV] [--repo DIR]",
 	"  qg gate verdict --pass TEXT",
@@ -38,7 +39,7 @@ func (l list) Set(v string) error {
 // parseGate reads the command line of `qg gate`.
 func parseGate(args []string) (gate.Options, error) {
 	if len(args) == 0 {
-		return gate.Options{}, errors.New("a mode is required: bodies, coverage, mutation or tests")
+		return gate.Options{}, errors.New("a mode is required: bodies, complexity, coverage, mutation or tests")
 	}
 	var o gate.Options
 	if args[0] != "coverage" {
@@ -147,7 +148,11 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	case "bodies":
 		var o gate.BodiesOptions
 		o, err = parseBodies(rest)
-		run = func() int { return runBodies(o, stdout) }
+		run = func() int { return runJudgement(judgeBodies, o, stdout) }
+	case "complexity":
+		var o gate.Range
+		o, err = parseRange("qg gate complexity", rest)
+		run = func() int { return runJudgement(judgeComplexity, o, stdout) }
 	case "mutation":
 		var o gate.MutationOptions
 		o, err = parseMutation(rest)

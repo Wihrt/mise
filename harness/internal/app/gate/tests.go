@@ -138,6 +138,8 @@ type declared struct {
 	Tests map[string]string `toml:"tests"`
 	// Bodies are keyed `<file> <function>`.
 	Bodies map[string]string `toml:"bodies"`
+	// Complexity is keyed `<file> <function> cyclomatic=<n> cognitive=<n>`.
+	Complexity map[string]string `toml:"complexity"`
 }
 
 // declared reads the [exceptions] tables of the stack.toml at the root of the repository, and nothing else of the file:

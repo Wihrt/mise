@@ -1,7 +1,6 @@
 package gate
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -9,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
-	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/gofunc"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
@@ -38,7 +35,7 @@ const (
 func timeoutFor(baseline time.Duration) time.Duration { return max(timeoutFactor*baseline, minTimeout) }
 
 // BodiesOptions are the arguments of one bodies gate run.
-type BodiesOptions struct{ Repo, Base string }
+type BodiesOptions = Range
 
 // bodiesRun is one run of the bodies gate.
 type bodiesRun struct {
@@ -61,11 +58,11 @@ type packageOf struct{ dir, pkg string }
 // package have to see it. It returns its lines and whether it refuses nothing; an error when it cannot conclude.
 func (g *Gate) Bodies(o BodiesOptions, tool GoTool) ([]string, bool, error) {
 	repo := g.files.Resolve(o.Repo)
-	code, top := g.git.Run(repo, "rev-parse", "--show-toplevel")
-	if code != 0 {
-		return nil, false, errors.New("git rev-parse --show-toplevel failed")
+	top, err := g.rootOf(repo)
+	if err != nil {
+		return nil, false, err
 	}
-	r := &bodiesRun{run: &run{g: g}, tool: tool, top: strings.TrimSpace(top), sources: map[string]string{},
+	r := &bodiesRun{run: &run{g: g}, tool: tool, top: top, sources: map[string]string{},
 		detected: map[string]packageOf{}, timeouts: map[string]time.Duration{}}
 	changed, err := r.changed(repo, o.Base)
 	if err != nil {
@@ -101,42 +98,11 @@ func (r *bodiesRun) again() error {
 	return nil
 }
 
-// goProduction tells the files whose functions are judged.
-func goProduction(file string) bool { return path.Ext(file) == ".go" && !coverage.IsTestPath(file) }
-
 // changed are the functions HEAD changes since base, and keeps the sources that hold them.
 func (r *bodiesRun) changed(repo, base string) ([]gofunc.Func, error) {
-	reader := apprules.New(r.g.git)
-	files, err := reader.Added(repo, base, "HEAD", goProduction)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read what %s...HEAD changes: %w", base, err)
-	}
-	deleted, err := reader.Deleted(repo, base, "HEAD", goProduction)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read what %s...HEAD deletes: %w", base, err)
-	}
-	var before, after []gofunc.Func
-	// A function may have left a file that is gone.
-	for _, f := range append(deleted, files...) {
-		// A base that is not Go holds no function: everything is judged.
-		old, _ := gofunc.Parse(f.Path, f.Before)
-		before = append(before, old...)
-	}
-	for _, f := range files {
-		if f.After == "" {
-			continue
-		}
-		if f.Link {
-			return nil, fmt.Errorf("%s is a symbolic link: the gate cannot judge the code it leads to", rules.Escape(f.Path))
-		}
-		funcs, err := gofunc.Parse(f.Path, f.After)
-		if err != nil {
-			return nil, errors.New(rules.Escape(err.Error()))
-		}
-		after = append(after, funcs...)
-		r.sources[f.Path] = f.After
-	}
-	return gofunc.Changed(before, after), nil
+	before, after, sources, err := readChanged(r.g, repo, base, gofunc.Parse)
+	r.sources = sources
+	return gofunc.Changed(before, after), err
 }
 
 // verdict is what the gate says of one function: judged and seen by its tests when both are false.
@@ -148,49 +114,25 @@ type verdict struct {
 
 // judgeEach judges the functions, then the exceptions: one excuses a function that cannot be judged, with a reason.
 func (r *bodiesRun) judgeEach(changed []gofunc.Func, exceptions map[string]string) ([]string, bool, error) {
-	var lines []string
-	ok := true
-	// judged says, by exception key, whether an exception covers something.
-	judged := map[string]bool{}
+	l := newLedger(exceptions)
 	for _, f := range changed {
 		v, err := r.judge(f)
 		if err != nil {
 			return nil, false, err
 		}
-		key := f.File + " " + f.Name
-		judged[key] = judged[key] || v.why != ""
 		where := fmt.Sprintf("%s:%d %s", rules.Escape(f.File), f.Line, f.Name)
-		reason := strings.TrimSpace(exceptions[key])
-		switch {
-		case v.survived:
-			lines, ok = append(lines, "BODY SURVIVED "+where), false
-		case v.why != "" && reason != "":
-			lines = append(lines, "EXCEPTION "+rules.Escape(key)+" "+rules.Escape(reason))
-		case v.why != "":
-			lines, ok = append(lines, "BODY NOT JUDGED "+where+": "+v.why), false
+		finding := ""
+		if v.why != "" {
+			finding = "BODY NOT JUDGED " + where + ": " + v.why
+		}
+		l.judged(f.File+" "+f.Name, finding)
+		// No exception excuses a function its tests do not see.
+		if v.survived {
+			l.refuse("BODY SURVIVED " + where)
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(exceptions)) {
-		if r.stale(key, judged) {
-			lines, ok = append(lines, "STALE EXCEPTION "+rules.Escape(key)), false
-		}
-	}
+	lines, ok := l.close(heldAt(r.g, r.top, gofunc.Parse, func(f gofunc.Func) string { return f.Name }))
 	return lines, ok, nil
-}
-
-// stale tells whether an exception covers nothing: its function was judged without needing it, or is not there. A
-// function the range leaves alone is not judged: nothing says its exception is useless.
-func (r *bodiesRun) stale(key string, judged map[string]bool) bool {
-	if covers, was := judged[key]; was {
-		return !covers
-	}
-	file, name, _ := strings.Cut(key, " ")
-	source, err := r.g.files.Read(path.Join(r.top, file))
-	if err != nil {
-		return true
-	}
-	funcs, _ := gofunc.Parse(file, source)
-	return !slices.ContainsFunc(funcs, func(f gofunc.Func) bool { return f.Name == name })
 }
 
 // module is the folder of the nearest go.mod above the file, and the file from there; false when there is none.
