@@ -5,7 +5,14 @@ set -euo pipefail
 rm -rf .tdd/cover
 mkdir -p .tdd/cover/raw
 chmod 0777 .tdd/cover/raw
-uv run pytest -q tests/container --junitxml=.tdd/container.xml
+# CHECK_REPORT_DIR is set by `mise run check` and `quality-gate`: the JUnit file is copied there, named after the task with
+# the colon written -, also when the tests fail. It is what `qg gate tests` reads.
+status=0
+uv run pytest -q tests/container --junitxml=.tdd/container.xml || status=$?
+if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -f .tdd/container.xml ]; then
+  cp .tdd/container.xml "$CHECK_REPORT_DIR/test-container.xml" || true # the copy never decides the status of the tests
+fi
+[ "$status" = 0 ] || exit "$status"
 # Convert the measure, after the suite: this is what `qg gate coverage --task test` reads.
 COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage combine .tdd/cover/raw
 COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage lcov -o .tdd/cover/py.lcov
