@@ -44,6 +44,7 @@ func TestTestCode(t *testing.T) {
 		"TEST CODE IN PRODUCTION a/built.go r.io/worked",
 		"TEST CODE IN PRODUCTION a/built.go r.io/used/q",
 		"TEST CODE IN PRODUCTION svc/s.go s/testdata",
+		"TEST CODE IN PRODUCTION svc/s.go m/testdata",
 	}
 	if err != nil || !slices.Equal(lines, want) {
 		t.Errorf("%v:\n%q\nwant\n%q", err, lines, want)
@@ -57,13 +58,69 @@ func TestTestCode(t *testing.T) {
 }
 
 func TestFoldersOf(t *testing.T) {
-	own := folders{"m": {"a"}, "m/sub": {"s", "t"}}
-	workspace := folders{"m": {"w"}, "x.y/z": {"z"}}
+	b := build{folders: map[string][]string{"m": {"a", "w"}, "m/sub": {"s", "t"}, "x.y/z": {"z"}}}
 	for imported, want := range map[string][]string{
 		"m": {"a", "w"}, "m/sub/p": {"s/p", "t/p", "a/sub/p", "w/sub/p"}, "x.y/z/p": {"z/p"}, "fmt": nil, "mm": nil, "/m": nil,
 	} {
-		if got := foldersOf(imported, own, workspace); !slices.Equal(got, want) {
+		if got := b.foldersOf(imported); !slices.Equal(got, want) {
 			t.Errorf("%s: %q", imported, got)
+		}
+	}
+}
+
+// go applies the replacements and the vendor/ of the main module to the whole build, whichever module a file is in.
+func TestTestCodeReadsEveryFileWithEveryModule(t *testing.T) {
+	want := []string{"TEST CODE IN PRODUCTION other/o.go x/sub"}
+	for name, files := range map[string]fakeFiles{
+		"replace of another go.mod": {"top/go.mod": "module m\nreplace x => ./testdata/x\n",
+			"top/other/go.mod": "module o\nreplace x => ../ok\n", "top/ok/sub/s.go": "package s\n"},
+		"vendor of another go.mod": {"top/go.mod": "module m\n", "top/other/go.mod": "module o\n",
+			"top/vendor/x/sub": "../../testdata", "top/testdata/t.go": "package t\n"},
+		"a use of a module of testdata": {"top/go.work": "use (\n./testdata/x\n./other\n)\n", "top/other/go.mod": "module o\n",
+			"top/testdata/x/go.mod": "module x\n"},
+	} {
+		files["top/other/o.go"] = imports("x/sub")
+		git := linking{committing{topGit{}, files}, []string{"vendor/x/sub"}}
+		lines, err := New(git, files, nil, nil).TestCode("top", "head")
+		if err != nil || !slices.Equal(lines, want) {
+			t.Errorf("%s: %v: %q", name, err, lines)
+		}
+	}
+}
+
+// An import of a dependency a go.mod requires under a module path of the repository is not one of its folders.
+func TestTestCodeLeavesARequiredModule(t *testing.T) {
+	const mod = "module m\nrequire (\nm/v3 v3.0.0\nm/kit/tests v0.0.0\nm/gone v0.0.0\nm/r v0.0.0\n)\n" +
+		"replace m/gone => ./nowhere\nreplace m/r => r.io/fork v1.0.0\n"
+	files := fakeFiles{
+		"top/go.mod": mod, "top/kit/k.go": "package k\n", "top/v3/held/h.go": "package h\n",
+		"top/a.go": imports("m/v3", "m/v3/p", "m/v3/testdata", "m/kit/tests", "m/gone", "m/r", "m/other", "m/v3/held", "/m"),
+	}
+	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
+	want := []string{
+		"FOLDER OUTSIDE THE REPOSITORY a.go m/gone",
+		"FOLDER OUTSIDE THE REPOSITORY a.go m/r",
+		"FOLDER OUTSIDE THE REPOSITORY a.go m/other",
+	}
+	if err != nil || !slices.Equal(lines, want) {
+		t.Errorf("%v:\n%q", err, lines)
+	}
+}
+
+// A go.mod go cannot read stops the pass when Go code is under it, or a go.work uses it.
+func TestTestCodeUnreadableGoMod(t *testing.T) {
+	const broken = "module {{ .Module }}\n"
+	for name, c := range map[string]struct {
+		files fakeFiles
+		stops bool
+	}{
+		"scaffold without Go code": {fakeFiles{"top/s/go.mod": broken, "top/s/a.go.tmpl": "", "top/a.go": imports("fmt")}, false},
+		"Go code under it":         {fakeFiles{"top/s/go.mod": broken, "top/s/a.go": "package a\n"}, true},
+		"used from testdata":       {fakeFiles{"top/go.work": "use ./testdata/x\n", "top/testdata/x/go.mod": broken}, true},
+	} {
+		lines, err := New(committing{topGit{}, c.files}, c.files, nil, nil).TestCode("top", "head")
+		if (err != nil) != c.stops || len(lines) != 0 {
+			t.Errorf("%s: %v: %q", name, err, lines)
 		}
 	}
 }
@@ -104,13 +161,13 @@ func TestTestCodeRefusesAFolderOutside(t *testing.T) {
 	}
 	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
 	want := []string{
+		"FOLDER OUTSIDE THE REPOSITORY go.mod /src/m/testdata/x",
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ../top/testdata/x",
+		"FOLDER OUTSIDE THE REPOSITORY go.mod ..",
 		"FOLDER OUTSIDE THE REPOSITORY go.work /src/m/testdata/u",
 		"FOLDER OUTSIDE THE REPOSITORY go.work ../top/testdata/x",
 		"FOLDER OUTSIDE THE REPOSITORY go.work ./missing",
 		"FOLDER OUTSIDE THE REPOSITORY go.work /a b",
-		"FOLDER OUTSIDE THE REPOSITORY go.mod /src/m/testdata/x",
-		"FOLDER OUTSIDE THE REPOSITORY go.mod ../top/testdata/x",
-		"FOLDER OUTSIDE THE REPOSITORY go.mod ..",
 		"FOLDER OUTSIDE THE REPOSITORY sub/go.mod /w",
 		"FOLDER OUTSIDE THE REPOSITORY sub/go.mod ../../v",
 	}
@@ -256,6 +313,7 @@ func TestTestCodeReadsModAndVendor(t *testing.T) {
 		"TEST CODE IN PRODUCTION a.go r.io/used",
 		"TEST CODE IN PRODUCTION a.go x.io/tests/impl",
 		"TEST CODE IN PRODUCTION a.go r.io/far/testdata",
+		"TEST CODE IN PRODUCTION a.go w.io/tests",
 		"TEST CODE IN PRODUCTION svc/s.go y.io/testdata",
 	}
 	if err != nil || !slices.Equal(lines, want) {

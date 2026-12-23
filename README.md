@@ -207,17 +207,21 @@ rangé dans un dossier `test`, `tests`, `acceptance` ou `testdata` ; `qg gate te
 Python qui importe un dossier de tests n'est pas refusé. Toute la tête est jugée : un
 import d'un dossier de tests qui existe déjà doit être retiré avant d'adopter la porte.
 Un paquet `main` rangé dans un dossier de tests et construit par autre chose (un
-`Dockerfile`, une tâche) n'est pas vu. Quand un chemin de module a plusieurs dossiers
-possibles (`go.mod`, chaque `go.work`, chaque version d'un `replace`, `vendor/`), un
-seul dossier de tests parmi eux suffit à refuser l'import. Ce que le code de
+`Dockerfile`, une tâche) n'est pas vu. `go`
+applique les `replace` et le `vendor/` du module principal à toute la compilation :
+la porte lit donc une seule table pour tout le dépôt (chaque `go.mod` et `go.work` hors
+des dossiers de tests, et le `vendor/` à côté de chacun), et un seul dossier de tests
+parmi ceux d'un chemin d'import suffit à le refuser. Le C que cgo inclut n'est pas lu :
+un `#include` d'un fichier d'un dossier de tests n'est pas vu. Ce que le code de
 production atteint est dans le commit, et jugé, ou refusé par `FOLDER OUTSIDE THE
 REPOSITORY <fichier> <chemin ou import>` : un `replace` ou un `use` absolu ou qui sort
 du dépôt (même pour y revenir), un lien absolu, sortant ou en boucle, un
 sous-module, un import d'un module du dépôt dont aucun dossier ne contient de fichier
-Go commité (un paquet généré et ignoré par git), un `use` sans `go.mod` commité. Un
+Go commité (un paquet généré et ignoré par git ; une dépendance qu'un `go.mod` requiert
+sous un chemin plus long n'en est pas un), un `use` sans `go.mod` commité. Un
 fichier `.go` de production qui est un lien doit mener à du Go de production du
 commit ; sinon `TEST CODE IN PRODUCTION` ou `UNJUDGED GO FILE <fichier> <cible>`. Un
-`go.mod` que `go` ne sait pas lire arrête la passe :
+`go.mod` que `go` ne sait pas lire, avec du Go de production sous lui, arrête la passe :
 un gabarit nomme le sien `go.mod.tmpl`.
 
 `qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque

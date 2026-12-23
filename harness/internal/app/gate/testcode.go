@@ -1,7 +1,6 @@
 package gate
 
 import (
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -33,37 +32,40 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	modules := map[string]module{}
-	work, err := workspaceOf(tree, modules)
+	all, err := buildOf(tree)
 	if err != nil {
 		return nil, err
 	}
-	var lines []string
+	lines := all.refused
 	for _, file := range tree.Paths() {
 		if !goProduction(file) {
 			continue
 		}
-		found, err := fileLines(tree, modules, work, file)
+		found, err := all.fileLines(tree, file)
 		if err != nil {
 			return nil, err
 		}
 		lines = append(lines, found...)
 	}
-	return append(refusals(work, modules), lines...), nil
+	return lines, nil
 }
 
 // fileLines are the lines of one production Go file: where it leads when it is a link, and its imports.
-func fileLines(tree *revision.Tree, known map[string]module, work workspace, file string) ([]string, error) {
+func (b *build) fileLines(tree *revision.Tree, file string) ([]string, error) {
 	lines := linked(tree, file)
 	if !tree.IsFile(file) {
 		return lines, nil
 	}
-	own, err := moduleOf(tree, known, path.Dir(file))
+	src, err := tree.Read(file)
 	if err != nil {
 		return nil, err
 	}
-	found, err := testImports(tree, file, own, work)
-	return append(lines, found...), err
+	for _, imported := range gofunc.Imports(src) {
+		if verdict := b.verdictOn(tree, imported); verdict != "" {
+			lines = append(lines, line(verdict, file, imported))
+		}
+	}
+	return lines, nil
 }
 
 // linked refuses a Go file that is a link, unless it leads to production Go of the commit, judged where it is.
@@ -89,53 +91,30 @@ func line(verdict, file, named string) string {
 	return verdict + " " + rules.Escape(file) + " " + rules.Escape(named)
 }
 
-// refusals are the lines of the go.mod and go.work files read.
-func refusals(work workspace, modules map[string]module) []string {
-	lines := work.refused
-	for _, dir := range slices.Sorted(maps.Keys(modules)) {
-		lines = append(lines, modules[dir].refused...)
-	}
-	return lines
-}
-
-// verdictOn judges where an import path may lead: the folders of the modules of the repository, and those of vendor/,
-// beside a go.mod or a go.work. Empty when nothing is wrong, as when no folder of the repository provides it.
-func verdictOn(tree *revision.Tree, imported string, own module, work workspace) string {
-	found := foldersOf(imported, own.folders, work.folders)
-	for _, dir := range append([]string{own.dir}, work.dirs...) {
-		vendored := path.Join(dir, "vendor", imported)
+// verdictOn judges where an import path may lead: the folders of the modules of the repository, and those of vendor/.
+// Empty when nothing is wrong, as when no folder of the repository provides it.
+func (b *build) verdictOn(tree *revision.Tree, imported string) string {
+	found := b.foldersOf(imported)
+	for _, vendor := range b.vendors {
+		vendored := path.Join(vendor, imported)
 		if _, ok := tree.Follow(vendored); !ok || tree.HoldsGo(vendored) {
 			found = append(found, vendored)
 		}
 	}
-	lost := func(folder string) bool {
+	lost := slices.ContainsFunc(found, func(folder string) bool {
 		_, ok := tree.Follow(folder)
 		return !ok
-	}
-	// One folder the commit cannot follow is enough, and so is having none that holds the package.
-	absent := len(found) > 0 && !slices.ContainsFunc(found, tree.HoldsGo)
+	})
+	held := slices.ContainsFunc(found, tree.HoldsGo)
 	switch {
+	case !held && !lost && b.required(imported):
 	case slices.ContainsFunc(found, func(folder string) bool { return holdsTests(tree, folder) }):
 		return testCode
-	case absent || slices.ContainsFunc(found, lost):
+	// One folder the commit cannot follow is enough, and so is having none that holds the package.
+	case lost || !held && len(found) > 0:
 		return outside
 	}
 	return ""
-}
-
-// testImports are the lines of the imports of a file that are refused.
-func testImports(tree *revision.Tree, file string, own module, work workspace) ([]string, error) {
-	src, err := tree.Read(file)
-	if err != nil {
-		return nil, err
-	}
-	var lines []string
-	for _, imported := range gofunc.Imports(src) {
-		if verdict := verdictOn(tree, imported, own, work); verdict != "" {
-			lines = append(lines, line(verdict, file, imported))
-		}
-	}
-	return lines, nil
 }
 
 // tree lists the files of the commit judged, HEAD unless one is named.
@@ -156,29 +135,144 @@ func holdsTests(tree *revision.Tree, folder string) bool {
 // testFolder tells whether the Go files of a folder are tests, by the rule every gate reads.
 func testFolder(folder string) bool { return coverage.IsTestPath(folder + "/package.go") }
 
-// folders are all the folders that may hold a module, by module path: go picks one, the gate reads them all.
-type folders map[string][]string
-
-func (f folders) add(more folders) {
-	for module, at := range more {
-		f[module] = append(f[module], at...)
-	}
+// build is what go may build any file of the repository with. It applies the replacements and the vendor/ of its main
+// module to every module, so one table serves all the files.
+type build struct {
+	// folders are all those that may hold a module, by module path: go picks one, the gate reads them all. A module
+	// replaced by another one is there with none.
+	folders map[string][]string
+	// requires are the module paths a go.mod requires; vendors the vendor/ beside each go.mod and go.work.
+	requires, read   map[string]bool
+	vendors, refused []string
 }
 
-// foldersOf are the folders of the repository that may hold the package of an import path: those of every module path it
-// starts with, the longest first.
-func foldersOf(imported string, known ...folders) []string {
-	var found []string
-	parts := strings.Split(imported, "/")
-	for dropped := range parts {
-		module, rest := parts[:len(parts)-dropped], parts[len(parts)-dropped:]
-		for _, of := range known {
-			for _, at := range of[strings.Join(module, "/")] {
-				found = append(found, path.Join(at, path.Join(rest...)))
+// buildOf reads every go.mod and go.work outside the folders of tests.
+func buildOf(tree *revision.Tree) (*build, error) {
+	b := &build{folders: map[string][]string{}, requires: map[string]bool{}, read: map[string]bool{}}
+	for _, file := range tree.Paths() {
+		if testFolder(path.Dir(file)) {
+			continue
+		}
+		var err error
+		switch path.Base(file) {
+		case "go.mod":
+			// One go cannot read may be a scaffold: it stops the pass only when Go code is under it.
+			if err = b.module(tree, file); err != nil && !hasGo(tree, path.Dir(file)) {
+				err = nil
 			}
+		case "go.work":
+			err = b.work(tree, file)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+// hasGo tells whether production Go code is under a folder.
+func hasGo(tree *revision.Tree, dir string) bool {
+	return slices.ContainsFunc(tree.Paths(), func(file string) bool {
+		return goProduction(file) && (dir == "." || strings.HasPrefix(file, dir+"/"))
+	})
+}
+
+// prefixes are the module paths an import path starts with, the longest first.
+func prefixes(imported string) []string {
+	parts := strings.Split(imported, "/")
+	found := make([]string, 0, len(parts))
+	for dropped := range parts {
+		found = append(found, strings.Join(parts[:len(parts)-dropped], "/"))
+	}
+	return found
+}
+
+// foldersOf are the folders of the repository that may hold the package of an import path.
+func (b *build) foldersOf(imported string) []string {
+	var found []string
+	for _, module := range prefixes(imported) {
+		for _, at := range b.folders[module] {
+			found = append(found, path.Join(at, strings.TrimPrefix(imported, module)))
 		}
 	}
 	return found
+}
+
+// required tells whether an import is of a dependency: the longest module path it starts with is one a go.mod requires,
+// that no module of the repository has and no replace names.
+func (b *build) required(imported string) bool {
+	for _, module := range prefixes(imported) {
+		if _, ours := b.folders[module]; ours {
+			return false
+		}
+		if b.requires[module] {
+			return true
+		}
+	}
+	return false
+}
+
+// module adds what a go.mod of the commit says: the folder of its module, those it replaces, what it requires. One that
+// is a link to no file of the commit is refused.
+func (b *build) module(tree *revision.Tree, file string) error {
+	if b.read[file] {
+		return nil
+	}
+	dir := path.Dir(file)
+	b.vendors = append(b.vendors, path.Join(dir, "vendor"))
+	if !tree.IsFile(file) {
+		b.refuseLink(tree, file)
+		return nil
+	}
+	mod, err := parseGoMod(tree, file)
+	if err != nil {
+		return err
+	}
+	b.read[file] = true
+	if mod.Module != nil {
+		b.folders[mod.Module.Mod.Path] = append(b.folders[mod.Module.Mod.Path], dir)
+	}
+	for _, r := range mod.Require {
+		b.requires[r.Mod.Path] = true
+	}
+	b.replaced(file, mod.Replace)
+	return nil
+}
+
+func (b *build) refuseLink(tree *revision.Tree, file string) {
+	target, _ := tree.Link(file)
+	b.refused = append(b.refused, line(outside, file, target))
+}
+
+// work adds what a go.work says: the modules it uses, those of folders of tests included, and its replacements.
+func (b *build) work(tree *revision.Tree, file string) error {
+	if !tree.IsFile(file) {
+		b.refuseLink(tree, file)
+		return nil
+	}
+	text, err := tree.Read(file)
+	if err != nil {
+		return err
+	}
+	work, err := modfile.ParseWork(file, []byte(text), anyVersion)
+	if err != nil {
+		return failf("cannot read the go.work: %v", err)
+	}
+	dir := path.Dir(file)
+	b.vendors = append(b.vendors, path.Join(dir, "vendor"))
+	for _, use := range work.Use {
+		// go wants a go.mod in the folder it uses: one the commit does not show is not judged.
+		mod := path.Join(dir, use.Path, "go.mod")
+		if path.IsAbs(use.Path) || !tree.IsFile(mod) {
+			b.refused = append(b.refused, line(outside, file, use.Path))
+			continue
+		}
+		if err := b.module(tree, mod); err != nil {
+			return err
+		}
+	}
+	b.replaced(file, work.Replace)
+	return nil
 }
 
 // parseGoMod reads a go.mod of the commit, as go does.
@@ -197,120 +291,24 @@ func parseGoMod(tree *revision.Tree, file string) (*modfile.File, error) {
 // anyVersion leaves a version as it is written: only paths are read.
 func anyVersion(_, version string) (string, error) { return version, nil }
 
-// replaced adds the folders that file puts in the place of modules, and refuses those outside the repository: written
-// from the root of the machine, or leading above that of the repository, even to come back.
-func replaced(into folders, file string, replaces []*modfile.Replace) []string {
-	var refused []string
+// replaced adds the folders that file puts in the place of modules; a module named is there even with none.
+func (b *build) replaced(file string, replaces []*modfile.Replace) {
 	for _, r := range replaces {
-		// Another module is no folder.
-		if !modfile.IsDirectoryPath(r.New.Path) {
-			continue
-		}
-		// A folder of the repository is written from here: ./ or ../
-		at := path.Join(path.Dir(file), r.New.Path)
-		if !strings.HasPrefix(r.New.Path, ".") || strings.HasPrefix(at+"/", "../") {
-			refused = append(refused, line(outside, file, r.New.Path))
-			continue
-		}
-		into[r.Old.Path] = append(into[r.Old.Path], at)
+		b.folders[r.Old.Path] = append(b.folders[r.Old.Path], b.folderOf(file, r.New.Path)...)
 	}
-	return refused
 }
 
-// module is what the module of a folder knows: where its go.mod is, the folders it provides by import path, and the
-// lines of those it may not name.
-type module struct {
-	dir     string
-	folders folders
-	refused []string
-}
-
-// moduleOf is the module of dir: its own folder, and those it replaces. known keeps them by the folder of the go.mod. A
-// folder under no go.mod provides nothing, and so does a go.mod that is a link to no file of the commit, refused.
-func moduleOf(tree *revision.Tree, known map[string]module, dir string) (module, error) {
-	for !present(tree, path.Join(dir, "go.mod")) {
-		if dir == "." {
-			return module{dir: dir}, nil
-		}
-		dir = path.Dir(dir)
+// folderOf is the folder of the repository a replacement names: none for another module, and none for a folder outside,
+// refused: written from the root of the machine, or leading above that of the repository, even to come back.
+func (b *build) folderOf(file, named string) []string {
+	if !modfile.IsDirectoryPath(named) {
+		return nil
 	}
-	if m, ok := known[dir]; ok {
-		return m, nil
+	// A folder of the repository is written from here: ./ or ../
+	at := path.Join(path.Dir(file), named)
+	if !strings.HasPrefix(named, ".") || strings.HasPrefix(at+"/", "../") {
+		b.refused = append(b.refused, line(outside, file, named))
+		return nil
 	}
-	file := path.Join(dir, "go.mod")
-	if !tree.IsFile(file) {
-		target, _ := tree.Link(file)
-		known[dir] = module{dir: dir, refused: []string{line(outside, file, target)}}
-		return known[dir], nil
-	}
-	mod, err := parseGoMod(tree, file)
-	if err != nil {
-		return module{}, err
-	}
-	m := module{dir: dir, folders: folders{}}
-	if mod.Module != nil {
-		m.folders[mod.Module.Mod.Path] = []string{dir}
-	}
-	m.refused = replaced(m.folders, file, mod.Replace)
-	known[dir] = m
-	return m, nil
-}
-
-// present tells whether the commit has the file, or a link in its place.
-func present(tree *revision.Tree, file string) bool {
-	_, link := tree.Link(file)
-	return link || tree.IsFile(file)
-}
-
-// workspace is what the go.work files of the repository add for any module.
-type workspace struct {
-	dirs    []string
-	folders folders
-	refused []string
-}
-
-func workspaceOf(tree *revision.Tree, known map[string]module) (workspace, error) {
-	w := workspace{folders: folders{}}
-	for _, file := range tree.Paths() {
-		if path.Base(file) != "go.work" || testFolder(path.Dir(file)) {
-			continue
-		}
-		if !tree.IsFile(file) {
-			target, _ := tree.Link(file)
-			w.refused = append(w.refused, line(outside, file, target))
-			continue
-		}
-		if err := w.add(tree, known, file); err != nil {
-			return w, err
-		}
-	}
-	return w, nil
-}
-
-func (w *workspace) add(tree *revision.Tree, known map[string]module, file string) error {
-	text, err := tree.Read(file)
-	if err != nil {
-		return err
-	}
-	work, err := modfile.ParseWork(file, []byte(text), anyVersion)
-	if err != nil {
-		return failf("cannot read the go.work: %v", err)
-	}
-	dir := path.Dir(file)
-	w.dirs = append(w.dirs, dir)
-	for _, use := range work.Use {
-		// go wants a go.mod in the folder it uses: one the commit does not show is not judged.
-		at := path.Join(dir, use.Path)
-		if path.IsAbs(use.Path) || !tree.IsFile(path.Join(at, "go.mod")) {
-			w.refused = append(w.refused, line(outside, file, use.Path))
-			continue
-		}
-		of, err := moduleOf(tree, known, at)
-		if err != nil {
-			return err
-		}
-		w.folders.add(of.folders)
-	}
-	w.refused = append(w.refused, replaced(w.folders, file, work.Replace)...)
-	return nil
+	return []string{at}
 }

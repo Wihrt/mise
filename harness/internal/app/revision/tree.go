@@ -16,8 +16,10 @@ const maxNames = 1024
 type Tree struct {
 	git      Git
 	dir, sha string
-	// modes are those of git, by path.
-	modes map[string]string
+	// modes are those of git, by path; paths the same, sorted once; packages the folders with a Go file of their own.
+	modes    map[string]string
+	paths    []string
+	packages map[string]bool
 }
 
 // Open lists the files of a commit.
@@ -26,18 +28,22 @@ func Open(git Git, dir, sha string) (*Tree, error) {
 	if code != 0 {
 		return nil, fmt.Errorf("git ls-tree %s failed with exit %d", sha, code)
 	}
-	t := &Tree{git: git, dir: dir, sha: sha, modes: map[string]string{}}
+	t := &Tree{git: git, dir: dir, sha: sha, modes: map[string]string{}, packages: map[string]bool{}}
 	for _, entry := range strings.Split(list, "\x00") {
 		// An entry is `<mode> <type> <object>\t<path>`.
 		if meta, file, ok := strings.Cut(entry, "\t"); ok {
 			t.modes[file], _, _ = strings.Cut(meta, " ")
+			if path.Ext(file) == ".go" {
+				t.packages[path.Dir(file)] = true
+			}
 		}
 	}
+	t.paths = slices.Sorted(maps.Keys(t.modes))
 	return t, nil
 }
 
 // Paths are the files, sorted; symbolic links and submodules included.
-func (t *Tree) Paths() []string { return slices.Sorted(maps.Keys(t.modes)) }
+func (t *Tree) Paths() []string { return t.paths }
 
 // Follow walks a path one name after another, as the system does, through the links of the commit, and tells where it
 // leads. It is false when the commit cannot say: the path or a link leaves the tree, a link is absolute, links turn in a
@@ -88,9 +94,7 @@ func (t *Tree) IsFile(file string) bool {
 // HoldsGo tells whether the path leads to a folder that has a Go file of its own: a package.
 func (t *Tree) HoldsGo(folder string) bool {
 	at, ok := t.Follow(folder)
-	return ok && slices.ContainsFunc(t.Paths(), func(file string) bool {
-		return path.Dir(file) == at && path.Ext(file) == ".go"
-	})
+	return ok && t.packages[at]
 }
 
 // Read is the content of a file as git stores it: no filter of the repository.
