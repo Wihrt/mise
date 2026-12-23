@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -57,6 +58,9 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		case "check":
 			return runCheck(args[1:], stdout, stderr, getenv)
 		case "local":
+			if slices.ContainsFunc(args[1:], asksHelp) {
+				return help(stdout, localUsage)
+			}
 			return runLocal(args[1:], stdout, stderr, getenv)
 		default:
 			return runOnRepository(args[0], args[1:], stdout, stderr)

@@ -49,17 +49,9 @@ func unambiguous(git Git, dir, rev string) error {
 	if stem == "" || isFullSHA(stem) {
 		return nil
 	}
-	var found []string
-	for _, expansion := range expansions {
-		ref := fmt.Sprintf(expansion, stem)
-		// show-ref says 1 for a ref that is not there.
-		switch code, _ := git.Run(dir, "show-ref", "--verify", "--quiet", ref); code {
-		case 0:
-			found = append(found, ref)
-		case 1:
-		default:
-			return fmt.Errorf("git show-ref --verify --quiet %s failed with exit %d", ref, code)
-		}
+	found, err := refsNamed(git, dir, stem)
+	if err != nil {
+		return err
 	}
 	full := strings.HasPrefix(stem, "refs/")
 	switch {
@@ -71,4 +63,21 @@ func unambiguous(git Git, dir, rev string) error {
 		return errors.New("there is no ref " + stem + ": git would read " + found[0])
 	}
 	return nil
+}
+
+// refsNamed are the refs git may take the name for.
+func refsNamed(git Git, dir, stem string) ([]string, error) {
+	var found []string
+	for _, expansion := range expansions {
+		ref := fmt.Sprintf(expansion, stem)
+		// show-ref says 1 for a ref that is not there.
+		switch code, _ := git.Run(dir, "show-ref", "--verify", "--quiet", ref); code {
+		case 0:
+			found = append(found, ref)
+		case 1:
+		default:
+			return nil, fmt.Errorf("git show-ref --verify --quiet %s failed with exit %d", ref, code)
+		}
+	}
+	return found, nil
 }

@@ -18,10 +18,7 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if head, err = g.headOf(top, head); err != nil {
-		return nil, err
-	}
-	tree, err := revision.Open(g.git, top, head)
+	tree, err := g.tree(top, head)
 	if err != nil {
 		return nil, err
 	}
@@ -44,14 +41,27 @@ func (g *Gate) TestCode(repo, head string) ([]string, error) {
 			return nil, err
 		}
 		for _, imported := range gofunc.Imports(src) {
-			folder, ok := folderOf(imported, folders, workspace)
-			// A folder outside the repository holds none of its code.
-			if ok && !strings.HasPrefix(folder, "../") && (testFolder(folder) || testFolder(tree.Resolve(folder))) {
+			if folder, ok := folderOf(imported, folders, workspace); ok && holdsTests(tree, folder) {
 				lines = append(lines, "TEST CODE IN PRODUCTION "+rules.Escape(file)+" "+rules.Escape(imported))
 			}
 		}
 	}
 	return lines, nil
+}
+
+// tree lists the files of the commit judged, HEAD unless one is named.
+func (g *Gate) tree(top, head string) (*revision.Tree, error) {
+	head, err := g.headOf(top, head)
+	if err != nil {
+		return nil, err
+	}
+	return revision.Open(g.git, top, head)
+}
+
+// holdsTests tells whether a folder of the repository, or the one its link leads to, is one of tests. A folder outside
+// the repository holds none of its code.
+func holdsTests(tree *revision.Tree, folder string) bool {
+	return !strings.HasPrefix(folder, "../") && (testFolder(folder) || testFolder(tree.Resolve(folder)))
 }
 
 // testFolder tells whether the Go files of a folder are tests, by the rule every gate reads.

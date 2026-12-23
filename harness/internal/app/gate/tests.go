@@ -41,11 +41,7 @@ func (g *Gate) Tests(o TestsOptions) int {
 	var findings, rules []evidence.Finding
 	var imports []string
 	if err == nil {
-		findings, rules, err = r.judgeAll(o)
-	}
-	// Without a commit there is no code to read.
-	if err == nil && o.Head != "" {
-		imports, err = g.TestCode(o.Repo, o.Head)
+		findings, rules, imports, err = r.judge(o)
 	}
 	if err != nil {
 		r.out("ERROR: " + err.Error())
@@ -55,10 +51,7 @@ func (g *Gate) Tests(o TestsOptions) int {
 	for _, f := range rules {
 		r.out(f.Line())
 	}
-	for _, line := range imports {
-		r.out(line)
-	}
-	pass := len(imports) == 0
+	pass := r.list(imports)
 	var blocking, characterized []evidence.Finding
 	for _, f := range findings {
 		r.out(f.Line())
@@ -77,6 +70,22 @@ func (g *Gate) Tests(o TestsOptions) int {
 	}
 	r.out("FAIL")
 	return 1
+}
+
+// judge reads the findings of the pass, and the imports of test code of the commit: without one there is no code to read.
+func (r *run) judge(o TestsOptions) (findings, rules []evidence.Finding, imports []string, err error) {
+	if findings, rules, err = r.judgeAll(o); err == nil && o.Head != "" {
+		imports, err = r.g.TestCode(o.Repo, o.Head)
+	}
+	return findings, rules, imports, err
+}
+
+// list prints the lines that refuse the pass, and tells whether there is none.
+func (r *run) list(lines []string) bool {
+	for _, line := range lines {
+		r.out(line)
+	}
+	return len(lines) == 0
 }
 
 // atCommit settles the commit the gate judges. A repository without any commit has nothing to read, unless a base

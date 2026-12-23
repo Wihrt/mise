@@ -55,10 +55,7 @@ func (c *comparison) exemptions(status, file string) ([]rules.Change, error) {
 // test names a test the range deletes, or an accepted test or helper it rewrites.
 func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	if status == "D" {
-		if !c.tests.Guard(file) && !coverage.IsTestPath(file) {
-			return nil, nil
-		}
-		return c.report(rules.TestDeleted, file), nil
+		return c.deletion(file), nil
 	}
 	// A file the base does not hold yet has nothing to keep.
 	if status == "A" {
@@ -82,6 +79,14 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 		return nil, err
 	}
 	return c.report(rules.TestTouched, file), nil
+}
+
+// deletion reports the deleted file when it was a test or the registry named it.
+func (c *comparison) deletion(file string) []rules.Change {
+	if !c.tests.Guard(file) && !coverage.IsTestPath(file) {
+		return nil
+	}
+	return c.report(rules.TestDeleted, file)
 }
 
 // emptied tells whether a file of tests the head still holds has no test left.
