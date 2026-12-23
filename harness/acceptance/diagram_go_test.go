@@ -38,7 +38,7 @@ func diaRunGo(t *testing.T, spec string) (int, string) {
 	r, base := diaGoRepo(t)
 	path := t.TempDir() + "/spec.md"
 	write(t, path, spec)
-	return run(t, r.dir, nil, harness, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
+	return run(t, r.dir, nil, qg, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
 }
 
 const diaFlowSame = `  order["internal/domain/order"]

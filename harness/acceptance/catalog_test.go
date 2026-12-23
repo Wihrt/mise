@@ -15,7 +15,7 @@ func TestCAT005_DetectedToolsAreListed(t *testing.T) {
 	write(t, filepath.Join(dir, "internal/x.go"), "package internal\n")
 	write(t, filepath.Join(dir, "Dockerfile"), "FROM scratch\n")
 
-	code, out := run(t, dir, nil, harness, "local", "tools", "--repo", dir)
+	code, out := run(t, dir, nil, qg, "local", "tools", "--repo", dir)
 
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0\n%s", code, out)
@@ -59,7 +59,7 @@ func TestCAT008_CatalogAndSkillsStayAligned(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, out := run(t, root, nil, harness, "local", "catalog", "--repo", root)
+	code, out := run(t, root, nil, qg, "local", "catalog", "--repo", root)
 	if code != 0 {
 		t.Fatalf("real repo: exit code = %d, want 0\n%s", code, out)
 	}
@@ -78,7 +78,7 @@ func TestCAT008_CatalogAndSkillsStayAligned(t *testing.T) {
 
 	cp := t.TempDir()
 	copySkills(t, root, cp, "stack-go-app")
-	code, out = run(t, cp, nil, harness, "local", "catalog", "--repo", cp)
+	code, out = run(t, cp, nil, qg, "local", "catalog", "--repo", cp)
 	if code != 1 {
 		t.Fatalf("copy without stack-go-app: exit code = %d, want 1\n%s", code, out)
 	}

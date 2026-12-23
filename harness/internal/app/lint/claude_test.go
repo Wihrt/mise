@@ -16,7 +16,8 @@ const (
 	config   = "[dotfiles]\n"
 	skill    = "---\nname: s\ndescription: Use when testing.\n---\n# s\n\n[ref](ref.md#top) [web](https://x.io) [up](#top) [mail](mailto:a@b.c)\n"
 	agent    = "---\nname: a\ndescription: An agent.\nmodel: sonnet\n---\n# a\n\n[ref](../skills/s/ref.md)\n"
-	settings = `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook never-merge"},{"type":"command","command":"echo hi"}]}]}}`
+	sandbox  = `"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"credentials":{"envVars":[{"name":"GITHUB_TOKEN","mode":"deny"},{"name":"GITLAB_TOKEN","mode":"deny"},{"name":"OAUTH_TOKEN","mode":"deny"},{"name":"VAULT_TOKEN","mode":"deny"},{"name":"RTK_ANTHROPIC_API_KEY","mode":"deny"}],"files":[{"path":"~/.config/gh","mode":"deny"},{"path":"~/.config/glab-cli","mode":"deny"},{"path":"~/.kube","mode":"deny"},{"path":"~/.config/fnox","mode":"deny"},{"path":"~/.ssh","mode":"deny"},{"path":"~/.aws","mode":"deny"},{"path":"~/.netrc","mode":"deny"},{"path":"~/.docker/config.json","mode":"deny"},{"path":"~/.claude/.credentials.json","mode":"deny"}]}}`
+	settings = `{` + sandbox + `,"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook never-merge"},{"type":"command","command":"echo hi"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook agent-env"}]}]}}`
 	unset    = "#!/usr/bin/env bash\nunset $(git rev-parse --local-env-vars)\n"
 )
 
@@ -43,7 +44,7 @@ func texts(ps []domain.Problem) []string {
 }
 
 func TestClaudeCleanRepo(t *testing.T) {
-	if got := Claude(repo(), []string{"never-merge"}); len(got) != 0 {
+	if got := Claude(repo(), []string{"never-merge", "agent-env"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
@@ -99,6 +100,8 @@ func TestClaudeEachDefect(t *testing.T) {
 			"claude/settings.json: unknown hook: nope"},
 		{"invalid settings", map[string]*fstest.MapFile{"claude/settings.json": file("{")},
 			"claude/settings.json: unexpected end of JSON input"},
+		{"sandbox missing", map[string]*fstest.MapFile{"claude/settings.json": file(`{}`)},
+			"claude/settings.json: sandbox: missing"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -110,7 +113,7 @@ func TestClaudeEachDefect(t *testing.T) {
 				}
 				fsys[name] = f
 			}
-			got := texts(Claude(fsys, []string{"never-merge"}))
+			got := texts(Claude(fsys, []string{"never-merge", "agent-env"}))
 			for _, line := range got {
 				if strings.HasPrefix(line, c.want) {
 					return
@@ -125,7 +128,7 @@ func TestClaudeAgentModelHaikuAndAbsent(t *testing.T) {
 	for _, model := range []string{"model: haiku\n", ""} {
 		fsys := repo()
 		fsys["claude/agents/a.md"] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(agent, "model: sonnet\n", model))}
-		if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
+		if got := Claude(fsys, []string{"never-merge", "agent-env"}); len(got) != 0 {
 			t.Errorf("model %q: %v", model, texts(got))
 		}
 	}
@@ -134,15 +137,15 @@ func TestClaudeAgentModelHaikuAndAbsent(t *testing.T) {
 func TestClaudeSkillModelIsNotChecked(t *testing.T) {
 	fsys := repo()
 	fsys["claude/skills/s/SKILL.md"] = &fstest.MapFile{Data: []byte(strings.Replace(skill, "---\n#", "model: opus\n---\n#", 1))}
-	if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
+	if got := Claude(fsys, []string{"never-merge", "agent-env"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
 
 func TestClaudeReportsEachUnknownHookOnce(t *testing.T) {
 	fsys := repo()
-	fsys["claude/settings.json"] = &fstest.MapFile{Data: []byte(`{"hooks":{"A":[{"hooks":[{"command":"~/.local/bin/harness hook zz"},{"command":"~/.local/bin/harness hook aa x"}]}],"B":[{"hooks":[{"command":"~/.local/bin/harness hook zz"}]}]}}`)}
-	got := texts(Claude(fsys, nil))
+	fsys["claude/settings.json"] = &fstest.MapFile{Data: []byte(`{` + sandbox + `,"hooks":{"A":[{"hooks":[{"command":"~/.local/bin/harness hook zz"},{"command":"~/.local/bin/harness hook aa x"}]}],"B":[{"hooks":[{"command":"~/.local/bin/harness hook zz"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"~/.local/bin/harness hook agent-env"}]}]}}`)}
+	got := texts(Claude(fsys, []string{"agent-env"}))
 	want := []string{"claude/settings.json: unknown hook: aa", "claude/settings.json: unknown hook: zz"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("got %q, want %q", got, want)
@@ -153,14 +156,14 @@ func TestDotfilesEntryForms(t *testing.T) {
 	full := "[dotfiles.\"~/.claude/skills/s\"]\nsource = \"../claude/skills/s\"\nmode = \"symlink\"\n[dotfiles.\"~/.claude/agents\"]\nsource = \"../claude/agents\"\n"
 	fsys := repo()
 	fsys["conf.d/harness.toml"] = &fstest.MapFile{Data: []byte(full)}
-	if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
+	if got := Claude(fsys, []string{"never-merge", "agent-env"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
 
 func TestClaudeReportsNothingWhenTheTreeIsBare(t *testing.T) {
 	fsys := fstest.MapFS{"conf.d/harness.toml": {Data: []byte("[dotfiles]\n")}}
-	if got := Claude(fsys, nil); len(got) != 0 {
+	if got := Claude(fsys, []string{"agent-env"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
@@ -168,7 +171,7 @@ func TestClaudeReportsNothingWhenTheTreeIsBare(t *testing.T) {
 func TestClaudeConfigTomlIsOptional(t *testing.T) {
 	fsys := repo()
 	delete(fsys, "config.toml")
-	if got := Claude(fsys, []string{"never-merge"}); len(got) != 0 {
+	if got := Claude(fsys, []string{"never-merge", "agent-env"}); len(got) != 0 {
 		t.Errorf("unexpected problems: %v", texts(got))
 	}
 }
@@ -177,7 +180,7 @@ func TestDotfilesProblemsAreSortedHarnessFirst(t *testing.T) {
 	fsys := repo()
 	fsys["conf.d/harness.toml"] = &fstest.MapFile{Data: []byte(harnessConf + `"~/b" = { source = "../zz" }` + "\n" + `"~/c" = { source = "../aa" }` + "\n")}
 	fsys["config.toml"] = &fstest.MapFile{Data: []byte(`[dotfiles]` + "\n" + `"~/d" = { source = "mm" }` + "\n")}
-	got := strings.Join(texts(Claude(fsys, []string{"never-merge"})), "|")
+	got := strings.Join(texts(Claude(fsys, []string{"never-merge", "agent-env"})), "|")
 	want := "conf.d/harness.toml: [dotfiles] source does not exist: ../aa|conf.d/harness.toml: [dotfiles] source does not exist: ../zz|config.toml: [dotfiles] source does not exist: mm"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)

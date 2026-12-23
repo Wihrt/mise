@@ -126,7 +126,7 @@ func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 	}
 
 	t.Run("audit", func(t *testing.T) {
-		code, out, errOut := runTrust(t, dir, state, "", harness, "local", "tooling", "--repo", dir)
+		code, out, errOut := runTrust(t, dir, state, "", qg, "local", "tooling", "--repo", dir)
 		if code != 2 {
 			t.Errorf("exit %d, want 2:\n%s%s", code, out, errOut)
 		}
@@ -153,7 +153,7 @@ func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 	t.Run("on a CI runner mise holds the repository as safe", func(t *testing.T) {
 		// Written down as mise behaves (2026.11.10): on a CI runner mise holds the repository as safe, and
 		// the audit then reads the configuration without an error. If mise changes, this test says so.
-		code, out, errOut := runTrustEnv(t, dir, state, []string{"CI=true"}, "", harness, "local", "tooling", "--repo", dir)
+		code, out, errOut := runTrustEnv(t, dir, state, []string{"CI=true"}, "", qg, "local", "tooling", "--repo", dir)
 		if strings.Contains(out+errOut, "ERROR") {
 			t.Errorf("the audit reports an error on a CI runner:\n%s%s", out, errOut)
 		}
@@ -164,7 +164,7 @@ func TestOUT015_TheAuditDoesNotTrustTheRepositoryForTheUser(t *testing.T) {
 		if code, out, errOut := runTrust(t, dir, state, "", "mise", "trust", dir); code != 0 {
 			t.Fatalf("mise trust: exit %d\n%s%s", code, out, errOut)
 		}
-		code, out, errOut := runTrust(t, dir, state, "", harness, "local", "tooling", "--repo", dir)
+		code, out, errOut := runTrust(t, dir, state, "", qg, "local", "tooling", "--repo", dir)
 		if strings.Contains(out+errOut, "ERROR") {
 			t.Errorf("the audit still reports an error:\n%s%s", out, errOut)
 		}

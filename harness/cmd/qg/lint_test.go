@@ -8,17 +8,6 @@ import (
 	"testing"
 )
 
-func TestHookNamesMatchPolicy(t *testing.T) {
-	for _, name := range hookNames {
-		if name == "tooling-status" {
-			continue // not a policy: run answers it directly
-		}
-		if policy(name, "", func(string) string { return "" }) == nil {
-			t.Errorf("hook %q has no policy", name)
-		}
-	}
-}
-
 func lintRoot(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -52,7 +41,7 @@ func TestRunLintExitCodes(t *testing.T) {
 	}{
 		{"clean", []string{"claude", "--root", clean}, 0, "", "", nil},
 		{"problems", []string{"claude", "--root", broken}, 1, "", "",
-			[]string{"lint:claude: config.toml: [dotfiles] source does not exist: ghost", "lint:claude: claude/settings.json: unknown hook: nope"}},
+			[]string{"lint:claude: config.toml: [dotfiles] source does not exist: ghost", "lint:claude: claude/settings.json: unknown hook: nope", "lint:claude: claude/settings.json: sandbox: missing"}},
 		{"unicode problem", []string{"unicode", "--root", zwsp}, 1, "", "",
 			[]string{"lint:unicode: docs/a.md:1:2: U+200B ZERO WIDTH SPACE"}},
 		{"unicode explicit clean path", []string{"unicode", "--root", zwsp, "docs/b.md"}, 0, "", "", nil},

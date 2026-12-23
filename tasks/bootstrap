@@ -43,7 +43,21 @@ ensure_secret() {
   fnox set --global "$name" --description "$description" </dev/null
 }
 
+# Secret facultatif : une question, rien de stocké sur une réponse vide.
+ensure_optional_secret() {
+  local name=$1 description=$2 value=""
+  [[ -n "$(fnox get "$name" 2>/dev/null)" ]] && return
+  { : </dev/tty; } 2>/dev/null || return 0
+  read -rsp "$description (facultatif) : " value </dev/tty
+  echo
+  [[ -n $value ]] || return 0
+  printf '%s' "$value" | fnox set --global "$name" --provider age
+  fnox set --global "$name" --description "$description" </dev/null
+}
+
 ensure_secret GITHUB_TOKEN "Token GitHub"
+ensure_optional_secret AGENT_GITHUB_TOKEN "Jeton GitHub de l'agent (compte robot)"
+ensure_optional_secret AGENT_GITLAB_TOKEN "Jeton GitLab de l'agent"
 
 # Ancien nom de la clé de délégation rtk : `claude` lit ANTHROPIC_API_KEY, d'où le renommage.
 # La valeur passe sous le nouveau nom, l'ancien secret est retiré, sans question.
@@ -95,11 +109,12 @@ if ! claude mcp get semble >/dev/null 2>&1; then
   claude mcp add semble --scope user -- "$shims/semble" >/dev/null
 fi
 
-# Binaire du harnais (hooks Claude Code), compilé depuis harness/ à chaque passage :
+# Binaires du harnais (hooks Claude Code) et de qg (validations), compilés depuis harness/ à chaque passage :
 # un changement de hook est pris en compte par `mise bootstrap --update`.
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 install -d "$HOME/.local/bin"
 (cd "$repo/harness" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$HOME/.local/bin/harness" ./cmd/harness)
+(cd "$repo/harness" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$HOME/.local/bin/qg" ./cmd/qg)
 
 # Cache partagé des providers OpenTofu (TF_PLUGIN_CACHE_DIR dans config.toml).
 install -d "$HOME/.cache/opentofu/providers"

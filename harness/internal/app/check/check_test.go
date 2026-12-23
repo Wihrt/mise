@@ -23,6 +23,10 @@ type fakeGit struct {
 	top string
 	// notGit makes every command fail, as in a directory outside git.
 	notGit bool
+	// statusFails makes git status exit non-zero, as with an unreadable index.
+	statusFails bool
+	// okStatuses is the number of status calls answered before statusFails applies.
+	okStatuses int
 }
 
 func (g *fakeGit) Run(dir string, args ...string) (int, string) {
@@ -34,6 +38,9 @@ func (g *fakeGit) Run(dir string, args ...string) (int, string) {
 	}
 	if args[0] == "rev-parse" {
 		return 0, g.head + "\n"
+	}
+	if g.statusFails && g.calls >= g.okStatuses {
+		return 128, ""
 	}
 	out := g.statuses[min(g.calls, len(g.statuses)-1)]
 	g.calls++
@@ -56,10 +63,13 @@ type fakeFiles struct {
 	files   map[string]string
 	putErr  error
 	readErr error
+	// devices are the paths that are character devices.
+	devices map[string]bool
 }
 
 func (f *fakeFiles) Read(path string) (string, error) { return f.files[path], f.readErr }
 func (f *fakeFiles) IsFile(path string) bool          { _, ok := f.files[path]; return ok }
+func (f *fakeFiles) IsCharDevice(path string) bool    { return f.devices[path] }
 func (f *fakeFiles) Put(path, content string) error {
 	if f.putErr != nil {
 		return f.putErr
@@ -77,7 +87,7 @@ func clock() func() time.Time {
 
 func TestRunDirtyTreeRunsNothingAndWritesNoProof(t *testing.T) {
 	g, tasks, files, out := &fakeGit{head: sha, statuses: []string{" M a\n?? b\n"}}, &fakeTasks{}, &fakeFiles{files: map[string]string{}}, &bytes.Buffer{}
-	code := NewRunner(g, tasks, files, out, env(nil), clock()).Run(Options{Repo: "r"})
+	code := NewRunner(g, tasks, files, files, out, env(nil), clock()).Run(Options{Repo: "r"})
 	if code != 1 || out.String() != "DIRTY 2 files\nFAIL\n" || len(tasks.calls) != 0 || len(files.files) != 0 {
 		t.Errorf("exit %d, out %q, calls %v, files %v", code, out, tasks.calls, files.files)
 	}
@@ -87,7 +97,7 @@ func TestRunCleanTreeWritesTheProof(t *testing.T) {
 	g := &fakeGit{head: sha, statuses: []string{"", ""}}
 	tasks := &fakeTasks{code: 3, output: "step\nlast line\n\n"}
 	files, out := &fakeFiles{files: map[string]string{}}, &bytes.Buffer{}
-	code := NewRunner(g, tasks, files, out, env(map[string]string{"CHECK_BASE": "main"}), clock()).Run(Options{Repo: "r", Args: []string{"-x", "y"}})
+	code := NewRunner(g, tasks, files, files, out, env(map[string]string{"CHECK_BASE": "main"}), clock()).Run(Options{Repo: "r", Args: []string{"-x", "y"}})
 	if code != 3 {
 		t.Errorf("exit %d, want the exit code of check", code)
 	}
@@ -115,7 +125,7 @@ func TestRunCleanTreeWritesTheProof(t *testing.T) {
 
 func TestRunRecordsATreeLeftDirty(t *testing.T) {
 	g, files := &fakeGit{head: sha, statuses: []string{"", " M a\n"}}, &fakeFiles{files: map[string]string{}}
-	NewRunner(g, &fakeTasks{}, files, io.Discard, env(nil), clock()).Run(Options{Repo: "r"})
+	NewRunner(g, &fakeTasks{}, files, files, io.Discard, env(nil), clock()).Run(Options{Repo: "r"})
 	p, _ := proof.Parse(files.files["r/.tdd/check-proof.json"])
 	if !p.CleanBefore || p.CleanAfter || p.MutationBase != "" {
 		t.Errorf("proof %+v", p)
@@ -129,7 +139,7 @@ func TestRunReportsAProofThatCannotBeWritten(t *testing.T) {
 			files = &fakeFiles{files: map[string]string{}}
 		}
 		g := &fakeGit{head: sha, statuses: []string{""}}
-		r := NewRunner(g, &fakeTasks{}, &failingOn{files, tt.failOn}, out, env(nil), clock())
+		r := NewRunner(g, &fakeTasks{}, &failingOn{files, tt.failOn}, &failingOn{files, tt.failOn}, out, env(nil), clock())
 		if code := r.Run(Options{Repo: "r"}); code != 2 || out.String() != "ERROR: disk full\nFAIL\n" {
 			t.Errorf("%s: exit %d, out %q", tt.name, code, out)
 		}
@@ -153,9 +163,9 @@ func stored(p proof.Proof) *fakeFiles {
 	return &fakeFiles{files: map[string]string{"r/.tdd/check-proof.json": proof.Encode(p)}}
 }
 
-func verify(g Git, f Files, base string) (int, string) {
+func verify(g Git, f *fakeFiles, base string) (int, string) {
 	out := &bytes.Buffer{}
-	code := NewVerifier(g, f, out).Verify("r", base)
+	code := NewVerifier(g, f, f, out).Verify("r", base)
 	return code, out.String()
 }
 
@@ -196,7 +206,7 @@ func TestVerifyUnreadableProof(t *testing.T) {
 
 func TestRunOutsideGitIsAnErrorAndRunsNothing(t *testing.T) {
 	tasks, out := &fakeTasks{}, &bytes.Buffer{}
-	r := NewRunner(&fakeGit{notGit: true}, tasks, &fakeFiles{files: map[string]string{}}, out, env(nil), clock())
+	r := NewRunner(&fakeGit{notGit: true}, tasks, &fakeFiles{files: map[string]string{}}, &fakeFiles{files: map[string]string{}}, out, env(nil), clock())
 	if code := r.Run(Options{Repo: "r"}); code != 2 || out.String() != "ERROR: r is not a git repository with a commit\nFAIL\n" || len(tasks.calls) != 0 {
 		t.Errorf("exit %d, out %q, calls %v", code, out, tasks.calls)
 	}
@@ -215,5 +225,41 @@ func TestVerifyReadsTheProofAtTheToplevel(t *testing.T) {
 	code, out := verify(&fakeGit{head: sha, statuses: []string{""}, top: "root"}, files, "")
 	if code != 0 || out != "check: all green\nPASS\n" {
 		t.Errorf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunTreeWithOnlyDecoysIsClean(t *testing.T) {
+	g := &fakeGit{head: sha, statuses: []string{"?? .mcp.json\n"}}
+	files := &fakeFiles{files: map[string]string{}, devices: map[string]bool{"r/.mcp.json": true}}
+	out := &bytes.Buffer{}
+	if code := NewRunner(g, &fakeTasks{}, files, files, out, env(nil), clock()).Run(Options{Repo: "r"}); code != 0 {
+		t.Fatalf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunFailingStatusIsAnErrorAndRunsNothing(t *testing.T) {
+	tasks, out := &fakeTasks{}, &bytes.Buffer{}
+	files := &fakeFiles{files: map[string]string{}}
+	r := NewRunner(&fakeGit{head: sha, statusFails: true}, tasks, files, files, out, env(nil), clock())
+	if code := r.Run(Options{Repo: "r"}); code != 2 || out.String() != "ERROR: git status failed in r\nFAIL\n" || len(tasks.calls) != 0 {
+		t.Errorf("exit %d, out %q, calls %v", code, out, tasks.calls)
+	}
+}
+
+func TestVerifyFailingStatusIsAnError(t *testing.T) {
+	p := proof.Proof{SHA: sha, CleanBefore: true, CleanAfter: true, LastLine: "all green"}
+	code, out := verify(&fakeGit{head: sha, statusFails: true}, stored(p), "")
+	if code != 2 || out != "ERROR: git status failed in r\nFAIL\n" {
+		t.Errorf("exit %d, out %q", code, out)
+	}
+}
+
+func TestRunRecordsATreeWhoseStatusFailsAfterTheRun(t *testing.T) {
+	g := &fakeGit{head: sha, statuses: []string{""}, statusFails: true, okStatuses: 1}
+	files := &fakeFiles{files: map[string]string{}}
+	NewRunner(g, &fakeTasks{}, files, files, io.Discard, env(nil), clock()).Run(Options{Repo: "r"})
+	p, err := proof.Parse(files.files["r/.tdd/check-proof.json"])
+	if err != nil || p.CleanAfter {
+		t.Errorf("proof %+v, err %v: a failing status is not a clean tree", p, err)
 	}
 }

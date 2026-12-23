@@ -36,7 +36,7 @@ const crtRegistryHead = "# Registry\n\n"
 // criteria runs `harness criteria --repo .` (and the extra arguments) in dir.
 func criteria(t *testing.T, dir string, extra ...string) (int, string) {
 	t.Helper()
-	return run(t, dir, nil, harness, append([]string{"criteria", "--repo", "."}, extra...)...)
+	return run(t, dir, nil, qg, append([]string{"criteria", "--repo", "."}, extra...)...)
 }
 
 // naming reports whether a line of the output contains every word.

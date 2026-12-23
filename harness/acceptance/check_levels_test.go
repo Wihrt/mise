@@ -190,7 +190,7 @@ func TestNIV003_FullRunsEverythingEvenWhatJustPassed(t *testing.T) {
 	l := levelRepo(t, "")
 	l.sound()
 	// The gate of the tests needs a working harness: the built binary.
-	working := []string{"CHECK_HARNESS=" + harness}
+	working := []string{"CHECK_QG=" + qg}
 
 	code, out := l.check("HEAD", working, "full")
 	if code != 0 {

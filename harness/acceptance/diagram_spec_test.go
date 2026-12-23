@@ -15,7 +15,7 @@ func diagramRun(t *testing.T, spec string) (int, string) {
 		"main.go": "package main\n\nfunc main() {}\n",
 		"spec.md": spec,
 	}, "init")
-	return run(t, r.dir, nil, harness, "diagram", "--repo", r.dir, "--spec", r.dir+"/spec.md", "--base", "HEAD")
+	return run(t, r.dir, nil, qg, "diagram", "--repo", r.dir, "--spec", r.dir+"/spec.md", "--base", "HEAD")
 }
 
 // [DIA-004]

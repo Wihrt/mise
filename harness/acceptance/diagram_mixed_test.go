@@ -24,7 +24,7 @@ func TestDIA008_GoAndPythonExtractionsAreMerged(t *testing.T) {
 	path := t.TempDir() + "/spec.md"
 	write(t, path, diaSpec(flow, class))
 
-	code, out := run(t, r.dir, nil, harness, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
+	code, out := run(t, r.dir, nil, qg, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1\n%s", code, out)
 	}

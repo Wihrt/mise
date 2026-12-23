@@ -11,8 +11,7 @@
 - One merge request per feature. A multi-feature plan is a stack of merge requests, each based on the previous one, all in a single worktree.
 - A merge request is not done until its CI pipeline is green. Until then the work is unfinished: watch the pipeline; when it fails, read the job logs, fix the cause, and push again.
 - Never propose lifting or bypassing a hook; when a hook blocks something I asked, say so and hand over (MR link, command to run myself).
-- Never merge on your own. Once the pipeline is green, stop and give me the MR link.
-- Merge only when I ask for it, in that message, for the merge request or the stack I name: run `harness merge-stack <top MR>` (it merges bottom first, then proves that the default branch holds the code of the top of the stack and passes). My go on its prompt covers that stack only. It ends with `FAIL`: stop and report its output; repair nothing, revert nothing.
+- I do the merge myself, from GitHub or my terminal (`harness merge-stack <top MR>` is run by me, not by the agent). Once the pipeline is green, stop at the MR link and give it to me; never merge, never run `harness merge-stack`.
 - If the repository has no pipeline, or it cannot be made green, stop and tell me.
 
 ## Facts, not assumptions
@@ -35,7 +34,7 @@
 - A design that makes an architectural decision gets an ADR (skill `adr`), in the same merge request as its spec.
 - Execute plans with `stacked-tdd-mr` (wrapper over `subagent-driven-development`).
 - Every spec has a `Critères d'acceptation` section (`stacked-tdd-mr/templates/acceptance-criteria.md`); each plan task lists its criterion IDs and contains no acceptance test code.
-- A spec of a repo whose `repo-stack` names a Go or Python stack has a `## Diagramme` section (Mermaid subset read by `harness diagram`), approved with the spec.
+- A spec of a repo whose `repo-stack` names a Go or Python stack has a `## Diagramme` section (Mermaid subset read by `qg diagram`), approved with the spec.
 - Acceptance tests, written by `acceptance-writer` from the criteria, are the guarantee; the proof is the `mutation` task of the repo (`mise run mutation`, in CI) plus the coverage gate. Unit tests are required: they are what `mise run mutation` measures.
 - A script stays in bash as long as it sequences commands: chaining, idempotence guard ("already done, skip"), checking its own arguments. As soon as it decides a result by itself (it parses an output or a file, compares, computes, returns a verdict), it moves to Python or Go, with tests run by `mise run test`.
 - Every repo follows `repo-tooling` (mise, prek, Renovate).

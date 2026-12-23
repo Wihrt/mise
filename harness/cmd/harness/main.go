@@ -1,13 +1,11 @@
-// Command harness runs the Claude Code hooks, the coverage gate and the local-file
-// lookups of the harness, and merges stacks of merge requests.
+// Command harness runs the Claude Code hooks and the check proof, and merges stacks of merge
+// requests. The validations (gate, criteria, diagram, lint, local) are in the qg command.
 //
 // Usage:
 //
 //	harness hook <name> [argument]                             hook input on stdin
-//	harness gate coverage ...
-//	harness check <run|verify|summary> ...
-//	harness lint <claude|unicode> [--root <dir>] [paths...]
-//	harness local <forge|cas-reels|stack|tooling> ...
+//	harness check <run|verify> ...
+//	harness k8s pss [--level <level>] [<manifests>]
 //	harness merge-stack [--dry-run] [--validate <command>] <top merge request>
 //	harness cleanup
 //	harness version
@@ -77,21 +75,10 @@ func policy(name, arg string, getenv func(string) string) app.Policy {
 	return nil
 }
 
-// hookNames lists the hooks `harness hook` runs: those policy builds, and tooling-status.
-var hookNames = []string{
-	"require-worktree", "never-merge", "git-bypass-guard", "guard-subagent-model", "search-hint",
-	"agent-guard", "tooling-guard", "shell-guard", "config-guard", "cluster-guard", "tooling-status",
-}
-
 var usage = strings.Join([]string{
 	"usage: harness hook <name> [argument]",
-	"       harness gate coverage ...",
-	"       harness local <forge|cas-reels|stack|tooling> ...",
-	"       harness check <run|verify|summary> ...",
-	"       harness lint <claude|unicode> [--root <dir>] [paths...]",
+	"       harness check <run|verify> ...",
 	"       harness merge-stack [--dry-run] [--validate <command>] <top merge request>",
-	"       harness diagram [--spec <spec.md>] --base <revision> [--repo <dir>]",
-	"       harness criteria [--repo <dir>] [--base <rev>]",
 	"       harness k8s pss [--level <level>] [<manifests>]",
 	"       harness cleanup",
 	"       harness version",
@@ -151,7 +138,7 @@ func mergeStack(args []string, stdout, stderr io.Writer, getenv func(string) str
 	}
 	forge := newForge(tool, dir, timing)
 	opt := app.MergeOptions{Top: flags.Arg(0), DryRun: *dryRun, Validate: *validate}
-	cleaner := app.NewCleanup(forge, git.NewWorkspace(dir), dir, stdout).WithoutVerdict()
+	cleaner := app.NewCleanup(forge, git.NewWorkspace(dir, fsys.New()), dir, stdout).WithoutVerdict()
 	if app.NewMergeStack(forge, clone, clone, cleaner, stdout).Run(opt) {
 		return 0
 	}
@@ -171,7 +158,7 @@ func cleanup(args []string, stdout, stderr io.Writer, getenv func(string) string
 		return 1
 	}
 	timing := domain.Timing{Timeout: time.Minute}
-	if app.NewCleanup(newForge(tool, dir, timing), git.NewWorkspace(dir), dir, stdout).Run(args) {
+	if app.NewCleanup(newForge(tool, dir, timing), git.NewWorkspace(dir, fsys.New()), dir, stdout).Run(args) {
 		return 0
 	}
 	return 1
@@ -182,26 +169,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		_, _ = fmt.Fprintln(stdout, version)
 		return 0
 	}
-	if len(args) > 0 && args[0] == "gate" {
-		return runGate(args[1:], stdout, stderr, getenv)
-	}
 	if len(args) > 0 && args[0] == "check" {
 		return runCheck(args[1:], stdout, stderr, getenv)
 	}
-	if len(args) > 0 && args[0] == "diagram" {
-		return runDiagram(args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "criteria" {
-		return runCriteria(args[1:], stdout, stderr)
-	}
 	if len(args) > 0 && args[0] == "k8s" {
 		return runK8s(args[1:], stdin, stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "lint" {
-		return runLint(args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "local" {
-		return runLocal(args[1:], stdout, stderr, getenv)
 	}
 	if len(args) > 0 && args[0] == "merge-stack" {
 		return mergeStack(args[1:], stdout, stderr, getenv)
@@ -215,6 +187,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	}
 	if args[1] == "tooling-status" {
 		return toolingStatus(stdin, stdout, stderr)
+	}
+	if args[1] == "agent-env" {
+		app.NewAgentEnv(fsys.New()).Run(getenv("HOME"), getenv("CLAUDE_ENV_FILE"))
+		return 0
 	}
 	arg := ""
 	if len(args) > 2 {
@@ -236,4 +212,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		return 1
 	}
 	return 0
+}
+
+// localDir is the directory of the machine-local files of the harness.
+func localDir(getenv func(string) string) string {
+	if dir := getenv("CLAUDE_LOCAL_DIR"); dir != "" {
+		return dir
+	}
+	return getenv("HOME") + "/.claude/local"
 }
