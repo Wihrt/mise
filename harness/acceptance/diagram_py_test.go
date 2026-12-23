@@ -28,7 +28,7 @@ func TestDIA003_PythonRepository(t *testing.T) {
 	path := t.TempDir() + "/spec.md"
 	write(t, path, diaSpec(flow, class))
 
-	code, out := run(t, r.dir, nil, harness, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
+	code, out := run(t, r.dir, nil, qg, "diagram", "--repo", r.dir, "--spec", path, "--base", base)
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0\n%s", code, out)
 	}

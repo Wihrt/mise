@@ -1800,6 +1800,112 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Implemented by: `harness/acceptance/mutation_selection_test.go`
 - Replaces: GRM-004
 
+## `docs/superpowers/specs/2026-12-21-cadre-autour-de-superpowers-design.md`
+
+**RGE-001 Un test rouge au commit d'acceptation est prouvé**
+- Étant donné un dépôt dont une spec définit `ABC-001`, où un commit `test(x): acceptance` portant `Criteres: ABC-001` pose un test qui échoue à ce commit, et où un commit `feat(x)` le fait réussir
+- Quand on lance `harness gate tests --level full --base <base>` après la passe
+- Alors le code de sortie est 0 ; la sortie contient `RED ABC-001` suivi des sept premiers caractères du commit d'acceptation
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-002 Un test déjà vert au commit d'acceptation est refusé**
+- Étant donné le dépôt de RGE-001, où le test réussit déjà au commit d'acceptation
+- Quand on lance `harness gate tests --level full --base <base>`
+- Alors le code de sortie est 1 ; la sortie contient `NOT RED ABC-001`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-003 Une caractérisation déclarée passe et se voit**
+- Étant donné un dépôt dont une spec définit `ABC-001`, où le seul commit de la plage est un `test(x): acceptance` portant `Criteres: ABC-001` et `Caracterisation: ABC-001`, avec un test qui réussit à ce commit
+- Quand on lance `harness gate tests --level full --base <base>` avec `GITHUB_STEP_SUMMARY=<fichier>`
+- Alors le code de sortie est 0 ; la sortie contient `CHARACTERIZATION ABC-001` ; le fichier de résumé contient `CHARACTERIZATION ABC-001`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-004 Un critère déclaré hors d'un commit d'acceptation est refusé**
+- Étant donné un dépôt dont une spec définit `ABC-001`, où le seul commit de la plage est un `feat(x)` portant `Criteres: ABC-001` avec un test réussi
+- Quand on lance `harness gate tests --level full --base <base>`
+- Alors le code de sortie est 1 ; la sortie contient `NO ACCEPTANCE FOR ABC-001`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-005 Le niveau normal ne rejoue rien**
+- Étant donné le dépôt de RGE-002
+- Quand on lance `harness gate tests --level normal --base <base>`
+- Alors la sortie ne contient ni `RED` ni `NOT RED`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-006 Une suite qui échoue sans rapport au commit d'acceptation vaut rouge**
+- Étant donné le dépôt de RGE-001, où la suite sort en erreur au commit d'acceptation sans écrire de fichier JUnit
+- Quand on lance `harness gate tests --level full --base <base>`
+- Alors le code de sortie est 0 ; la sortie contient `RED ABC-001`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-007 La porte ne laisse rien derrière elle**
+- Étant donné le dépôt de RGE-002, arbre propre
+- Quand on lance `harness gate tests --level full --base <base>`
+- Alors `git status --short` est vide après la commande ; `git worktree list` ne compte qu'une ligne après la commande
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**RGE-008 Une caractérisation à côté d'une fonctionnalité est refusée**
+- Étant donné le dépôt de RGE-002 (plage avec un commit `feat(x)`), où le commit d'acceptation porte aussi `Caracterisation: ABC-001`
+- Quand on lance `harness gate tests --level full --base <base>`
+- Alors le code de sortie est 1 ; la sortie contient `CHARACTERIZATION REFUSED ABC-001`
+- Implemented by: `harness/acceptance/gate_tests_red_test.go`
+
+**PRG-001 La preuve de check ne s'écrit pas à la main**
+- Étant donné un appel `Write` vers `.tdd/check-proof.json`, ou un appel `Bash` dont la commande redirige vers ce fichier
+- Quand on consulte `harness hook proof-guard`
+- Alors l'appel est refusé, et le refus nomme `harness check run`
+- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`
+
+**PRG-002 Les autres écritures passent**
+- Étant donné un appel `Write` vers `.tdd/junit.xml`
+- Quand on consulte `harness hook proof-guard`
+- Alors l'appel n'est pas refusé
+- Planned by: `docs/superpowers/plans/2026-12-21-cadre-autour-de-superpowers.md`
+
+## `docs/superpowers/specs/2026-12-21-poc-fabro-design.md`
+
+**FAB-001 Un workflow invalide fait échouer le lint**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-002 Le serveur monté exécute un workflow sans jeton GitHub**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-003 Relancer le montage ne coupe pas l'accès**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-004 `plan next` nomme la première tâche non livrée**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-005 Une tâche qui n'a que son commit d'acceptation n'est pas livrée**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-006 `plan next` dit qu'il ne reste rien**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-007 Un check rouge renvoie à l'implémentation et rien n'est publié**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-008 Un check qui reste rouge arrête le run sans publier**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-009 Un plan qui oublie un critère est renvoyé**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-010 Chaque tâche du plan est livrée, dans l'ordre**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-011 Une revue qui écrit fait échouer le run**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-012 Sans approbation, rien n'est publié**
+- Planned by: `docs/superpowers/plans/2026-12-21-poc-fabro.md`
+
+**FAB-013 Une validation déplacée n'existe plus dans `harness`**
+- Implemented by: `harness/acceptance/scission_qg_test.go`
+
+**FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
+- Implemented by: `harness/acceptance/scission_qg_test.go`
+
 ## `docs/superpowers/specs/2026-12-22-juge-hors-de-portee-design.md`
 
 **JUG-001 Un fichier de contrôle modifié demande un accord**

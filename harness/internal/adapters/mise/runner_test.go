@@ -76,3 +76,11 @@ func TestStreamMiseThatCannotRun(t *testing.T) {
 		t.Errorf("exit %d, want 127", code)
 	}
 }
+
+func TestRunWithAddsVariablesToTheEnvironmentOfTheTask(t *testing.T) {
+	scriptMise(t, `echo "args: $*"; echo "report=$CHECK_REPORT_DIR base=$CHECK_BASE"`)
+	res, err := (&Runner{environ: []string{"CHECK_BASE=main"}}).RunWith(t.TempDir(), "test:a", []string{"CHECK_REPORT_DIR=/x"}, 5)
+	if err != nil || res.Code != 0 || res.Output != "args: run test:a\nreport=/x base=main\n" {
+		t.Errorf("result %+v, err %v", res, err)
+	}
+}

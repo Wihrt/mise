@@ -24,6 +24,9 @@ import (
 // harness is the binary under test: $HARNESS, else built from ../cmd/harness.
 var harness string
 
+// qg is the validations binary under test: $QG, else built from ../cmd/qg next to harness.
+var qg string
+
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
@@ -35,18 +38,27 @@ func runTests(m *testing.M) int {
 			_ = os.Unsetenv(name)
 		}
 	}
-	harness = os.Getenv("HARNESS")
-	if harness == "" {
+	harness, qg = os.Getenv("HARNESS"), os.Getenv("QG")
+	if harness == "" || qg == "" {
 		dir, err := os.MkdirTemp("", "harness-bin-")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		harness = filepath.Join(dir, "harness")
-		if out, err := exec.CommandContext(context.Background(), "go", "build", "-o", harness, "../cmd/harness").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed command, temporary output path
-			fmt.Fprintf(os.Stderr, "go build: %v\n%s", err, out)
-			return 1
+		// Both binaries are built into the same folder, so that one PATH entry holds them side by side.
+		for _, b := range []struct {
+			name   string
+			target *string
+		}{{"harness", &harness}, {"qg", &qg}} {
+			if *b.target != "" {
+				continue
+			}
+			*b.target = filepath.Join(dir, b.name)
+			if out, err := exec.CommandContext(context.Background(), "go", "build", "-o", *b.target, "../cmd/"+b.name).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed command, temporary output path
+				fmt.Fprintf(os.Stderr, "go build %s: %v\n%s", b.name, err, out)
+				return 1
+			}
 		}
 	}
 	return m.Run()
@@ -84,7 +96,7 @@ func newRepo(t *testing.T) *repo {
 	t.Setenv("MISE_TRUSTED_CONFIG_PATHS", parent)
 	t.Setenv("MISE_YES", "1")
 	// A suite of the real pass runs these tests: what a pass or a CI exports to its suites must not reach the fixtures.
-	for _, name := range []string{"CHECK_REPORT_DIR", "CHECK_JUNIT", "CHECK_HARNESS", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "GITLAB_CI"} {
+	for _, name := range []string{"CHECK_REPORT_DIR", "CHECK_JUNIT", "CHECK_QG", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY", "GITLAB_CI"} {
 		t.Setenv(name, "")
 	}
 	r := &repo{t: t, dir: filepath.Join(parent, "repo"), parent: parent, mutants: filepath.Join(parent, "mutants")}
@@ -190,7 +202,7 @@ func (r *repo) commit(f files, msg string) string {
 // gate runs `harness gate <args> --repo <repo>`.
 func (r *repo) gate(args ...string) (int, string) {
 	r.t.Helper()
-	return run(r.t, r.dir, nil, harness, append(append([]string{"gate"}, args...), "--repo", r.dir)...)
+	return run(r.t, r.dir, nil, qg, append(append([]string{"gate"}, args...), "--repo", r.dir)...)
 }
 
 type miseOpts struct {
@@ -322,7 +334,7 @@ func gitRepo(t *testing.T, f files) string {
 // standard output followed by the standard error.
 func tooling(t *testing.T, dir string) (int, string) {
 	t.Helper()
-	code, out, errOut := runBoth(t, dir, nil, harness, "local", "tooling", "--repo", dir)
+	code, out, errOut := runBoth(t, dir, nil, qg, "local", "tooling", "--repo", dir)
 	return code, out + errOut
 }
 

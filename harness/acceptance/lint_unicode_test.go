@@ -28,7 +28,7 @@ func TestUNI001_InvisibleCharactersAreRefusedAndLocated(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// The character is the third one of the third line.
 			dir := lntBuild(t, files{uniSkill: "# x\n\nab" + c.char + "cd\n"})
-			code, out := run(t, dir, nil, harness, "lint", "unicode", "--root", dir)
+			code, out := run(t, dir, nil, qg, "lint", "unicode", "--root", dir)
 			if code != 1 {
 				t.Fatalf("exit %d, want 1:\n%s", code, out)
 			}
@@ -47,7 +47,7 @@ func TestUNI002_OrdinaryTextPasses(t *testing.T) {
 		"docs/notes.md":           "Texte : « à l'été ».\n",
 		"claude/skills/x/bin.dat": "binary\x00\u200b\x00data",
 	})
-	code, stdout, stderr := runBoth(t, dir, nil, harness, "lint", "unicode", "--root", dir)
+	code, stdout, stderr := runBoth(t, dir, nil, qg, "lint", "unicode", "--root", dir)
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and no output", code, stdout, stderr)
 	}
@@ -70,8 +70,8 @@ func TestUNI003_TheCheckIsWired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("task file: %v", err)
 	}
-	if !strings.Contains(string(task), "harness lint unicode") {
-		t.Errorf("mise-tasks/lint/unicode does not run `harness lint unicode`:\n%s", task)
+	if !strings.Contains(string(task), "qg lint unicode") {
+		t.Errorf("mise-tasks/lint/unicode does not run `qg lint unicode`:\n%s", task)
 	}
 	cfg, err := os.ReadFile(filepath.Join(root, ".pre-commit-config.yaml")) //nolint:gosec // G304: a file of this repository
 	if err != nil {

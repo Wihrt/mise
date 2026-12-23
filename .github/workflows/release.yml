@@ -62,5 +62,23 @@ jobs:
           MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          out=$(mise exec github:Wihrt/mise@"${VERSION#v}" -- harness version)
-          test "${out}" = "${VERSION}"
+          cat >mise.toml <<EOF
+          [tool_alias]
+          qg = "github:Wihrt/mise"
+          harness = "github:Wihrt/mise"
+
+          [tools.qg]
+          version = "${VERSION#v}"
+          [tools.qg.platforms]
+          linux-x64 = { asset_pattern = "qg_*_linux_amd64.tar.gz" }
+
+          [tools.harness]
+          version = "${VERSION#v}"
+          [tools.harness.platforms]
+          linux-x64 = { asset_pattern = "harness_*_linux_amd64.tar.gz" }
+          EOF
+          mise trust
+          for binary in qg harness; do
+            out=$(mise exec -- "${binary}" version)
+            test "${out}" = "${VERSION}"
+          done

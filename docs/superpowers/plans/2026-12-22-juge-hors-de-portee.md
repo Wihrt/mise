@@ -12,10 +12,8 @@
 
 ## Préalables
 
-Rien de la Task 1 ne démarre avant que `main` porte la scission (#254, #258) et la preuve du rouge (#249, #250).
+La scission (#254, #258) et la preuve du rouge (#249, #250) sont sur `main` : la première depuis le 2026-12-22, la seconde depuis le 2026-12-23. La v0.21.0 publie `qg`, encore sans la preuve du rouge.
 
-- Constat du 2026-12-22 : ces branches ont 54 commits de retard sur `main`. `feat/scission-qg` y a six fichiers en conflit (`check-gate.bats`, `repo-tooling/SKILL.md`, `main.go` et `main_test.go` de `cmd/harness`, `gate.go` et `lint_test.go` de `cmd/qg`), et deux avec `feat/preuve-du-rouge` (`TESTS.md`, `stacked-tdd-mr/SKILL.md`).
-- La mise à jour de ces branches se fait sur l'accord d'Arnaud ; la fusion est faite par lui.
 - Réglages d'Arnaud, indépendants du code : ruleset de `mise` (exiger `check`, `tooling`, `release-build`), ruleset de `devkit` (activer, exiger `check`), jeton de l'agent à portée fine.
 
 ## Global Constraints

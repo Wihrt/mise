@@ -35,3 +35,4 @@ func (f fakeFiles) List(dir string) ([]string, error) {
 	return names, nil
 }
 func (f fakeFiles) ReadLimited(path string, _ int64) (string, error) { return f.Read(path) }
+func (f fakeFiles) MkdirAll(string) error { return nil }

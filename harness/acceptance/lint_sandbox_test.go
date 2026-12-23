@@ -20,7 +20,7 @@ func sbxLint(t *testing.T, mutate func(sandbox map[string]any)) (int, string) {
 		t.Fatal(err)
 	}
 	dir := lntBuild(t, merge(lntRepo(), files{"claude/settings.json": string(b)}))
-	return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+	return run(t, dir, nil, qg, "lint", "claude", "--root", dir)
 }
 
 func sbxCredentials(sandbox map[string]any) map[string]any {
@@ -239,7 +239,7 @@ func TestSBX017_TheRtkKeyAndTheEnvHookAreRequired(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := lntBuild(t, merge(lntRepo(), files{"claude/settings.json": string(b)}))
-		return run(t, dir, nil, harness, "lint", "claude", "--root", dir)
+		return run(t, dir, nil, qg, "lint", "claude", "--root", dir)
 	}
 	t.Run("RTK_ANTHROPIC_API_KEY removed", func(t *testing.T) {
 		code, out := lint(t, func(s map[string]any) {

@@ -111,7 +111,7 @@ func TestToolingGuard(t *testing.T) {
 		{"docs passes", "docs", "/failing", nil, domain.Allow, nil, nil},
 		{"docs with a scope passes -am", "docs-scope", "/failing", nil, domain.Allow, nil, nil},
 		{"chore(tooling-extra) is refused", "extra", "/failing", nil, domain.Deny, []string{"MISSING a"}, nil},
-		{"no message", "nomsg", "/failing", nil, domain.Deny, []string{"-m", "MISSING a", "harness local tooling --repo /failing"}, nil},
+		{"no message", "nomsg", "/failing", nil, domain.Deny, []string{"-m", "MISSING a", "qg local tooling --repo /failing"}, nil},
 		{"-F gives no readable message", "file", "/failing", nil, domain.Deny, []string{"-m"}, nil},
 		{"anything passes on a passing repository", "feat", "/passing", nil, domain.Allow, nil, nil},
 		{"a commit without message passes on a passing repository", "nomsg", "/passing", nil, domain.Allow, nil, nil},

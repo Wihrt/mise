@@ -1,4 +1,4 @@
-// Package tooling is the use case behind `harness local tooling`: it judges a
+// Package tooling is the use case behind `qg local tooling`: it judges a
 // repository against what its stack.toml declares and prints one line per requirement.
 package tooling
 
