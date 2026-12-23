@@ -40,7 +40,7 @@ Commands live in `mise.toml` (see `repo-tooling`); `lint:go` and `test:go` run t
 | Layer | Control | Where |
 |---|---|---|
 | Vulnerabilities | `govulncheck ./...`, mise tool `"go:golang.org/x/vuln/cmd/govulncheck"` (not in the registry) | pre-push, CI |
-| Static analysis | golangci-lint with `gosec`, `errcheck`, `staticcheck`, `errorlint`, `bodyclose`, `noctx`, `sqlclosecheck`, `forbidigo` | pre-commit, CI |
+| Static analysis | golangci-lint with `gosec`, `errcheck`, `staticcheck`, `errorlint`, `bodyclose`, `noctx`, `sqlclosecheck`, `forbidigo`, `cyclop`, `gocognit` | pre-commit, CI |
 | Dependencies | `go mod verify`, `go mod tidy -diff`, `GOFLAGS=-mod=readonly`, `GOSUMDB` left on, `toolchain` line pinned in `go.mod` | CI |
 | Tests | `go test -race` (needs `CGO_ENABLED=1` and a C compiler); native fuzzing (`go test -fuzz`) on external inputs, corpus in `testdata/fuzz` committed | pre-push, CI |
 | Build | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`, image `scratch` or distroless | Dockerfile |
@@ -69,8 +69,12 @@ golangci-lint v2 config (`version: "2"`); forbidigo keeps process execution out 
 ```yaml
 version: "2"
 linters:
-  enable: [gosec, errcheck, staticcheck, errorlint, bodyclose, noctx, sqlclosecheck, forbidigo]
+  enable: [gosec, errcheck, staticcheck, errorlint, bodyclose, noctx, sqlclosecheck, forbidigo, cyclop, gocognit]
   settings:
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
     forbidigo:
       analyze-types: true
       forbid:
@@ -80,11 +84,20 @@ linters:
     rules:
       - path-except: internal/domain/
         linters: [forbidigo]
+      - path: _test\.go$
+        linters: [cyclop, gocognit]
 ```
 
 - The pattern matches the package name, so an aliased import (`import x "os/exec"`) escapes it; review aliases in `internal/domain`. The architecture test has no such limit, but it only judges packages outside the standard library.
 - Add the same kind of pattern for driver packages (`^sql\.`, `^http\.`) as the domain grows.
 - Verified by the fixture: `exec.Command` in `internal/domain` fails `golangci-lint run`; removing it passes; the same call in `cmd/` is not flagged by forbidigo.
+
+### Complexity
+`cyclop` (cyclomatic) refuses a function above 10, `gocognit` (cognitive) above 15; both are in the config above, test files excepted.
+
+- Verified 2026-12-22 (golangci-lint 2.14.0) with the config above: a function of complexity 10 passes, one of 11 fails `cyclop`, a nested one of cyclomatic 7 and cognitive 21 fails `gocognit` alone, the same functions in a `_test.go` file pass.
+- A function above both thresholds shows one finding only: `issues.uniq-by-line` keeps one per line.
+- An existing repo that already holds functions above a threshold does not enable the two linters. `new-from-merge-base` does not help: a function that grows from 14 to 20 `if` is not reported, its first line has not changed (verified).
 
 When a principle conflicts with a simple function, keep the function and say so in the review.
 

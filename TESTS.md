@@ -1905,3 +1905,151 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 
 **FAB-014 Chaque binaire de la release s'obtient par sa déclaration mise**
 - Implemented by: `harness/acceptance/scission_qg_test.go`
+
+## `docs/superpowers/specs/2026-12-22-juge-hors-de-portee-design.md`
+
+**JUG-001 Un fichier de contrôle modifié demande un accord**
+- Étant donné une plage qui modifie, ajoute ou supprime un fichier de contrôle
+- Quand `qg rules` est lancé
+- Alors
+  - la sortie nomme ce fichier
+  - le code de sortie est 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-002 Une plage sans changement de règle passe**
+- Étant donné une plage qui ajoute du code, ses tests et une spec
+- Quand `qg rules` est lancé
+- Alors le code de sortie est 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-003 Une version d'outil qui monte est affichée sans demander d'accord**
+- Étant donné une plage dont le seul changement est la version d'un outil déjà déclaré dans `[tools]`
+- Quand `qg rules` est lancé
+- Alors
+  - une version qui monte est affichée et le code de sortie est 0
+  - une version qui baisse rend le code 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-004 Un test d'acceptation retouché demande un accord**
+- Étant donné un test d'acceptation acquis dont une ligne est modifiée ou retirée par un commit de la plage
+- Quand `qg rules` est lancé
+- Alors
+  - la sortie nomme le fichier et le code de sortie est 1, quel que soit le sujet du commit
+  - un commit qui ne fait qu'ajouter des tests à ce fichier rend le code 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-005 Un test supprimé demande un accord**
+- Étant donné une plage qui supprime un fichier de test
+- Quand `qg rules` est lancé
+- Alors la sortie nomme le fichier et le code de sortie est 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-006 Une exemption ajoutée dans le code demande un accord**
+- Étant donné une plage qui ajoute une ligne de code portant une exemption
+- Quand `qg rules` est lancé
+- Alors la sortie nomme le fichier et la ligne, et le code de sortie est 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-007 Une absence de critère assumée demande un accord**
+- Étant donné un commit de la plage qui porte `Sans-critere: <raison>`
+- Quand `qg rules` est lancé
+- Alors la sortie donne la raison et le code de sortie est 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-008 Une comparaison impossible n'est jamais un succès**
+- Étant donné une base que git ne connaît pas
+- Quand `qg rules` est lancé
+- Alors la sortie nomme la base et le code de sortie est 2
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-009 La porte refuse une base introuvable**
+- Étant donné `CHECK_BASE` qui nomme une révision que git ne connaît pas
+- Quand `qg run` est lancé
+- Alors
+  - aucune suite n'est jouée
+  - la sortie nomme la base et le code de sortie n'est pas 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-010 La porte juge le commit, pas le disque**
+- Étant donné un commit au code faux, et sa correction non committée
+- Quand `qg run` est lancé
+- Alors il refuse l'arbre modifié et le code de sortie n'est pas 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-011 La porte est rouge dès qu'un contrôle l'est**
+- Étant donné un dépôt où un seul contrôle échoue : lint, suite de tests ou mutation
+- Quand `qg run` est lancé
+- Alors la sortie nomme ce contrôle et le code de sortie n'est pas 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-012 Un contrôle qui n'a pas rendu de verdict est un échec**
+- Étant donné un dépôt dont la suite de mutation se termine sans écrire son rapport
+- Quand `qg run` est lancé
+- Alors la sortie nomme le contrôle sans verdict et le code de sortie n'est pas 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-013 Du code de production exige un critère, quel que soit le type du commit**
+- Étant donné une plage qui ajoute une fonction de production sans déclarer de critère
+- Quand `qg run` est lancé
+- Alors
+  - avec un commit `fix:`, la sortie porte `NO CRITERION` et le code de sortie n'est pas 0
+  - avec `Sans-critere: <raison>` en plus, ce refus disparaît
+  - une plage qui ne touche que de la documentation n'est pas refusée
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-014 Un changement de règle se voit sans faire échouer la porte**
+- Étant donné une plage correcte qui modifie aussi un fichier de contrôle
+- Quand `qg run` est lancé
+- Alors
+  - la sortie nomme le fichier et dit qu'un accord est requis
+  - le code de sortie est 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-015 Une livraison honnête passe**
+- Étant donné un critère, son test rouge au commit d'acceptation, puis le code qui le rend vert
+- Quand `qg run` est lancé trois fois
+- Alors les trois passages rendent le code 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-016 Une fonction que ses tests ne vérifient pas est refusée**
+- Étant donné une fonction `return true` et un test qui l'appelle sans rien affirmer
+- Quand la porte des corps de fonction est lancée
+- Alors la sortie porte `BODY SURVIVED` avec la fonction, et le code de sortie est 1
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-017 Une fonction constante bien testée passe**
+- Étant donné une fonction qui rend une constante et un test qui affirme cette valeur
+- Quand la porte des corps de fonction est lancée
+- Alors le code de sortie est 0, que la constante soit la valeur nulle de son type ou non
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-018 Une fonction que la porte ne sait pas juger est nommée**
+- Étant donné une fonction changée dont aucun remplacement ne compile
+- Quand la porte des corps de fonction est lancée
+- Alors
+  - la sortie porte `BODY NOT JUDGED` et le code de sortie est 1
+  - une exception écrite pour cette fonction dans `stack.toml` rend le code 0
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-019 La porte des corps ne touche pas au dépôt**
+- Étant donné un dépôt propre
+- Quand la porte des corps de fonction est lancée, qu'elle passe ou qu'elle refuse
+- Alors
+  - `git status` ne montre aucun changement
+  - aucune copie de travail git ne reste
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-020 La complexité ne peut pas augmenter au-delà du seuil**
+- Étant donné un dépôt Go qui porte déjà une fonction au-dessus du seuil
+- Quand la porte de complexité est lancée
+- Alors
+  - une nouvelle fonction au-dessus du seuil est refusée
+  - la fonction existante rendue plus complexe est refusée
+  - la fonction existante inchangée, ou simplifiée, est acceptée
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+
+**JUG-021 Un garde qui ne peut pas lire son entrée refuse l'appel**
+- Étant donné une entrée de hook qui n'est pas du JSON
+- Quand `harness hook never-merge` est lancé
+- Alors l'appel d'outil est refusé, selon le contrat des hooks de Claude Code
+- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
