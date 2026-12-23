@@ -133,24 +133,24 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 	}
 	var run func() int
 	var err error
-	mode := ""
+	mode, rest := "", []string(nil)
 	if len(args) > 0 {
-		mode = args[0]
+		mode, rest = args[0], args[1:]
 	}
 	switch mode {
 	case "tests":
 		var o gate.TestsOptions
-		o, err = parseTests(args[1:])
+		o, err = parseTests(rest)
 		o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
 		o.Summary = getenv("GITHUB_STEP_SUMMARY")
 		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o) }
 	case "bodies":
 		var o gate.BodiesOptions
-		o, err = parseBodies(args[1:])
+		o, err = parseBodies(rest)
 		run = func() int { return runBodies(o, stdout) }
 	case "mutation":
 		var o gate.MutationOptions
-		o, err = parseMutation(args[1:])
+		o, err = parseMutation(rest)
 		run = func() int { return judgeMutation(o, stdout, stderr, getenv) }
 	default:
 		var o gate.Options
