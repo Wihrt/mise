@@ -23,7 +23,7 @@ func (g *Gate) Mutation(o MutationOptions) int {
 		r.out("FAIL")
 		return 2
 	}
-	for _, f := range findings {
+	for _, f := range append(mutation.Shown(rep), findings...) {
 		r.out(f)
 	}
 	r.outf("MUTANTS killed=%d lived=%d not_covered=%d timed_out=%d errored=%d not_viable=%d skipped=%d",
