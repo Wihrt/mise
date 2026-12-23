@@ -229,22 +229,31 @@ func TestAcceptanceAppendOnly(t *testing.T) {
 		"go, new test": {"a_test.go", goTest, goTest + added, false},
 		"go, new test and import": {"a_test.go", goTest,
 			strings.Replace(goTest, "import \"testing\"", "import (\n\t\"strings\"\n\t\"testing\"\n)", 1) + added, false},
-		"go, return inserted":    {"a_test.go", goTest, strings.Replace(goTest, "\tt.Log", "\treturn\n\tt.Log", 1), true},
-		"go, import swapped":     {"a_test.go", goTest, strings.Replace(goTest, "\"testing\"", "testing \"x/testing\"", 1), true},
-		"go, doc comment added":  {"a_test.go", goTest, strings.Replace(goTest, "func TestA", "//go:noinline\nfunc TestA", 1), true},
-		"go, commented out":      {"a_test.go", goTest, strings.Replace(goTest, "func TestA", "/*\nfunc TestA", 1) + "*/\n", true},
-		"go, unreadable":         {"a_test.go", goTest, goTest + "func {\n", true},
-		"python, new test":       {"test_a.py", pyTest, pyTest + "\n\ndef test_b():\n    pass\n", false},
-		"python, new import":     {"test_a.py", pyTest, "import os\n" + pyTest, false},
-		"python, return":         {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "    return\n    assert", 1), true},
-		"python, dedented":       {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "def test_b():\n    pass\n    assert", 1), true},
-		"python, comment inside": {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "# c\n    assert", 1), true},
-		"python, decorator":      {"test_a.py", pyTest, "@pytest.mark.skip\n" + pyTest, true},
-		"python, long decorator": {"test_a.py", pyTest, "@pytest.mark.skip(\n    reason=\"x\",\n)\n\n# why\n" + pyTest, true},
-		"python, line removed":   {"test_a.py", pyTest, "def test_a():\n    x = 1\n", true},
-		"data, line added":       {"tests/a.txt", "a\n", "a\nb\n", false},
-		"data, line changed":     {"tests/a.txt", "a\n", "b\n", true},
-		"data, first line gone":  {"tests/a.txt", "a\nb\n", "b\n", true},
+		"go, return inserted":     {"a_test.go", goTest, strings.Replace(goTest, "\tt.Log", "\treturn\n\tt.Log", 1), true},
+		"go, import swapped":      {"a_test.go", goTest, strings.Replace(goTest, "\"testing\"", "testing \"x/testing\"", 1), true},
+		"go, doc comment added":   {"a_test.go", goTest, strings.Replace(goTest, "func TestA", "//go:noinline\nfunc TestA", 1), true},
+		"go, commented out":       {"a_test.go", goTest, strings.Replace(goTest, "func TestA", "/*\nfunc TestA", 1) + "*/\n", true},
+		"go, unreadable":          {"a_test.go", goTest, goTest + "func {\n", true},
+		"python, new test":        {"test_a.py", pyTest, pyTest + "\n\ndef test_b():\n    pass\n", false},
+		"python, new import":      {"test_a.py", pyTest, "import os\n" + pyTest, false},
+		"python, return":          {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "    return\n    assert", 1), true},
+		"python, dedented":        {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "def test_b():\n    pass\n    assert", 1), true},
+		"python, comment inside":  {"test_a.py", pyTest, strings.Replace(pyTest, "    assert", "# c\n    assert", 1), true},
+		"python, decorator":       {"test_a.py", pyTest, "@pytest.mark.skip\n" + pyTest, true},
+		"python, long decorator":  {"test_a.py", pyTest, "@pytest.mark.skip(\n    reason=\"x\",\n)\n\n# why\n" + pyTest, true},
+		"python, line removed":    {"test_a.py", pyTest, "def test_a():\n    x = 1\n", true},
+		"python, triple quotes":   {"test_a.py", pyTest, "x = \"\"\"\n" + pyTest + "\"\"\"\n", true},
+		"python, redefinition":    {"test_a.py", pyTest, pyTest + "\ndef test_a():\n    pass\n", true},
+		"python, pytestmark":      {"test_a.py", pyTest, pyTest + "pytestmark = pytest.mark.skip\n", true},
+		"python, star import":     {"test_a.py", pyTest, "from x import *\n" + pyTest, true},
+		"python, shadowed import": {"test_a.py", "import os\n" + pyTest, "import os\nfrom x import os\n" + pyTest, true},
+		"go, new init":            {"a_test.go", goTest, goTest + "\nfunc init() {}\n", true},
+		"go, new TestMain":        {"a_test.go", goTest, goTest + "\nfunc TestMain(m *testing.M) {}\n", true},
+		"go, new var":             {"a_test.go", goTest, goTest + "\nvar x = 1\n", true},
+		"go, new helper":          {"a_test.go", goTest, goTest + "\ntype s int\n\nconst c = 1\n\nfunc (s) m() {}\n\nfunc h() {}\n", false},
+		"data, line added":        {"tests/a.txt", "a\n", "a\nb\n", false},
+		"data, line changed":      {"tests/a.txt", "a\n", "b\n", true},
+		"data, first line gone":   {"tests/a.txt", "a\nb\n", "b\n", true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -319,4 +328,21 @@ func TestRulesUnreadableRegistry(t *testing.T) {
 	}
 	wantRules(t, r.dir, 2, "ERROR: git cat-file blob "+strings.TrimSpace(r.git("rev-parse", "HEAD"))+
 		":TESTS.md failed with exit 128\nFAIL\n", "--base", "main")
+}
+
+// Emptying a helper of a registered test empties the test: it is judged as the test is.
+func TestAcceptanceHelpers(t *testing.T) {
+	const helper = "package a\n\nfunc check() {\n\tpanic(1)\n}\n"
+	r := newRuledRepo(t)
+	r.branch(map[string]string{"TESTS.md": registryOf("x/acceptance/a_test.go"), "x/acceptance/a_test.go": goTest,
+		"x/acceptance/helper.go": helper, "x/acceptance/gone.go": helper, "x/acceptance/testdata/in/want": "a\n",
+		"x/conftest.py": "a = 1\n", "x/acceptance/sub/h.go": helper, "x/other_test.go": goTest})
+	r.git("rm", "-q", "x/acceptance/gone.go")
+	r.commit(map[string]string{"x/acceptance/helper.go": "package a\n\nfunc check() {}\n", "x/acceptance/testdata/in/want": "b\n",
+		"x/conftest.py": "a = 2\n", "x/acceptance/sub/h.go": "package a\n", "x/other_test.go": "package a\n",
+		"x/acceptance/new.go": "package a\n"})
+
+	wantRules(t, r.dir, 1, "TEST DELETED x/acceptance/gone.go\nACCEPTED TEST CHANGED x/acceptance/helper.go\n"+
+		"ACCEPTED TEST CHANGED x/acceptance/testdata/in/want\nACCEPTED TEST CHANGED x/conftest.py\nAPPROVAL REQUIRED\n",
+		"--base", "main")
 }

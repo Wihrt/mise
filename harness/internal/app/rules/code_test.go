@@ -59,7 +59,7 @@ func commits() *fakeGit {
 		answer(filesOf("c1c1c1c1c1"), entries("TESTS.md", "gone", "deleted-there", "kept", "new.py")).
 		tree("c1c1c1c1c1", "TESTS.md", "gone", "kept", "new.py").
 		diffOf("c1c1c1c1c1", "kept", "").
-		diffOf("c1c1c1c1c1", "new.py", added).blob("c1c1c1c1c1:new.py", "a\n").blob("H:new.py", "a\n\n\nx = 1\ny = 2  # noqa\n").
+		diffOf("c1c1c1c1c1", "new.py", added).blob("c1c1c1c1c1:new.py", "a\n").blob("H:new.py", "a\n\n\ndef test_b():  # noqa\n    pass\n").
 		answer(filesOf("c2c2c2c2c2"), entries("gone", "rewritten", "mode")).
 		tree("c2c2c2c2c2", "gone", "rewritten", "mode").
 		diffOf("c2c2c2c2c2", "rewritten", changed).blob("c2c2c2c2c2:rewritten", "a").blob("H:rewritten", "b").
@@ -77,7 +77,7 @@ func TestChangesHistory(t *testing.T) {
 func tests() *fakeGit {
 	return comparisonOf("D tests/a", "D proof", "D code", "M kept.py", "M other", "A new.py").
 		registry("**ABC-001 a**\n- Implemented by: `proof`, `kept.py`, `new.py`\n").
-		diffOf("B", "kept.py", added).blob("B:kept.py", "a\n").blob("H:kept.py", "a\n\n\nx = 1\ny = 2  # noqa\n").
+		diffOf("B", "kept.py", added).blob("B:kept.py", "a\n").blob("H:kept.py", "a\n\n\ndef test_b():  # noqa\n    pass\n").
 		diffOf("B", "new.py", added)
 }
 
@@ -120,5 +120,15 @@ func TestChangesInsertedOrRemovedOnly(t *testing.T) {
 		if got, err := changes(git); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, err %v", name, got, err)
 		}
+	}
+}
+
+// A helper of a registered test is judged from the merge base, as the test is; a new one is not a change.
+func TestChangesHelpers(t *testing.T) {
+	git := comparisonOf("M tests/conftest.py", "D tests/gone", "A tests/new.txt", "D code").registry("**ABC-001 a**\n- Implemented by: `tests/a`\n").
+		diffOf("B", "tests/conftest.py", changed).blob("B:tests/conftest.py", "a").blob("H:tests/conftest.py", "b")
+	want := []string{"ACCEPTED TEST CHANGED tests/conftest.py", "TEST DELETED tests/gone"}
+	if got, err := changes(git); err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %q, err %v", got, err)
 	}
 }

@@ -14,17 +14,17 @@ import (
 // registry is the registry of the tests: acceptance commits list it, later commits keep editing it.
 const registry = "TESTS.md"
 
-// readProofs reads the files the registry of the base names; no registry, no file.
-func (c *comparison) readProofs() error {
+// readTests reads the files the registry of the base names; no registry, no file.
+func (c *comparison) readTests() error {
 	text, err := c.optional(registry)
 	if err != nil {
 		return err
 	}
+	var proofs []string
 	for _, entry := range criteria.ParseRegistry(text).Entries {
-		for _, file := range entry.Proofs {
-			c.proofs[file] = true
-		}
+		proofs = append(proofs, entry.Proofs...)
 	}
+	c.tests = rules.NewTests(proofs)
 	return nil
 }
 
@@ -49,16 +49,16 @@ func (c *comparison) exemptions(status, file string) ([]rules.Change, error) {
 	return changes, nil
 }
 
-// test names a test the range deletes, or a proof of the registry it rewrites.
+// test names a test the range deletes, or an accepted test or helper it rewrites.
 func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	if status == "D" {
-		if !c.proofs[file] && !coverage.IsTestPath(file) {
+		if !c.tests.Guard(file) && !coverage.IsTestPath(file) {
 			return nil, nil
 		}
 		return c.report(rules.TestDeleted, file), nil
 	}
-	// A proof the base does not hold yet has nothing to keep.
-	if status == "A" || !c.proofs[file] {
+	// A file the base does not hold yet has nothing to keep.
+	if status == "A" || !c.tests.Guard(file) {
 		return nil, nil
 	}
 	rewritten, err := c.rewritten(c.base, file)

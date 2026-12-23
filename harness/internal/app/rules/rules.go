@@ -31,8 +31,8 @@ type comparison struct {
 	base, head string
 	// extra are the patterns of [rules] files of the stack.toml of the base.
 	extra []string
-	// proofs are the files the TESTS.md of the base names by `Implemented by`.
-	proofs map[string]bool
+	// tests are those the TESTS.md of the base names by `Implemented by`, with their helpers.
+	tests rules.Tests
 	// reported are the tests already named: one line each.
 	reported map[string]bool
 }
@@ -41,14 +41,14 @@ type comparison struct {
 // exemptions, accepted and deleted tests, declared absences of criterion. A git command that fails, or a declaration of
 // the base that cannot be read, is an error: never an empty list.
 func (s *Service) Changes(repo, base, head string) ([]rules.Change, error) {
-	c := &comparison{git: s.git, repo: repo, proofs: map[string]bool{}, reported: map[string]bool{}}
+	c := &comparison{git: s.git, repo: repo, reported: map[string]bool{}}
 	if err := c.resolve(base, head); err != nil {
 		return nil, err
 	}
 	if err := c.readExtra(); err != nil {
 		return nil, err
 	}
-	if err := c.readProofs(); err != nil {
+	if err := c.readTests(); err != nil {
 		return nil, err
 	}
 	// The configuration of the clone can neither make the paths relative nor hide a submodule.

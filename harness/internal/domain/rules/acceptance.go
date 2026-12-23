@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"path"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -55,63 +54,26 @@ func ParseDiff(diff string) Diff {
 }
 
 // OnlyAddsTests tells whether a changed accepted test keeps every test it had as it was. In Go, each top-level
-// declaration keeps its exact text and each import stays. Elsewhere no line goes, and in Python an added block stands
-// on its own, outside every test there was.
+// declaration keeps its exact text, each import stays, and no init, TestMain nor variable is new. In Python, see
+// addsPythonTests. Elsewhere no line goes.
 func OnlyAddsTests(file, before, after string, diff Diff) bool {
 	switch path.Ext(file) {
 	case ".go":
 		return keepsDeclarations(before, after)
 	case ".py", ".pyi":
-		lines := strings.Split(after, "\n")
-		return !diff.Removed && !slices.ContainsFunc(diff.Added, func(b Block) bool {
-			return !standsAlone(b.Lines, lines[b.Line-1+len(b.Lines):])
-		})
+		// The diff sees a change that reading the content as UTF-8 text loses.
+		return !diff.Removed && addsPythonTests(before, after)
 	default:
 		return !diff.Removed
 	}
 }
 
-// standsAlone tells whether a block added to a Python file begins at column 0, does not end on a decorator, and is
-// followed by no indented code.
-func standsAlone(block, rest []string) bool {
-	return topLevel(block) && topLevel(rest) && !endsOnDecorator(block)
-}
-
-// topLevel tells whether the first line of code, if any, is at column 0.
-func topLevel(lines []string) bool {
-	i := slices.IndexFunc(lines, isCode)
-	return i < 0 || !indented(lines[i])
-}
-
-// definition begins the statement a decorator applies to.
-var definition = regexp.MustCompile(`^(def|class|async)\b`)
-
-// endsOnDecorator tells whether a decorator of the block has its definition outside it. Whatever the decorator spans,
-// only a definition at column 0 ends it.
-func endsOnDecorator(block []string) bool {
-	for _, line := range slices.Backward(block) {
-		if definition.MatchString(line) {
-			return false
-		}
-		if strings.HasPrefix(line, "@") {
-			return true
-		}
-	}
-	return false
-}
-
-func isCode(line string) bool {
-	text := strings.TrimLeft(line, " \t\f\r")
-	return text != "" && text[0] != '#'
-}
-
-func indented(line string) bool { return strings.TrimLeft(line, " \t\f") != line }
-
 // keepsDeclarations is false too when a version cannot be read.
 func keepsDeclarations(before, after string) bool {
-	old, readOld := declarations(before)
-	kept, readNew := declarations(after)
-	if !readOld || !readNew {
+	old, ran, readOld := declarations(before)
+	kept, runs, readNew := declarations(after)
+	// The old ones are all kept, so more of those that run or bind by themselves means a new one.
+	if !readOld || !readNew || runs > ran {
 		return false
 	}
 	for text, count := range old {
@@ -123,14 +85,15 @@ func keepsDeclarations(before, after string) bool {
 }
 
 // declarations counts the top-level declarations of a Go file, each by its text with its documentation, and each
-// import by its name and path: adding one rewrites the declaration that holds the others.
-func declarations(source string) (map[string]int, bool) {
+// import by its name and path: adding one rewrites the declaration that holds the others. acting counts the init,
+// TestMain and var declarations, which change what the tests there were do.
+func declarations(source string) (found map[string]int, acting int, read bool) {
 	files := token.NewFileSet()
 	file, err := parser.ParseFile(files, "", source, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
-		return nil, false
+		return nil, 0, false
 	}
-	found := map[string]int{}
+	found = map[string]int{}
 	text := func(from, to token.Pos) string { return source[files.Position(from).Offset:files.Position(to).Offset] }
 	for _, decl := range file.Decls {
 		if imports, ok := decl.(*ast.GenDecl); ok && imports.Tok == token.IMPORT {
@@ -140,8 +103,21 @@ func declarations(source string) (map[string]int, bool) {
 			continue
 		}
 		found[text(documented(decl), decl.End())]++
+		if acts(decl) {
+			acting++
+		}
 	}
-	return found, true
+	return found, acting, true
+}
+
+func acts(decl ast.Decl) bool {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		return d.Recv == nil && (d.Name.Name == "init" || d.Name.Name == "TestMain")
+	case *ast.GenDecl:
+		return d.Tok == token.VAR
+	}
+	return false
 }
 
 // documented is where a declaration begins with its documentation.
