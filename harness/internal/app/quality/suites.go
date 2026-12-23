@@ -193,7 +193,7 @@ func (s *suiteRun) judgeTests(task string) Verdict {
 // excused is the verdict of a suite that succeeded without a JUnit file: PASS when [exceptions.tests] names the suite,
 // with its reason, else none.
 func (s *suiteRun) excused(task string) Verdict {
-	exceptions, err := s.pass.Exceptions(s.pass.repo)
+	exceptions, err := s.pass.Exceptions(s.pass.repo, s.pass.head)
 	if err != nil {
 		return broken("%v", err)
 	}

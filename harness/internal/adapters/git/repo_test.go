@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -158,5 +159,26 @@ func TestTrackedFiles(t *testing.T) {
 func TestTrackedFilesOutsideARepository(t *testing.T) {
 	if _, err := NewRepo().TrackedFiles(t.TempDir()); err == nil {
 		t.Error("want an error outside a git repository")
+	}
+}
+
+func TestRunnerIgnoresReplaceRefs(t *testing.T) {
+	dir := t.TempDir()
+	r := NewRunner()
+	git := func(args ...string) string {
+		t.Helper()
+		code, out := r.Run(dir, append([]string{"-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false"}, args...)...)
+		if code != 0 {
+			t.Fatalf("git %v: exit %d", args, code)
+		}
+		return strings.TrimSpace(out)
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "first")
+	first := git("rev-parse", "HEAD")
+	git("commit", "-q", "--allow-empty", "-m", "second")
+	git("replace", first, "HEAD")
+	if got := git("log", "-1", "--format=%s", first); got != "first" {
+		t.Errorf("subject %q: the replacement was read", got)
 	}
 }

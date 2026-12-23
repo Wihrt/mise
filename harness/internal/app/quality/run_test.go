@@ -21,6 +21,7 @@ type fakeGit struct {
 	head, status, index string
 	missing             bool // no git on the machine
 	noBase              bool
+	ancestorCode        int
 	// notIgnored are the paths git check-ignore does not match.
 	notIgnored []string
 }
@@ -32,6 +33,10 @@ func (g *fakeGit) Run(_ string, args ...string) (int, string) {
 	switch {
 	case args[0] == "rev-parse" && args[len(args)-1] == "--show-toplevel":
 		return 0, "/repo\n"
+	case args[0] == "merge-base":
+		return g.ancestorCode, "merge-sha\n"
+	case args[0] == "rev-list":
+		return 0, "3\n"
 	case args[0] == "rev-parse" && strings.HasPrefix(args[len(args)-1], "HEAD"):
 		return 0, g.head + "\n"
 	case args[0] == "rev-parse":
@@ -155,8 +160,8 @@ func newPass(t *testing.T) *fixture {
 		Getenv:     func(k string) string { return environ[k] },
 		Setenv:     func(k, v string) error { environ[k] = v; return nil },
 		Rules:      func(string, string, string) ([]rules.Change, error) { return p.changes, nil },
-		Criteria:   func(string) ([]string, int, error) { return nil, 0, nil },
-		Exceptions: func(string) (evidence.Exceptions, error) { return nil, nil },
+		Criteria:   func(string, string) ([]string, int, error) { return nil, 0, nil },
+		Exceptions: func(string, string) (evidence.Exceptions, error) { return nil, nil },
 		Tests:      func(gate.TestsOptions) ([]evidence.Finding, error) { return nil, nil },
 		Summarize:  func(check.SummaryOptions) {},
 	}
@@ -190,6 +195,11 @@ func want(t *testing.T, code int, out string, wantCode int, lines ...string) {
 	}
 }
 
+// after are controls played with the gates that need what the suites wrote.
+func after(controls []Control) func(string, string) ([]Control, []Control) {
+	return func(string, string) ([]Control, []Control) { return nil, controls }
+}
+
 func red() Verdict { return Verdict{State: Fail} }
 
 func TestRunPassesAndNamesEveryControl(t *testing.T) {
@@ -209,28 +219,28 @@ func TestRunPassesAndNamesEveryControl(t *testing.T) {
 	if len(p.mise.calls) != 2 {
 		t.Errorf("%d mise runs", len(p.mise.calls))
 	}
-	if suites.env["CHECK_BASE"] != "base-sha" || suites.env["CHECK_LEVEL"] != "" || suites.env["CHECK_REPORT_DIR"] != filepath.Join(p.repo, ".tdd/check-report") {
+	if suites.env["CHECK_BASE"] != "merge-sha" || suites.env["CHECK_LEVEL"] != "" || suites.env["CHECK_REPORT_DIR"] != filepath.Join(p.repo, ".tdd/check-report") {
 		t.Errorf("environment of the suites: %v", suites.env)
 	}
 }
 
 func TestRunNamesEveryFailedControl(t *testing.T) {
 	p := newPass(t)
-	p.deps.Gates = []Control{{Name: "one", Run: red}, {Name: "two", Run: red}, {Name: "three", Run: func() Verdict { return Verdict{State: Pass} }}}
+	p.deps.Gates = after([]Control{{Name: "one", Run: red}, {Name: "two", Run: red}, {Name: "three", Run: func() Verdict { return Verdict{State: Pass} }}})
 	code, out := p.run()
 	want(t, code, out, 1, "FAIL one", "FAIL two", "PASS three")
 }
 
 func TestRunNoVerdictFails(t *testing.T) {
 	p := newPass(t)
-	p.deps.Gates = []Control{{Name: "silent", Run: func() Verdict { return Verdict{} }}}
+	p.deps.Gates = after([]Control{{Name: "silent", Run: func() Verdict { return Verdict{} }}})
 	code, out := p.run()
 	want(t, code, out, 1, "NO VERDICT silent")
 }
 
 func TestRunAPanicIsNeverAPass(t *testing.T) {
 	p := newPass(t)
-	p.deps.Gates = []Control{{Name: "boom", Run: func() Verdict { panic("kaboom") }}}
+	p.deps.Gates = after([]Control{{Name: "boom", Run: func() Verdict { panic("kaboom") }}})
 	code, out := p.run()
 	want(t, code, out, 2, "NO VERDICT boom", "kaboom")
 }
@@ -303,11 +313,11 @@ func TestDownAlwaysRuns(t *testing.T) {
 		code   int
 	}{
 		"green":       {func(*fixture) {}, 0},
-		"red control": {func(p *fixture) { p.deps.Gates = []Control{{Name: "x", Run: red}} }, 1},
+		"red control": {func(p *fixture) { p.deps.Gates = after([]Control{{Name: "x", Run: red}}) }, 1},
 		"cannot conclude": {func(p *fixture) {
 			p.deps.Rules = func(string, string, string) ([]rules.Change, error) { return nil, errors.New("boom") }
 		}, 2},
-		"panic": {func(p *fixture) { p.deps.Gates = []Control{{Name: "x", Run: func() Verdict { panic("x") }}} }, 2},
+		"panic": {func(p *fixture) { p.deps.Gates = after([]Control{{Name: "x", Run: func() Verdict { panic("x") }}}) }, 2},
 		"down fails": {func(p *fixture) {
 			honest := p.mise.play
 			p.mise.play = func(dir string, args []string) int {
@@ -320,7 +330,7 @@ func TestDownAlwaysRuns(t *testing.T) {
 		"interrupted": {func(p *fixture) {
 			ctx, cancel := context.WithCancel(context.Background())
 			p.deps.Context = ctx
-			p.deps.Gates = []Control{{Name: "x", Run: func() Verdict { cancel(); return Verdict{State: Pass} }}}
+			p.deps.Gates = after([]Control{{Name: "x", Run: func() Verdict { cancel(); return Verdict{State: Pass} }}})
 		}, 2},
 	}
 	for name, c := range cases {
@@ -344,7 +354,7 @@ func TestRunAChangedHeadOrTreeHasNoVerdict(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPass(t)
-			p.deps.Gates = []Control{{Name: "writes", Run: func() Verdict { change(p.git); return Verdict{State: Pass} }}}
+			p.deps.Gates = after([]Control{{Name: "writes", Run: func() Verdict { change(p.git); return Verdict{State: Pass} }}})
 			code, out := p.run()
 			want(t, code, out, 2, "changed during the pass", "NO VERDICT unchanged tree")
 		})
@@ -389,7 +399,7 @@ func TestRunPrintsThePlannedCriteria(t *testing.T) {
 	if _, out := p.run(); strings.Contains(out, "PLANNED") {
 		t.Errorf("nothing is planned:\n%s", out)
 	}
-	p.deps.Criteria = func(string) ([]string, int, error) { return []string{"MISSING DEM-001"}, 2, nil }
+	p.deps.Criteria = func(string, string) ([]string, int, error) { return []string{"MISSING DEM-001"}, 2, nil }
 	code, out := p.run()
 	want(t, code, out, 1, "MISSING DEM-001", "PLANNED 2", "FAIL criteria")
 }
@@ -515,10 +525,10 @@ func TestRunRefusesALinkToAnUntrackedFile(t *testing.T) {
 
 func TestRunSeesAConfigurationASuiteWrote(t *testing.T) {
 	p := newPass(t)
-	p.deps.Gates = []Control{{Name: "writes", Run: func() Verdict {
+	p.deps.Gates = after([]Control{{Name: "writes", Run: func() Verdict {
 		p.mise.configs = map[string][]string{"/repo": {"/repo/mise.local.toml"}}
 		return Verdict{State: Pass}
-	}}}
+	}}})
 	code, out := p.run()
 	want(t, code, out, 2, "mise.local.toml is not tracked", "NO VERDICT unchanged tree")
 }
@@ -618,9 +628,9 @@ func TestRunRefusesAnEnvFileThatChangesTheGate(t *testing.T) {
 func TestRunMasksTheRedactedValues(t *testing.T) {
 	p := envFile(t, "SECRET")
 	p.mise.secrets = []string{"", "hid", "hidden-value"}
-	p.deps.Gates = []Control{{Name: "talks", Run: func() Verdict {
+	p.deps.Gates = after([]Control{{Name: "talks", Run: func() Verdict {
 		return Verdict{State: Fail, Lines: []string{"saw hidden-value and hid"}}
-	}}}
+	}}})
 	var mask *strings.Replacer
 	p.deps.Summarize = func(o check.SummaryOptions) { mask = o.Mask }
 	code, out := p.run()
@@ -651,4 +661,46 @@ func TestRunMasksTheRedactedValuesInTheFilesItWrites(t *testing.T) {
 			t.Errorf("%s:\n%s", file, got)
 		}
 	}
+}
+
+// TestRunFreezesTheCommits: base, merge base and head are settled before anything runs, and nothing gets a ref name.
+func TestRunFreezesTheCommits(t *testing.T) {
+	p := newPass(t)
+	var seen []string
+	said := func(name string) Control {
+		return Control{Name: name, Run: func() Verdict { return Verdict{State: Pass} }}
+	}
+	p.deps.Rules = func(_, base, head string) ([]rules.Change, error) {
+		seen = append(seen, "rules "+base+" "+head)
+		return nil, nil
+	}
+	p.deps.Criteria = func(_, head string) ([]string, int, error) {
+		seen = append(seen, "criteria "+head)
+		return nil, 0, nil
+	}
+	p.deps.Tests = func(o gate.TestsOptions) ([]evidence.Finding, error) {
+		seen = append(seen, "tests "+o.Base+" "+o.Head)
+		return nil, nil
+	}
+	p.deps.Gates = func(base, head string) ([]Control, []Control) {
+		seen = append(seen, "gates "+base+" "+head)
+		return []Control{said("static")}, []Control{said("late")}
+	}
+	code, out := p.run()
+	want(t, code, out, 0, "BASE base-sha HEAD h1 COMMITS 3",
+		"PASS rules\nPASS static\nPASS lint\nPASS criteria\nPASS test:a\nPASS mutation:a\nPASS mise run\nPASS tests gate\nPASS late\n")
+	for _, w := range []string{"rules base-sha h1", "criteria h1", "tests base-sha h1", "gates base-sha h1"} {
+		if !slices.Contains(seen, w) {
+			t.Errorf("%q not in %q", w, seen)
+		}
+	}
+	// The suites mutate what changed since the common ancestor, as the gates judge it.
+	if got := p.mise.calls[1].env["CHECK_BASE"]; got != "merge-sha" {
+		t.Errorf("CHECK_BASE=%q", got)
+	}
+
+	p = newPass(t)
+	p.git.ancestorCode = 1
+	code, out = p.run()
+	want(t, code, out, 2, "no common ancestor")
 }

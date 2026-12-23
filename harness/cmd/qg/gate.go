@@ -116,7 +116,12 @@ func parseMutation(args []string) (gate.MutationOptions, error) {
 
 // judgeMutation runs the mutation gate, then records its verdict.
 func judgeMutation(o gate.MutationOptions, stdout, stderr io.Writer, getenv func(string) string) int {
-	code := gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o)
+	var code int
+	if err := resolve(o.Repo, &o.Base); err != nil {
+		code = cannotConclude(stdout, err)
+	} else {
+		code = gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Mutation(o)
+	}
 	verdict := verdictFail
 	if code == 0 {
 		verdict = verdictPass
@@ -144,7 +149,12 @@ func runGate(args []string, stdout, stderr io.Writer, getenv func(string) string
 		o, err = parseTests(rest)
 		o.CheckTasks = strings.Fields(getenv("CHECK_TASKS"))
 		o.Summary = getenv("GITHUB_STEP_SUMMARY")
-		run = func() int { return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o) }
+		run = func() int {
+			if err := resolve(o.Repo, &o.Base); err != nil {
+				return cannotConclude(stdout, err)
+			}
+			return gate.New(git.NewRunner(), fsys.New(), mise.NewRunner(), stdout).Tests(o)
+		}
 	case "bodies":
 		var o gate.BodiesOptions
 		o, err = parseBodies(rest)

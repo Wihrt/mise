@@ -41,8 +41,8 @@ type BodiesOptions = Range
 type bodiesRun struct {
 	*run
 	tool GoTool
-	// top is the root of the repository.
-	top string
+	// top is the root of the repository, head the commit judged.
+	top, head string
 	// sources are the files of HEAD that hold the changed functions.
 	sources map[string]string
 	// detected are the packages whose tests saw a replacement, by name.
@@ -62,13 +62,17 @@ func (g *Gate) Bodies(o BodiesOptions, tool GoTool) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	r := &bodiesRun{run: &run{g: g}, tool: tool, top: top, sources: map[string]string{},
+	head, err := g.headOf(repo, o.Head)
+	if err != nil {
+		return nil, false, err
+	}
+	r := &bodiesRun{run: &run{g: g}, tool: tool, top: top, head: head, sources: map[string]string{},
 		detected: map[string]packageOf{}, timeouts: map[string]time.Duration{}}
 	changed, err := r.changed(repo, o.Base)
 	if err != nil {
 		return nil, false, err
 	}
-	declared, err := r.declared(repo)
+	declared, err := r.declared(repo, head)
 	if err != nil {
 		return nil, false, err
 	}
@@ -100,7 +104,7 @@ func (r *bodiesRun) again() error {
 
 // changed are the functions HEAD changes since base, and keeps the sources that hold them.
 func (r *bodiesRun) changed(repo, base string) ([]gofunc.Func, error) {
-	before, after, sources, err := readChanged(r.g, repo, base, gofunc.Parse)
+	before, after, sources, err := readChanged(r.g, repo, base, r.head, gofunc.Parse)
 	r.sources = sources
 	return gofunc.Changed(before, after), err
 }
@@ -131,7 +135,7 @@ func (r *bodiesRun) judgeEach(changed []gofunc.Func, exceptions map[string]strin
 			l.refuse("BODY SURVIVED " + where)
 		}
 	}
-	lines, ok := l.close(heldAt(r.g, r.top, gofunc.Parse, func(f gofunc.Func) string { return f.Name }))
+	lines, ok := l.close(heldAt(r.g, r.top, r.head, gofunc.Parse, func(f gofunc.Func) string { return f.Name }))
 	return lines, ok, nil
 }
 

@@ -20,6 +20,10 @@ func (f *fakeGit) Run(dir string, args ...string) (int, string) {
 	command := strings.Join(args, " ")
 	f.ran = append(f.ran, command)
 	out, known := f.answers[command]
+	// No ref is called like a revision: show-ref says 1.
+	if strings.HasPrefix(command, "show-ref ") && len(f.ran) != f.n {
+		return 1, ""
+	}
 	if dir != "repo" || !known || len(f.ran) == f.n {
 		f.failed = command
 		return 128, ""
@@ -107,7 +111,7 @@ func TestChangesGitFailureIsAnError(t *testing.T) {
 			blob("B:mise.toml", "").blob("H:mise.toml", "").blob("B:pyproject.toml", "").blob("H:pyproject.toml", "")
 	}
 	whole := full()
-	if _, err := changes(whole); err != nil || len(whole.ran) != 12 {
+	if _, err := changes(whole); err != nil || len(whole.ran) != 24 {
 		t.Fatalf("ran %q, err %v", whole.ran, err)
 	}
 	for n := 1; n <= len(whole.ran); n++ {

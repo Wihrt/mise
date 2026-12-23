@@ -7,6 +7,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/Wihrt/mise/harness/internal/app/revision"
 	apprules "github.com/Wihrt/mise/harness/internal/app/rules"
 	"github.com/Wihrt/mise/harness/internal/domain/checkreport"
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
@@ -25,7 +26,9 @@ type TestsOptions struct {
 	Reports string // the folder of the JUnit files of the pass; empty: none
 	Level   string // normal or full
 	// Base is the git revision the commits of the merge request start from; empty: none.
-	Base       string
+	Base string
+	// Head is the SHA of the commit judged; empty: that of HEAD. What git tracks is read there.
+	Head       string
 	CheckTasks []string // CHECK_TASKS: the tasks of the pass
 	// Summary is the file of the job summary of GitHub Actions (GITHUB_STEP_SUMMARY); empty outside it.
 	Summary string
@@ -34,7 +37,11 @@ type TestsOptions struct {
 // Tests judges what the pass proves and returns the exit code: 0 PASS, 1 FAIL, 2 usage or environment error.
 func (g *Gate) Tests(o TestsOptions) int {
 	r := &run{g: g}
-	findings, rules, err := r.judgeAll(o)
+	o, err := r.atCommit(o)
+	var findings, rules []evidence.Finding
+	if err == nil {
+		findings, rules, err = r.judgeAll(o)
+	}
 	if err != nil {
 		r.out("ERROR: " + err.Error())
 		r.out("FAIL")
@@ -64,14 +71,25 @@ func (g *Gate) Tests(o TestsOptions) int {
 	return 1
 }
 
+// atCommit settles the commit the gate judges. A repository without any commit has nothing to read, unless a base
+// asks for a range.
+func (r *run) atCommit(o TestsOptions) (TestsOptions, error) {
+	head, err := r.g.headOf(r.g.files.Resolve(o.Repo), o.Head)
+	if err != nil && o.Base == "" {
+		return o, nil
+	}
+	o.Head = head
+	return o, err
+}
+
 // JudgeTests judges what the pass proves, the exceptions of the repository applied; nothing is printed.
 func (g *Gate) JudgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	return (&run{g: g}).judgeTests(o)
 }
 
-// TestExceptions reads the [exceptions.tests] of the stack.toml of the repository.
-func (g *Gate) TestExceptions(repo string) (evidence.Exceptions, error) {
-	return (&run{g: g}).testExceptions(repo)
+// TestExceptions reads the [exceptions.tests] of the stack.toml of the commit.
+func (g *Gate) TestExceptions(repo, head string) (evidence.Exceptions, error) {
+	return (&run{g: g}).testExceptions(repo, head)
 }
 
 // judgeAll are the findings of the pass and the changes it makes to its own rule.
@@ -97,7 +115,7 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 		tasks = append(tasks, t.Name)
 	}
 	tests := testreport.Load(r.g.files, o.Reports, tasks, maxReportBytes)
-	exceptions, err := r.testExceptions(o.Repo)
+	exceptions, err := r.testExceptions(o.Repo, o.Head)
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +145,9 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	return evidence.Excuse(findings, exceptions, full), nil
 }
 
-// testExceptions reads the [exceptions.tests] table of the stack.toml of the repository.
-func (r *run) testExceptions(repo string) (evidence.Exceptions, error) {
-	exceptions, err := r.declared(repo)
+// testExceptions reads the [exceptions.tests] table of the stack.toml of the commit.
+func (r *run) testExceptions(repo, head string) (evidence.Exceptions, error) {
+	exceptions, err := r.declared(r.g.files.Resolve(repo), head)
 	return exceptions.Tests, err
 }
 
@@ -142,22 +160,21 @@ type declared struct {
 	Complexity map[string]string `toml:"complexity"`
 }
 
-// declared reads the [exceptions] tables of the stack.toml at the root of the repository, and nothing else of the file:
-// the gate does not judge the rest of the declaration. No file, no exception.
-func (r *run) declared(repo string) (declared, error) {
-	file := path.Join(repo, "stack.toml")
-	if !r.g.files.IsFile(file) {
+// declared reads the [exceptions] tables of the stack.toml at the root of the repository in the commit judged, and
+// nothing else of the file: the gate does not judge the rest of the declaration. No commit or no file, no exception.
+func (r *run) declared(repo, head string) (declared, error) {
+	if head == "" {
 		return declared{}, nil
 	}
-	data, err := r.g.files.Read(file)
-	if err != nil {
-		return declared{}, failf("cannot read %s: %v", file, err)
+	data, found, err := r.g.committed(repo, head, "stack.toml")
+	if err != nil || !found {
+		return declared{}, err
 	}
 	var stack struct {
 		Exceptions declared `toml:"exceptions"`
 	}
 	if err := toml.Unmarshal([]byte(data), &stack); err != nil {
-		return declared{}, failf("%s: %v", file, err)
+		return declared{}, failf("%s: %v", path.Join(repo, "stack.toml"), err)
 	}
 	return stack.Exceptions, nil
 }
@@ -169,9 +186,9 @@ func (r *run) history(o TestsOptions) ([]evidence.Commit, error) {
 		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%B%x1f", o.Base+"..HEAD")
+	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%B%x1f", o.Base+".."+o.Head)
 	if code != 0 {
-		return nil, failf("git log %s..HEAD failed with exit %d", o.Base, code)
+		return nil, failf("git log %s..%s failed with exit %d", o.Base, o.Head, code)
 	}
 	var commits []evidence.Commit
 	for _, rec := range strings.Split(log, "\x1e")[1:] {
@@ -189,15 +206,9 @@ func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testrepo
 		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	var known []string
-	code, listed := r.g.git.Run(dir, "ls-files", "*.md")
-	if code != 0 {
-		return nil, failf("git ls-files failed with exit %d", code)
-	}
-	for _, f := range strings.Fields(listed) {
-		if md, err := r.g.files.Read(path.Join(o.Repo, f)); err == nil {
-			known = append(known, evidence.SpecIDs(md)...)
-		}
+	known, err := r.specified(dir, o.Head)
+	if err != nil {
+		return nil, err
 	}
 	produced, err := r.produced(o, dir)
 	if err != nil {
@@ -210,11 +221,31 @@ func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testrepo
 	return evidence.Criteria(commits, known, tests, produced, waived), nil
 }
 
+// specified are the criterion IDs the specs of the commit declare.
+func (r *run) specified(dir, head string) ([]string, error) {
+	tree, err := revision.Open(r.g.git, dir, head)
+	if err != nil {
+		return nil, failure{err.Error()}
+	}
+	var known []string
+	for _, f := range tree.Paths() {
+		if !strings.HasSuffix(f, ".md") || !tree.IsFile(f) {
+			continue
+		}
+		md, err := tree.Read(f)
+		if err != nil {
+			return nil, failure{err.Error()}
+		}
+		known = append(known, evidence.SpecIDs(md)...)
+	}
+	return known, nil
+}
+
 // produced names the files Base...HEAD adds production code to.
 func (r *run) produced(o TestsOptions, dir string) ([]string, error) {
-	added, err := apprules.New(r.g.git).Added(dir, o.Base, "HEAD", rules.Exemptible)
+	added, err := apprules.New(r.g.git).Added(dir, o.Base, o.Head, rules.Exemptible)
 	if err != nil {
-		return nil, failf("cannot read the lines %s...HEAD adds: %v", o.Base, err)
+		return nil, failf("cannot read the lines %s...%s adds: %v", o.Base, o.Head, err)
 	}
 	var files []string
 	for _, f := range added {
@@ -229,9 +260,9 @@ func (r *run) produced(o TestsOptions, dir string) ([]string, error) {
 // waived says whether a commit of Base..HEAD declares the absence of criterion. Git refuses a NUL in a message, so no
 // message can pass for another.
 func (r *run) waived(o TestsOptions, dir string) (bool, error) {
-	code, log := r.g.git.Run(dir, "log", "--no-merges", "--no-show-signature", "-z", "--format=%B", o.Base+"..HEAD")
+	code, log := r.g.git.Run(dir, "log", "--no-merges", "--no-show-signature", "-z", "--format=%B", o.Base+".."+o.Head)
 	if code != 0 {
-		return false, failf("git log %s..HEAD failed with exit %d", o.Base, code)
+		return false, failf("git log %s..%s failed with exit %d", o.Base, o.Head, code)
 	}
 	return slices.ContainsFunc(strings.Split(log, "\x00"), func(message string) bool {
 		return len(evidence.ParseWaiver(message)) > 0
@@ -244,9 +275,9 @@ func (r *run) ruleChanges(o TestsOptions) ([]evidence.Finding, error) {
 		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
-	code, diff := r.g.git.Run(dir, "diff", "--name-status", o.Base+"...HEAD")
+	code, diff := r.g.git.Run(dir, "diff", "--name-status", o.Base+"..."+o.Head)
 	if code != 0 {
-		return nil, failf("git diff %s...HEAD failed with exit %d", o.Base, code)
+		return nil, failf("git diff %s...%s failed with exit %d", o.Base, o.Head, code)
 	}
 	var changes []evidence.FileChange
 	for _, line := range strings.Split(diff, "\n") {
@@ -256,7 +287,7 @@ func (r *run) ruleChanges(o TestsOptions) ([]evidence.Finding, error) {
 		}
 		file := fields[len(fields)-1]
 		_, before := r.g.git.Run(dir, "show", o.Base+":"+file)
-		_, after := r.g.git.Run(dir, "show", "HEAD:"+file)
+		_, after := r.g.git.Run(dir, "show", o.Head+":"+file)
 		changes = append(changes, evidence.FileChange{Path: file, Deleted: strings.HasPrefix(fields[0], "D"), Before: before, After: after})
 	}
 	return evidence.RuleChanges(changes), nil

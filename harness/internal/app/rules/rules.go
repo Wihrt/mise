@@ -10,6 +10,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/Wihrt/mise/harness/internal/app/revision"
 	"github.com/Wihrt/mise/harness/internal/domain/rules"
 )
 
@@ -165,11 +166,11 @@ func (c *comparison) changed(format string) ([]string, error) {
 func (c *comparison) resolve(base, head string) error {
 	var commits []string
 	for _, rev := range []string{base, head} {
-		commit, err := c.read("rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+		commit, err := revision.Commit(c.git, c.repo, rev)
 		if err != nil {
-			return fmt.Errorf("%s is not a commit git knows: %w", rev, err)
+			return err
 		}
-		commits = append(commits, strings.TrimSpace(commit))
+		commits = append(commits, commit)
 	}
 	ancestor, err := c.read("merge-base", commits[0], commits[1])
 	if err != nil {

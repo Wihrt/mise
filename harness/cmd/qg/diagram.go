@@ -34,7 +34,7 @@ func runDiagram(args []string, stdout, stderr io.Writer) int {
 	files := fsys.New()
 	service := appdiagram.Service{
 		Extractors: stackExtractors(),
-		Changes:    git.NewRepo(),
+		Changes:    resolvedChanges{git.NewRepo()},
 		Has:        func(rel string) bool { return files.Exists(filepath.Join(*repo, rel)) },
 	}
 	if *base == "" {

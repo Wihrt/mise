@@ -87,10 +87,11 @@ func TestComplexityControl(t *testing.T) {
 
 func TestChangedGates(t *testing.T) {
 	var names []string
-	for _, control := range changedGates(context.Background(), gate.Range{}) {
+	static, late := changedGates(context.Background(), ".")("base", "head")
+	for _, control := range append(static, late...) {
 		names = append(names, control.Name)
 	}
-	if got := strings.Join(names, " "); got != "complexity bodies" {
+	if got := strings.Join(names, " "); len(static) != 1 || got != "complexity bodies" {
 		t.Errorf("gates %q", got)
 	}
 }

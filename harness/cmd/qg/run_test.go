@@ -102,7 +102,14 @@ func TestRunCommandReadsTheExceptionsOfStackToml(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "stack.toml"), []byte(stack), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	exceptions, err := deps.Exceptions(repo)
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "commit", "-q", "-m", "chore(x): base")
+	// What no commit holds covers nothing.
+	if err := os.WriteFile(filepath.Join(repo, "stack.toml"), []byte("[exceptions.tests]\n\"test:b\" = \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	exceptions, err := deps.Exceptions(repo, "HEAD")
 	if err != nil || exceptions["test:a"] != "no JUnit" {
 		t.Errorf("%v, %v", exceptions, err)
 	}

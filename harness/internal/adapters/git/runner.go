@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -20,6 +21,7 @@ func (r *Runner) Run(dir string, args ...string) (int, string) {
 	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204
 	var out bytes.Buffer
 	cmd.Stdout = &out
+	cmd.Env = objectsAsStored()
 	err := cmd.Run()
 	text := strings.ToValidUTF8(out.String(), "�")
 	var exit *exec.ExitError
@@ -32,6 +34,10 @@ func (r *Runner) Run(dir string, args ...string) (int, string) {
 		return 127, text
 	}
 }
+
+// objectsAsStored is the environment in which git reads an object as it is stored: a replace ref, which whatever runs
+// after a commit was frozen can write, changes nothing of what its SHA holds.
+func objectsAsStored() []string { return append(os.Environ(), "GIT_NO_REPLACE_OBJECTS=1") }
 
 // OriginURL is the URL of the origin remote of the repository in dir.
 func (r *Runner) OriginURL(dir string) (string, error) {

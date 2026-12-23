@@ -15,7 +15,7 @@ const junitOne = `<testsuite><testcase name="T1"/></testsuite>`
 
 func runTests(files fakeFiles, o TestsOptions) (int, string) {
 	var out bytes.Buffer
-	code := New(nil, files, nil, &out).Tests(o)
+	code := New(committing{nil, files}, files, nil, &out).Tests(o)
 	return code, out.String()
 }
 
@@ -142,7 +142,7 @@ func criteriaOutput(g *logGit, base, level string) (int, string) {
 	var out bytes.Buffer
 	o := fullOptions()
 	o.Base, o.Level, o.Repo = base, level, "."
-	return New(g, files, nil, &out).Tests(o), out.String()
+	return New(committing{g, files}, files, nil, &out).Tests(o), out.String()
 }
 
 func TestTestsJudgesTheCriteriaOfTheRangeInFullOnly(t *testing.T) {
@@ -177,7 +177,7 @@ func TestTestsRefusesAnAcceptanceFileTouchedByLaterCodeAtTheNormalLevel(t *testi
 	o := fullOptions()
 	o.Level, o.Base = "normal", "main"
 	var buf bytes.Buffer
-	code := New(filesGit{}, files, nil, &buf).Tests(o)
+	code := New(committing{filesGit{}, files}, files, nil, &buf).Tests(o)
 	out := buf.String()
 	if code != 1 || !strings.Contains(out, "ACCEPTANCE TOUCHED a b_test bbbbbbb\n") {
 		t.Errorf("exit %d, output %q", code, out)
@@ -212,7 +212,7 @@ func TestTestsShowsRuleChangesWithoutRefusingAndWritesThemToTheSummary(t *testin
 	o := fullOptions()
 	o.Base, o.Summary = "main", "s.md"
 	var buf bytes.Buffer
-	code := New(ruleGit{}, files, nil, &buf).Tests(o)
+	code := New(committing{ruleGit{}, files}, files, nil, &buf).Tests(o)
 	want := "RULE CHANGED CHECK_TASKS mise.toml\nRULE CHANGED test a/b_test.go\nPASS\n"
 	if code != 0 || buf.String() != want {
 		t.Errorf("exit %d, output %q", code, buf.String())
@@ -228,7 +228,7 @@ func TestTestsWritesNoRuleSectionWithoutRuleChange(t *testing.T) {
 	o := fullOptions()
 	o.Base, o.Summary = "main", "s.md"
 	var buf bytes.Buffer
-	New(&logGit{}, files, nil, &buf).Tests(o)
+	New(committing{&logGit{}, files}, files, nil, &buf).Tests(o)
 	if strings.Contains(files["s.md"], "La règle a changé") {
 		t.Errorf("rule section written: %q", files["s.md"])
 	}
@@ -293,7 +293,7 @@ func TestTestsAnswers2WhenGitFails(t *testing.T) {
 }
 
 func TestJudgeTestsGivesTheFindings(t *testing.T) {
-	findings, err := New(nil, fakeFiles{"r.json": passedReport}, nil, nil).JudgeTests(TestsOptions{Report: "r.json", Level: "full", CheckTasks: []string{"test:a"}})
+	findings, err := New(committing{nil, fakeFiles{}}, fakeFiles{"r.json": passedReport}, nil, nil).JudgeTests(TestsOptions{Report: "r.json", Level: "full", CheckTasks: []string{"test:a"}})
 	if err != nil || len(findings) != 1 || findings[0].Line() != "NO REPORT test:a" {
 		t.Errorf("%v, %v", findings, err)
 	}
@@ -301,7 +301,7 @@ func TestJudgeTestsGivesTheFindings(t *testing.T) {
 
 func TestTestExceptionsReadsTheStackToml(t *testing.T) {
 	files := fakeFiles{"repo/stack.toml": "[exceptions.tests]\n\"test:a\" = \"why\"\n"}
-	exceptions, err := New(nil, files, nil, nil).TestExceptions("repo")
+	exceptions, err := New(committing{nil, files}, files, nil, nil).TestExceptions("repo", "HEAD")
 	if err != nil || exceptions["test:a"] != "why" {
 		t.Errorf("%v, %v", exceptions, err)
 	}
@@ -335,7 +335,7 @@ func producedOutput(g producedGit) (int, string) {
 	var out bytes.Buffer
 	o := fullOptions()
 	o.Base = "main"
-	return New(g, files, nil, &out).Tests(o), out.String()
+	return New(committing{g, files}, files, nil, &out).Tests(o), out.String()
 }
 
 func TestTestsRequiresACriterionForProductionCode(t *testing.T) {

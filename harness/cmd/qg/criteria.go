@@ -24,7 +24,7 @@ func runCriteria(args []string, stdout, stderr io.Writer) int {
 	service := appcriteria.Service{
 		Tracked: repoGit,
 		Files:   files,
-		Changes: repoGit,
+		Changes: resolvedChanges{repoGit},
 		IsFile:  files.IsFile,
 	}
 	violations, planned, err := service.Run(*repo, *base)
