@@ -117,10 +117,11 @@ func (f folders) add(more folders) {
 // starts with, the longest first.
 func foldersOf(imported string, known ...folders) []string {
 	var found []string
-	for module := imported; module != "." && module != "/"; module = path.Dir(module) {
+	parts := strings.Split(imported, "/")
+	for i := len(parts); i > 0; i-- {
 		for _, of := range known {
-			for _, at := range of[module] {
-				found = append(found, path.Join(at, strings.TrimPrefix(imported, module)))
+			for _, at := range of[strings.Join(parts[:i], "/")] {
+				found = append(found, path.Join(at, path.Join(parts[i:]...)))
 			}
 		}
 	}
