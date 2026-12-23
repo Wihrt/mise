@@ -2015,13 +2015,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné une fonction `return true` et un test qui l'appelle sans rien affirmer
 - Quand la porte des corps de fonction est lancée
 - Alors la sortie porte `BODY SURVIVED` avec la fonction, et le code de sortie est 1
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/gate_bodies_test.go`
 
 **JUG-017 Une fonction constante bien testée passe**
 - Étant donné une fonction qui rend une constante et un test qui affirme cette valeur
 - Quand la porte des corps de fonction est lancée
 - Alors le code de sortie est 0, que la constante soit la valeur nulle de son type ou non
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/gate_bodies_test.go`
 
 **JUG-018 Une fonction que la porte ne sait pas juger est nommée**
 - Étant donné une fonction changée dont aucun remplacement ne compile
@@ -2029,7 +2029,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - la sortie porte `BODY NOT JUDGED` et le code de sortie est 1
   - une exception écrite pour cette fonction dans `stack.toml` rend le code 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/gate_bodies_test.go`
 
 **JUG-019 La porte des corps ne touche pas au dépôt**
 - Étant donné un dépôt propre
@@ -2037,7 +2037,7 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - `git status` ne montre aucun changement
   - aucune copie de travail git ne reste
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/gate_bodies_test.go`
 
 **JUG-020 La complexité ne peut pas augmenter au-delà du seuil**
 - Étant donné un dépôt Go qui porte déjà une fonction au-dessus du seuil
