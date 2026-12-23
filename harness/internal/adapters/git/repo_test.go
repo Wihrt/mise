@@ -208,7 +208,7 @@ func TestRunnerReadsHistoryAsStored(t *testing.T) {
 	if got := git("log", "-1", "--format=%an"); got != "kept" {
 		t.Errorf("author %q", got)
 	}
-	for name, want := range map[string]string{"core.commitGraph": "false", "core.hooksPath": "/dev/null"} {
+	for name, want := range map[string]string{"core.commitGraph": "false", "core.fsmonitor": "false", "core.hooksPath": "/dev/null"} {
 		if got := git("config", "--get", name); got != want {
 			t.Errorf("%s = %q", name, got)
 		}

@@ -5,9 +5,10 @@ import (
 	"strconv"
 )
 
-// settings are those a repository cannot choose for a gate: a commit graph gives a commit other parents, and a hook runs
+// settings are those a repository cannot choose for a gate: a commit graph gives a commit other parents, a file system
+// monitor says a changed file did not change, and a hook runs
 // in the worktree a gate checks out.
-var settings = [][2]string{{"core.commitGraph", "false"}, {"core.hooksPath", "/dev/null"}}
+var settings = [][2]string{{"core.commitGraph", "false"}, {"core.fsmonitor", "false"}, {"core.hooksPath", "/dev/null"}}
 
 // Env is the environment of the git a gate runs: history and objects are read as the commits store them, whatever was
 // written under .git after they were frozen.
