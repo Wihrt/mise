@@ -14,15 +14,15 @@ var (
 	appendable = regexp.MustCompile(`^(#.*|@.*|(async\s+)?def\s+test.*|class\s+Test.*|\)[)\s]*(->[^;]*)?:?\s*(#.*)?|` +
 		`(from\s+[\w.]+\s+)?import\b[^*;\\]*)?\r?$`)
 	// The names are read whole, whatever letters they hold: Python folds them (NFKC).
-	definition = regexp.MustCompile(`^(?:async\s+)?(def|class)\s+([^\s(:\[\\]+)`)
+	definition = regexp.MustCompile(`^(?:async\s+)?(?:def|class)\s+([^\s(:\[\\]+)`)
 	imported   = regexp.MustCompile(`^(?:from\s+\S+\s+)?import\s+(.*)`)
 	assigned   = regexp.MustCompile(`^([\pL_][\pL\pM\pN_ \t,]*)(?::[^=]*)?=(?:[^=]|$)`)
 	comment    = regexp.MustCompile(`#.*`)
 )
 
 // appendsTests tells whether lines keeps old as it was, with imports inserted, and appends to it only tests that take
-// no name of named. What this textual reading cannot decide is a change.
-func appendsTests(old, lines, named []string) bool {
+// no name it had. What this textual reading cannot decide is a change.
+func appendsTests(old, lines []string) bool {
 	inserted, tail, kept := splitAdded(old, lines)
 	if !kept {
 		return false
@@ -32,7 +32,7 @@ func appendsTests(old, lines, named []string) bool {
 	if slices.ContainsFunc(added, strangeBreak) {
 		return false
 	}
-	return appends(tail) && !takes(added, named)
+	return appends(tail) && !takes(added, old)
 }
 
 func strangeBreak(line string) bool {
@@ -113,7 +113,7 @@ func bound(lines []string, nested bool) []string {
 		}
 		text := strings.TrimLeft(line, " \t")
 		if m := definition.FindStringSubmatch(text); m != nil {
-			names = append(names, m[2])
+			names = append(names, m[1])
 		} else if m := imported.FindStringSubmatch(text); m != nil {
 			names = append(names, importedNames(m[1], lines[i+1:])...)
 		} else if m := assigned.FindStringSubmatch(line); m != nil {

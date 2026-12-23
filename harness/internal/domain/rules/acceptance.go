@@ -63,52 +63,9 @@ func OnlyAddsTests(file, before, after string, diff Diff) bool {
 	case ".go":
 		return keepsGo(before, after)
 	case ".py", ".pyi":
-		old := pythonLines(before)
-		return appendsTests(old, pythonLines(after), old)
+		return appendsTests(pythonLines(before), pythonLines(after))
 	default:
 		// The last line of a file without a final newline goes and comes back when a line follows it.
 		return !diff.Removed || !strings.HasSuffix(before, "\n") && strings.HasPrefix(after, before+"\n")
 	}
-}
-
-// KeepsHelpers tells the same of a file that helps the accepted tests: in a test file, its own tests are free.
-func KeepsHelpers(file, before, after string, diff Diff) bool {
-	switch {
-	case strings.ContainsRune(before+after, utf8.RuneError):
-	case strings.HasSuffix(file, "_test.go"):
-		return keepsGoHelpers(before, after)
-	case pytestCollects(file):
-		return keepsPythonHelpers(before, after)
-	}
-	return OnlyAddsTests(file, before, after, diff)
-}
-
-// KeptApartFromMain tells whether head keeps the tests of then, leaving aside what the branch did not change: the
-// declarations the merge base holds and the head keeps as they are there.
-func KeptApartFromMain(file, then, base, head string) bool {
-	switch {
-	case strings.ContainsRune(then+base+head, utf8.RuneError):
-		return false
-	case path.Ext(file) == ".go":
-		return keepsGoApartFrom(then, base, head)
-	case path.Ext(file) == ".py" || path.Ext(file) == ".pyi":
-		return keepsPythonApartFrom(then, base, head)
-	}
-	return false
-}
-
-func pytestCollects(file string) bool {
-	name := path.Base(file)
-	return strings.HasSuffix(name, ".py") && (strings.HasPrefix(name, "test_") || strings.HasSuffix(name, "_test.py"))
-}
-
-// sameDeclarations are the keys base and head both hold, with the same texts.
-func sameDeclarations(base, head map[string]string) map[string]bool {
-	same := map[string]bool{}
-	for key, text := range base {
-		if other, ok := head[key]; ok && other == text {
-			same[key] = true
-		}
-	}
-	return same
 }

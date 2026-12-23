@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -61,9 +62,9 @@ func (c *comparison) test(status, file string) ([]rules.Change, error) {
 	if status == "A" || !c.tests.Guard(file) {
 		return nil, nil
 	}
-	keeps := rules.OnlyAddsTests
-	if !c.tests.Proof(file) {
-		keeps = rules.KeepsHelpers
+	keeps, err := c.judgement(file)
+	if err != nil {
+		return nil, err
 	}
 	rewritten, err := c.rewritten(c.base, file, keeps)
 	if err != nil || !rewritten {
@@ -147,7 +148,7 @@ func (c *comparison) acceptedBy(sha string, head map[string]bool) ([]rules.Chang
 		}
 		rewritten := !head[file]
 		if !rewritten {
-			if rewritten, err = c.rewrittenByBranch(sha, file); err != nil {
+			if rewritten, err = c.rewritten(sha, file, rules.OnlyAddsTests); err != nil {
 				return nil, err
 			}
 		}
@@ -165,28 +166,6 @@ func nulList(list string) []string {
 	return entries[:len(entries)-1]
 }
 
-// rewrittenByBranch is rewritten, without what main changed to the file and a merge brought back.
-func (c *comparison) rewrittenByBranch(sha, file string) (bool, error) {
-	rewritten, err := c.rewritten(sha, file, rules.OnlyAddsTests)
-	if err != nil || !rewritten {
-		return false, err
-	}
-	// Without the file at the merge base, nothing of it comes from main.
-	base, err := c.tree(c.base)
-	if err != nil || !base[file] {
-		return true, err
-	}
-	var versions []string
-	for _, commit := range []string{sha, c.base, c.head} {
-		version, err := c.blob(commit, file)
-		if err != nil {
-			return false, err
-		}
-		versions = append(versions, version)
-	}
-	return !rules.KeptApartFromMain(file, versions[0], versions[1], versions[2]), nil
-}
-
 // tree is the files of a commit.
 func (c *comparison) tree(sha string) (map[string]bool, error) {
 	list, err := c.read("ls-tree", "-r", "-z", "--full-tree", "--name-only", sha)
@@ -198,6 +177,39 @@ func (c *comparison) tree(sha string) (map[string]bool, error) {
 		files[file] = true
 	}
 	return files, nil
+}
+
+// judgement is how a change to an accepted test, or to a helper of the accepted tests, is judged.
+func (c *comparison) judgement(file string) (keeps, error) {
+	if c.tests.Proof(file) || !rules.FreesItsTests(file) {
+		return rules.OnlyAddsTests, nil
+	}
+	others, err := c.users(file)
+	return func(file, before, after string, diff rules.Diff) bool {
+		return rules.KeepsHelpers(file, before, after, diff, others)
+	}, err
+}
+
+// users reads, at the merge base and at the head, the files that may use what the file declares.
+func (c *comparison) users(file string) ([]rules.File, error) {
+	var users []rules.File
+	for _, commit := range []string{c.base, c.head} {
+		files, err := c.tree(commit)
+		if err != nil {
+			return nil, err
+		}
+		for _, other := range slices.Sorted(maps.Keys(files)) {
+			if !rules.MayUse(other, file) {
+				continue
+			}
+			text, err := c.blob(commit, other)
+			if err != nil {
+				return nil, err
+			}
+			users = append(users, rules.File{Path: other, Text: text})
+		}
+	}
+	return users, nil
 }
 
 // keeps tells whether a change to a file keeps what is guarded in it.

@@ -383,25 +383,63 @@ func TestPythonUnicodeNames(t *testing.T) {
 	}
 }
 
-// In a test file beside a proof, only what is not a test is guarded.
-func TestHelperTestFiles(t *testing.T) {
-	const goUnit = "package a\n\nimport \"testing\"\n\nfunc TestU(t *testing.T) {\n\tt.Log(1)\n}\n\nfunc check() {\n\tpanic(1)\n}\n"
-	const pyUnit = "import os\n\n\ndef check():\n    assert os\n\n\n@mark\ndef test_u():\n    s = '''\ndef x\n'''\n    assert 1\n"
-	for name, c := range map[string]struct {
-		file, before, old, new string
-		changed                bool
-	}{
-		"go, assert edited":                {"x/u_test.go", goUnit, "t.Log(1)", "t.Log(2)", false},
-		"go, helper emptied":               {"x/u_test.go", goUnit, "panic(1)", "", true},
-		"go, TestMain added":               {"x/u_test.go", goUnit, "func check", "func TestMain(m *testing.M) {}\n\nfunc check", true},
-		"python, assert edited":            {"x/test_u.py", pyUnit, "    assert 1", "    assert 2", false},
-		"python, helper emptied":           {"x/test_u.py", pyUnit, "    assert os", "    pass", true},
-		"python, string around the helper": {"x/test_u.py", pyUnit + "\n\ndef test_v():\n    pass\n", "def check", "def test_w():\n    s = \"\"\"\n\ndef check", true},
+// No excuse: an accepted change taken back to the text of the base, or one main made and a merge brought, asks.
+func TestAcceptedComparedPlainly(t *testing.T) {
+	for name, c := range map[string]struct{ file, before, old, new string }{
+		"go":     {"acceptance/a_test.go", goTest, "Log(1)", `Fatal("new behaviour")`},
+		"python": {"tests/test_a.py", "def test_a():\n    assert True\n", "True", "new_behaviour()"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRuledRepo(t)
-			r.branch(map[string]string{"TESTS.md": registryOf("x/proof.sh"), "x/proof.sh": "a\n", c.file: c.before})
-			r.commit(map[string]string{c.file: strings.Replace(c.before, c.old, c.new, 1)})
+			r.branch(map[string]string{"TESTS.md": registryOf(c.file), c.file: c.before})
+			r.accepted(map[string]string{c.file: strings.Replace(c.before, c.old, c.new, 1)})
+			r.commit(map[string]string{c.file: c.before})
+
+			wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED "+c.file+"\nAPPROVAL REQUIRED\n", "--base", "main")
+
+			r.git("checkout", "-q", "main")
+			r.commit(map[string]string{c.file: strings.Replace(c.before, c.old, "other", 1)})
+			r.git("checkout", "-q", "work")
+			r.git("merge", "-q", "-X", "theirs", "-m", "merge", "main")
+			wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED "+c.file+"\nAPPROVAL REQUIRED\n", "--base", "main")
+		})
+	}
+}
+
+// What a proof uses beside it is guarded, however it is named; the rest of the tests stay free.
+func TestHelpersUsedByAProof(t *testing.T) {
+	const fstring = "def expected():\n    return 3\n"
+	const goProof = "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\t_ = ExampleWant() + TestOther\n}\n"
+	for name, c := range map[string]struct {
+		proof, proofText, file, before, after string
+		changed                               bool
+	}{
+		"f-string around a redefinition": {"tests/test_a.py", "from test_help import expected\n", "tests/test_help.py", fstring,
+			fstring + "\n\ndef test_z():\n    x = f\"{ \"(\" }\"\ndef expected():\n    return 4\ndef test_y():\n    y = f\"{ \")\" }\"\n", true},
+		"inherited test class": {"tests/test_a.py", "from test_base import TestContract\n", "tests/test_base.py",
+			"class TestContract:\n    def test_v(self):\n        assert 0\n", "class TestContract:\n    def test_v(self):\n        pass\n", true},
+		"test named helper": {"tests/test_a.py", "from test_base import test_value\n", "tests/test_base.py",
+			"def test_value():\n    return 3\n", "def test_value():\n    return 4\n", true},
+		"named by a conftest above": {"tests/sub/test_a.py", "\n", "tests/sub/test_base.py", "A = 1\n", "A = 2\n", true},
+		"go example as a helper": {"acc/a_test.go", goProof, "acc/h_test.go",
+			"package a\n\nfunc ExampleWant() int { return 3 }\n", "package a\n\nfunc ExampleWant() int { return 4 }\n", true},
+		"go example without a result, called": {"acc/a_test.go", goProof, "acc/h_test.go",
+			"package a\n\nfunc ExampleWant() { println(3) }\n", "package a\n\nfunc ExampleWant() {}\n", true},
+		"testdata named like a test": {"tests/test_a.py", "\n", "tests/testdata/test_sample.py",
+			"def test_s():\n    assert 1\n", "def test_s():\n    assert 2\n", true},
+		"unrelated python unit test": {"tests/test_a.py", "def test_a():\n    assert 1\n", "tests/test_u.py",
+			"CASES = 1\n\n\ndef test_u():\n    assert 1\n", "CASES = 2\n\n\ndef test_u():\n    assert 2\n", false},
+		"unrelated go unit test": {"acc/a_test.go", goProof, "acc/u_test.go",
+			"package a\n\nimport \"testing\"\n\nfunc helper() {}\n\nfunc TestU(t *testing.T) {\n\tt.Log(1)\n}\n",
+			"package a\n\nimport \"testing\"\n\nfunc helper() {}\n\nfunc TestU(t *testing.T) {\n\tt.Log(2)\n}\n", false},
+		"go helper beside unit tests": {"acc/a_test.go", goProof, "acc/u_test.go",
+			"package a\n\nfunc helper() { println(1) }\n", "package a\n\nfunc helper() {}\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRuledRepo(t)
+			r.branch(map[string]string{"TESTS.md": registryOf(c.proof), c.proof: c.proofText, c.file: c.before,
+				"tests/conftest.py": "import test_base_of_sub\n", "tests/sub/x": "x\n"})
+			r.commit(map[string]string{c.file: c.after})
 
 			want, code := "PASS\n", 0
 			if c.changed {
@@ -412,32 +450,15 @@ func TestHelperTestFiles(t *testing.T) {
 	}
 }
 
-// What main changes to a test, and the branch merges, is not the branch's; what the branch drops still is.
-func TestAcceptedThenChangedByMain(t *testing.T) {
-	const py = "def test_a():\n    assert 1\n\n\n# x\n\n\n# y\n\n\n# z\n"
-	const pyB = "def test_b():\n    assert 2\n"
-	const goB = "\nfunc TestB(t *testing.T) {}\n"
-	for name, c := range map[string]struct {
-		file, before, added, old, new string
-	}{
-		"python": {"acceptance/test_a.py", py, pyB, "assert 1", "assert 1 == 1"},
-		"go":     {"acceptance/a_test.go", goTest, goB, "Log(1)", "Log(3)"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newRuledRepo(t)
-			r.branch(map[string]string{c.file: c.before})
-			r.accepted(map[string]string{c.file: c.before + c.added})
-			r.git("checkout", "-q", "main")
-			r.commit(map[string]string{c.file: strings.Replace(c.before, c.old, c.new, 1)})
-			r.git("checkout", "-q", "work")
-			r.git("merge", "-q", "-m", "merge", "main")
-			wantRules(t, r.dir, 0, "PASS\n", "--base", "main")
+// The proof that no longer names the helper at the head still did at the base.
+func TestHelperUsedAtTheBase(t *testing.T) {
+	r := newRuledRepo(t)
+	r.branch(map[string]string{"TESTS.md": registryOf("tests/check.sh"), "tests/check.sh": "a\n",
+		"tests/use.py": "import test_base\n", "tests/test_base.py": "A = 1\n"})
+	r.commit(map[string]string{"tests/use.py": "\n", "tests/test_base.py": "A = 2\n"})
 
-			// The branch then drops the test its own acceptance commit brought.
-			r.commit(map[string]string{c.file: strings.Replace(c.before, c.old, c.new, 1)})
-			wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED "+c.file+"\nAPPROVAL REQUIRED\n", "--base", "main")
-		})
-	}
+	wantRules(t, r.dir, 1, "ACCEPTED TEST CHANGED tests/test_base.py\nACCEPTED TEST CHANGED tests/use.py\nAPPROVAL REQUIRED\n",
+		"--base", "main")
 }
 
 // A file that lacks its final newline is only added to when a test is appended.

@@ -12,10 +12,10 @@ import (
 
 // declaration is a top-level declaration of a Go file, or one of its imports.
 type declaration struct {
-	// key names what is declared, text is what it says, with its documentation.
-	key, text string
-	// acts holds for init, TestMain and var, which change what the tests there were do; test for a function go test runs.
-	acts, test, imported bool
+	// text is what it says, with its documentation; test names the function go test runs, if it is one.
+	text, test string
+	// acts holds for init, TestMain and var, which change what the tests there were do.
+	acts, imported bool
 }
 
 // declarations reads a Go file; each import counts by itself: adding one rewrites the declaration that holds the others.
@@ -30,70 +30,59 @@ func declarations(source string) ([]declaration, bool) {
 	for _, decl := range file.Decls {
 		if imports, ok := decl.(*ast.GenDecl); ok && imports.Tok == token.IMPORT {
 			for _, spec := range imports.Specs {
-				one := "import " + text(spec.Pos(), spec.End())
-				found = append(found, declaration{key: one, text: one, imported: true})
+				found = append(found, declaration{text: "import " + text(spec.Pos(), spec.End()), imported: true})
 			}
 			continue
 		}
-		one := describe(decl)
-		one.text = text(documented(decl), decl.End())
-		found = append(found, one)
+		found = append(found, declaration{text: text(documented(decl), decl.End()), test: testName(decl), acts: acts(decl)})
 	}
 	return found, true
 }
 
-// describe names a declaration that is not an import.
-func describe(decl ast.Decl) declaration {
-	if d, ok := decl.(*ast.FuncDecl); ok {
-		name := d.Name.Name
-		if d.Recv != nil {
-			// a method is named apart from a function, by its receiver
-			return declaration{key: "method " + receiver(d.Recv.List[0].Type) + " " + name}
-		}
-		return declaration{key: name, acts: name == "init" || name == "TestMain", test: runsAsTest(name)}
+func acts(decl ast.Decl) bool {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		return d.Recv == nil && (d.Name.Name == "init" || d.Name.Name == "TestMain")
+	case *ast.GenDecl:
+		return d.Tok == token.VAR
 	}
-	d, ok := decl.(*ast.GenDecl)
-	if !ok {
-		return declaration{}
-	}
-	var names []string
-	for _, spec := range d.Specs {
-		switch s := spec.(type) {
-		case *ast.ValueSpec:
-			for _, name := range s.Names {
-				names = append(names, name.Name)
-			}
-		case *ast.TypeSpec:
-			names = append(names, s.Name.Name)
-		}
-	}
-	return declaration{key: strings.Join(names, ","), acts: d.Tok == token.VAR}
+	return false
 }
 
-func receiver(expr ast.Expr) string {
-	switch t := expr.(type) {
-	case *ast.StarExpr:
-		return receiver(t.X)
-	case *ast.IndexExpr:
-		return receiver(t.X)
-	case *ast.IndexListExpr:
-		return receiver(t.X)
-	case *ast.Ident:
-		return t.Name
+// parameters are those go test gives each kind of test; an example takes none.
+var parameters = map[string]string{"Test": "T", "Benchmark": "B", "Fuzz": "F", "Example": ""}
+
+// testName names the function go test runs: a prefix then no lower case letter, and the exact signature.
+func testName(decl ast.Decl) string {
+	d, ok := decl.(*ast.FuncDecl)
+	if !ok || d.Recv != nil || d.Type.TypeParams != nil || d.Type.Results != nil {
+		return ""
+	}
+	for prefix, parameter := range parameters {
+		rest, found := strings.CutPrefix(d.Name.Name, prefix)
+		first, _ := utf8.DecodeRuneInString(rest)
+		if found && !unicode.IsLower(first) && takesOnly(d.Type.Params.List, parameter) {
+			return d.Name.Name
+		}
 	}
 	return ""
 }
 
-// runsAsTest follows go test: a prefix, then no lower case letter. TestMain runs around the tests: it is not one.
-func runsAsTest(name string) bool {
-	if name == "TestMain" {
+// takesOnly tells whether the parameters are one *testing.<name>, or none for an empty name.
+func takesOnly(params []*ast.Field, name string) bool {
+	if name == "" || len(params) != 1 || len(params[0].Names) > 1 {
+		return name == "" && len(params) == 0
+	}
+	star, ok := params[0].Type.(*ast.StarExpr)
+	if !ok {
 		return false
 	}
-	return slices.ContainsFunc([]string{"Test", "Benchmark", "Fuzz", "Example"}, func(prefix string) bool {
-		rest, ok := strings.CutPrefix(name, prefix)
-		first, _ := utf8.DecodeRuneInString(rest)
-		return ok && !unicode.IsLower(first)
-	})
+	selector, ok := star.X.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := selector.X.(*ast.Ident)
+	return ok && pkg.Name == "testing" && selector.Sel.Name == name
 }
 
 // documented is where a declaration begins with its documentation.
@@ -140,31 +129,14 @@ func keepsGo(before, after string) bool {
 	return readOld && readNew && keeps(old, kept)
 }
 
-// keepsGoHelpers leaves the tests aside. Without anything else there, the imports serve the tests only.
-func keepsGoHelpers(before, after string) bool {
+// keepsGoHelpers leaves aside the tests whose name used does not find. Without anything else there, the imports serve
+// the tests only.
+func keepsGoHelpers(before, after string, used func(name string) bool) bool {
 	old, readOld := declarations(before)
 	kept, readNew := declarations(after)
-	old = slices.DeleteFunc(old, func(d declaration) bool { return d.test })
+	old = slices.DeleteFunc(old, func(d declaration) bool { return d.test != "" && !used(d.test) })
 	if !slices.ContainsFunc(old, func(d declaration) bool { return !d.imported }) {
 		old = nil
 	}
 	return readOld && readNew && keeps(old, kept)
-}
-
-// keepsGoApartFrom leaves aside the declarations the branch did not change.
-func keepsGoApartFrom(then, base, head string) bool {
-	old, readThen := declarations(then)
-	main, readBase := declarations(base)
-	kept, readHead := declarations(head)
-	same := sameDeclarations(byKey(main), byKey(kept))
-	apart := func(d declaration) bool { return same[d.key] }
-	return readThen && readBase && readHead && keeps(slices.DeleteFunc(old, apart), slices.DeleteFunc(kept, apart))
-}
-
-func byKey(list []declaration) map[string]string {
-	texts := map[string]string{}
-	for _, d := range list {
-		texts[d.key] += d.text + "\x00"
-	}
-	return texts
 }
