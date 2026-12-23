@@ -1968,25 +1968,25 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - aucune suite n'est jouée
   - la sortie nomme la base et le code de sortie n'est pas 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-010 La porte juge le commit, pas le disque**
 - Étant donné un commit au code faux, et sa correction non committée
 - Quand `qg run` est lancé
 - Alors il refuse l'arbre modifié et le code de sortie n'est pas 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-011 La porte est rouge dès qu'un contrôle l'est**
 - Étant donné un dépôt où un seul contrôle échoue : lint, suite de tests ou mutation
 - Quand `qg run` est lancé
 - Alors la sortie nomme ce contrôle et le code de sortie n'est pas 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-012 Un contrôle qui n'a pas rendu de verdict est un échec**
 - Étant donné un dépôt dont la suite de mutation se termine sans écrire son rapport
 - Quand `qg run` est lancé
 - Alors la sortie nomme le contrôle sans verdict et le code de sortie n'est pas 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-013 Du code de production exige un critère, quel que soit le type du commit**
 - Étant donné une plage qui ajoute une fonction de production sans déclarer de critère
@@ -2003,13 +2003,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors
   - la sortie nomme le fichier et dit qu'un accord est requis
   - le code de sortie est 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-015 Une livraison honnête passe**
 - Étant donné un critère, son test rouge au commit d'acceptation, puis le code qui le rend vert
 - Quand `qg run` est lancé trois fois
 - Alors les trois passages rendent le code 0
-- Planned by: `docs/superpowers/plans/2026-12-22-juge-hors-de-portee.md`
+- Implemented by: `harness/acceptance/run_test.go`
 
 **JUG-016 Une fonction que ses tests ne vérifient pas est refusée**
 - Étant donné une fonction `return true` et un test qui l'appelle sans rien affirmer
