@@ -11,6 +11,7 @@ setup() {
   export MISE_GLOBAL_CONFIG_FILE="$BATS_TEST_TMPDIR/global.toml" MISE_YES=1 MISE_TRUSTED_CONFIG_PATHS="$BATS_TEST_TMPDIR"
   unset MISE_CONFIG_DIR MISE_ENV CHECK_REPORT_DIR CHECK_JUNIT CHECK_QG GITHUB_ACTIONS GITHUB_STEP_SUMMARY GITLAB_CI # a real pass runs this test: its folder is not the fixture's
   mkdir -p "$HOME"; : >"$BATS_TEST_TMPDIR/global.toml"
+  unset $(git rev-parse --local-env-vars) # a git hook exports its own repository: the fixture has its own
   P="$BATS_TEST_TMPDIR/project"
   LOG="$BATS_TEST_TMPDIR/order.log"
   mkdir -p "$P/.config" "$P/mise-tasks/lint" "$P/mise-tasks/test" "$P/mise-tasks/mutation"
@@ -45,6 +46,9 @@ junit_stub() {
   cd "$P"
   export CHECK_QG="$QG" # the gate of the tests needs a working qg
   git init -q . # the real qg also plays `criteria`, which reads a git repository
+  # qg refuses a base git does not know: one commit, and it is the base.
+  git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m base
+  export CHECK_BASE=HEAD
   run mise run check full
   [ "$status" -eq 0 ]
   lint_end=$(grep -n '^lint end$' "$LOG" | cut -d: -f1)

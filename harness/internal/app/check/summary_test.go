@@ -298,3 +298,22 @@ func TestSummarizeSkipsAJUnitFileOverTheLimitWithOneWarning(t *testing.T) {
 		t.Errorf("the suite does not keep its suite-level line:\n%s", out)
 	}
 }
+
+func TestSummarizeMasksWhatItQuotesFromTheSuites(t *testing.T) {
+	files := &memFiles{files: map[string]string{
+		"r.json":        failedReport,
+		"log":           "[b] the tail says hidden-value\n",
+		"dir/b.xml":     `<testsuite name="s"><testcase classname="hidden-value.C" name="t[hidden-value]"><failure message="got hidden-value &amp; more">at hidden-value</failure></testcase></testsuite>`,
+		"dir/other.xml": `<testsuite name="s"><testcase classname="c" name="hidden-value"><failure/></testcase></testsuite>`,
+	}}
+	var out, errOut strings.Builder
+	env := map[string]string{"GITHUB_STEP_SUMMARY": "step.md", "GITHUB_ACTIONS": "true", "CHECK_JUNIT": "out.xml"}
+	NewSummarizer(files, &out, &errOut, func(k string) string { return env[k] }).Summarize(SummaryOptions{
+		Report: "r.json", Level: "full", ReportsDir: "dir", Log: "log",
+		Mask: strings.NewReplacer("hidden-value", "[redacted]"),
+	})
+	all := out.String() + errOut.String() + files.files["step.md"] + files.files["out.xml"]
+	if strings.Contains(all, "hidden-value") || !strings.Contains(all, "[redacted]") {
+		t.Errorf("%s", all)
+	}
+}

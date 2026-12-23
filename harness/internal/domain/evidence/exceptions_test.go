@@ -62,3 +62,11 @@ func TestExcuseNamesTheStaleExceptionsInFullOnly(t *testing.T) {
 		t.Errorf("normal: Excuse = %v, want none", got)
 	}
 }
+
+func TestAnExceptionWithoutAReasonExcusesNothing(t *testing.T) {
+	findings := []Finding{{Kind: NoReport, Subject: "test:a"}}
+	got := Excuse(findings, Exceptions{"test:a": " "}, true)
+	if len(got) != 1 || got[0].Kind != NoReport {
+		t.Errorf("%v", got)
+	}
+}

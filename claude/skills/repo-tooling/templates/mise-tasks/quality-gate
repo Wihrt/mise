@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="The verdict of a merge request: every control since CHECK_BASE, by qg run"
+#MISE depends=["setup"]
+set -euo pipefail
+exec "${CHECK_QG:-qg}" run --base "$CHECK_BASE"

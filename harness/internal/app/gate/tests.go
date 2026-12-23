@@ -30,13 +30,12 @@ type TestsOptions struct {
 // Tests judges what the pass proves and returns the exit code: 0 PASS, 1 FAIL, 2 usage or environment error.
 func (g *Gate) Tests(o TestsOptions) int {
 	r := &run{g: g}
-	findings, err := r.judgeTests(o)
+	findings, rules, err := r.judgeAll(o)
 	if err != nil {
 		r.out("ERROR: " + err.Error())
 		r.out("FAIL")
 		return 2
 	}
-	rules := r.ruleChanges(o)
 	for _, f := range rules {
 		r.out(f.Line())
 	}
@@ -59,6 +58,25 @@ func (g *Gate) Tests(o TestsOptions) int {
 	}
 	r.out("FAIL")
 	return 1
+}
+
+// JudgeTests judges what the pass proves, the exceptions of the repository applied; nothing is printed.
+func (g *Gate) JudgeTests(o TestsOptions) ([]evidence.Finding, error) {
+	return (&run{g: g}).judgeTests(o)
+}
+
+// TestExceptions reads the [exceptions.tests] of the stack.toml of the repository.
+func (g *Gate) TestExceptions(repo string) (evidence.Exceptions, error) {
+	return (&run{g: g}).testExceptions(repo)
+}
+
+// judgeAll are the findings of the pass and the changes it makes to its own rule.
+func (r *run) judgeAll(o TestsOptions) (findings, rules []evidence.Finding, err error) {
+	if findings, err = r.judgeTests(o); err != nil {
+		return nil, nil, err
+	}
+	rules, err = r.ruleChanges(o)
+	return findings, rules, err
 }
 
 func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
@@ -85,10 +103,17 @@ func (r *run) judgeTests(o TestsOptions) ([]evidence.Finding, error) {
 	if full {
 		findings = append(findings, evidence.Skips(tests, suites)...)
 	}
-	commits := r.history(o)
+	commits, err := r.history(o)
+	if err != nil {
+		return nil, err
+	}
 	findings = append(findings, evidence.Acceptance(commits)...)
 	if full {
-		findings = append(findings, r.criteria(o, commits, tests)...)
+		criteria, err := r.criteria(o, commits, tests)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, criteria...)
 		passedAt, err := r.replay(o, commits)
 		if err != nil {
 			return nil, err
@@ -120,16 +145,16 @@ func (r *run) testExceptions(repo string) (evidence.Exceptions, error) {
 	return stack.Exceptions.Tests, nil
 }
 
-// history reads the commits of Base..HEAD, oldest first, with the files each touches. No base, or one git does not
-// know: none.
-func (r *run) history(o TestsOptions) []evidence.Commit {
+// history reads the commits of Base..HEAD, oldest first, with the files each touches. No base: none; a base git does
+// not know is an error.
+func (r *run) history(o TestsOptions) ([]evidence.Commit, error) {
 	if o.Base == "" {
-		return nil
+		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
 	code, log := r.g.git.Run(dir, "log", "--no-merges", "--reverse", "--name-only", "--format=%x1e%H%x1f%B%x1f", o.Base+"..HEAD")
 	if code != 0 {
-		return nil
+		return nil, failf("git log %s..HEAD failed with exit %d", o.Base, code)
 	}
 	var commits []evidence.Commit
 	for _, rec := range strings.Split(log, "\x1e")[1:] {
@@ -138,34 +163,37 @@ func (r *run) history(o TestsOptions) []evidence.Commit {
 		subject, _, _ := strings.Cut(msg, "\n")
 		commits = append(commits, evidence.Commit{SHA: sha, Subject: subject, Criteria: evidence.ParseCriteria(msg), Characterization: evidence.ParseCharacterization(msg), Files: strings.Split(strings.TrimSpace(files), "\n")})
 	}
-	return commits
+	return commits, nil
 }
 
 // criteria judges the criteria the commits declare against the specs the repository tracks.
-func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testreport.Set) []evidence.Finding {
+func (r *run) criteria(o TestsOptions, commits []evidence.Commit, tests testreport.Set) ([]evidence.Finding, error) {
 	if o.Base == "" {
-		return nil
+		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
 	var known []string
-	_, listed := r.g.git.Run(dir, "ls-files", "*.md")
+	code, listed := r.g.git.Run(dir, "ls-files", "*.md")
+	if code != 0 {
+		return nil, failf("git ls-files failed with exit %d", code)
+	}
 	for _, f := range strings.Fields(listed) {
 		if md, err := r.g.files.Read(path.Join(o.Repo, f)); err == nil {
 			known = append(known, evidence.SpecIDs(md)...)
 		}
 	}
-	return evidence.Criteria(commits, known, tests)
+	return evidence.Criteria(commits, known, tests), nil
 }
 
-// ruleChanges shows what Base..HEAD changes to the rule of the pass. No base, or one git does not know: none.
-func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
+// ruleChanges shows what Base..HEAD changes to the rule of the pass. No base: none; a git that fails is an error.
+func (r *run) ruleChanges(o TestsOptions) ([]evidence.Finding, error) {
 	if o.Base == "" {
-		return nil
+		return nil, nil
 	}
 	dir := r.g.files.Resolve(o.Repo)
 	code, diff := r.g.git.Run(dir, "diff", "--name-status", o.Base+"...HEAD")
 	if code != 0 {
-		return nil
+		return nil, failf("git diff %s...HEAD failed with exit %d", o.Base, code)
 	}
 	var changes []evidence.FileChange
 	for _, line := range strings.Split(diff, "\n") {
@@ -178,7 +206,7 @@ func (r *run) ruleChanges(o TestsOptions) []evidence.Finding {
 		_, after := r.g.git.Run(dir, "show", "HEAD:"+file)
 		changes = append(changes, evidence.FileChange{Path: file, Deleted: strings.HasPrefix(fields[0], "D"), Before: before, After: after})
 	}
-	return evidence.RuleChanges(changes)
+	return evidence.RuleChanges(changes), nil
 }
 
 // summarize appends the rule changes and the blocking lines to the job summary. No summary file, or nothing to say:

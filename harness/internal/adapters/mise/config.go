@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,6 +81,139 @@ func (r *Reader) Config(ctx context.Context, dir string) (tooling.MiseConfig, er
 	}
 	cfg.CheckTasks, cfg.CheckTasksSource, err = decodeCheckTasks(varsJSON, dirs(abs))
 	return cfg, err
+}
+
+// Env is the value of each variable of the environment mise resolves for dir.
+func (r *Reader) Env(ctx context.Context, dir string) (map[string]string, error) {
+	var env map[string]string
+	err := r.decode(ctx, dir, &env, "env", "--json")
+	return env, err
+}
+
+// ignoredPaths is the setting that keeps mise from loading a configuration.
+const ignoredPaths = "MISE_IGNORED_CONFIG_PATHS"
+
+// Configs are the configuration files mise loads for dir, those of the environment files included, when told to ignore
+// the ignored paths as configurations. A file a configuration loads with _.file is listed even then.
+func (r *Reader) Configs(ctx context.Context, dir string, ignored []string) ([]string, error) {
+	environ, err := ignoring(r.environ, ignored)
+	if err != nil {
+		return nil, err
+	}
+	var configs []struct {
+		Path string `json:"path"`
+	}
+	if err := r.decodeWith(ctx, environ, dir, &configs, "config", "ls", "--json"); err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(configs))
+	for _, c := range configs {
+		paths = append(paths, c.Path)
+	}
+	return paths, nil
+}
+
+// ignoring is environ with paths added to those mise ignores. The list is split on ':', so a path holding one would be
+// ignored in pieces, that is not at all.
+func ignoring(environ, paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return environ, nil
+	}
+	var all []string
+	for _, kv := range environ {
+		if value, ok := strings.CutPrefix(kv, ignoredPaths+"="); ok && value != "" {
+			all = []string{value}
+		}
+	}
+	for _, p := range paths {
+		if strings.Contains(p, ":") {
+			return nil, fmt.Errorf("%s is not tracked by git, and its path holds ':': mise cannot be asked what loads it", p)
+		}
+		all = append(all, p)
+	}
+	return append(slices.Clone(environ), ignoredPaths+"="+strings.Join(all, ":")), nil
+}
+
+// TaskFiles are the files the tasks of dir come from: the one that declares each, and its script.
+func (r *Reader) TaskFiles(ctx context.Context, dir string) ([]string, error) {
+	var tasks []struct {
+		Source string  `json:"source"`
+		File   *string `json:"file"`
+	}
+	if err := r.decode(ctx, dir, &tasks, "tasks", "ls", "--json", "--hidden"); err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, t := range tasks {
+		files = append(files, t.Source)
+		if t.File != nil {
+			files = append(files, *t.File)
+		}
+	}
+	return files, nil
+}
+
+// variable is one entry of `mise env --json-extended`; mise names no file for those it sets itself.
+type variable struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
+}
+
+func (r *Reader) variables(ctx context.Context, dir string, flags ...string) (map[string]variable, error) {
+	var env map[string]variable
+	err := r.decode(ctx, dir, &env, append([]string{"env", "--json-extended"}, flags...)...)
+	return env, err
+}
+
+// EnvSources are the variables of dir by the file that sets them, sorted. A _.source or _.file for which mise gives no
+// source (a script that only sets PATH, tools = true) is not there: the caller cannot judge it.
+func (r *Reader) EnvSources(ctx context.Context, dir string) (map[string][]string, error) {
+	env, err := r.variables(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	sources := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		if source := env[name].Source; filepath.IsAbs(source) {
+			sources[source] = append(sources[source], name)
+		}
+	}
+	return sources, nil
+}
+
+// Redacted are the values mise is told to hide for dir.
+func (r *Reader) Redacted(ctx context.Context, dir string) ([]string, error) {
+	env, err := r.variables(ctx, dir, "--redacted")
+	if err != nil {
+		return nil, err
+	}
+	values := make([]string, 0, len(env))
+	for _, v := range env {
+		values = append(values, v.Value)
+	}
+	return values, nil
+}
+
+// decode reads the JSON a read-only mise call prints for dir.
+func (r *Reader) decode(ctx context.Context, dir string, into any, args ...string) error {
+	return r.decodeWith(ctx, r.environ, dir, into, args...)
+}
+
+// decodeWith repeats nothing mise says when it fails: its message quotes the lines of an env file it cannot read.
+func (r *Reader) decodeWith(ctx context.Context, environ []string, dir string, into any, args ...string) error {
+	command := "mise " + strings.Join(args, " ")
+	out, err := r.call(ctx, withoutYes(environ), dir, args...)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return fmt.Errorf("%s failed in %s (%w): run it there to see why; its message is not repeated, it may quote an env file", command, dir, exit)
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(out, into); err != nil {
+		return fmt.Errorf("%s: %w", command, err)
+	}
+	return nil
 }
 
 // decodeCheckTasks reads CHECK_TASKS, a list of task names split on blanks, from `mise env --json-extended`,

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/Wihrt/mise/harness/internal/domain/testreport"
 )
 
 const passedReport = `{"version":1,"status":"passed","tasks":[{"name":"test:a","status":"passed"},{"name":"lint","status":"passed"}]}` //nolint:gosec // G101: a report fixture, not a credential
@@ -154,11 +156,11 @@ func TestTestsJudgesTheCriteriaOfTheRangeInFullOnly(t *testing.T) {
 }
 
 func TestTestsReadsNoHistoryWithoutAKnownBase(t *testing.T) {
-	for _, base := range []string{"", "gone"} {
-		g := &logGit{}
-		if code, out := criteriaOutput(g, base, "full"); code != 0 {
-			t.Errorf("base %q: exit %d\n%s", base, code, out)
-		}
+	if code, out := criteriaOutput(&logGit{}, "", "full"); code != 0 {
+		t.Errorf("no base: exit %d\n%s", code, out)
+	}
+	if code, out := criteriaOutput(&logGit{}, "gone", "full"); code != 2 {
+		t.Errorf("unknown base: exit %d\n%s", code, out)
 	}
 }
 
@@ -194,6 +196,8 @@ func (ruleGit) Run(_ string, args ...string) (int, string) {
 		return 0, "CHECK_TASKS = \"b\"\n"
 	case args[0] == "show" && args[1] == "main:a/b_test.go":
 		return 0, "package a\n"
+	case args[0] == "log" || args[0] == "ls-files":
+		return 0, ""
 	}
 	return 128, ""
 }
@@ -243,5 +247,57 @@ func TestTestsWritesNoSummaryWhenTheGatePasses(t *testing.T) {
 	runTests(files, o)
 	if _, ok := files["s.md"]; ok {
 		t.Errorf("summary written: %q", files["s.md"])
+	}
+}
+
+// deadGit fails every command, as git does for a revision it does not know.
+type deadGit struct{}
+
+func (deadGit) Run(string, ...string) (int, string) { return 128, "" }
+
+func TestHistoryGitError(t *testing.T) {
+	r := &run{g: New(deadGit{}, fakeFiles{}, nil, nil)}
+	if _, err := r.history(TestsOptions{Base: "gone"}); err == nil {
+		t.Error("an unknown base is not an empty history")
+	}
+	if commits, err := r.history(TestsOptions{}); err != nil || commits != nil {
+		t.Errorf("no base: %v, %v", commits, err)
+	}
+	if _, err := r.criteria(TestsOptions{Base: "gone"}, nil, testreport.Set{}); err == nil {
+		t.Error("a tree git cannot list has no known criterion")
+	}
+}
+
+func TestRuleChangesGitError(t *testing.T) {
+	r := &run{g: New(deadGit{}, fakeFiles{}, nil, nil)}
+	if _, err := r.ruleChanges(TestsOptions{Base: "gone"}); err == nil {
+		t.Error("an unknown base is not a merge request without rule change")
+	}
+	if changes, err := r.ruleChanges(TestsOptions{}); err != nil || changes != nil {
+		t.Errorf("no base: %v, %v", changes, err)
+	}
+}
+
+func TestTestsAnswers2WhenGitFails(t *testing.T) {
+	var out bytes.Buffer
+	code := New(deadGit{}, fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}, nil, &out).
+		Tests(TestsOptions{Report: "r.json", Reports: "d", Level: "normal", Base: "gone"})
+	if code != 2 || !strings.HasSuffix(out.String(), "FAIL\n") {
+		t.Errorf("exit %d, output %q", code, out.String())
+	}
+}
+
+func TestJudgeTestsGivesTheFindings(t *testing.T) {
+	findings, err := New(nil, fakeFiles{"r.json": passedReport}, nil, nil).JudgeTests(TestsOptions{Report: "r.json", Level: "full", CheckTasks: []string{"test:a"}})
+	if err != nil || len(findings) != 1 || findings[0].Line() != "NO REPORT test:a" {
+		t.Errorf("%v, %v", findings, err)
+	}
+}
+
+func TestTestExceptionsReadsTheStackToml(t *testing.T) {
+	files := fakeFiles{"repo/stack.toml": "[exceptions.tests]\n\"test:a\" = \"why\"\n"}
+	exceptions, err := New(nil, files, nil, nil).TestExceptions("repo")
+	if err != nil || exceptions["test:a"] != "why" {
+		t.Errorf("%v, %v", exceptions, err)
 	}
 }
