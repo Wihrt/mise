@@ -158,3 +158,58 @@ func TestChangesUnitTestBesideProof(t *testing.T) {
 		}
 	}
 }
+
+const rawCommand = "diff --no-renames --no-relative --ignore-submodules=none --raw -z B H"
+
+func TestAddedGivesTheVersionsAndTheLinesOfTheKeptFiles(t *testing.T) {
+	git := comparisonOf().
+		answer(rawCommand, entries(":100644 100644 1 2 M", "a.py", ":000000 120000 0 3 A", "l.go", ":100644 100644 4 5 M", "b.md")).
+		diffOf("B", "a.py", "@@ -0,0 +1,2 @@\n+a\n+b\n@@ -9 +12 @@\n-z\n+c\n").
+		diffOf("B", "l.go", "@@ -0,0 +1 @@\n+x\n").
+		blob("B:a.py", "old").blob("H:a.py", "new").blob("H:l.go", "x")
+	got, err := New(git).Added("repo", "main", "work", func(file string) bool { return file != "b.md" })
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v, %v", got, err)
+	}
+	if one := got[0]; one.Path != "a.py" || one.Before != "old" || one.After != "new" || one.Link || !slices.Equal(one.Lines, []string{"a", "b", "c"}) {
+		t.Errorf("%+v", one)
+	}
+	if one := got[1]; one.Path != "l.go" || one.Before != "" || one.After != "x" || !one.Link {
+		t.Errorf("%+v", one)
+	}
+}
+
+func TestAddedFailsWhenAVersionCannotBeRead(t *testing.T) {
+	git := comparisonOf().
+		answer(rawCommand, entries(":100644 100644 1 2 M", "a.py")).
+		diffOf("B", "a.py", "@@ -0,0 +1 @@\n+a\n").
+		blob("H:a.py", "new")
+	if got, err := New(git).Added("repo", "main", "work", func(string) bool { return true }); err == nil {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestAddedSkipsWhatAddsNothing(t *testing.T) {
+	git := comparisonOf().
+		answer(rawCommand, entries(":100644 000000 1 0 D", "gone.go", ":000000 160000 0 2 A", "sub.go", ":160000 160000 2 3 M", "moved.py",
+			":160000 100644 2 4 T", "file.go")).
+		diffOf("B", "file.go", "@@ -0,0 +1 @@\n+a\n").blob("H:file.go", "a")
+	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })
+	if err != nil || len(got) != 1 || got[0].Path != "file.go" || got[0].Before != "" || got[0].After != "a" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+func TestAddedRefusesANameThatIsNotUTF8(t *testing.T) {
+	git := comparisonOf().answer(rawCommand, entries(":100644 100644 1 2 M", "a\ufffd.go"))
+	got, err := New(git).Added("repo", "main", "work", func(string) bool { return true })
+	if err == nil || !strings.Contains(err.Error(), "not UTF-8") {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
+func TestAddedFailsWhenTheRevisionIsUnknown(t *testing.T) {
+	if _, err := New(comparisonOf()).Added("repo", "gone", "work", func(string) bool { return true }); err == nil {
+		t.Error("an unknown base is not an empty list")
+	}
+}

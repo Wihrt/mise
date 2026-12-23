@@ -39,7 +39,7 @@
 - A script stays in bash as long as it sequences commands: chaining, idempotence guard ("already done, skip"), checking its own arguments. As soon as it decides a result by itself (it parses an output or a file, compares, computes, returns a verdict), it moves to Python or Go, with tests run by `mise run test`.
 - Every repo follows `repo-tooling` (mise, prek, Renovate).
 - Every dependency is declared in the repo, whatever it is (`repo-tooling`). My global mise config is for my daily work: a repo never relies on it. A missing tool is added to the repo's `mise.toml`, never installed on the workstation only.
-- Direct fix: when I say `fix direct` or `sans TDD`, skip brainstorming, spec, plan and `stacked-tdd-mr`: no criterion, no acceptance test, no proof. Follow "Direct fix" in `stacked-tdd-mr` ("Work without a test"). Worktree, merge request and green CI still apply. Never pick this mode yourself; when a request looks like one, ask in one line.
+- Direct fix: when I say `fix direct` or `sans TDD`, skip brainstorming, spec, plan and `stacked-tdd-mr`: no criterion, no acceptance test, no proof. A commit that adds Go or Python production code carries `Sans-critere: <raison>`, and the merge request then waits for my approval. Follow "Direct fix" in `stacked-tdd-mr` ("Work without a test"). Worktree, merge request and green CI still apply. Never pick this mode yourself; when a request looks like one, ask in one line.
 
 ## Debugging
 - Bug or unexplained red CI: `superpowers:systematic-debugging`, phases 1 to 3 only (no red/green loop; throwaway code, never committed).

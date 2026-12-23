@@ -52,7 +52,7 @@ func TestNormalizeKeepsLowerCaseLettersAndDigits(t *testing.T) {
 func TestCriteriaFindsTheIdentifierInEveryNamingStyle(t *testing.T) {
 	commits := []Commit{{Subject: "test(x): a", Criteria: []string{"ABC-001"}}}
 	for _, name := range []string{"TestABC001_x", "ABC-001 x", "[ABC-001] x"} {
-		if got := Criteria(commits, []string{"ABC-001"}, setOf(passed(name))); len(got) != 0 {
+		if got := Criteria(commits, []string{"ABC-001"}, setOf(passed(name)), nil, false); len(got) != 0 {
 			t.Errorf("%q: %v", name, got)
 		}
 	}
@@ -61,7 +61,7 @@ func TestCriteriaFindsTheIdentifierInEveryNamingStyle(t *testing.T) {
 func TestCriteriaCountsTestsOfAnyOwner(t *testing.T) {
 	commits := []Commit{{Criteria: []string{"ABC-001"}}}
 	set := testreport.Set{Other: []testreport.Case{passed("ABC-001")}}
-	if got := Criteria(commits, []string{"ABC-001"}, set); len(got) != 0 {
+	if got := Criteria(commits, []string{"ABC-001"}, set, nil, false); len(got) != 0 {
 		t.Errorf("got %v", got)
 	}
 }
@@ -73,7 +73,7 @@ func TestCriteriaIgnoresAFailedOrSkippedTest(t *testing.T) {
 			setOf(testreport.Case{Name: "ABC-001", Status: status}),
 			{Other: []testreport.Case{{Name: "ABC-001", Status: status}}},
 		} {
-			got := Criteria(commits, []string{"ABC-001"}, set)
+			got := Criteria(commits, []string{"ABC-001"}, set, nil, false)
 			if want := []Finding{{Kind: NoTestFor, Subject: "ABC-001"}}; !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: got %v", status, got)
 			}
@@ -83,7 +83,7 @@ func TestCriteriaIgnoresAFailedOrSkippedTest(t *testing.T) {
 
 func TestCriteriaRefusesAnIdentifierNoSpecKnows(t *testing.T) {
 	commits := []Commit{{Criteria: []string{"ABC-999"}}}
-	got := Criteria(commits, []string{"ABC-001"}, setOf(passed("ABC-999")))
+	got := Criteria(commits, []string{"ABC-001"}, setOf(passed("ABC-999")), nil, false)
 	if want := []Finding{{Kind: UnknownCriterion, Subject: "ABC-999"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
@@ -91,7 +91,7 @@ func TestCriteriaRefusesAnIdentifierNoSpecKnows(t *testing.T) {
 
 func TestCriteriaJudgesAnIdentifierDeclaredTwiceOnce(t *testing.T) {
 	commits := []Commit{{Criteria: []string{"ABC-001"}}, {Criteria: []string{"ABC-001"}}}
-	got := Criteria(commits, []string{"ABC-001"}, setOf(passed("T1")))
+	got := Criteria(commits, []string{"ABC-001"}, setOf(passed("T1")), nil, false)
 	if len(got) != 1 {
 		t.Errorf("got %v", got)
 	}
@@ -99,7 +99,7 @@ func TestCriteriaJudgesAnIdentifierDeclaredTwiceOnce(t *testing.T) {
 
 func TestCriteriaOfAnEmptyRangeOrAFixAloneIsEmpty(t *testing.T) {
 	for _, commits := range [][]Commit{nil, {{Subject: "fix(x): y"}, {Subject: "chore(tooling): z"}}} {
-		if got := Criteria(commits, nil, setOf()); len(got) != 0 {
+		if got := Criteria(commits, nil, setOf(), nil, false); len(got) != 0 {
 			t.Errorf("%v: %v", commits, got)
 		}
 	}
@@ -107,7 +107,7 @@ func TestCriteriaOfAnEmptyRangeOrAFixAloneIsEmpty(t *testing.T) {
 
 func TestCriteriaRefusesAFeatWithoutDeclaredCriterion(t *testing.T) {
 	commits := []Commit{{Subject: "docs(x): s"}, {Subject: "feat(x): y"}, {Subject: "feat(x): z"}}
-	got := Criteria(commits, nil, setOf())
+	got := Criteria(commits, nil, setOf(), nil, false)
 	if want := []Finding{{Kind: NoCriterion, Subject: "feat(x): y"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
 	}
@@ -115,7 +115,29 @@ func TestCriteriaRefusesAFeatWithoutDeclaredCriterion(t *testing.T) {
 
 func TestCriteriaAcceptsAFeatWhenAnotherCommitDeclaresACriterion(t *testing.T) {
 	commits := []Commit{{Subject: "test(x): a", Criteria: []string{"ABC-001"}}, {Subject: "feat(x): y"}}
-	if got := Criteria(commits, []string{"ABC-001"}, setOf(passed("ABC-001"))); len(got) != 0 {
+	if got := Criteria(commits, []string{"ABC-001"}, setOf(passed("ABC-001")), nil, false); len(got) != 0 {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestCriteriaFromDiff(t *testing.T) {
+	fix := []Commit{{Subject: "fix(x): y"}}
+	got := Criteria(fix, nil, setOf(), []string{"a/x.go", "b/y.py"}, false)
+	want := []Finding{{Kind: NoCriterion, Subject: "a/x.go"}, {Kind: NoCriterion, Subject: "b/y.py"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a fix with production code: %v", got)
+	}
+	if got := Criteria(fix, nil, setOf(), []string{"a/x.go"}, true); len(got) != 0 {
+		t.Errorf("waived: %v", got)
+	}
+	if got := Criteria([]Commit{{Subject: "feat(x): y"}}, nil, setOf(), nil, true); len(got) != 0 {
+		t.Errorf("a waived feat: %v", got)
+	}
+	declared := []Commit{{Criteria: []string{"ABC-001"}}}
+	if got := Criteria(declared, []string{"ABC-001"}, setOf(passed("ABC-001")), []string{"a/x.go"}, false); len(got) != 0 {
+		t.Errorf("declared: %v", got)
+	}
+	if got := Criteria(fix, nil, setOf(), nil, false); len(got) != 0 {
+		t.Errorf("only removals: %v", got)
 	}
 }

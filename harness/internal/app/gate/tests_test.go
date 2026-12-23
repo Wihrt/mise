@@ -2,6 +2,7 @@ package gate
 
 import (
 	"bytes"
+	"cmp"
 	"strings"
 	"testing"
 
@@ -188,6 +189,10 @@ type ruleGit struct{}
 
 func (ruleGit) Run(_ string, args ...string) (int, string) {
 	switch {
+	case args[0] == "rev-parse" || args[0] == "merge-base":
+		return 0, "aaa\n"
+	case args[0] == "diff" && args[1] == "--no-renames":
+		return 0, ""
 	case args[0] == "diff" && args[2] == "main...HEAD":
 		return 0, "M\tmise.toml\nD\ta/b_test.go\nR100\told.md\tnew.md\n"
 	case args[0] == "show" && args[1] == "main:mise.toml":
@@ -299,5 +304,80 @@ func TestTestExceptionsReadsTheStackToml(t *testing.T) {
 	exceptions, err := New(nil, files, nil, nil).TestExceptions("repo")
 	if err != nil || exceptions["test:a"] != "why" {
 		t.Errorf("%v, %v", exceptions, err)
+	}
+}
+
+// producedGit is a range of one fix commit that adds a line to a file; fail names the git command that fails.
+type producedGit struct{ file, added, mode, message, fail string }
+
+func (g producedGit) Run(_ string, args ...string) (int, string) {
+	switch command := strings.Join(args, " "); {
+	case g.fail != "" && strings.Contains(command, g.fail):
+		return 128, ""
+	case args[0] == "rev-parse" || args[0] == "merge-base":
+		return 0, "aaa\n"
+	case strings.Contains(command, "--raw -z"):
+		return 0, ":000000 " + cmp.Or(g.mode, "100644") + " 0 1 A\x00" + g.file + "\x00:000000 100644 0 2 A\x00docs/x.md\x00"
+	case args[0] == "cat-file":
+		return 0, cmp.Or(g.added, "x = 1")
+	case strings.HasPrefix(command, "diff --text"):
+		return 0, "@@ -0,0 +1 @@\n+" + cmp.Or(g.added, "x = 1") + "\n"
+	case strings.Contains(command, "--format=%B"):
+		return 0, g.message + "\x00"
+	case args[0] == "log":
+		return 0, "\x1eaaaaaaaaaa\x1f" + g.message + "\x1f\n\n" + g.file + "\n"
+	}
+	return 0, ""
+}
+
+func producedOutput(g producedGit) (int, string) {
+	files := fakeFiles{"r.json": passedReport, "d/test-a.xml": junitOne}
+	var out bytes.Buffer
+	o := fullOptions()
+	o.Base = "main"
+	return New(g, files, nil, &out).Tests(o), out.String()
+}
+
+func TestTestsRequiresACriterionForProductionCode(t *testing.T) {
+	code, out := producedOutput(producedGit{file: "a/x.py", message: "fix: y"})
+	if code != 1 || !strings.Contains(out, "NO CRITERION a/x.py\n") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	// A name of the repository is printed on one line, and is no workflow command.
+	_, out = producedOutput(producedGit{file: "a\n::x.py", message: "fix: y"})
+	if !strings.Contains(out, `NO CRITERION a\n:\x3ax.py`) {
+		t.Errorf("not escaped:\n%s", out)
+	}
+	if code, out = producedOutput(producedGit{file: "a/x.py", message: "fix: y\n\nSans-critere: typo"}); code != 0 {
+		t.Errorf("waived: exit %d\n%s", code, out)
+	}
+	// A separator of the history forges no waiver: only a line of the message declares one.
+	if code, out = producedOutput(producedGit{file: "a/x.py", message: "fix: y\n\n\x1e\x1fSans-critere: typo"}); code != 1 {
+		t.Errorf("forged waiver: exit %d\n%s", code, out)
+	}
+}
+
+func TestTestsNamesNoFileThatOnlyGainsAComment(t *testing.T) {
+	if code, out := producedOutput(producedGit{file: "a/x.py", added: "# why", message: "docs: y"}); code != 0 {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+func TestTestsCountsALinkWhosePathReadsLikeAComment(t *testing.T) {
+	link := producedGit{file: "a/x.go", added: "//tmp/testdata/x.go", mode: "120000", message: "fix: y"}
+	if code, out := producedOutput(link); code != 1 || !strings.Contains(out, "NO CRITERION a/x.go\n") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	link.file = "a/x_test.go"
+	if code, out := producedOutput(link); code != 0 {
+		t.Errorf("a link among the tests: exit %d\n%s", code, out)
+	}
+}
+
+func TestTestsAnswers2WhenGitCannotGiveTheAddedLines(t *testing.T) {
+	for _, fail := range []string{"--raw -z", "diff --text", "cat-file", "--format=%B"} {
+		if code, out := producedOutput(producedGit{file: "a/x.py", message: "fix: y", fail: fail}); code != 2 {
+			t.Errorf("%s fails: exit %d\n%s", fail, code, out)
+		}
 	}
 }

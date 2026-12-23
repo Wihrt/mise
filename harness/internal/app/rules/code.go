@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Wihrt/mise/harness/internal/domain/coverage"
 	"github.com/Wihrt/mise/harness/internal/domain/criteria"
@@ -236,6 +237,10 @@ func (c *comparison) rewritten(from, file string, keeps keeps) (bool, error) {
 // diff reads the lines the head changes to one file. No attribute nor configuration of the repository makes it
 // binary, converts it or decorates it.
 func (c *comparison) diff(from, file string) (rules.Diff, error) {
+	// The adapter replaces what is not UTF-8: such a name matches no file, and its diff would be empty.
+	if strings.ContainsRune(file, utf8.RuneError) {
+		return rules.Diff{}, fmt.Errorf("the name of %s is not UTF-8", rules.Escape(file))
+	}
 	out, err := c.read("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-relative",
 		"--inter-hunk-context=0", "-U0", from, c.head, "--", ":(top,literal)"+file)
 	return rules.ParseDiff(out), err
