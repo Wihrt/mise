@@ -90,17 +90,19 @@ func TestTestCodeReadsEveryFileWithEveryModule(t *testing.T) {
 
 // An import of a dependency a go.mod requires under a module path of the repository is not one of its folders.
 func TestTestCodeLeavesARequiredModule(t *testing.T) {
-	const mod = "module m\nrequire (\nm/v3 v3.0.0\nm/kit/tests v0.0.0\nm/gone v0.0.0\nm/r v0.0.0\n)\n" +
+	const mod = "module m\nrequire (\nm/v3 v3.0.0\nm/kit/tests v0.0.0\nm/gone v0.0.0\nm/r v0.0.0\nm/testdata v0.0.0\nm/linked v0.0.0\n)\n" +
 		"replace m/gone => ./nowhere\nreplace m/r => r.io/fork v1.0.0\n"
 	files := fakeFiles{
-		"top/go.mod": mod, "top/kit/k.go": "package k\n", "top/v3/held/h.go": "package h\n",
-		"top/a.go": imports("m/v3", "m/v3/p", "m/v3/testdata", "m/kit/tests", "m/gone", "m/r", "m/other", "m/v3/held", "/m"),
+		"top/go.mod": mod, "top/kit/k.go": "package k\n", "top/v3/held/h.go": "package h\n", "top/testdata/t.go": "package t\n", "top/linked": "/src",
+		"top/a.go": imports("m/v3", "m/v3/p", "m/v3/testdata", "m/kit/tests", "m/gone", "m/r", "m/other", "m/v3/held", "/m", "m/testdata", "m/linked"),
 	}
-	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
+	lines, err := New(linking{committing{topGit{}, files}, []string{"linked"}}, files, nil, nil).TestCode("top", "head")
 	want := []string{
 		"FOLDER OUTSIDE THE REPOSITORY a.go m/gone",
 		"FOLDER OUTSIDE THE REPOSITORY a.go m/r",
 		"FOLDER OUTSIDE THE REPOSITORY a.go m/other",
+		"TEST CODE IN PRODUCTION a.go m/testdata",
+		"FOLDER OUTSIDE THE REPOSITORY a.go m/linked",
 	}
 	if err != nil || !slices.Equal(lines, want) {
 		t.Errorf("%v:\n%q", err, lines)
