@@ -118,10 +118,11 @@ func (f folders) add(more folders) {
 func foldersOf(imported string, known ...folders) []string {
 	var found []string
 	parts := strings.Split(imported, "/")
-	for i := len(parts); i > 0; i-- {
+	for dropped := range parts {
+		module, rest := parts[:len(parts)-dropped], parts[len(parts)-dropped:]
 		for _, of := range known {
-			for _, at := range of[strings.Join(parts[:i], "/")] {
-				found = append(found, path.Join(at, path.Join(parts[i:]...)))
+			for _, at := range of[strings.Join(module, "/")] {
+				found = append(found, path.Join(at, path.Join(rest...)))
 			}
 		}
 	}
