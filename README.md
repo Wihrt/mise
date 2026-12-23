@@ -204,7 +204,10 @@ bloquantes vont aussi dans `GITHUB_STEP_SUMMARY`, section « La porte des tests 
 tête (tous les modules, contraintes de construction comprises) qui importe un paquet
 rangé dans un dossier `test`, `tests`, `acceptance` ou `testdata` ; `qg gate tests` et
 `qg run` la jouent, sans exception possible. Elle ne lit que Go : un code de production
-Python qui importe un dossier de tests n'est pas refusé.
+Python qui importe un dossier de tests n'est pas refusé. Toute la tête est jugée : un
+import d'un dossier de tests qui existe déjà doit être retiré avant d'adopter la porte.
+Un paquet `main` rangé dans un dossier de tests et construit par autre chose (un
+`Dockerfile`, une tâche) n'est pas vu.
 
 `qg gate bodies --base <rev>`, aussi joué par `qg run`, remplace le corps de chaque
 fonction Go de production changée et rejoue les tests de son paquet. Lignes qui
@@ -244,7 +247,8 @@ et, dans `GITHUB_STEP_SUMMARY`, une section « La règle a changé ») : la vale
 `qg rules` demande aussi un accord pour un fichier de tests qui perd tous ses tests
 (`TEST DELETED`) et pour un chemin que `TESTS.md` ne nomme plus sous `Implemented by`
 pour son critère (`ACCEPTED TEST CHANGED`), sauf si le critère est remplacé
-(`Replaces:`) et que le chemin reste nommé.
+(`Replaces:`) et que le chemin reste nommé. Un fichier de tests qui garde un seul test
+n'est pas signalé comme vidé.
 
 La porte de mutation (`qg gate mutation`, contre l'ancêtre commun avec la base) ne laisse
 passer que les mutants `KILLED`, `NOT VIABLE` et `RUN TIMED OUT` (compté dans `timed_out`
