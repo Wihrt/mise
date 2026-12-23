@@ -79,7 +79,7 @@ func TestOnlyAddsTestsPython(t *testing.T) {
 
 func TestFolds(t *testing.T) {
 	for name, want := range map[string]bool{
-		"test_a1": false, "somme_é": false, "À": false, "ɏ": false, "Ḁ": false, "ỿ": false,
+		"test_a1": false, "prix_é": false, "À": false, "ɏ": false, "Ḁ": false, "ỿ": false,
 		"ａ": true, "\u0080": true, "¿": true, "ɐ": true, "ᵿ": true, "ἀ": true, "×": true, "ĳ": true, "ſ": true, "e\u0301": true, "ª": true,
 	} {
 		if folds(name) != want {

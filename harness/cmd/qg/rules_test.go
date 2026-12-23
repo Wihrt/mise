@@ -362,7 +362,7 @@ func TestExemptionSpellings(t *testing.T) {
 
 // Python folds identifiers (NFKC): a name that looks different can replace an accepted test.
 func TestPythonUnicodeNames(t *testing.T) {
-	const accented = "def test_somme_é():\n    assert 1\n"
+	const accented = "def test_prix_é():\n    assert 1\n"
 	for name, c := range map[string]struct {
 		added string
 		code  int
@@ -370,7 +370,7 @@ func TestPythonUnicodeNames(t *testing.T) {
 	}{
 		"fullwidth":   {"\n\ndef test_ａ():\n    pass\n", 1, "ACCEPTED TEST CHANGED tests/test_a.py\nAPPROVAL REQUIRED\n"},
 		"continued":   {"\n\ndef test_a\\\n    ():\n    pass\n", 1, "ACCEPTED TEST CHANGED tests/test_a.py\nAPPROVAL REQUIRED\n"},
-		"other vowel": {"\n\ndef test_somme_è():\n    pass\n", 0, "PASS\n"},
+		"other vowel": {"\n\ndef test_prix_è():\n    pass\n", 0, "PASS\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRuledRepo(t)
