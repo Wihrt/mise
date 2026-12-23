@@ -71,6 +71,12 @@ func (t *Tree) follow(file string) (string, bool) {
 // IsFile tells whether the path leads to a file.
 func (t *Tree) IsFile(file string) bool { return strings.HasPrefix(t.modes[t.Resolve(file)], "100") }
 
+// Holds tells whether the commit has a file under the folder, or under the one its links lead to.
+func (t *Tree) Holds(folder string) bool {
+	under := t.Resolve(folder) + "/"
+	return slices.ContainsFunc(t.Paths(), func(file string) bool { return strings.HasPrefix(file, under) })
+}
+
 // Read is the content of a file as git stores it: no filter of the repository.
 func (t *Tree) Read(file string) (string, error) {
 	if !t.IsFile(file) {

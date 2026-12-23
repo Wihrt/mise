@@ -122,6 +122,42 @@ func TestSpecifiedReadsMarkdown(t *testing.T) {
 	}
 }
 
+// The files of go are read as go reads them, and what no module provides is looked up in vendor/.
+func TestTestCodeReadsModAndVendor(t *testing.T) {
+	files := fakeFiles{
+		"top/go.mod":                        "module m\nrequire x v0.0.0\nreplace(\n\tr.io/a => ./testdata/a\n)\nreplace r.io/far => ../far\n",
+		"top/go.work":                       "go 1.24\nuse(\n\t.\n\t./tests/used\n)\n",
+		"top/tests/used/go.mod":             "module r.io/used\n",
+		"top/a.go":                          imports("r.io/a/p", "r.io/used", "x.io/tests/impl", "x.io/tests/gone", "r.io/far/testdata", "w.io/tests", "s.io/a"),
+		"top/svc/go.mod":                    "module s\n",
+		"top/svc/s.go":                      imports("y.io/testdata"),
+		"top/vendor/x.io/tests/impl/i.go":   "package impl\n",
+		"top/vendor/r.io/far/testdata/f.go": "package f\n",
+		"top/vendor/s.io/a/a.go":            "package a\n",
+		"top/svc/vendor/y.io/testdata/t.go": "package t\n",
+		"top/svc/vendor/w.io/tests/t.go":    "package t\n",
+	}
+	lines, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head")
+	want := []string{
+		"TEST CODE IN PRODUCTION a.go r.io/a/p",
+		"TEST CODE IN PRODUCTION a.go r.io/used",
+		"TEST CODE IN PRODUCTION a.go x.io/tests/impl",
+		"TEST CODE IN PRODUCTION a.go r.io/far/testdata",
+		"TEST CODE IN PRODUCTION svc/s.go y.io/testdata",
+	}
+	if err != nil || !slices.Equal(lines, want) {
+		t.Errorf("%v:\n%q\nwant\n%q", err, lines, want)
+	}
+	for name, broken := range map[string]string{"top/go.mod": "replace (\n", "top/go.work": "nonsense x\n"} {
+		kept := files[name]
+		files[name] = broken
+		if _, err := New(committing{topGit{}, files}, files, nil, nil).TestCode("top", "head"); err == nil {
+			t.Errorf("%s unreadable: no error", name)
+		}
+		files[name] = kept
+	}
+}
+
 // topGit answers the root of the repository.
 type topGit struct{}
 
