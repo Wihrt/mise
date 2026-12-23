@@ -36,14 +36,14 @@ func TestRunCommandPlaysEveryControl(t *testing.T) {
 if [ "$1" = config ] || [ "$1" = tasks ]; then echo '[]'; exit 0; fi
 if [ "$2" = --json-extended ]; then echo '{}'; exit 0; fi
 if [ "$1" = env ]; then echo '{"CHECK_TASKS":"test:a"}'; exit 0; fi
-while [ $# -gt 0 ]; do
-  if [ "$1" = --report-file ]; then
-    echo '{"version":1,"status":"passed","tasks":[{"name":"test:a","status":"passed","exit_code":0}]}' >"$2"
-    echo '<testsuite><testcase name="T1"/></testsuite>' >"$CHECK_REPORT_DIR/test-a.xml"
-  fi
-  shift
-done
-`
+` +
+		"while [ $# -gt 0 ]; do\n" +
+		"  if [ \"$1\" = --report-file ]; then\n" +
+		"    echo '{\"version\":1,\"status\":\"passed\",\"tasks\":[{\"name\":\"test:a\",\"status\":\"passed\",\"exit_code\":0}]}' >\"$2\"\n" +
+		"    echo '<testsuite><testcase name=\"T1\"/></testsuite>' >\"$CHECK_REPORT_DIR/test-a.xml\"\n" +
+		"  fi\n" +
+		"  shift\n" +
+		"done\n"
 	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(fake), 0o700); err != nil { //nolint:gosec // G306: a script
 		t.Fatal(err)
 	}
