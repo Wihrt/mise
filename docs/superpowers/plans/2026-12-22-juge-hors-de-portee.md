@@ -99,7 +99,7 @@ Règles que les signatures ne disent pas :
 - Produces: `func Exemption(path, line string) (marker string, ok bool)` ; `func ParseWaiver(message string) []string` dans `evidence` (raisons non vides des lignes `Sans-critere:`) ; genres `Exemption = "EXEMPTION"`, `TestTouched = "ACCEPTED TEST CHANGED"`, `TestDeleted = "TEST DELETED"`, `Waiver = "NO CRITERION ACCEPTED"`.
 
 Règles que les signatures ne disent pas :
-- **Exemptions :** lignes ajoutées des fichiers `.go`, `.py` et `.pyi`. Marqueurs : `//nolint`, `//go:build`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no mutate`, espaces et casse indifférents. Sujet : `<fichier>:<ligne>`.
+- **Exemptions :** lignes ajoutées des fichiers `.go`, `.py` et `.pyi`. Marqueurs : `//nolint`, `//go:build`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch`, `# pragma: no mutate`, et les autres commentaires que les mêmes outils respectent : `#nosec`, `//lint:ignore`, `//lint:file-ignore`, `//revive:disable`, `# pyright: ignore`, `# mypy: ignore-errors`, `gitleaks:allow` ; espaces et casse indifférents. Sujet : `<fichier>:<ligne>`.
 - Le diff se lit avec `--text --no-ext-diff --no-textconv -U0`.
 - **Tests acquis :** pour un fichier nommé par `Implemented by` dans le `TESTS.md` de la base, comparer l'ancêtre commun à la tête. Pour un fichier touché par un commit d'acceptation de la plage, comparer ce commit à la tête. Une ligne retirée suffit. La comparaison porte sur l'état final : un commit de fusion ne peut rien cacher.
 - **Test supprimé :** tout fichier de `IsTestPath` présent à l'ancêtre et absent à la tête. Un même fichier ne donne qu'une ligne, `TEST DELETED`.
