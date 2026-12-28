@@ -126,13 +126,12 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Frontière** : binaire `harness`, faux `gh`
 - **Cas réel** : PR 11 et 12 de software-factory
 
-### RST-004 — Un contrôle qui n'a pas réussi bloque la pile
-- **Étant donné** la pile de RST-001, dont la PR 2 porte le contrôle du profil
+### RST-004 — Un statut de commit en échec bloque la pile
+- **Étant donné** la pile de RST-001, dont le commit de tête de la PR 2 porte un statut de commit `failure`
 - **Quand** `harness merge-stack 3`
 - **Alors**
   - la sortie contient `CHECKS FAIL #2`
   - aucune PR n'est fusionnée
-- **Profils** : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès ; statut de commit `failure`
 - **Frontière** : binaire `harness`, faux `gh`
 
 ### RST-005 — Un contrôle en cours est attendu avant de fusionner
@@ -169,3 +168,13 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Profils** : `mergeable_state` à `blocked` ; à `behind`
 - **Frontière** : binaire `harness`, faux `gh`
 - **Cas réel** : le jeton des sessions cloud est administrateur de `Wihrt/mise` et de `Wihrt/software-factory` (relevé du 2026-12-28) ; l'ADR 0016 prévoit une approbation requise sur la branche par défaut
+
+### RST-009 — Un contrôle qui n'a pas réussi bloque toujours la pile
+- **Étant donné** la pile de RST-001, dont la PR 2 porte le contrôle du profil
+- **Quand** `harness merge-stack 3`
+- **Alors**
+  - la sortie contient `CHECKS FAIL #2`
+  - aucune PR n'est fusionnée
+- **Profils** : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès
+- **Frontière** : binaire `harness`, faux `gh`
+- **Caractérisation** : ce comportement existe avant RST-003, qui ne doit pas le casser. Les tests vivent dans une branche sans commit `feat`, comme la porte des tests le demande (RGE-003, RGE-008).

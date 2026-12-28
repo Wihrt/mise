@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (`harness/`), `gh api`, bats (`claude/hooks/tests/`), the fake `gh` (`claude/hooks/tests/fake-forge/gh`).
 
-**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-008).
+**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-009).
 
 ## Global Constraints
 
@@ -77,13 +77,20 @@
   - `func current(runs []checkRun) []checkRun`: drops a `cancelled` run when a run of the same `Name` and `App.Slug` started later, and nothing else
   - `func (f *Forge) statuses(sha string) (state string, total int, err error)`, from `GET …/commits/<sha>/status`
 
-- [ ] **Step 1: acceptance.** Dispatch the `acceptance-writer` on RST-003 and RST-004. Commit `test(rest-controles): acceptance`, with `Criteres: RST-003, RST-004`. Expected red: RST-003, and the commit status profile of RST-004. Its two other profiles are green already and guard this task.
+- [ ] **Step 1: acceptance.** Dispatch the `acceptance-writer` on RST-003 and RST-004. Commit `test(rest-controles): acceptance`, with `Criteres: RST-003, RST-004`. Expected red: both.
 - [ ] **Step 2: unit tests of `current`**: cancelled then later success → the success alone; cancelled alone → kept; cancelled later than the success → both kept; failure then later success → both kept; same name under two apps → both kept.
 - [ ] **Step 3: unit tests of the statuses**: `failure` and `error` give `ChecksFail`; `pending` with a total of 1 is read again; `pending` with a total of 0 is ignored; a `success` status alone, with no check run, gives `ChecksPass`.
 - [ ] **Step 4: implement**: `waitChecks` applies `current` before `conclude`, and combines the verdict with the commit status.
 - [ ] **Step 5: prove.** As in Task 1, against the branch of Task 1. Expected: `PASS`.
 - [ ] **Step 6: a read-only trial on real data**, by the orchestrator, in a clone of `Wihrt/software-factory`: `harness merge-stack --dry-run https://github.com/Wihrt/software-factory/pull/20` with the binary built from this branch. Expected while the stack is open: last line `PASS nothing merged (dry run)`, with #11 and #12 in the stack. If the stack has been merged since: `ALREADY MERGED #20`.
 - [ ] **Step 7: commit** `feat(rest-controles): un contrôle annulé puis rejoué ne bloque plus la pile`.
+
+### Task 3: a check that did not succeed still blocks (characterization)
+
+**Criteria:** RST-009. **Boundary, test file, mise task:** as Task 2. **Branch:** `claude/festive-ritchie-9cc37a-5-rest-garde`, from Task 2. No production code: the tests are green before Task 2 and after it, so the gate wants them in a branch without a `feat` commit.
+
+- [ ] **Step 1: characterization.** Dispatch the `acceptance-writer`. Commit `test(rest-garde): acceptance`, with `Criteres: RST-009` and `Caracterisation: RST-009`. Expected: green here, and on the binary of Task 1.
+- [ ] **Step 2: prove.** `mise run check full` against the branch of Task 2. Expected: `CHARACTERIZATION RST-009`, `PASS`.
 
 ## After the merge, not in this plan
 

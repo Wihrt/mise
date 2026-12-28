@@ -2074,8 +2074,8 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Alors la sortie se termine par `PASS nothing merged (dry run)`
 - Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
 
-**RST-004 Un contrôle qui n'a pas réussi bloque la pile**
-- Étant donné la pile de RST-001, dont la PR 2 porte le contrôle du profil (profils : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès ; statut de commit `failure`)
+**RST-004 Un statut de commit en échec bloque la pile**
+- Étant donné la pile de RST-001, dont le commit de tête de la PR 2 porte un statut de commit `failure`
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
 - Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
@@ -2103,3 +2103,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `STOPPED #1` ; aucune PR n'est fusionnée
 - Implemented by: `claude/hooks/tests/harness-github-rest.bats`
+
+**RST-009 Un contrôle qui n'a pas réussi bloque toujours la pile**
+- Étant donné la pile de RST-001, dont la PR 2 porte le contrôle du profil (profils : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès)
+- Quand `harness merge-stack 3`
+- Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
+- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
