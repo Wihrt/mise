@@ -211,9 +211,10 @@ Il fusionne aussi une pile de merge requests relue, à la demande :
 `harness merge-stack <MR du haut>` fusionne du bas vers le haut, puis prouve que
 la branche par défaut porte le code du haut de la pile et que son pipeline est
 vert (`--validate '<commande>'` quand le dépôt n'a pas de pipeline, `--dry-run`
-pour vérifier sans fusionner). Vous la lancez vous-même, depuis votre terminal ; l'agent
-s'arrête au lien de la merge request, et `gh pr merge` et `glab mr merge`
-restent refusés. Spec :
+pour vérifier sans fusionner). Vous la lancez depuis votre terminal, ou l'agent la lance
+quand vous le demandez pour la pile que vous nommez, avec votre accord au moment du hook
+(ADR 0022). Sinon il s'arrête au lien de la merge request ; `gh pr merge` et
+`glab mr merge` restent refusés. Spec :
 [`claude/docs/specs/2026-11-13-fusion-de-pile-design.md`](claude/docs/specs/2026-11-13-fusion-de-pile-design.md).
 
 Sa configuration vient de l'environnement : `HOME`, `KUBECONFIG`,

@@ -20,7 +20,7 @@
 - Passing conclusions: `success`, `skipped`, `neutral`. Commit statuses count: `failure` and `error` fail, `pending` waits, `total_count: 0` is ignored.
 - A pull request whose `mergeable_state` is `blocked` or `behind` is never merged: GitHub would accept it from an administrator.
 - Merge: `PUT …/pulls/<n>/merge` with `merge_method=merge` and `sha=<checked sha>`.
-- Output lines and exit codes of both commands do not change, except the new refusal of RST-006.
+- Output lines and exit codes of both commands do not change, except the new refusal of RST-006 and the stricter verdict of RST-004 (a cancelled check without a later run, a failure followed by a separate green run).
 - `mergestack.go`, `cleanup.go`, `nevermerge.go` and `internal/adapters/gitlab/` have no diff.
 - Existing bats scenarios keep their assertions; their fixtures (`prs.json`, `main-checks`) keep their format, the fake `gh` translates them to REST answers.
 - Commits in French, conventional.
