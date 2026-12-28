@@ -1,71 +1,233 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # jq programs are meant to stay unexpanded
-# A stand-in for the gh CLI, for the merge-stack tests: the merge requests live in
+# A stand-in for the gh CLI, for the merge-stack and cleanup tests: the pull requests live in
 # $GH_STATE/prs.json, the repository in the bare clone $GH_STATE/origin.git.
+# It answers `gh api` on REST paths only and refuses everything else, as a Claude Code cloud
+# session does. prs.json keeps its own field names, this script translates them to REST answers.
+# Optional fields of a pull request, for the tests:
+#   pending_reads     the check run is in_progress for that many reads, then ends as .checks says
+#   push_after_checks a commit lands on the head branch once its check runs have been read
 set -euo pipefail
 state=${GH_STATE:?}
 prs=$state/prs.json
+owner=octo repo=repo
 
-jq_arg=""
-pr_state=open
-args=()
+refuse_graphql() {
+  echo "GitHub GraphQL is not available from Claude Code sessions" >&2; exit 1
+}
+unsupported() {
+  echo "fake gh: unsupported: $*" >&2; exit 2
+}
+# http_error <code> <message>: like gh api, the body on stdout, a summary on stderr, exit 1.
+http_error() {
+  jq -cn --arg m "$2" --arg s "$1" '{message:$m, status:$s}'
+  echo "gh: $2 (HTTP $1)" >&2
+  exit 1
+}
+urldecode() {
+  local v=${1//+/ }
+  printf '%b' "${v//%/\\x}"
+}
+# fill <value>: the placeholders gh fills, in the endpoint and in -F fields (not in -f fields).
+fill() {
+  local v=${1//\{owner\}/$owner}
+  printf '%s' "${v//\{repo\}/$repo}"
+}
+
+[[ ${1:-} == api ]] || refuse_graphql
+shift
+method="" endpoint="" jq_arg="" silent="" has_fields=""
+declare -A param=()
 while (($#)); do
   case $1 in
-    --jq) jq_arg=$2; shift 2 ;;
-    --state) pr_state=$2; shift 2 ;;
-    --json | --interval) shift 2 ;;
-    *) args+=("$1"); shift ;;
+  -X | --method)
+    method=$2; shift 2
+    ;;
+  --method=*)
+    method=${1#*=}; shift
+    ;;
+  -X?*)
+    method=${1#-X}; shift
+    ;;
+  -f | --raw-field)
+    param[${2%%=*}]=${2#*=}
+    has_fields=1; shift 2
+    ;;
+  -F | --field)
+    param[${2%%=*}]=$(fill "${2#*=}")
+    has_fields=1; shift 2
+    ;;
+  --jq | -q)
+    jq_arg=$2; shift 2
+    ;;
+  -H | --header) shift 2 ;;
+  --silent)
+    silent=1; shift
+    ;;
+  -*) unsupported "$1" ;;
+  *)
+    endpoint=$1; shift
+    ;;
   esac
 done
-emit() { if [[ -n $jq_arg ]]; then jq -r "$jq_arg"; else cat; fi; }
-update() { jq "$@" "$prs" >"$prs.new" && mv "$prs.new" "$prs"; }
-find_pr() { jq -e --arg r "$1" '.[] | select((.number|tostring) == $r or .headRefName == $r)' "$prs"; }
+[[ $endpoint != graphql && $endpoint != /graphql ]] || refuse_graphql
+# like gh, a call with fields and no method is a POST
+if [[ -z $method ]]; then
+  if [[ -n $has_fields ]]; then method=POST; else method=GET; fi
+fi
+endpoint=${endpoint#/}
+path=$(fill "${endpoint%%\?*}")
+if [[ $endpoint == *\?* ]]; then
+  IFS='&' read -ra pairs <<<"${endpoint#*\?}"
+  for pair in "${pairs[@]}"; do
+    [[ -n $pair ]] || continue
+    param[${pair%%=*}]=$(urldecode "$(fill "${pair#*=}")")
+  done
+fi
+[[ $path == "repos/$owner/$repo" || $path == "repos/$owner/$repo/"* ]] || http_error 404 "Not Found"
+path=${path#"repos/$owner/$repo"}
+path=${path#/}
 
-case "${args[0]} ${args[1]}" in
-  "repo view") echo '{"defaultBranchRef":{"name":"main"}}' | emit ;;
-  "pr view") find_pr "${args[2]}" | emit || { echo "no pull requests found for ${args[2]}" >&2; exit 1; } ;;
-  "pr list") # --state open (the default) lists the open pull requests only, --state all every one
-    # --head <branch> (first argument) and/or --base <branch> filter the list
-    list_base=""
-    for ((i = 2; i < ${#args[@]}; i++)); do [[ ${args[i]} == --base ]] && list_base=${args[i + 1]}; done
-    list_head=""
-    [[ ${args[2]:-} == --head ]] && list_head=${args[3]}
-    jq --arg h "$list_head" --arg b "$list_base" --arg s "$pr_state" '[.[] | select(($h == "" or .headRefName == $h) and ($b == "" or .baseRefName == $b) and ($s == "all" or .state == ($s | ascii_upcase)))]' "$prs" | emit ;;
-  "pr edit") # like GitHub, a pull request whose base branch is gone is closed and cannot be edited
-    [[ -z ${GH_FAKE_EDIT_FAIL:-} ]] || { echo "fake gh: pr edit refused" >&2; exit 1; }
-    cur=$(jq -r --arg n "${args[2]}" '.[] | select((.number|tostring) == $n) | .baseRefName' "$prs")
-    git -C "$state/origin.git" rev-parse -q --verify "refs/heads/$cur" >/dev/null || { echo "pull request #${args[2]} is closed" >&2; exit 1; }
-    update --arg n "${args[2]}" --arg b "${args[4]}" 'map(if (.number|tostring) == $n then .baseRefName = $b else . end)' ;;
-  "pr checks")
-    case $(find_pr "${args[2]}" | jq -r .checks) in
-      pass) ;;
-      none) echo "no checks reported on the '${args[2]}' branch" >&2; exit 1 ;;
-      *) echo "X  check  failed" ; exit 1 ;;
-    esac ;;
-  "pr merge")
-    n=${args[2]} sha=${args[5]}
+emit() {
+  if [[ -n $silent ]]; then cat >/dev/null; elif [[ -n $jq_arg ]]; then jq -r "$jq_arg"; else cat; fi
+}
+update() { jq "$@" "$prs" >"$prs.new" && mv "$prs.new" "$prs"; }
+find_pr() { jq -e --arg n "$1" '.[] | select((.number|tostring) == $n)' "$prs"; }
+origin() { git -C "$state/origin.git" "$@"; }
+# the tip of every branch of origin: the head of an open pull request follows its branch
+tips() { origin for-each-ref --format='%(refname:lstrip=2) %(objectname)' refs/heads | jq -Rn '[inputs | split(" ") | {(.[0]): .[1]}] | add // {}'; }
+# rest: pull requests of prs.json (a stream on stdin) in the shape of the REST API
+rest() {
+  jq -c --argjson tips "$(tips)" --arg full "$owner/$repo" '{
+    number,
+    html_url: "https://github.com/\($full)/pull/\(.number)",
+    state: (if .state == "OPEN" then "open" else "closed" end),
+    draft: (.isDraft // false),
+    merged_at: (if .state == "MERGED" then (.mergedAt // "2026-12-01T00:00:00Z") else null end),
+    mergeable: (if .mergeable == "MERGEABLE" then true elif .mergeable == "CONFLICTING" then false else null end),
+    head: {ref: .headRefName, sha: (if .state == "OPEN" then ($tips[.headRefName] // .headRefOid) else .headRefOid end), repo: {full_name: $full}},
+    base: {ref: .baseRefName, repo: {full_name: $full}}
+  }'
+}
+
+list_pulls() {
+  local head=${param[head]:-} head_owner="" head_ref=""
+  # like GitHub, a head filter without the owner prefix is ignored
+  if [[ $head == *:* ]]; then head_owner=${head%%:*} head_ref=${head#*:}; fi
+  # like GitHub, a list does not carry mergeable
+  jq -c '.[]' "$prs" | rest | jq -s \
+    --arg s "${param[state]:-open}" --arg o "$head_owner" --arg h "$head_ref" --arg me "$owner" \
+    --arg b "${param[base]:-}" --argjson n "${param[per_page]:-30}" --argjson p "${param[page]:-1}" '
+    ([$n, 100] | min) as $n
+    | [.[] | select(($s == "all" or .state == $s)
+        and ($o == "" or ($o == $me and .head.ref == $h))
+        and ($b == "" or .base.ref == $b)) | del(.mergeable)]
+    | sort_by(-.number) | .[($p - 1) * $n : $p * $n]'
+}
+
+retarget() { # <number>: like GitHub, a pull request whose base branch is gone is closed and cannot be edited
+  [[ -z ${GH_FAKE_EDIT_FAIL:-} ]] || http_error 422 "fake gh: edit refused"
+  local pr cur base=${param[base]:-}
+  pr=$(find_pr "$1") || http_error 404 "Not Found"
+  cur=$(jq -r .baseRefName <<<"$pr")
+  origin rev-parse -q --verify "refs/heads/$cur" >/dev/null || http_error 422 "pull request #$1 is closed"
+  if [[ -n $base ]]; then
+    origin rev-parse -q --verify "refs/heads/$base" >/dev/null || http_error 422 "base $base does not exist"
+    update --arg n "$1" --arg b "$base" 'map(if (.number|tostring) == $n then .baseRefName = $b else . end)'
+  fi
+  find_pr "$1" | rest | emit
+}
+
+merge_pr() { # <number>
+  local pr head base tip sha=${param[sha]:-} tmp
+  pr=$(find_pr "$1") || http_error 404 "Not Found"
+  if [[ $(jq -r '.refuse == true or .state != "OPEN" or .isDraft == true or .mergeable == "CONFLICTING"' <<<"$pr") == true ]]; then
+    http_error 405 "Pull Request is not mergeable"
+  fi
+  [[ ${param[merge_method]:-merge} == merge ]] || unsupported "merge_method=${param[merge_method]}"
+  head=$(jq -r .headRefName <<<"$pr") base=$(jq -r .baseRefName <<<"$pr")
+  tip=$(origin rev-parse "refs/heads/$head")
+  # like GitHub, no sha means whatever the head is now
+  [[ -z $sha || $sha == "$tip" ]] || http_error 409 "Head branch was modified. Review and try the merge again."
+  tmp=$(mktemp -d)
+  git clone -q "$state/origin.git" "$tmp/c"
+  git -C "$tmp/c" checkout -q "$base"
+  git -C "$tmp/c" -c user.email=f@f -c user.name=forge merge -q --no-ff "origin/$head" -m "Merge pull request #$1" >&2
+  if [[ -f $state/drift ]]; then # someone else pushes to the default branch, once
+    rm "$state/drift"
+    echo drift >"$tmp/c/drift.txt"
+    git -C "$tmp/c" add drift.txt
+    git -C "$tmp/c" -c user.email=f@f -c user.name=other commit -q -m "chore: someone else"
+  fi
+  git -C "$tmp/c" push -q origin "$base"
+  rm -rf "$tmp"
+  update --arg n "$1" --arg sha "$tip" 'map(if (.number|tostring) == $n then .state = "MERGED" | .mergedAt = "2026-12-02T10:00:00Z" | .headRefOid = $sha else . end)'
+  jq -n --arg sha "$(origin rev-parse "refs/heads/$base")" '{sha:$sha, merged:true, message:"Pull Request successfully merged"}' | emit
+}
+
+# push_commit <branch>: someone else adds a commit to the branch.
+push_commit() {
+  local tip new
+  tip=$(origin rev-parse "refs/heads/$1")
+  new=$(GIT_AUTHOR_NAME=other GIT_AUTHOR_EMAIL=o@o GIT_COMMITTER_NAME=other GIT_COMMITTER_EMAIL=o@o \
+    origin commit-tree "$tip^{tree}" -p "$tip" -m "chore: pushed meanwhile")
+  origin update-ref "refs/heads/$1" "$new" "$tip"
+}
+
+# pr_of <sha>: the pull request whose head is this commit, nothing for any other commit.
+pr_of() {
+  jq -r --arg sha "$1" --argjson tips "$(tips)" \
+    'first(.[] | select(.headRefOid == $sha or $tips[.headRefName] == $sha) | .number) // empty' "$prs"
+}
+
+check_runs() { # <ref>
+  local sha n conclusion status=completed pending=0 reads=0 pr='{}' verdict
+  sha=$(origin rev-parse -q --verify "$1^{commit}") || http_error 422 "No commit found for SHA: $1"
+  n=$(pr_of "$sha")
+  if [[ -n $n ]]; then
     pr=$(find_pr "$n")
-    if [[ $(jq -r .refuse <<<"$pr") == true ]]; then echo "Pull request #$n is not mergeable" >&2; exit 1; fi
-    head=$(jq -r .headRefName <<<"$pr") base=$(jq -r .baseRefName <<<"$pr")
-    [[ $(git -C "$state/origin.git" rev-parse "refs/heads/$head") == "$sha" ]] || { echo "head has moved" >&2; exit 1; }
-    tmp=$(mktemp -d)
-    git clone -q "$state/origin.git" "$tmp/c"
-    git -C "$tmp/c" checkout -q "$base"
-    git -C "$tmp/c" -c user.email=f@f -c user.name=forge merge -q --no-ff "origin/$head" -m "Merge pull request #$n"
-    if [[ -f $state/drift ]]; then # someone else pushes to the default branch, once
-      rm "$state/drift"
-      echo drift >"$tmp/c/drift.txt"
-      git -C "$tmp/c" add drift.txt
-      git -C "$tmp/c" -c user.email=f@f -c user.name=other commit -q -m "chore: someone else"
-    fi
-    git -C "$tmp/c" push -q origin "$base"
-    rm -rf "$tmp"
-    update --arg n "$n" 'map(if (.number|tostring) == $n then .state = "MERGED" | .mergedAt = "2026-12-02T10:00:00Z" else . end)' ;;
-  "api repos/{owner}/{repo}/commits/"*)
-    case $(cat "$state/main-checks") in
-      pass) echo '{"check_runs":[{"status":"completed","conclusion":"success"}]}' ;;
-      fail) echo '{"check_runs":[{"status":"completed","conclusion":"failure"}]}' ;;
-      *) echo '{"check_runs":[]}' ;;
-    esac | emit ;;
-  *) echo "fake gh: unsupported: ${args[*]}" >&2; exit 2 ;;
+    verdict=$(jq -r '.checks // "none"' <<<"$pr")
+    pending=$(jq -r '.pending_reads // 0' <<<"$pr")
+  else # any other commit: the tip of a target branch
+    verdict=$(cat "$state/main-checks")
+  fi
+  case $verdict in
+  pass) conclusion=success ;;
+  none) conclusion="" ;;
+  *) conclusion=failure ;;
+  esac
+  if ((pending > 0)); then
+    [[ ! -f $state/reads-$n ]] || reads=$(cat "$state/reads-$n")
+    echo $((reads + 1)) >"$state/reads-$n"
+    if ((reads < pending)); then status=in_progress; fi
+  fi
+  jq -n --arg st "$status" --arg c "$conclusion" '
+    (if $c == "" then [] else [{name:"check", status:$st, conclusion:(if $st == "completed" then $c else null end),
+      started_at:"2026-12-02T09:00:00Z", app:{slug:"github-actions"}}] end) as $runs
+    | {total_count: ($runs | length), check_runs: $runs}' | emit
+  if [[ $(jq -r '.push_after_checks // false' <<<"$pr") == true ]]; then
+    update --arg n "$n" 'map(if (.number|tostring) == $n then .push_after_checks = false else . end)'
+    push_commit "$(jq -r .headRefName <<<"$pr")"
+  fi
+}
+
+case "$method $path" in
+"GET ") jq -n --arg full "$owner/$repo" '{full_name:$full, default_branch:"main"}' | emit ;;
+"GET pulls") list_pulls | emit ;;
+"GET pulls/"*/*) http_error 404 "Not Found" ;;
+"GET pulls/"*)
+  find_pr "${path#pulls/}" >/dev/null || http_error 404 "Not Found"
+  find_pr "${path#pulls/}" | rest | emit
+  ;;
+"PATCH pulls/"*) retarget "${path#pulls/}" ;;
+"PUT pulls/"*/merge)
+  n=${path#pulls/}
+  merge_pr "${n%/merge}"
+  ;;
+"GET commits/"*/check-runs)
+  ref=${path#commits/}
+  check_runs "$(urldecode "${ref%/check-runs}")"
+  ;;
+"GET commits/"*/status) echo '{"state":"pending","total_count":0}' | emit ;;
+*) http_error 404 "Not Found" ;;
 esac

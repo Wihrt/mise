@@ -2060,13 +2060,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné une pile de trois PR ouvertes et vertes, et un `gh` qui refuse tout sauf les appels REST
 - Quand `harness merge-stack 3`
 - Alors les trois PR sont fusionnées ; l'arbre de la branche par défaut est celui de la tête de la PR 3 ; la sortie se termine par `PASS` et le code de sortie est 0
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-rest.bats`
 
 **RST-002 `cleanup` range une branche fusionnée sans GraphQL**
 - Étant donné une PR fusionnée dans la branche par défaut, sa branche locale et distante, et le `gh` de RST-001
 - Quand `harness cleanup`
 - Alors la branche locale n'existe plus ; la branche distante n'existe plus
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-rest.bats`
 
 **RST-003 Un contrôle annulé puis rejoué au vert ne bloque pas la pile**
 - Étant donné la pile de RST-001, dont la PR 2 porte un `check` annulé et un `check` plus récent en succès
@@ -2084,16 +2084,16 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné la pile de RST-001, dont le `check` de la PR 2 est en cours puis finit selon le profil
 - Quand `harness merge-stack 3`
 - Alors s'il finit en succès, la pile est fusionnée ; s'il finit en échec, la sortie contient `CHECKS FAIL #2` et aucune PR n'est fusionnée ; s'il ne finit pas avant `HARNESS_CHECKS_TIMEOUT`, la sortie contient `CHECKS UNKNOWN #2` et aucune PR n'est fusionnée
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-rest.bats`
 
 **RST-006 L'URL d'un autre dépôt est refusée**
 - Étant donné la pile de RST-001
 - Quand `harness merge-stack` reçoit l'URL de la PR 3 d'un autre dépôt
 - Alors la dernière ligne commence par `FAIL` et contient `not a pull request of this clone` ; aucune PR n'est fusionnée
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-rest.bats`
 
 **RST-007 Une branche qui a bougé après la vérification n'est pas fusionnée**
 - Étant donné la pile de RST-001, dont la branche de la PR 1 reçoit un commit entre la vérification et la fusion
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `STOPPED #1` ; aucune PR n'est fusionnée
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-rest.bats`
