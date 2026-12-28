@@ -1,0 +1,91 @@
+# `harness` par l'API REST de GitHub Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: execute with `stacked-tdd-mr` (wrapper over superpowers:subagent-driven-development). One task = one branch = one PR, stacked. No acceptance test code in this plan: the `acceptance-writer` writes it from the criteria. Steps use checkbox (`- [ ]`) syntax.
+
+**Goal:** `harness merge-stack` and `harness cleanup` work on GitHub with REST calls only, so that they run in a Claude Code cloud session.
+
+**Architecture:** Only the GitHub adapter changes, behind the existing `Forge` port. It keeps running the `gh` CLI, always as `gh api <REST path>`. The core (`mergestack.go`, `cleanup.go`) and the GitLab adapter are not touched.
+
+**Tech Stack:** Go (`harness/`), `gh api`, bats (`claude/hooks/tests/`), the fake `gh` (`claude/hooks/tests/fake-forge/gh`).
+
+**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-008).
+
+## Global Constraints
+
+- The only `gh` subcommand is `api`, never `api graphql`. No fallback to `gh pr` or `gh repo`.
+- Paths start with `repos/{owner}/{repo}`; `gh` fills the placeholders. A `head` filter is always `{owner}:<branch>`, the branch percent-encoded.
+- Lists: `per_page=100&page=N`, page after page until one is short. Never `--paginate`.
+- A pull request whose head repository is not its base repository is dropped from the lookups by head branch (a deleted head repository is `null`: dropped too). `ByBase` keeps it: `cleanup` retargets it before it deletes the base branch.
+- `domain.PullRequest.State` stays `open`, `closed` or `merged`: REST says `closed` for both, `merged_at` decides.
+- Passing conclusions: `success`, `skipped`, `neutral`. Commit statuses count: `failure` and `error` fail, `pending` waits, `total_count: 0` is ignored.
+- A pull request whose `mergeable_state` is `blocked` or `behind` is never merged: GitHub would accept it from an administrator.
+- Merge: `PUT …/pulls/<n>/merge` with `merge_method=merge` and `sha=<checked sha>`.
+- Output lines and exit codes of both commands do not change, except the new refusal of RST-006.
+- `mergestack.go`, `cleanup.go`, `nevermerge.go` and `internal/adapters/gitlab/` have no diff.
+- Existing bats scenarios keep their assertions; their fixtures (`prs.json`, `main-checks`) keep their format, the fake `gh` translates them to REST answers.
+- Commits in French, conventional.
+
+## Review Focus
+
+- More than 30 check runs on a commit (GitHub's default page): a red one on a later page still blocks (unit test, Task 1).
+- `mergeable: null` right after a retarget: wait, neither merge nor stop (unit test, Task 1).
+- A branch name with `/`, `#` or `+`: the `head` filter finds that branch only (unit test, Task 1).
+- GitHub ignores a malformed `head` filter and answers every pull request: one whose head is another branch is never returned (unit test, Task 1).
+- Two apps with a check of the same name, one cancelled, the other green and later: the cancelled one still blocks (unit test, Task 2).
+
+---
+
+### Task 1: every GitHub call goes through REST
+
+**Criteria:** RST-001, RST-002, RST-005, RST-006, RST-007, RST-008 (added after the review of the task). **Boundary:** `harness` binary, real git repositories with a bare `origin`, fake `gh`. **Test file:** `claude/hooks/tests/harness-github-rest.bats`. **Mise task:** `test:hooks` (Go unit tests: `test:go`). **Branch:** `claude/festive-ritchie-9cc37a-3-rest-appels`, from the plan branch.
+
+**Files:**
+- Create: `claude/hooks/tests/harness-github-rest.bats` (acceptance-writer)
+- Modify: `claude/hooks/tests/fake-forge/gh` (acceptance-writer, in the acceptance commit)
+- Modify: `harness/internal/adapters/github/forge.go`, `forge_test.go`
+- Modify: `TESTS.md`
+
+**Interfaces:**
+- Consumes: the port `app.Forge` and `domain.Timing`, unchanged.
+- Produces, in package `github`, for Task 2:
+  - `type checkRun struct { Name, Status, Conclusion string; StartedAt time.Time; App struct{ Slug string } }`, decoded from `name`, `status`, `conclusion`, `started_at`, `app.slug`
+  - `func (f *Forge) checkRuns(sha string) ([]checkRun, error)`: every page
+  - `func (f *Forge) waitChecks(sha string, grace time.Duration) (domain.Checks, error)`: `Checks` passes a grace of 0, `CommitChecks` passes `Timing.Grace`
+  - `func conclude(runs []checkRun) (verdict domain.Checks, done bool)`
+
+- [ ] **Step 1: acceptance.** Dispatch the `acceptance-writer` on the five criteria. The fake `gh` answers only `gh api` on REST paths; any other command prints `GitHub GraphQL is not available from Claude Code sessions` on stderr and exits 1. Commit `test(rest-appels): acceptance`, with `Criteres: RST-001, RST-002, RST-005, RST-006, RST-007`. Run `mise run test:hooks`: the new file is red, and so are the existing GitHub scenarios of `merge-stack` and `cleanup`; the GitLab ones stay green.
+- [ ] **Step 2: unit tests of the reads** in `forge_test.go`: `Get` by number, by URL and by branch; the URL of another repository is an error containing `not a pull request of this clone`; a merged request has `State == "merged"`, `Open == false` and its `MergedAt`; `WasHead` keeps the highest number and drops forks; the two `head` cases of Review Focus; a list of 101 requests is read whole.
+- [ ] **Step 3: unit tests of the checks**: a red run on page 2 gives `ChecksFail`; an `in_progress` run is read again until it ends; no run and no grace gives `ChecksNone`; a run still going at `Timing.Timeout` is an error.
+- [ ] **Step 4: unit tests of the writes**: `Retarget` sends `PATCH` with `base`; `Merge` waits while `mergeable` is `null`, returns `conflicts with its base` when it is `false`, and sends `sha` and `merge_method=merge`; the error of a refused merge carries GitHub's message.
+- [ ] **Step 5: implement** in `forge.go`. For a URL, read the number from its `/pull/<n>` part, then compare the `html_url` received with the URL given, ignoring case and anything after the number.
+- [ ] **Step 6: prove.** `mise run test:go`, `mise run test:hooks`, then `CHECK_BASE=origin/<branch below> harness check run`. Expected: `PASS`. `grep -nE '"(pr|repo)"' harness/internal/adapters/github/forge.go` prints nothing.
+- [ ] **Step 7: commit** `feat(rest-appels): harness appelle GitHub par REST seulement`.
+
+### Task 2: a replaced cancelled check no longer blocks, a commit status does
+
+**Criteria:** RST-003, RST-004. **Boundary:** as Task 1. **Test file:** `claude/hooks/tests/harness-github-controles.bats`. **Mise task:** `test:hooks`. **Branch:** `claude/festive-ritchie-9cc37a-4-rest-controles`, from Task 1.
+
+**Files:**
+- Create: `claude/hooks/tests/harness-github-controles.bats` (acceptance-writer)
+- Modify: `claude/hooks/tests/fake-forge/gh` (acceptance-writer): several check runs per request, and commit statuses
+- Modify: `harness/internal/adapters/github/forge.go`, `forge_test.go`
+- Modify: `TESTS.md`
+
+**Interfaces:**
+- Consumes: `checkRun`, `checkRuns`, `waitChecks` and `conclude` of Task 1.
+- Produces:
+  - `func current(runs []checkRun) []checkRun`: drops a `cancelled` run when a run of the same `Name` and `App.Slug` started later, and nothing else
+  - `func (f *Forge) statuses(sha string) (state string, total int, err error)`, from `GET …/commits/<sha>/status`
+
+- [ ] **Step 1: acceptance.** Dispatch the `acceptance-writer` on RST-003 and RST-004. Commit `test(rest-controles): acceptance`, with `Criteres: RST-003, RST-004`. Expected red: RST-003, and the commit status profile of RST-004. Its two other profiles are green already and guard this task.
+- [ ] **Step 2: unit tests of `current`**: cancelled then later success → the success alone; cancelled alone → kept; cancelled later than the success → both kept; failure then later success → both kept; same name under two apps → both kept.
+- [ ] **Step 3: unit tests of the statuses**: `failure` and `error` give `ChecksFail`; `pending` with a total of 1 is read again; `pending` with a total of 0 is ignored; a `success` status alone, with no check run, gives `ChecksPass`.
+- [ ] **Step 4: implement**: `waitChecks` applies `current` before `conclude`, and combines the verdict with the commit status.
+- [ ] **Step 5: prove.** As in Task 1, against the branch of Task 1. Expected: `PASS`.
+- [ ] **Step 6: a read-only trial on real data**, by the orchestrator, in a clone of `Wihrt/software-factory`: `harness merge-stack --dry-run https://github.com/Wihrt/software-factory/pull/20` with the binary built from this branch. Expected while the stack is open: last line `PASS nothing merged (dry run)`, with #11 and #12 in the stack. If the stack has been merged since: `ALREADY MERGED #20`.
+- [ ] **Step 7: commit** `feat(rest-controles): un contrôle annulé puis rejoué ne bloque plus la pile`.
+
+## After the merge, not in this plan
+
+- Publish a version of `harness` and install it in the cloud sessions.
+- The first real merge from a cloud session tells whether REST merges and branch deletions are allowed there.
