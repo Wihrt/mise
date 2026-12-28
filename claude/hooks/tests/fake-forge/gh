@@ -8,6 +8,9 @@
 #   pending_reads     the check run is in_progress for that many reads, then ends as .checks says
 #   push_after_checks a commit lands on the head branch once its check runs have been read
 #   mergeable_state   blocked, behind, ...; otherwise clean, dirty or unknown, from .mergeable
+#   runs              the check runs of the head, [{name, status, conclusion, started_at, app: <slug>}],
+#                     instead of the single one .checks describes
+#   statuses          the commit statuses of the head, [{context, state}]
 set -euo pipefail
 state=${GH_STATE:?}
 prs=$state/prs.json
@@ -205,14 +208,31 @@ check_runs() { # <ref>
     echo $((reads + 1)) >"$state/reads-$n"
     if ((reads < pending)); then status=in_progress; fi
   fi
-  jq -n --arg st "$status" --arg c "$conclusion" '
+  jq -n --arg st "$status" --arg c "$conclusion" --argjson own "$(jq -c .runs <<<"$pr")" '
     (if $c == "" then [] else [{name:"check", status:$st, conclusion:(if $st == "completed" then $c else null end),
       started_at:"2026-12-02T09:00:00Z", app:{slug:"github-actions"}}] end) as $runs
-    | {total_count: ($runs | length), check_runs: $runs}' | emit
+    | (if $own == null then $runs else $own | map(.app = {slug: .app}) end)
+    # like GitHub, the newest first, and every run: a cancelled one stays beside its replacement
+    | sort_by(.started_at) | reverse
+    | {total_count: length, check_runs: .}' | emit
   if [[ $(jq -r '.push_after_checks // false' <<<"$pr") == true ]]; then
     update --arg n "$n" 'map(if (.number|tostring) == $n then .push_after_checks = false else . end)'
     push_commit "$(jq -r .headRefName <<<"$pr")"
   fi
+}
+
+# combined_status <ref>: the commit statuses, with the state GitHub combines them into.
+combined_status() {
+  local sha n statuses='[]'
+  sha=$(origin rev-parse -q --verify "$1^{commit}") || http_error 422 "No commit found for SHA: $1"
+  n=$(pr_of "$sha")
+  [[ -z $n ]] || statuses=$(find_pr "$n" | jq -c '.statuses // []')
+  jq -cn --argjson s "$statuses" '{
+    state: (if any($s[]; .state == "failure" or .state == "error") then "failure"
+      elif ($s | length) == 0 or any($s[]; .state == "pending") then "pending"
+      else "success" end),
+    total_count: ($s | length)
+  }' | emit
 }
 
 case "$method $path" in
@@ -232,6 +252,9 @@ case "$method $path" in
   ref=${path#commits/}
   check_runs "$(urldecode "${ref%/check-runs}")"
   ;;
-"GET commits/"*/status) echo '{"state":"pending","total_count":0}' | emit ;;
+"GET commits/"*/status)
+  ref=${path#commits/}
+  combined_status "$(urldecode "${ref%/status}")"
+  ;;
 *) http_error 404 "Not Found" ;;
 esac

@@ -2072,13 +2072,13 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné la pile de RST-001, dont la PR 2 porte un `check` annulé et un `check` plus récent en succès
 - Quand `harness merge-stack --dry-run 3`
 - Alors la sortie se termine par `PASS nothing merged (dry run)`
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-controles.bats`
 
 **RST-004 Un statut de commit en échec bloque la pile**
 - Étant donné la pile de RST-001, dont le commit de tête de la PR 2 porte un statut de commit `failure`
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-controles.bats`
 
 **RST-005 Un contrôle en cours est attendu avant de fusionner**
 - Étant donné la pile de RST-001, dont le `check` de la PR 2 est en cours puis finit selon le profil
