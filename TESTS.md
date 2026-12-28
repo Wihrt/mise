@@ -2108,4 +2108,4 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Étant donné la pile de RST-001, dont la PR 2 porte le contrôle du profil (profils : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès)
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
-- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
+- Implemented by: `claude/hooks/tests/harness-github-controles.bats`
