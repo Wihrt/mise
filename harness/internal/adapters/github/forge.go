@@ -89,13 +89,15 @@ type branch struct {
 }
 
 type pull struct {
-	Number     int
-	HTMLURL    string `json:"html_url"`
-	State      string
-	Draft      bool
-	MergedAt   time.Time `json:"merged_at"`
-	Mergeable  *bool     // nil in a list, and while GitHub computes it
-	Head, Base branch
+	Number    int
+	HTMLURL   string `json:"html_url"`
+	State     string
+	Draft     bool
+	MergedAt  time.Time `json:"merged_at"`
+	Mergeable *bool     // nil in a list, and while GitHub computes it
+	// MergeableState tells why a mergeable request may still be refused.
+	MergeableState string `json:"mergeable_state"`
+	Head, Base     branch
 }
 
 func (p pull) domain() domain.PullRequest {
@@ -213,6 +215,20 @@ func (f *Forge) Retarget(number int, base string) error {
 	return err
 }
 
+// refusal is why gh would not merge a request without --admin. REST leaves the rules of the
+// branch to GitHub, which lets a token that may bypass them merge.
+func (p pull) refusal() error {
+	switch {
+	case !*p.Mergeable:
+		return errors.New("conflicts with its base")
+	case p.MergeableState == "blocked":
+		return errors.New("the base branch policy prohibits the merge")
+	case p.MergeableState == "behind":
+		return errors.New("the head branch is not up to date with the base branch")
+	}
+	return nil
+}
+
 // Merge implements app.Forge. After a change of base the forge computes
 // mergeability in the background: wait for its answer before merging.
 func (f *Forge) Merge(number int, sha string) error {
@@ -223,8 +239,8 @@ func (f *Forge) Merge(number int, sha string) error {
 			return err
 		}
 		if p.Mergeable != nil {
-			if !*p.Mergeable {
-				return errors.New("conflicts with its base")
+			if err := p.refusal(); err != nil {
+				return err
 			}
 			break
 		}

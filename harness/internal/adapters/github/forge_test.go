@@ -280,6 +280,29 @@ func TestMergeStopsOnAConflict(t *testing.T) {
 	called(t, calls, get("/pulls/4"))
 }
 
+func TestMergeDoesNotOverrideTheRulesOfTheBranch(t *testing.T) {
+	for state, want := range map[string]string{
+		"blocked": "the base branch policy prohibits the merge",
+		"behind":  "the head branch is not up to date with the base branch",
+	} {
+		t.Run(state, func(t *testing.T) {
+			calls := fakeGh(t, say(`{"mergeable":true,"mergeable_state":"`+state+`"}`, `{"merged":true}`)...)
+			if err := newForge(t).Merge(4, "abc"); err == nil || err.Error() != want {
+				t.Errorf("err %v", err)
+			}
+			called(t, calls, get("/pulls/4"))
+		})
+	}
+}
+
+func TestMergeGoesOnWhenOnlyAnOptionalCheckFailed(t *testing.T) {
+	calls := fakeGh(t, say(`{"mergeable":true,"mergeable_state":"unstable"}`, `{"merged":true}`)...)
+	if err := newForge(t).Merge(4, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	called(t, calls, get("/pulls/4"), "api -X PUT "+repoPath+"/pulls/4/merge -f merge_method=merge -f sha=abc")
+}
+
 func TestMergeGivesUpWhenMergeabilityNeverComes(t *testing.T) {
 	calls := fakeGh(t, say(`{"mergeable":null}`)...)
 	err := NewForge(t.TempDir(), domain.Timing{}).Merge(4, "abc")
