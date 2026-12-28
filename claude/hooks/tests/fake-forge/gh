@@ -7,6 +7,7 @@
 # Optional fields of a pull request, for the tests:
 #   pending_reads     the check run is in_progress for that many reads, then ends as .checks says
 #   push_after_checks a commit lands on the head branch once its check runs have been read
+#   mergeable_state   blocked, behind, ...; otherwise clean, dirty or unknown, from .mergeable
 set -euo pipefail
 state=${GH_STATE:?}
 prs=$state/prs.json
@@ -105,6 +106,7 @@ rest() {
     draft: (.isDraft // false),
     merged_at: (if .state == "MERGED" then (.mergedAt // "2026-12-01T00:00:00Z") else null end),
     mergeable: (if .mergeable == "MERGEABLE" then true elif .mergeable == "CONFLICTING" then false else null end),
+    mergeable_state: (.mergeable_state // (if .mergeable == "MERGEABLE" then "clean" elif .mergeable == "CONFLICTING" then "dirty" else "unknown" end)),
     head: {ref: .headRefName, sha: (if .state == "OPEN" then ($tips[.headRefName] // .headRefOid) else .headRefOid end), repo: {full_name: $full}},
     base: {ref: .baseRefName, repo: {full_name: $full}}
   }'
@@ -114,14 +116,14 @@ list_pulls() {
   local head=${param[head]:-} head_owner="" head_ref=""
   # like GitHub, a head filter without the owner prefix is ignored
   if [[ $head == *:* ]]; then head_owner=${head%%:*} head_ref=${head#*:}; fi
-  # like GitHub, a list does not carry mergeable
+  # like GitHub, a list carries neither mergeable nor mergeable_state
   jq -c '.[]' "$prs" | rest | jq -s \
     --arg s "${param[state]:-open}" --arg o "$head_owner" --arg h "$head_ref" --arg me "$owner" \
     --arg b "${param[base]:-}" --argjson n "${param[per_page]:-30}" --argjson p "${param[page]:-1}" '
     ([$n, 100] | min) as $n
     | [.[] | select(($s == "all" or .state == $s)
         and ($o == "" or ($o == $me and .head.ref == $h))
-        and ($b == "" or .base.ref == $b)) | del(.mergeable)]
+        and ($b == "" or .base.ref == $b)) | del(.mergeable, .mergeable_state)]
     | sort_by(-.number) | .[($p - 1) * $n : $p * $n]'
 }
 
@@ -141,6 +143,8 @@ retarget() { # <number>: like GitHub, a pull request whose base branch is gone i
 merge_pr() { # <number>
   local pr head base tip sha=${param[sha]:-} tmp
   pr=$(find_pr "$1") || http_error 404 "Not Found"
+  # .mergeable_state blocked or behind is ACCEPTED on purpose: GitHub does so for an administrator,
+  # whose token bypasses the branch rules. Refusing here would hide a caller that does not check.
   if [[ $(jq -r '.refuse == true or .state != "OPEN" or .isDraft == true or .mergeable == "CONFLICTING"' <<<"$pr") == true ]]; then
     http_error 405 "Pull Request is not mergeable"
   fi

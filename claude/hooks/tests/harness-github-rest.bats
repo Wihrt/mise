@@ -151,3 +151,19 @@ none_merged() {
   has_line "STOPPED #1"
   none_merged
 }
+
+# [RST-008]
+@test "RST-008 a pull request blocked by the branch rules is not merged, even by an administrator" {
+  set_pr 1 '.mergeable_state = "blocked"'
+  run harness merge-stack 3
+  has_line "STOPPED #1"
+  none_merged
+}
+
+# [RST-008]
+@test "RST-008 a pull request behind its base is not merged, even by an administrator" {
+  set_pr 1 '.mergeable_state = "behind"'
+  run harness merge-stack 3
+  has_line "STOPPED #1"
+  none_merged
+}
