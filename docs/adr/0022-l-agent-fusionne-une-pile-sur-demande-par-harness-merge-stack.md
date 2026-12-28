@@ -4,7 +4,7 @@ Date : 2026-12-28
 
 ## Statut
 
-Proposé
+Accepté
 
 Amende l'[ADR 0016](0016-la-barriere-est-ce-que-le-shell-de-l-agent-peut-atteindre.md) : la fusion peut se faire depuis une session, à la demande d'Arnaud.
 
