@@ -117,27 +117,26 @@ func (f *Forge) read(number int) (pull, error) {
 	return p, err
 }
 
-// pulls lists the pull requests a filter selects, never a fork's.
-func (f *Forge) pulls(filter string) ([]domain.PullRequest, error) {
-	all, err := list[pull](f, repository+"/pulls?"+filter+"&")
+// pulls lists the pull requests a filter selects.
+func (f *Forge) pulls(filter string) ([]pull, error) {
+	return list[pull](f, repository+"/pulls?"+filter+"&")
+}
+
+// from lists the requests of this repository that come from a branch, never a fork's. GitHub
+// ignores a head filter it does not understand and answers every request: check each branch.
+func (f *Forge) from(state, head string) ([]domain.PullRequest, error) {
+	all, err := f.pulls("state=" + state + "&head={owner}:" + url.QueryEscape(head))
 	var own []domain.PullRequest
 	for _, p := range all {
-		if p.Head.Repo.FullName == p.Base.Repo.FullName {
+		if p.Head.Ref == head && p.Head.Repo.FullName == p.Base.Repo.FullName {
 			own = append(own, p.domain())
 		}
 	}
 	return own, err
 }
 
-// from lists the requests that come from a branch. GitHub ignores a head filter it does not
-// understand and answers every request: check the branch of each.
-func (f *Forge) from(state, head string) ([]domain.PullRequest, error) {
-	prs, err := f.pulls("state=" + state + "&head={owner}:" + url.QueryEscape(head))
-	return slices.DeleteFunc(prs, func(p domain.PullRequest) bool { return p.Head != head }), err
-}
-
-// Get implements app.Forge: a number, the URL of a request of the repository, or the
-// head branch of an open request.
+// Get implements app.Forge: a number, the URL of a request of the repository, or a head
+// branch: its open request, else its latest one, so that a merged branch is said to be.
 func (f *Forge) Get(ref string) (domain.PullRequest, error) {
 	if strings.Contains(ref, "://") {
 		return f.byURL(ref)
@@ -148,7 +147,10 @@ func (f *Forge) Get(ref string) (domain.PullRequest, error) {
 	}
 	pr, found, err := f.ByHead(ref)
 	if err == nil && !found {
-		err = fmt.Errorf("no open pull request comes from %s", ref)
+		pr, found, err = f.WasHead(ref)
+	}
+	if err == nil && !found {
+		err = fmt.Errorf("no pull request comes from %s", ref)
 	}
 	return pr, err
 }
@@ -175,9 +177,15 @@ func (f *Forge) ByHead(head string) (domain.PullRequest, bool, error) {
 	return prs[0], true, nil
 }
 
-// ByBase implements app.Forge.
+// ByBase implements app.Forge. Forks included: the cleanup retargets their requests before
+// it deletes their base branch, or GitHub closes them.
 func (f *Forge) ByBase(base string) ([]domain.PullRequest, error) {
-	return f.pulls("state=open&base=" + url.QueryEscape(base))
+	all, err := f.pulls("state=open&base=" + url.QueryEscape(base))
+	res := make([]domain.PullRequest, len(all))
+	for i, p := range all {
+		res[i] = p.domain()
+	}
+	return res, err
 }
 
 // WasHead implements app.Forge: the latest request of this repository, in any state, never a fork's.

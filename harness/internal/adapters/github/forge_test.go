@@ -160,6 +160,24 @@ func TestGetByBranchReadsItsOpenRequest(t *testing.T) {
 	called(t, calls, get("/pulls?state=open&head={owner}:feat%2Fa&per_page=100&page=1"))
 }
 
+func TestGetByBranchWithoutAnOpenRequestReadsItsLatestOne(t *testing.T) {
+	merged := map[string]any{"state": "closed", "merged_at": "2026-12-01T10:00:00Z"}
+	calls := fakeGh(t, say(`[]`, array(pullJSON(3, "feat/a", merged), pullJSON(7, "feat/a", merged)))...)
+	got, err := newForge(t).Get("feat/a")
+	if err != nil || got.Number != 7 || got.State != "merged" {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	called(t, calls, get("/pulls?state=open&head={owner}:feat%2Fa&per_page=100&page=1"),
+		get("/pulls?state=all&head={owner}:feat%2Fa&per_page=100&page=1"))
+}
+
+func TestByHeadDropsForks(t *testing.T) {
+	fakeGh(t, say(array(fork(9, "feat/a", map[string]any{"full_name": "someone/repo"})))...)
+	if got, found, err := newForge(t).ByHead("feat/a"); err != nil || found {
+		t.Errorf("got %+v, %v, %v", got, found, err)
+	}
+}
+
 func TestGetNamesTheBranchWithoutARequest(t *testing.T) {
 	fakeGh(t, say(`[]`)...)
 	_, err := newForge(t).Get("feat/gone")
@@ -184,7 +202,7 @@ func TestByHeadFindsNothingWhenGitHubIgnoredTheFilter(t *testing.T) {
 	}
 }
 
-func TestByBaseListsTheRequestsOfTheBaseButNoFork(t *testing.T) {
+func TestByBaseListsTheRequestsOfTheBaseForksIncluded(t *testing.T) {
 	calls := fakeGh(t, say(array(
 		pullJSON(9, "b", nil),
 		fork(7, "c", map[string]any{"full_name": "someone/repo"}),
@@ -192,7 +210,7 @@ func TestByBaseListsTheRequestsOfTheBaseButNoFork(t *testing.T) {
 		pullJSON(5, "e", nil),
 	))...)
 	got, err := newForge(t).ByBase("feat/a")
-	if err != nil || !slices.Equal(numbers(got), []int{9, 5}) {
+	if err != nil || !slices.Equal(numbers(got), []int{9, 7, 6, 5}) {
 		t.Errorf("got %v, %v", numbers(got), err)
 	}
 	called(t, calls, get("/pulls?state=open&base=feat%2Fa&per_page=100&page=1"))
