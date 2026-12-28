@@ -33,7 +33,7 @@ Le but : les mêmes commandes, les mêmes lignes de sortie et les mêmes preuves
 
 ## Approches
 
-1. **Retenue : `gh api` avec des chemins REST, dans l'adaptateur existant.** `gh` garde l'authentification, l'hôte et le dépôt (`{owner}/{repo}`). C'est déjà la forme de `CommitChecks`, et celle de l'adaptateur GitLab avec `glab api`. Compromis : l'attente des contrôles, que `gh pr checks --watch` faisait, est à écrire.
+1. **Retenue : `gh api` avec des chemins REST, dans l'adaptateur existant.** `gh` garde l'authentification et le dépôt (`{owner}/{repo}`). C'est déjà la forme de `CommitChecks`, et celle de l'adaptateur GitLab avec `glab api`. Compromis : l'attente des contrôles, que `gh pr checks --watch` faisait, est à écrire.
 2. Écartée : un client HTTP en Go. Il faudrait refaire l'authentification, le proxy et la lecture du dépôt.
 3. Écartée : GraphQL d'abord, REST en secours. Voir les anti-objectifs.
 
@@ -91,6 +91,9 @@ Une même règle pour `Checks` (une PR) et `CommitChecks` (la branche cible apr�
 
 - **Le droit de fusionner en REST depuis une session cloud n'est pas vérifié.** Seule une vraie fusion le dira. S'il manque, la sortie sera `STOPPED #1`, sans rien de fusionné, et la commande restera à lancer du terminal.
 - **Le nettoyage** supprime les branches distantes par `git push --delete`. Une session cloud peut le refuser : la pile serait fusionnée, et la dernière ligne `FAIL stack merged, cleanup incomplete`. `harness cleanup`, lancé du poste, termine alors.
+- **GitHub Enterprise.** `gh api` appelle l'hôte par défaut de `gh`, pas celui du clone (`pkg/cmd/api/api.go`, gh 2.89.0). Avec un compte sur github.com et un autre sur un serveur Enterprise, il faut poser `GH_HOST` pour un clone de ce serveur. Aucun clone de ce genre n'est en service.
+- **Un contrôle partiel peut remplacer un contrôle complet annulé.** Dans software-factory, le job `check` sert à la PR (tout `mise run check full`) et au lancement manuel avec `suites` (ces suites seulement). Un `check` de PR annulé, puis un lancement partiel vert sur le même commit, donne `PASS` : la liste des contrôles ne dit pas quel événement les a lancés. Aucun lancement manuel n'a eu lieu à ce jour (relevé du 2026-12-28). `gh pr checks` laissait déjà passer un contrôle annulé.
+- **Deux verdicts sont plus stricts qu'avec `gh pr checks`** : un contrôle annulé sans relance bloque, et un échec suivi d'une autre exécution verte du même nom aussi. Relancer l'exécution en échec sur GitHub débloque la pile.
 
 ## Laissé au constructeur
 
@@ -126,13 +129,12 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Frontière** : binaire `harness`, faux `gh`
 - **Cas réel** : PR 11 et 12 de software-factory
 
-### RST-004 — Un contrôle qui n'a pas réussi bloque la pile
-- **Étant donné** la pile de RST-001, dont la PR 2 porte le contrôle du profil
+### RST-004 — Un statut de commit en échec bloque la pile
+- **Étant donné** la pile de RST-001, dont le commit de tête de la PR 2 porte un statut de commit `failure`
 - **Quand** `harness merge-stack 3`
 - **Alors**
   - la sortie contient `CHECKS FAIL #2`
   - aucune PR n'est fusionnée
-- **Profils** : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès ; statut de commit `failure`
 - **Frontière** : binaire `harness`, faux `gh`
 
 ### RST-005 — Un contrôle en cours est attendu avant de fusionner
@@ -169,3 +171,13 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Profils** : `mergeable_state` à `blocked` ; à `behind`
 - **Frontière** : binaire `harness`, faux `gh`
 - **Cas réel** : le jeton des sessions cloud est administrateur de `Wihrt/mise` et de `Wihrt/software-factory` (relevé du 2026-12-28) ; l'ADR 0016 prévoit une approbation requise sur la branche par défaut
+
+### RST-009 — Un contrôle qui n'a pas réussi bloque toujours la pile
+- **Étant donné** la pile de RST-001, dont la PR 2 porte le contrôle du profil
+- **Quand** `harness merge-stack 3`
+- **Alors**
+  - la sortie contient `CHECKS FAIL #2`
+  - aucune PR n'est fusionnée
+- **Profils** : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès
+- **Frontière** : binaire `harness`, faux `gh`
+- **Caractérisation** : ce comportement existe avant RST-003, qui ne doit pas le casser. Les tests vivent dans une branche sans commit `feat`, comme la porte des tests le demande (RGE-003, RGE-008).
