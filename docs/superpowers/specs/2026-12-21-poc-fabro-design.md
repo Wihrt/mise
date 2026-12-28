@@ -151,8 +151,8 @@ flowchart TD
 
 ```mermaid
 classDiagram
-    class Plan
-    class Task
+    class Plan["internal/domain/plan.Plan"]
+    class Task["internal/domain/plan.Task"]
     Plan --> Task
 ```
 
@@ -199,7 +199,7 @@ classDiagram
 - **Frontière** : `qg plan next`
 
 ### FAB-005 — Une tâche qui n'a que son commit d'acceptation n'est pas livrée
-- **Étant donné** un plan de deux tâches et une branche qui porte seulement `test(<slug>): acceptance` pour la première
+- **Étant donné** un plan de deux tâches et une branche qui porte seulement des commits d'acceptation pour la première : `test(<slug>): acceptance` et `test(<slug>): acceptance, <clause>`
 - **Quand** `qg plan next` est lancé
 - **Alors**
   - la sortie nomme la première tâche
