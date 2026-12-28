@@ -77,6 +77,7 @@ Une même règle pour `Checks` (une PR) et `CommitChecks` (la branche cible apr�
 ### Fusion
 
 - `mergeable` vaut `null` tant que GitHub calcule : l'adaptateur attend, comme aujourd'hui. `false` arrête la pile (`STOPPED`).
+- `mergeable_state` à `blocked` (une règle de la branche n'est pas remplie, par exemple l'approbation requise) ou à `behind` (branche en retard, quand la règle l'interdit) arrête la pile avant l'appel de fusion. `gh pr merge` refusait ces deux cas sans `--admin` (`blockedReason`, `pkg/cmd/pr/merge/merge.go`, gh 2.89.0). REST laisse GitHub décider, et GitHub accepte quand le jeton peut contourner la règle, ce qui est le cas d'un administrateur.
 - Le `sha` vérifié accompagne la fusion : GitHub la refuse si la branche a bougé.
 - Un refus de GitHub (approbation manquante, droit absent) donne `STOPPED #n: <message de GitHub>`, avec les lignes `MERGED:` et `REMAINING:` actuelles.
 
@@ -158,3 +159,13 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
   - la sortie contient `STOPPED #1`
   - aucune PR n'est fusionnée
 - **Frontière** : binaire `harness`, faux `gh`
+
+### RST-008 — Une PR que les règles de la branche bloquent n'est pas fusionnée, même par un administrateur
+- **Étant donné** la pile de RST-001, dont la PR 1 est dans l'état du profil, et un GitHub qui accepterait sa fusion
+- **Quand** `harness merge-stack 3`
+- **Alors**
+  - la sortie contient `STOPPED #1`
+  - aucune PR n'est fusionnée
+- **Profils** : `mergeable_state` à `blocked` ; à `behind`
+- **Frontière** : binaire `harness`, faux `gh`
+- **Cas réel** : le jeton des sessions cloud est administrateur de `Wihrt/mise` et de `Wihrt/software-factory` (relevé du 2026-12-28) ; l'ADR 0016 prévoit une approbation requise sur la branche par défaut

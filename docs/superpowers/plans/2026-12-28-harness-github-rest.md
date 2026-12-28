@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (`harness/`), `gh api`, bats (`claude/hooks/tests/`), the fake `gh` (`claude/hooks/tests/fake-forge/gh`).
 
-**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-007).
+**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-008).
 
 ## Global Constraints
 
@@ -18,6 +18,7 @@
 - A pull request whose head repository is not its base repository is dropped from the lookups by head branch (a deleted head repository is `null`: dropped too). `ByBase` keeps it: `cleanup` retargets it before it deletes the base branch.
 - `domain.PullRequest.State` stays `open`, `closed` or `merged`: REST says `closed` for both, `merged_at` decides.
 - Passing conclusions: `success`, `skipped`, `neutral`. Commit statuses count: `failure` and `error` fail, `pending` waits, `total_count: 0` is ignored.
+- A pull request whose `mergeable_state` is `blocked` or `behind` is never merged: GitHub would accept it from an administrator.
 - Merge: `PUT …/pulls/<n>/merge` with `merge_method=merge` and `sha=<checked sha>`.
 - Output lines and exit codes of both commands do not change, except the new refusal of RST-006.
 - `mergestack.go`, `cleanup.go`, `nevermerge.go` and `internal/adapters/gitlab/` have no diff.
@@ -36,7 +37,7 @@
 
 ### Task 1: every GitHub call goes through REST
 
-**Criteria:** RST-001, RST-002, RST-005, RST-006, RST-007. **Boundary:** `harness` binary, real git repositories with a bare `origin`, fake `gh`. **Test file:** `claude/hooks/tests/harness-github-rest.bats`. **Mise task:** `test:hooks` (Go unit tests: `test:go`). **Branch:** `claude/festive-ritchie-9cc37a-3-rest-appels`, from the plan branch.
+**Criteria:** RST-001, RST-002, RST-005, RST-006, RST-007, RST-008 (added after the review of the task). **Boundary:** `harness` binary, real git repositories with a bare `origin`, fake `gh`. **Test file:** `claude/hooks/tests/harness-github-rest.bats`. **Mise task:** `test:hooks` (Go unit tests: `test:go`). **Branch:** `claude/festive-ritchie-9cc37a-3-rest-appels`, from the plan branch.
 
 **Files:**
 - Create: `claude/hooks/tests/harness-github-rest.bats` (acceptance-writer)

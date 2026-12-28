@@ -2097,3 +2097,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `STOPPED #1` ; aucune PR n'est fusionnée
 - Implemented by: `claude/hooks/tests/harness-github-rest.bats`
+
+**RST-008 Une PR que les règles de la branche bloquent n'est pas fusionnée, même par un administrateur**
+- Étant donné la pile de RST-001, dont la PR 1 est dans l'état du profil, et un GitHub qui accepterait sa fusion (profils : `mergeable_state` à `blocked` ; à `behind`)
+- Quand `harness merge-stack 3`
+- Alors la sortie contient `STOPPED #1` ; aucune PR n'est fusionnée
+- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
