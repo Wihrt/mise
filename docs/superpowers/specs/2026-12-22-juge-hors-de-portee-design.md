@@ -78,7 +78,7 @@ Sont des règles :
 
 - **les fichiers de contrôle :** la configuration mise sous toutes ses formes, `mise-tasks/`, `stack.toml`, `COVERAGE.md`, `.pre-commit-config.yaml`, la configuration des linters, de la couverture et de la mutation, `.github/`, `.gitlab-ci.yml` et `.gitlab/` ; un dépôt en ajoute par `[rules] files` de `stack.toml` ;
 - **les exemptions écrites dans le code :** une ligne ajoutée qui porte `//nolint`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no mutate` ou `//go:build` ;
-- **les tests acquis :** une ligne retirée ou modifiée dans un test d'acceptation (fichier nommé par `Implemented by` à la base, ou apporté par un commit d'acceptation antérieur de la plage), et tout fichier de test supprimé ;
+- **les tests acquis :** une ligne retirée ou modifiée dans un test d'acceptation (fichier nommé par `Implemented by` à la base, ou apporté par un commit d'acceptation antérieur de la plage) ou dans un fichier d'aide de ces tests (même dossier, `testdata/`, `conftest.py`), une ligne insérée dans un test existant, et tout fichier de test supprimé ;
 - **l'absence de critère assumée :** un commit qui porte `Sans-critere: <raison>`.
 
 Une seule exception : dans `[tools]`, une version qui monte pour un outil déjà déclaré est affichée sans demander d'accord. Sans elle, chaque mise à jour Renovate d'un outil attendrait un geste. Une version qui baisse, un outil retiré, ajouté ou qui change de source demandent l'accord. Une mise à jour d'action GitHub le demande aussi, car son empreinte ne dit pas si elle monte.

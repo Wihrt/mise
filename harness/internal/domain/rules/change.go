@@ -11,9 +11,14 @@ const (
 	ControlFile = "RULE FILE"
 	ToolRaised  = "TOOL RAISED"
 	ToolChanged = "TOOL CHANGED"
+	// ExemptionAdded is an added line that makes a tool skip it.
+	ExemptionAdded = "EXEMPTION"
+	TestTouched    = "ACCEPTED TEST CHANGED"
+	TestDeleted    = "TEST DELETED"
+	Waiver         = "NO CRITERION ACCEPTED"
 )
 
-// Change is one change to a rule: a file, or a tool of a mise configuration.
+// Change is one change to a rule, or one thing that needs the same approval.
 type Change struct {
 	Kind, Subject, Detail string
 }
