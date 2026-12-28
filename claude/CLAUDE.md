@@ -11,7 +11,7 @@
 - One merge request per feature. A multi-feature plan is a stack of merge requests, each based on the previous one, all in a single worktree.
 - A merge request is not done until its CI pipeline is green. Until then the work is unfinished: watch the pipeline; when it fails, read the job logs, fix the cause, and push again.
 - Never propose lifting or bypassing a hook; when a hook blocks something I asked, say so and hand over (MR link, command to run myself).
-- I do the merge myself, from GitHub or my terminal (`harness merge-stack <top MR>` is run by me, not by the agent). Once the pipeline is green, stop at the MR link and give it to me; never merge, never run `harness merge-stack`.
+- Once the pipeline is green, stop at the MR link and give it to me; never merge on your own. When my message asks for the merge, for the stack or the MR I name, run `harness merge-stack --dry-run <top MR>`, then `harness merge-stack <top MR>` if it ends with `PASS`. My request covers that stack only. No other way to merge; if the hook or the forge refuses, say so and give me the command.
 - If the repository has no pipeline, or it cannot be made green, stop and tell me.
 
 ## Facts, not assumptions
