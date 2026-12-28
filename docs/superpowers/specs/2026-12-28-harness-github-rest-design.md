@@ -147,7 +147,7 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Étant donné** la pile de RST-001
 - **Quand** `harness merge-stack` reçoit l'URL de la PR 3 d'un autre dépôt
 - **Alors**
-  - la dernière ligne commence par `FAIL`
+  - la dernière ligne commence par `FAIL` et contient `not a pull request of this clone`
   - aucune PR n'est fusionnée
 - **Frontière** : binaire `harness`, faux `gh`
 
