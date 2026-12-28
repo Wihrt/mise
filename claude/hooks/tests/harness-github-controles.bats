@@ -81,3 +81,19 @@ run_of() { jq -cn --arg n "$1" --arg a "$2" --arg c "$3" --arg t "$4" '{name:$n,
   has_line "CHECKS FAIL #2"
   none_merged
 }
+
+# [RST-009]
+@test "RST-009 a cancelled check without a later run blocks the stack" {
+  set_pr 2 ".runs = [$(run_of check github-actions cancelled 2026-12-25T18:09:15Z)]"
+  run harness merge-stack 3
+  has_line "CHECKS FAIL #2"
+  none_merged
+}
+
+# [RST-009]
+@test "RST-009 a failed check followed by a successful one of the same name blocks the stack" {
+  set_pr 2 ".runs = [$(run_of check github-actions failure 2026-12-25T18:09:15Z), $(run_of check github-actions success 2026-12-25T18:12:44Z)]"
+  run harness merge-stack 3
+  has_line "CHECKS FAIL #2"
+  none_merged
+}
