@@ -15,7 +15,7 @@
 - The only `gh` subcommand is `api`, never `api graphql`. No fallback to `gh pr` or `gh repo`.
 - Paths start with `repos/{owner}/{repo}`; `gh` fills the placeholders. A `head` filter is always `{owner}:<branch>`, the branch percent-encoded.
 - Lists: `per_page=100&page=N`, page after page until one is short. Never `--paginate`.
-- A pull request whose head repository is not its base repository is dropped from every list (a deleted head repository is `null`: dropped too).
+- A pull request whose head repository is not its base repository is dropped from the lookups by head branch (a deleted head repository is `null`: dropped too). `ByBase` keeps it: `cleanup` retargets it before it deletes the base branch.
 - `domain.PullRequest.State` stays `open`, `closed` or `merged`: REST says `closed` for both, `merged_at` decides.
 - Passing conclusions: `success`, `skipped`, `neutral`. Commit statuses count: `failure` and `error` fail, `pending` waits, `total_count: 0` is ignored.
 - Merge: `PUT …/pulls/<n>/merge` with `merge_method=merge` and `sha=<checked sha>`.
