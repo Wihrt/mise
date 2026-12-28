@@ -6,6 +6,8 @@ Date : 2026-12-18
 
 Accepté
 
+Amendé par l'[ADR 0022](0022-l-agent-fusionne-une-pile-sur-demande-par-harness-merge-stack.md) : la fusion peut se faire depuis une session, à la demande d'Arnaud.
+
 ## Contexte
 
 - Les gardes `never-merge`, `cluster-guard` et `git-bypass-guard` lisent le texte d'une commande Bash pour refuser une action (ADR 0012). `shell-guard` existe pour que ce texte reste lisible (ADR 0015).

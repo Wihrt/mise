@@ -3,7 +3,7 @@ name: forge-glab
 description: Use when opening, stacking or checking MRs, or watching their CI, on a GitLab host with glab.
 ---
 
-Serves gitlab.com or any host known to `glab auth status`. Run `glab` from inside the worktree (it needs a git directory). Never merge on your own: stop at a green pipeline and give the `web_url`. The user merges themself (`harness merge-stack <top MR>` is run by the user): never run `harness merge-stack`, never `glab mr merge`. After a merge made outside the harness, run `harness cleanup` from the main worktree to tidy the merged branches (it deletes ignored files with the worktree: copy out what you keep).
+Serves gitlab.com or any host known to `glab auth status`. Run `glab` from inside the worktree (it needs a git directory). Never merge on your own: stop at a green pipeline and give the `web_url`. When the user's message asks for the merge: `harness merge-stack <top MR>` (`stacked-tdd-mr`, "Merging a stack"), never `glab mr merge`. After a merge made outside the harness, run `harness cleanup` from the main worktree to tidy the merged branches (it deletes ignored files with the worktree: copy out what you keep).
 
 ## Open an MR
 1. Before pushing: `git log --oneline origin/<base>..HEAD`, `git status --short`, and `git log --format='%h %an <%ae> %s' origin/<base>..HEAD` (every commit carries the user's identity). Grep the range for `glpat-|AKIA|-----BEGIN`; on a hit do not push, report SHA and pattern only.
