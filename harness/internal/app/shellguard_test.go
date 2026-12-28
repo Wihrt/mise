@@ -14,8 +14,8 @@ func TestShellGuard(t *testing.T) {
 		req  domain.Request
 		want domain.Verdict
 	}{
-		{"bash -c", bash("bash -c ls"), domain.Deny},
-		{"in a sequence", bash("cd x; sh -c ls"), domain.Deny},
+		{"bash -c", bash("sudo -u x bash -c ls"), domain.Deny},
+		{"in a sequence", bash("cd x; env sh -c ls"), domain.Deny},
 		{"after a wrapper", bash("sudo -u x bash -c ls"), domain.Deny},
 		{"eval", bash("eval ls"), domain.Deny},
 		{"a script", bash("bash script.sh"), domain.Allow},
@@ -53,7 +53,7 @@ func TestShellGuardSaysWhatToDoInstead(t *testing.T) {
 		command string
 		hint    string
 	}{
-		{"bash -c ls", ""},
+		{"time bash -c ls", ""},
 		{"eval ls", "mise exec -- CMD"},
 		{"su -c ls", "runuser -u USER -- CMD"},
 		{"runuser -l u -c ls", "sudo -u USER CMD"},
@@ -93,4 +93,53 @@ func (p pipeParser) Parse(string) []domain.Invocation {
 		invs = append(invs, domain.Invocation{Words: strings.Fields(seg), Stdin: i > 0})
 	}
 	return invs
+}
+
+// readParser gives the invocations it is built with.
+type readParser []domain.Invocation
+
+func (p readParser) Parse(string) []domain.Invocation { return p }
+
+func evaluateWith(invs ...domain.Invocation) domain.Decision {
+	return NewShellGuard(readParser(invs)).Evaluate(domain.Request{Tool: "Bash", Command: "x", Cwd: "/r"})
+}
+
+func TestShellGuardAsksForUnreadableString(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", "$CMD"}})
+	if got.Verdict != domain.Ask {
+		t.Fatalf("verdict %v (%s), want ask", got.Verdict, got.Reason)
+	}
+	for _, w := range []string{"cannot read", "bash -c $CMD", "Confirm"} {
+		if !strings.Contains(got.Reason, w) {
+			t.Errorf("reason %q lacks %q", got.Reason, w)
+		}
+	}
+}
+
+func TestShellGuardAsksForStringWithBackslash(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", `g\h pr merge 12`}})
+	if got.Verdict != domain.Ask {
+		t.Fatalf("verdict %v (%s), want ask", got.Verdict, got.Reason)
+	}
+}
+
+func TestShellGuardAllowsReadString(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", "ls"}, StringRead: true}, domain.Invocation{Words: []string{"ls"}})
+	if got.Verdict != domain.Allow {
+		t.Fatalf("verdict %v (%s), want allow", got.Verdict, got.Reason)
+	}
+}
+
+func TestShellGuardDenyWinsOverAsk(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", "$X"}}, domain.Invocation{Words: []string{"eval", "y"}})
+	if got.Verdict != domain.Deny {
+		t.Fatalf("verdict %v (%s), want deny", got.Verdict, got.Reason)
+	}
+}
+
+func TestShellGuardKeepsTheFirstRequest(t *testing.T) {
+	got := evaluateWith(domain.Invocation{Words: []string{"bash", "-c", "$A"}}, domain.Invocation{Words: []string{"sh", "-c", "$B"}})
+	if got.Verdict != domain.Ask || !strings.Contains(got.Reason, "$A") {
+		t.Fatalf("verdict %v (%s), want ask about the first", got.Verdict, got.Reason)
+	}
 }

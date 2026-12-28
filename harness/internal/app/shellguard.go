@@ -1,9 +1,13 @@
 package app
 
-import "github.com/Wihrt/mise/harness/internal/domain"
+import (
+	"strings"
 
-// ShellGuard refuses a shell launched to run a string (`bash -c`, `eval`): the
-// guards cannot read that string, so the form is refused, not read.
+	"github.com/Wihrt/mise/harness/internal/domain"
+)
+
+// ShellGuard refuses a shell launched to run a string it cannot read (`eval`, a launcher's `bash -c`);
+// the string of a shell called directly is read by the parser, and asked about when it cannot be.
 type ShellGuard struct {
 	parser CommandParser
 }
@@ -31,10 +35,22 @@ func (g *ShellGuard) Evaluate(req domain.Request) domain.Decision {
 	if req.Tool != "Bash" {
 		return domain.Allowed()
 	}
+	var asked domain.Decision
 	for _, inv := range g.parser.Parse(req.Command) {
-		if kind, found := domain.ShellRefusal(inv); found {
-			return domain.Denied(first + hints[kind])
+		kind, found := domain.ShellRefusal(inv)
+		if !found {
+			continue
 		}
+		if _, direct := domain.ShellString(inv); direct && kind == domain.KindString {
+			if asked.Verdict != domain.Ask {
+				asked = domain.Asked("The guards cannot read the string this shell would run (it is computed or comes from the environment): " + strings.Join(inv.Words, " ") + ". Confirm, or run the command directly.")
+			}
+			continue
+		}
+		return domain.Denied(first + hints[kind])
+	}
+	if asked.Verdict == domain.Ask {
+		return asked
 	}
 	return domain.Allowed()
 }

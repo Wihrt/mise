@@ -638,3 +638,46 @@ func TestShellRefusalKind(t *testing.T) {
 		})
 	}
 }
+
+func TestShellString(t *testing.T) {
+	tests := []struct {
+		command string
+		index   int
+		ok      bool
+	}{
+		{"bash -c x", 2, true},
+		{"sh -lc x", 2, true},
+		{"bash -c -- x", 3, true},
+		{"/bin/bash -c x", 2, true},
+		{"bash -o pipefail -c x", 4, true},
+		{"bash --norc -c x", 3, true},
+		{"bash -c", 0, false},
+		{"bash", 0, false},
+		{"bash -x", 0, false},
+		{"bash script.sh", 0, false},
+		{"bash -- -c x", 0, false},
+		{"env bash -c x", 0, false},
+		{"git -c a=b status", 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			index, ok := ShellString(Invocation{Words: strings.Fields(tt.command)})
+			if ok != tt.ok || ok && index != tt.index {
+				t.Errorf("ShellString(%q) = %d, %v, want %d, %v", tt.command, index, ok, tt.index, tt.ok)
+			}
+		})
+	}
+}
+
+func TestShellRefusalSkipsReadString(t *testing.T) {
+	words := []string{"bash", "-c", "x"}
+	if _, found := ShellRefusal(Invocation{Words: words, StringRead: true}); found {
+		t.Error("a string that was read is not a refusal")
+	}
+	if kind, found := ShellRefusal(Invocation{Words: words}); !found || kind != KindString {
+		t.Errorf("an unread string is refused as %q, found %v", kind, found)
+	}
+	if _, found := ShellRefusal(Invocation{Words: []string{"eval", "x"}, StringRead: true}); !found {
+		t.Error("eval stays refused")
+	}
+}

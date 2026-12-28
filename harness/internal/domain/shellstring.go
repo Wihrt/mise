@@ -40,8 +40,8 @@ var callOptions = map[string][]string{
 	"flock": {"-c", "--command"}, "runuser": {"-c", "--command"},
 }
 
-// maxDepth bounds how many launchers are followed one inside another.
-const maxDepth = 6
+// MaxDepth bounds how many launchers, and how many shell strings, are followed one inside another.
+const MaxDepth = 6
 
 // launchers is the table of the programs that start a command (uv run, npx, watch, tmux
 // new-session...). Only the command they start is judged, again as any command (wrappers,
@@ -187,7 +187,42 @@ func RunsShellString(inv Invocation) bool {
 }
 
 // ShellRefusal is RunsShellString with the form of the launch it found.
-func ShellRefusal(inv Invocation) (ShellKind, bool) { return refusal(inv, 0) }
+// A string the parser read (StringRead) is not a refusal: its commands follow as invocations of their own.
+func ShellRefusal(inv Invocation) (ShellKind, bool) {
+	kind, found := refusal(inv, 0)
+	if found && kind == KindString && inv.StringRead {
+		return "", false
+	}
+	return kind, found
+}
+
+// ShellString is the index, in inv.Words, of the string that `-c` makes a shell run, when the
+// invocation is a shell called directly with `-c` (glued options and `--` included); otherwise ok is false.
+func ShellString(inv Invocation) (index int, ok bool) {
+	if !isShell(inv.Name()) {
+		return 0, false
+	}
+	skip := 0 // the words that name the options of the previous cluster
+	for n := 1; n < len(inv.Words); n++ {
+		arg := inv.Words[n]
+		if skip > 0 {
+			skip--
+			continue
+		}
+		if arg == "--" || !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+") {
+			return 0, false
+		}
+		if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--") && strings.Contains(arg, "c") {
+			n++
+			if n < len(inv.Words) && inv.Words[n] == "--" {
+				n++
+			}
+			return n, n < len(inv.Words)
+		}
+		skip = optionNames(arg)
+	}
+	return 0, false
+}
 
 func refusal(inv Invocation, depth int) (ShellKind, bool) {
 	inv = inv.Unwrap()
@@ -214,7 +249,7 @@ func refusal(inv Invocation, depth int) (ShellKind, bool) {
 		}
 		return KindString, true
 	}
-	if depth == maxDepth {
+	if depth == MaxDepth {
 		return KindString, true // launchers nested too deep to follow: refuse rather than guess
 	}
 	for _, command := range launched(name, l, inv.Words) {
