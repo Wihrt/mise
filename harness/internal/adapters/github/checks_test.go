@@ -1,6 +1,7 @@
 package github
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -130,12 +131,52 @@ func TestUnreadableStatusesAreAnError(t *testing.T) {
 	}
 }
 
-func TestAReplacedCancelledRunDoesNotFail(t *testing.T) {
-	runs := array(
-		`{"name":"check","status":"completed","conclusion":"cancelled","started_at":"2026-12-25T18:09:15Z","app":{"slug":"github-actions"}}`,
-		`{"name":"check","status":"completed","conclusion":"success","started_at":"2026-12-25T18:12:44Z","app":{"slug":"github-actions"}}`,
-	)
-	if got, err := verdictOf(t, runs, noStatus); err != nil || got != domain.ChecksPass {
+var eventsPath = get("/actions/runs?head_sha=abc&per_page=100&page=1 --jq .workflow_runs")
+
+// suiteRun is a check run of an application, in a check suite, started at that minute.
+func suiteRun(conclusion string, suite, minute int) string {
+	return fmt.Sprintf(`{"name":"check","status":"completed","conclusion":%q,"started_at":"2026-12-25T18:%02d:00Z",`+
+		`"app":{"slug":"github-actions"},"check_suite":{"id":%d}}`, conclusion, minute, suite)
+}
+
+func workflowRunOf(suite int, event string) string {
+	return fmt.Sprintf(`{"check_suite_id":%d,"event":%q}`, suite, event)
+}
+
+func TestACancelledRunIsReplacedOnlyByALaterOneOfItsEvent(t *testing.T) {
+	runs := array(suiteRun("success", 2, 12), suiteRun("cancelled", 1, 9))
+	for name, c := range map[string]struct {
+		workflows string
+		want      domain.Checks
+	}{
+		"same event":           {array(workflowRunOf(1, "pull_request"), workflowRunOf(2, "pull_request")), domain.ChecksPass},
+		"another event":        {array(workflowRunOf(1, "pull_request"), workflowRunOf(2, "workflow_dispatch")), domain.ChecksFail},
+		"without workflow run": {`[]`, domain.ChecksPass},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := fakeGh(t, say(runs, c.workflows, noStatus)...)
+			if got, err := newForge(t).CommitChecks("abc"); err != nil || got != c.want {
+				t.Errorf("got %v, %v", got, err)
+			}
+			called(t, calls, runsPath("1"), eventsPath, statusPath)
+		})
+	}
+}
+
+func TestEveryPageOfWorkflowRunsIsRead(t *testing.T) {
+	first := slices.Repeat([]string{workflowRunOf(1, "pull_request")}, 100)
+	fakeGh(t, say(array(suiteRun("success", 2, 12), suiteRun("cancelled", 1, 9)),
+		array(first...), array(workflowRunOf(2, "workflow_dispatch")), noStatus)...)
+	if got, err := newForge(t).CommitChecks("abc"); err != nil || got != domain.ChecksFail {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestUnreadableWorkflowRunsAreAnError(t *testing.T) {
+	fakeGh(t, reply{out: array(suiteRun("success", 2, 12), suiteRun("cancelled", 1, 9))},
+		reply{fail: "gh: Server Error (HTTP 502)\n"}, reply{out: noStatus})
+	got, err := newForge(t).CommitChecks("abc")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 502") || got != domain.ChecksFail {
 		t.Errorf("got %v, %v", got, err)
 	}
 }

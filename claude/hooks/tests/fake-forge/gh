@@ -8,8 +8,9 @@
 #   pending_reads     the check run is in_progress for that many reads, then ends as .checks says
 #   push_after_checks a commit lands on the head branch once its check runs have been read
 #   mergeable_state   blocked, behind, ...; otherwise clean, dirty or unknown, from .mergeable
-#   runs              the check runs of the head, [{name, status, conclusion, started_at, app: <slug>}],
-#                     instead of the single one .checks describes
+#   runs              the check runs of the head, [{name, status, conclusion, started_at, app: <slug>, event}],
+#                     instead of the single one .checks describes; event, pull_request without it, is
+#                     the one of the workflow run of a github-actions check run
 #   statuses          the commit statuses of the head, [{context, state}]
 set -euo pipefail
 state=${GH_STATE:?}
@@ -187,14 +188,12 @@ pr_of() {
     'first(.[] | select(.headRefOid == $sha or $tips[.headRefName] == $sha) | .number) // empty' "$prs"
 }
 
-check_runs() { # <ref>
-  local sha n conclusion status=completed pending=0 reads=0 pr='{}' verdict
-  sha=$(origin rev-parse -q --verify "$1^{commit}") || http_error 422 "No commit found for SHA: $1"
-  n=$(pr_of "$sha")
-  if [[ -n $n ]]; then
-    pr=$(find_pr "$n")
-    verdict=$(jq -r '.checks // "none"' <<<"$pr")
-    pending=$(jq -r '.pending_reads // 0' <<<"$pr")
+# runs_of <pr json> <number> <status>: every check run of a commit, with its check suite and the event
+# of its workflow run. The number is empty for a commit that is the head of no pull request.
+runs_of() {
+  local verdict conclusion
+  if [[ -n $2 ]]; then
+    verdict=$(jq -r '.checks // "none"' <<<"$1")
   else # any other commit: the tip of a target branch
     verdict=$(cat "$state/main-checks")
   fi
@@ -203,22 +202,56 @@ check_runs() { # <ref>
   none) conclusion="" ;;
   *) conclusion=failure ;;
   esac
+  jq -cn --arg st "$3" --arg c "$conclusion" --argjson n "${2:-0}" --argjson own "$(jq -c .runs <<<"$1")" '
+    (if $c == "" then [] else [{name:"check", status:$st, conclusion:(if $st == "completed" then $c else null end),
+      started_at:"2026-12-02T09:00:00Z", app:"github-actions"}] end) as $runs
+    | (if $own == null then $runs else $own end)
+    # one check suite per run, the same at every read
+    | to_entries | map(.value + {app: {slug: .value.app}, event: (.value.event // "pull_request"), check_suite: {id: ($n * 1000 + .key + 1)}})
+    # like GitHub, the newest first, and every run: a cancelled one stays beside its replacement
+    | sort_by(.started_at) | reverse'
+}
+
+check_runs() { # <ref>
+  local sha n status=completed pending=0 reads=0 pr='{}'
+  sha=$(origin rev-parse -q --verify "$1^{commit}") || http_error 422 "No commit found for SHA: $1"
+  n=$(pr_of "$sha")
+  if [[ -n $n ]]; then
+    pr=$(find_pr "$n")
+    pending=$(jq -r '.pending_reads // 0' <<<"$pr")
+  fi
   if ((pending > 0)); then
     [[ ! -f $state/reads-$n ]] || reads=$(cat "$state/reads-$n")
     echo $((reads + 1)) >"$state/reads-$n"
     if ((reads < pending)); then status=in_progress; fi
   fi
-  jq -n --arg st "$status" --arg c "$conclusion" --argjson own "$(jq -c .runs <<<"$pr")" '
-    (if $c == "" then [] else [{name:"check", status:$st, conclusion:(if $st == "completed" then $c else null end),
-      started_at:"2026-12-02T09:00:00Z", app:{slug:"github-actions"}}] end) as $runs
-    | (if $own == null then $runs else $own | map(.app = {slug: .app}) end)
-    # like GitHub, the newest first, and every run: a cancelled one stays beside its replacement
-    | sort_by(.started_at) | reverse
-    | {total_count: length, check_runs: .}' | emit
+  runs_of "$pr" "$n" "$status" | jq 'map(del(.event)) | {total_count: length, check_runs: .}' | emit
   if [[ $(jq -r '.push_after_checks // false' <<<"$pr") == true ]]; then
     update --arg n "$n" 'map(if (.number|tostring) == $n then .push_after_checks = false else . end)'
     push_commit "$(jq -r .headRefName <<<"$pr")"
   fi
+}
+
+# workflow_runs: the GitHub Actions runs behind the check runs of param head_sha. Like GitHub, only a
+# full sha matches: anything else answers an empty list.
+workflow_runs() {
+  local h=${param[head_sha]:-} sha n="" pr='{}' status=completed runs='[]'
+  [[ -n $h ]] || unsupported "actions/runs without head_sha"
+  sha=$(origin rev-parse -q --verify "$h^{commit}") || sha=""
+  if [[ $sha == "$h" ]]; then
+    n=$(pr_of "$sha")
+    if [[ -n $n ]]; then
+      pr=$(find_pr "$n")
+      # as the last read of the check runs saw it
+      if [[ -f $state/reads-$n ]] && (($(cat "$state/reads-$n") <= $(jq -r '.pending_reads // 0' <<<"$pr"))); then status=in_progress; fi
+    fi
+    runs=$(runs_of "$pr" "$n" "$status")
+  fi
+  jq -n --argjson r "$runs" --arg sha "$h" --argjson n "${param[per_page]:-30}" --argjson p "${param[page]:-1}" '
+    ([$n, 100] | min) as $n
+    | [$r[] | select(.app.slug == "github-actions")
+        | {id: (.check_suite.id + 500000), check_suite_id: .check_suite.id, event, head_sha: $sha, status, conclusion}]
+    | {total_count: length, workflow_runs: .[($p - 1) * $n : $p * $n]}' | emit
 }
 
 # combined_status <ref>: the commit statuses, with the state GitHub combines them into.
@@ -256,5 +289,6 @@ case "$method $path" in
   ref=${path#commits/}
   combined_status "$(urldecode "${ref%/status}")"
   ;;
+"GET actions/runs") workflow_runs ;;
 *) http_error 404 "Not Found" ;;
 esac

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go (`harness/`), `gh api`, bats (`claude/hooks/tests/`), the fake `gh` (`claude/hooks/tests/fake-forge/gh`).
 
-**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-009).
+**Spec:** `docs/superpowers/specs/2026-12-28-harness-github-rest-design.md` (criteria RST-001 to RST-010).
 
 ## Global Constraints
 
@@ -91,6 +91,27 @@
 
 - [ ] **Step 1: characterization.** Dispatch the `acceptance-writer`. Commit `test(rest-garde): acceptance`, with `Criteres: RST-009` and `Caracterisation: RST-009`. Expected: green here, and on the binary of Task 1.
 - [ ] **Step 2: prove.** `mise run check full` against the branch of Task 2. Expected: `CHARACTERIZATION RST-009`, `PASS`.
+
+### Task 4: a check of another event does not replace a cancelled one
+
+**Criteria:** RST-010. **Boundary, test file, mise task:** as Task 2. **Branch:** `claude/festive-ritchie-9cc37a-6-rest-evenement`, from Task 3.
+
+**Files:**
+- Modify: `claude/hooks/tests/harness-github-controles.bats`, `claude/hooks/tests/fake-forge/gh` (acceptance-writer), `TESTS.md`
+- Modify: `harness/internal/adapters/github/checks.go`, `checks_test.go`
+
+**Interfaces:**
+- Consumes: `checkRun`, `checkRuns`, `current`, `list` of Tasks 1 and 2.
+- Produces:
+  - `checkRun` gains the id of its check suite (`check_suite.id`) and an event, empty when no workflow run has that suite
+  - `func (f *Forge) events(sha string) (map[int64]string, error)`: the event of each `check_suite_id`, from every page of `GET …/actions/runs?head_sha=<sha>` (`.workflow_runs`); `sha` is the full one, a short one matches nothing
+  - `current` also asks for the same event
+
+- [ ] **Step 1: acceptance.** Dispatch the `acceptance-writer`. Commit `test(rest-evenement): acceptance`, with `Criteres: RST-010`. Expected red: the stack is merged.
+- [ ] **Step 2: unit tests**: cancelled `pull_request` then green `workflow_dispatch` → fails; cancelled then green, both `pull_request` → passes; cancelled then green of an app without workflow run → passes; no cancelled run → `actions/runs` is not read; a read error of `actions/runs` is an error, never a pass.
+- [ ] **Step 3: implement.** `actions/runs` is read only when a check run is `cancelled`.
+- [ ] **Step 4: prove.** `mise run check full` against the branch of Task 3. Expected: `RED RST-010`, `PASS`. Read-only trial by the orchestrator on commit `2cef167` of software-factory: still a pass.
+- [ ] **Step 5: commit** `feat(rest-evenement): un contrôle partiel ne remplace plus un contrôle annulé`.
 
 ## After the merge, not in this plan
 

@@ -69,7 +69,8 @@ Une même règle pour `Checks` (une PR) et `CommitChecks` (la branche cible apr�
 
 - Un contrôle en cours est attendu, au rythme de `HARNESS_POLL_INTERVAL` et au plus `HARNESS_CHECKS_TIMEOUT`. Passé ce délai : `CHECKS UNKNOWN`, rien n'est fusionné.
 - `success`, `skipped` et `neutral` passent. Toute autre conclusion est un échec.
-- Une exécution `cancelled` est mise de côté si une exécution plus récente porte le même nom, pour la même application et le même commit. La plus récente décide alors. Cas réel : [PR 11 de software-factory](https://github.com/Wihrt/software-factory/pull/11), commit `2cef167`, `check` annulé à 18:09:15 puis vert à 18:12:44 ; GitHub renvoie les deux, même avec `filter=latest`.
+- Une exécution `cancelled` est mise de côté si une exécution plus récente porte le même nom, pour la même application, le même commit et le même événement (`pull_request`, `workflow_dispatch`…). La plus récente décide alors. Cas réel : [PR 11 de software-factory](https://github.com/Wihrt/software-factory/pull/11), commit `2cef167`, `check` annulé à 18:09:15 puis vert à 18:12:44 ; GitHub renvoie les deux, même avec `filter=latest`.
+- L'événement vient de `GET …/actions/runs?head_sha=<sha>` : `check_suite_id` y rejoint `check_suite.id` du contrôle (vérifié sur `2cef167`). Cette lecture n'a lieu que si un contrôle est annulé. Un contrôle sans exécution GitHub Actions n'a pas d'événement : il se compare à ceux de la même application, comme avant.
 - Un `failure` n'est jamais mis de côté par une exécution plus récente : deux workflows peuvent avoir un job du même nom, et le vert de l'un cacherait le rouge de l'autre. Une relance depuis GitHub remplace l'exécution au lieu d'en ajouter une, donc elle suffit à débloquer.
 - Les statuts de commit (l'ancienne API, que `gh pr checks` lit aussi) comptent : `failure` et `error` bloquent, `pending` est attendu. Un commit sans statut répond `pending` avec `total_count: 0` : il est ignoré.
 - Ni contrôle ni statut : « pas de pipeline », comme aujourd'hui. `CommitChecks` garde son délai de grâce (`HARNESS_CHECKS_GRACE`).
@@ -92,7 +93,6 @@ Une même règle pour `Checks` (une PR) et `CommitChecks` (la branche cible apr�
 - **Le droit de fusionner en REST depuis une session cloud n'est pas vérifié.** Seule une vraie fusion le dira. S'il manque, la sortie sera `STOPPED #1`, sans rien de fusionné, et la commande restera à lancer du terminal.
 - **Le nettoyage** supprime les branches distantes par `git push --delete`. Une session cloud peut le refuser : la pile serait fusionnée, et la dernière ligne `FAIL stack merged, cleanup incomplete`. `harness cleanup`, lancé du poste, termine alors.
 - **GitHub Enterprise.** `gh api` appelle l'hôte par défaut de `gh`, pas celui du clone (`pkg/cmd/api/api.go`, gh 2.89.0). Avec un compte sur github.com et un autre sur un serveur Enterprise, il faut poser `GH_HOST` pour un clone de ce serveur. Aucun clone de ce genre n'est en service.
-- **Un contrôle partiel peut remplacer un contrôle complet annulé.** Dans software-factory, le job `check` sert à la PR (tout `mise run check full`) et au lancement manuel avec `suites` (ces suites seulement). Un `check` de PR annulé, puis un lancement partiel vert sur le même commit, donne `PASS` : la liste des contrôles ne dit pas quel événement les a lancés. Aucun lancement manuel n'a eu lieu à ce jour (relevé du 2026-12-28). `gh pr checks` laissait déjà passer un contrôle annulé.
 - **Deux verdicts sont plus stricts qu'avec `gh pr checks`** : un contrôle annulé sans relance bloque, et un échec suivi d'une autre exécution verte du même nom aussi. Relancer l'exécution en échec sur GitHub débloque la pile.
 
 ## Laissé au constructeur
@@ -181,3 +181,12 @@ Section `TESTS.md` : `harness-github-rest`. Les tests passent par le binaire `ha
 - **Profils** : `check` annulé sans exécution plus récente ; `check` en échec suivi d'un `check` du même nom en succès
 - **Frontière** : binaire `harness`, faux `gh`
 - **Caractérisation** : ce comportement existe avant RST-003, qui ne doit pas le casser. Les tests vivent dans une branche sans commit `feat`, comme la porte des tests le demande (RGE-003, RGE-008).
+
+### RST-010 — Un contrôle d'un autre événement ne remplace pas un contrôle annulé
+- **Étant donné** la pile de RST-001, dont la PR 2 porte un `check` de l'événement `pull_request` annulé, puis un `check` plus récent en succès de l'événement `workflow_dispatch`
+- **Quand** `harness merge-stack 3`
+- **Alors**
+  - la sortie contient `CHECKS FAIL #2`
+  - aucune PR n'est fusionnée
+- **Frontière** : binaire `harness`, faux `gh`
+- **Cas réel** : `.github/workflows/ci.yml` de software-factory, dont le job `check` joue tout sur une PR, et seulement les suites demandées sur un lancement manuel avec `suites`
