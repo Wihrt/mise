@@ -2109,3 +2109,9 @@ Une entrée commence par une ligne `**<ID> <titre>**`. `- Implemented by:` nomme
 - Quand `harness merge-stack 3`
 - Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
 - Implemented by: `claude/hooks/tests/harness-github-controles.bats`
+
+**RST-010 Un contrôle d'un autre événement ne remplace pas un contrôle annulé**
+- Étant donné la pile de RST-001, dont la PR 2 porte un `check` de l'événement `pull_request` annulé, puis un `check` plus récent en succès de l'événement `workflow_dispatch`
+- Quand `harness merge-stack 3`
+- Alors la sortie contient `CHECKS FAIL #2` ; aucune PR n'est fusionnée
+- Planned by: `docs/superpowers/plans/2026-12-28-harness-github-rest.md`
