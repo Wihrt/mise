@@ -97,3 +97,14 @@ run_of() { jq -cn --arg n "$1" --arg a "$2" --arg c "$3" --arg t "$4" '{name:$n,
   has_line "CHECKS FAIL #2"
   none_merged
 }
+
+# [RST-010]
+@test "RST-010 a successful check of another event does not replace a cancelled one" {
+  local cancelled dispatched
+  cancelled=$(run_of check github-actions cancelled 2026-12-25T18:09:15Z | jq -c '.event = "pull_request"')
+  dispatched=$(run_of check github-actions success 2026-12-25T18:12:44Z | jq -c '.event = "workflow_dispatch"')
+  set_pr 2 ".runs = [$cancelled, $dispatched]"
+  run harness merge-stack 3
+  has_line "CHECKS FAIL #2"
+  none_merged
+}
